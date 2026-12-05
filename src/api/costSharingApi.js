@@ -112,6 +112,59 @@ async function request(url, method = 'GET', data = null) {
   }
 }
 
+function uploadTransport(url, filePath, formData = {}, token = '') {
+  return new Promise((resolve, reject) => {
+    const baseUrl = requestBaseUrl()
+    const header = {}
+    if (token) header.Authorization = `Bearer ${token}`
+    uni.uploadFile({
+      url: `${baseUrl}${url}`,
+      filePath,
+      name: 'file',
+      formData,
+      header,
+      success: (res) => {
+        let parsed = res.data
+        if (typeof parsed === 'string') {
+          try { parsed = JSON.parse(parsed) } catch (_) { parsed = null }
+        }
+        if (res.statusCode === 200 && parsed?.code === 200) resolve(parsed.data)
+        else {
+          const error = new Error(parsed?.message || '上传识别失败，请稍后重试')
+          error.status = res.statusCode === 200 ? parsed?.code : res.statusCode
+          reject(error)
+        }
+      },
+      fail: (error) => reject(networkFailure(error, 'UPLOAD', url, baseUrl))
+    })
+  })
+}
+
+async function uploadRequest(url, filePath, formData = {}, loadingTitle = '语音识别中…') {
+  if (loadingCount++ === 0) uni.showLoading({ title: loadingTitle })
+  try {
+    const token = await ensureLogin()
+    try { return await uploadTransport(url, filePath, formData, token) }
+    catch (error) {
+      if (error.status !== 401) throw error
+      if (uni.getStorageSync(TOKEN_KEY) === token) uni.removeStorageSync(TOKEN_KEY)
+      return await uploadTransport(url, filePath, formData, await ensureLogin())
+    }
+  } catch (error) {
+    pendingErrorMessage = error.message || '语音识别失败，请重试'
+    throw error
+  } finally {
+    if (--loadingCount === 0) {
+      uni.hideLoading()
+      if (pendingErrorMessage) {
+        const message = pendingErrorMessage
+        pendingErrorMessage = ''
+        uni.showToast({ title: message, icon: 'none', duration: 2500 })
+      }
+    }
+  }
+}
+
 export default {
   auth: {
     me: () => request('/auth/me'),
@@ -138,5 +191,32 @@ export default {
     save: (data) => request('/bills', 'POST', data),
     getPage: (params = {}) => request('/bills', 'GET', params),
     delete: (id) => request(`/bills/${id}`, 'DELETE')
+  },
+  ledger: {
+    categories: () => request('/ledger/categories'),
+    getMonth: (params = {}) => request('/ledger/entries', 'GET', params),
+    createBatch: (entries) => request('/ledger/entries', 'POST', { entries }),
+    update: (id, data) => request(`/ledger/entries/${id}`, 'PUT', data),
+    delete: (id) => request(`/ledger/entries/${id}`, 'DELETE'),
+    linkBill: (data) => request('/ledger/entries/link-bill', 'POST', data),
+    statistics: (params = {}) => request('/ledger/statistics', 'GET', params)
+  },
+  ai: {
+    asr: (filePath) => uploadRequest('/ai/asr', filePath, {}, '正在转写语音…'),
+    parseLedger: (data) => request('/ai/ledger/parse', 'POST', data),
+    voiceParseLedger: (filePath, referenceDate = '') => uploadRequest(
+      '/ai/ledger/voice-parse',
+      filePath,
+      referenceDate ? { referenceDate } : {},
+      'AI 识别记账中…'
+    ),
+    generateCalculator: (data) => request('/ai/calculator/generate', 'POST', data),
+    voiceGenerateCalculator: (filePath, context = null) => uploadRequest(
+      '/ai/calculator/voice-generate',
+      filePath,
+      context ? { contextJson: JSON.stringify(context) } : {},
+      'AI 生成分账方案中…'
+    ),
+    ledgerInsight: (data = {}) => request('/ai/ledger/insight', 'POST', data)
   }
 }

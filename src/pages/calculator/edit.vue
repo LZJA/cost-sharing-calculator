@@ -1,13 +1,96 @@
 <template>
   <view class="container">
-    <CustomHeader :title="calculatorId ? '编辑计算器' : '新增计算器'" />
+    <CustomHeader :title="calculatorId ? '编辑计算器' : (aiEntryMode ? 'AI 口述新建' : '手动新建计算器')" />
 
-    <view class="setup-progress">
+    <!-- AI 口述生成分账配置卡片：从 AI 入口进入时全屏专注展示；手动新建/编辑时默认折叠为一行轻提示 -->
+    <view class="ai-builder-card" :class="{ compact: !aiPanelOpen }">
+      <view class="ai-builder-head" @tap="toggleAiPanel">
+        <view class="ai-builder-title-wrap">
+          <view class="ai-builder-badge">
+            <AppIcon name="sparkles" color="#ffffff" :size="24" />
+            <text>AI 助手</text>
+          </view>
+          <text class="ai-builder-title">{{ calculatorId ? '口述微调分账方案' : '口述自动生成分账方案' }}</text>
+        </view>
+        <text v-if="!aiEntryMode" class="ai-builder-toggle">{{ aiPanelOpen ? "收起" : "试试 AI" }} <text class="iconfont picker-arrow" :class="aiPanelOpen ? 'icon-icon-top' : 'icon-a-icon-down'"></text></text>
+      </view>
+      <view v-if="aiPanelOpen" class="ai-builder-body">
+        <text class="ai-builder-hint">直接说出参与人、费用项和分法，AI 自动生成全部规则并通过后端校验，无需手动逐项配置。</text>
+        <view class="ai-examples">
+          <text
+            v-for="sample in aiPromptExamples"
+            :key="sample.label"
+            class="ai-example-chip"
+            @tap="aiPrompt = sample.prompt"
+          >{{ sample.label }}</text>
+        </view>
+        <textarea
+          v-model="aiPrompt"
+          class="ai-prompt-input"
+          placeholder="例如：合租水电分账，人员有李子、小谢、大头，费用有水费、电费、燃气费。李子按入住天数占比均摊，剩下的小谢和大头平分。"
+          maxlength="400"
+        />
+        <view class="ai-action-row">
+          <view
+            class="ai-voice-btn"
+            :class="{ recording: aiRecording }"
+            @touchstart.prevent="startAiVoice"
+            @touchend.prevent="stopAiVoice"
+            @touchcancel.prevent="cancelAiVoice"
+          >
+            <AppIcon name="mic" color="#ffffff" :size="28" />
+            <text>{{ aiRecording ? `正在听… ${aiRecordSeconds}s（松开生成）` : "按住口述方案" }}</text>
+          </view>
+          <button
+            class="ai-gen-btn"
+            :loading="aiGenerating"
+            :disabled="aiGenerating || !aiPrompt.trim()"
+            @tap="generateConfigByText"
+          >
+            {{ aiGenerating ? "生成中…" : "AI 生成" }}
+          </button>
+        </view>
+        <text v-if="aiError" class="error">{{ aiError }}</text>
+
+        <view v-if="aiProposal" class="ai-proposal-box">
+          <view class="ai-proposal-head">
+            <text class="ai-proposal-name">{{ aiProposal.avatar || "🤖" }} {{ aiProposal.name }}</text>
+            <text class="ai-proposal-tag">已通过校验</text>
+          </view>
+          <text class="ai-proposal-explain">{{ aiProposal.explanation }}</text>
+          <view class="ai-proposal-meta">
+            <view class="ai-meta-pill">
+              <AppIcon name="users" color="#5a7c9a" :size="24" />
+              <text>{{ (aiProposal.config?.members || []).map((m) => m.name).join("、") }}</text>
+            </view>
+            <view class="ai-meta-pill">
+              <AppIcon name="wallet" color="#5a7c9a" :size="24" />
+              <text>{{ (aiProposal.config?.fees || []).map((f) => f.name).join("、") }}</text>
+            </view>
+          </view>
+          <view v-if="aiProposal.samplePreview?.shares?.length" class="ai-sample-box">
+            <text class="ai-sample-title">试算示意（{{ aiProposal.samplePreview.assumption }}）：</text>
+            <view v-for="s in aiProposal.samplePreview.shares" :key="s.key" class="ai-sample-row">
+              <text>{{ s.emoji || "👤" }} {{ s.name }}</text>
+              <text class="ai-sample-val">¥{{ Number(s.amount || 0).toFixed(2) }}</text>
+            </view>
+          </view>
+          <button class="ai-apply-btn" @tap="applyAiProposal">一键应用到配置并确认试算 →</button>
+          <text class="ai-inline-disclaimer">内容由AI生成，仅供参考，请试算核对后保存</text>
+        </view>
+        <text v-else class="ai-inline-disclaimer">内容由AI生成，仅供参考</text>
+        <view v-if="aiEntryMode" class="switch-manual-row" @tap="switchToManualMode">
+          <text class="switch-manual-link">想自己逐步配置？切换到手动新建 →</text>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="!aiEntryMode" class="setup-progress">
       <view v-for="(title, index) in wizardTitles" :key="title" class="progress-item" :class="{ active: wizardStep === index, done: wizardStep > index }" @tap="goWizardStep(index)">
         <text class="progress-number">{{ wizardStep > index ? '✓' : index + 1 }}</text><text>{{ title }}</text>
       </view>
     </view>
-    <view class="form-container">
+    <view v-if="!aiEntryMode" class="form-container">
       <view v-show="wizardStep === 0">
       <text class="page-step-title">先给计算器起个名字</text>
       <text class="hint">例如合租开支、周末出游。创建后，每次只需填写金额，就能按保存的方式分账。</text>
@@ -81,7 +164,11 @@
         <text class="field-label spaced">这套方案怎么分？</text>
         <view class="preset-grid">
           <view v-for="preset in allocationPresets" :key="preset.value" class="preset-card" :class="{ selected: rulePreset(rule) === preset.value }" @tap="choosePreset(rule, preset.value)">
-            <text class="preset-icon">{{ preset.icon }}</text><text class="choice-title">{{ preset.label }}</text><text class="choice-desc">{{ preset.description }}</text>
+            <view class="preset-icon-box" :class="{ selected: rulePreset(rule) === preset.value }">
+              <AppIcon :name="preset.icon" :color="rulePreset(rule) === preset.value ? '#ff6b9d' : '#5a7c9a'" :size="34" />
+            </view>
+            <text class="choice-title">{{ preset.label }}</text>
+            <text class="choice-desc">{{ preset.description }}</text>
           </view>
         </view>
 
@@ -283,6 +370,11 @@
       </view>
       <text v-if="calculatorId && wizardStep === 0" class="delete-calculator" @tap="removeCalculator">删除这个计算器</text>
     </view>
+
+    <!-- 微信 AI 合规声明 -->
+    <view class="ai-page-disclaimer">
+      <text class="ai-page-disclaimer-text">AI 分账配置方案内容由AI生成，仅供参考</text>
+    </view>
   </view>
 </template>
 
@@ -290,9 +382,11 @@
 import { computed, ref, watch } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import api from "@/api/costSharingApi.js";
 import { allocationMode, allocationRows, setAllocationMode, sampleFraction, percentText, parsePercentage, nextFeeSource, selectedFeeSources, sourceGroupKey, setFeeSources, expandedFeeSources, stepSourceOptions, DAY_BASIS, DAY_PER_MEMBER } from "@/utils/ruleEditor.js";
 import { createMemberKey, createFeeKey, emptyCalculatorConfig, getFeeDefinitions, getFeeSources, getFeeAmounts, getDayLabels } from "@/utils/formula.js";
+import { createVoiceRecorder } from "@/utils/voiceRecorder.js";
 
 const calculatorId = ref(null);
 const form = ref({
@@ -312,10 +406,10 @@ const daySettingsOpen = ref(false);
 const multiplePlansOpen = ref(false);
 const presetOverrides = ref(new Map());
 const allocationPresets = [
-  { value: "equal", icon: "⚖️", label: "大家平均分", description: "选好参与人，每个人一样多" },
-  { value: "ratio", icon: "📊", label: "按份数分", description: "例如 1 份和 2 份，承担 1:2" },
-  { value: "days", icon: "📅", label: "先按天数，再分余款", description: "一人按天数计算，其他人分余款" },
-  { value: "custom", icon: "⚙️", label: "自定义安排", description: "每项费用分别设置，或替人分担" },
+  { value: "equal", icon: "scale", label: "大家平均分", description: "选好参与人，每个人一样多" },
+  { value: "ratio", icon: "chart-bar", label: "按份数分", description: "例如 1 份和 2 份，承担 1:2" },
+  { value: "days", icon: "calendar", label: "先按天数，再分余款", description: "一人按天数计算，其他人分余款" },
+  { value: "custom", icon: "sliders", label: "自定义安排", description: "每项费用分别设置，或替人分担" },
 ];
 const singleSource = (step) => selectedFeeSources(step).length === 1 ? selectedFeeSources(step)[0] : null;
 const rulePreset = (rule) => {
@@ -805,9 +899,154 @@ const removeCalculator = () => {
   });
 };
 
+const aiEntryMode = ref(false);
+const aiPanelOpen = ref(false);
+const aiPrompt = ref("");
+const toggleAiPanel = () => {
+  if (aiEntryMode.value) return;
+  aiPanelOpen.value = !aiPanelOpen.value;
+};
+const switchToManualMode = () => {
+  aiEntryMode.value = false;
+  aiPanelOpen.value = false;
+};
+const aiGenerating = ref(false);
+const aiError = ref("");
+const aiProposal = ref(null);
+const aiRecording = ref(false);
+const aiRecordSeconds = ref(0);
+let aiRecorder = null;
+
+const aiPromptExamples = [
+  {
+    label: "合租按入住天数",
+    prompt: "建一个合租水电分账，人员有李子、小谢、大头，费用有水费、电费、燃气费。李子按入住天数占比均摊先算出来，剩下的水电燃气小谢和大头平分。",
+  },
+  {
+    label: "聚餐按份数",
+    prompt: "周末聚餐分账，人员有阿明、小红、阿强、大伟，费用有餐费和酒水。餐费四人均摊，酒水按 1:1:2:2 分摊。",
+  },
+  {
+    label: "出游+替人分担",
+    prompt: "自驾游分账，人员有甲、乙、丙、丁，费用有油费、过路费、住宿费。所有费用先四人均摊，最后甲和乙共同替丁承担一半费用。",
+  },
+];
+
+const ensureAiRecorder = () => {
+  if (aiRecorder || typeof createVoiceRecorder !== "function") return aiRecorder;
+  aiRecorder = createVoiceRecorder({
+    onStart: () => {
+      aiRecording.value = true;
+      aiRecordSeconds.value = 0;
+    },
+    onTick: (sec) => {
+      aiRecordSeconds.value = sec;
+    },
+    onStop: async (tempFilePath) => {
+      aiRecording.value = false;
+      aiGenerating.value = true;
+      aiError.value = "";
+      try {
+        const context = buildAiContext();
+        const result = await api.ai.voiceGenerateCalculator(tempFilePath, context);
+        aiPrompt.value = result.transcript || aiPrompt.value;
+        aiProposal.value = result;
+      } catch (err) {
+        aiError.value = err?.message || "语音生成分账方案失败，请重试";
+      } finally {
+        aiGenerating.value = false;
+      }
+    },
+    onError: (err) => {
+      aiRecording.value = false;
+      uni.showToast({ title: err?.message || "录音失败", icon: "none" });
+    },
+  });
+  return aiRecorder;
+};
+
+const buildAiContext = () => {
+  const hasNamedMembers = form.value.config.members.some((m) => m.name && m.name.trim());
+  if (!calculatorId.value && !hasNamedMembers) return null;
+  return {
+    currentName: form.value.name,
+    currentDescription: form.value.description,
+    currentAvatar: form.value.avatar,
+    currentConfig: form.value.config,
+  };
+};
+
+const startAiVoice = async () => {
+  try {
+    const rec = ensureAiRecorder();
+    if (!rec) {
+      uni.showToast({ title: "当前环境请直接输入文字描述", icon: "none" });
+      return;
+    }
+    await rec.start();
+  } catch (err) {
+    aiRecording.value = false;
+    if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+  }
+};
+
+const stopAiVoice = () => aiRecorder?.stop();
+const cancelAiVoice = () => {
+  aiRecorder?.cancel();
+  aiRecording.value = false;
+};
+
+const generateConfigByText = async () => {
+  if (aiGenerating.value || !aiPrompt.value.trim()) return;
+  aiGenerating.value = true;
+  aiError.value = "";
+  try {
+    const context = buildAiContext() || {};
+    aiProposal.value = await api.ai.generateCalculator({
+      ...context,
+      prompt: aiPrompt.value.trim(),
+    });
+  } catch (err) {
+    aiError.value = err?.message || "生成失败，请补充人员和分法后重试";
+  } finally {
+    aiGenerating.value = false;
+  }
+};
+
+const applyAiProposal = () => {
+  if (!aiProposal.value?.config) return;
+  const proposal = aiProposal.value;
+  presetOverrides.value = new Map();
+  form.value = {
+    ...form.value,
+    name: proposal.name || form.value.name || "AI 分账计算器",
+    description: proposal.description || form.value.description || "",
+    avatar: proposal.avatar || form.value.avatar || "🤖",
+    config: {
+      ...proposal.config,
+      fees: getFeeDefinitions(proposal.config),
+      dayLabels: getDayLabels(proposal.config),
+    },
+  };
+  const sampleFees = {};
+  form.value.config.fees.forEach((f) => { sampleFees[f.key] = 100; });
+  preview.value = { fees: sampleFees, totalDays: 30, ownerDays: 15 };
+  previewRuleIndex.value = 0;
+  aiEntryMode.value = false;
+  aiPanelOpen.value = false;
+  wizardStep.value = 2;
+  uni.showToast({ title: "已应用 AI 方案，可试算后保存", icon: "success" });
+};
+
 onLoad(async (options) => {
+  if (options?.ai === "1" && !options?.id) {
+    aiEntryMode.value = true;
+    aiPanelOpen.value = true;
+  }
   if (!options?.id) return;
   calculatorId.value = options.id;
+  aiEntryMode.value = false;
+  aiPanelOpen.value = false;
   try {
     const calculator = await api.calculator.getById(options.id);
     if (calculator.currentRole !== "OWNER") {
@@ -835,6 +1074,169 @@ onLoad(async (options) => {
   box-sizing: border-box;
   padding: 24rpx 12rpx 80rpx;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
+}
+.ai-builder-card {
+  margin-bottom: 24rpx;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 28rpx;
+  padding: 24rpx;
+  border: 2rpx solid rgba(255, 154, 184, 0.4);
+  box-shadow: 0 8rpx 26rpx rgba(90, 124, 154, 0.1);
+}
+.ai-builder-card.compact {
+  padding: 18rpx 22rpx;
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(255, 154, 184, 0.28);
+  box-shadow: none;
+}
+.switch-manual-row {
+  margin-top: 24rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #eef2f6;
+  text-align: center;
+}
+.switch-manual-link {
+  font-size: 24rpx;
+  color: #5a7c9a;
+  font-weight: 600;
+}
+.ai-builder-head { display: flex; justify-content: space-between; align-items: center; }
+.ai-builder-title-wrap { display: flex; align-items: center; gap: 12rpx; }
+.ai-builder-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #fff;
+  font-size: 22rpx;
+  line-height: 1;
+  font-weight: 700;
+}
+.ai-builder-title { font-size: 30rpx; font-weight: 800; color: #3c5873; }
+.ai-builder-toggle { font-size: 24rpx; color: #5a7c9a; font-weight: 600; }
+.ai-builder-body { margin-top: 18rpx; }
+.ai-builder-hint { display: block; font-size: 24rpx; color: #708c99; line-height: 1.5; margin-bottom: 14rpx; }
+.ai-examples { display: flex; flex-wrap: wrap; gap: 10rpx; margin-bottom: 14rpx; }
+.ai-example-chip {
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: #f1f6fb;
+  color: #4b6884;
+  font-size: 22rpx;
+}
+.ai-prompt-input {
+  width: 100%;
+  height: 150rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 18rpx;
+  background: #f8fafc;
+  border: 1rpx solid #dce7f0;
+  font-size: 26rpx;
+  color: #334e68;
+  line-height: 1.5;
+}
+.ai-action-row { display: flex; gap: 14rpx; margin-top: 16rpx; align-items: center; }
+.ai-voice-btn {
+  flex: 1;
+  height: 78rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #6fa8dc 0%, #8fc5e8 100%);
+  color: #fff;
+  font-size: 26rpx;
+  line-height: 1;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+}
+.ai-voice-btn.recording { background: linear-gradient(135deg, #e04877 0%, #ff6b9d 100%); }
+.ai-gen-btn {
+  margin: 0;
+  width: 210rpx;
+  height: 78rpx;
+  line-height: 78rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 700;
+  border: none;
+}
+.ai-gen-btn::after { border: none; }
+.ai-proposal-box {
+  margin-top: 20rpx;
+  padding: 20rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #fff7fa 0%, #f4faff 100%);
+  border: 1rpx solid #ffd4e3;
+}
+.ai-proposal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10rpx; }
+.ai-proposal-name { font-size: 30rpx; font-weight: 800; color: #334e68; }
+.ai-proposal-tag { font-size: 20rpx; padding: 4rpx 12rpx; border-radius: 999rpx; background: #e8faf2; color: #168659; font-weight: 700; }
+.ai-proposal-explain { display: block; font-size: 25rpx; color: #4b6884; line-height: 1.55; margin-bottom: 12rpx; }
+.ai-proposal-meta { display: flex; flex-wrap: wrap; gap: 10rpx; margin-bottom: 12rpx; }
+.ai-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 22rpx;
+  line-height: 1;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  color: #5a7c9a;
+}
+.ai-sample-box {
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 14rpx;
+  padding: 14rpx 16rpx;
+  margin-bottom: 16rpx;
+}
+.ai-sample-title { display: block; font-size: 22rpx; color: #7a93aa; margin-bottom: 8rpx; }
+.ai-sample-row { display: flex; justify-content: space-between; font-size: 24rpx; color: #334e68; padding: 4rpx 0; }
+.ai-sample-val { font-weight: 700; color: #ff5c8d; }
+.ai-apply-btn {
+  width: 100%;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 700;
+  border: none;
+}
+.ai-apply-btn::after { border: none; }
+.ai-inline-disclaimer {
+  display: block;
+  margin-top: 12rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #829ab1;
+}
+.ai-page-disclaimer {
+  padding: 24rpx 16rpx 8rpx;
+  text-align: center;
+}
+.ai-page-disclaimer-text {
+  font-size: 22rpx;
+  color: #7a93aa;
+}
+.preset-icon-box {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 16rpx;
+  background: #f1f6fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12rpx;
+}
+.preset-icon-box.selected {
+  background: #fff0f6;
 }
 .form-container {
   background: rgba(255, 255, 255, 0.3);

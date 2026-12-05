@@ -7,11 +7,12 @@
     <view class="filter-container">
       <view class="filter-row">
         <view class="filter-item" @tap="showDatePicker">
-          <text class="filter-label">📅</text>
+          <AppIcon name="calendar" color="#5a7c9a" :size="28" />
           <text class="filter-value">{{ dateRangeText }}</text>
         </view>
         <view class="filter-btn statistics-btn" @tap="navigateToStatistics">
-          <text class="btn-text">📊 统计</text>
+          <AppIcon name="chart-bar" color="#5a7c9a" :size="26" />
+          <text class="btn-text">统计</text>
         </view>
         <view class="filter-action" @tap="resetFilter">
           <uni-icons
@@ -65,7 +66,9 @@
 
       <!-- 空状态 -->
       <view v-if="!loading && billList.length === 0" class="empty-state">
-        <text class="empty-icon">📋</text>
+        <view class="empty-icon-circle">
+          <AppIcon name="file-text" color="#ff6b9d" :size="56" />
+        </view>
         <text class="empty-text">{{ loadError || "暂无账单数据" }}</text>
       </view>
 
@@ -169,6 +172,7 @@ import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import { getBillFees } from "@/utils/formula.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
 // 滑动操作选项
 const swipeOptions = ref([
   {
@@ -850,5 +854,21 @@ onMounted(() => {
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
   color: #fff;
   box-shadow: 0 8rpx 30rpx rgba(168, 237, 234, 0.3);
+}
+.statistics-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+}
+.empty-icon-circle {
+  width: 112rpx;
+  height: 112rpx;
+  margin: 0 auto 20rpx;
+  border-radius: 30rpx;
+  background: rgba(255, 255, 255, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

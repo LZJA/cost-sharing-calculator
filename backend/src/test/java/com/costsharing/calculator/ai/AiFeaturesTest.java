@@ -1,0 +1,193 @@
+package com.costsharing.calculator.ai;
+
+import com.costsharing.calculator.auth.WechatIdentity;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:aitest;MODE=MySQL;DB_CLOSE_DELAY=-1;NON_KEYWORDS=year,month",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.sql.init.mode=never",
+        "logging.level.org.hibernate.SQL=WARN",
+        "spring.jpa.show-sql=false"
+})
+@AutoConfigureMockMvc
+@Transactional
+class AiFeaturesTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @MockBean WechatIdentity wechat;
+    @MockBean AiGateway aiGateway;
+
+    String token;
+
+    @BeforeEach
+    void setup() throws Exception {
+        when(wechat.exchange(anyString())).thenAnswer(i -> "openid-" + i.getArgument(0));
+        String code = "ai-user-" + UUID.randomUUID();
+        String body = mvc.perform(post("/auth/login")
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("code", code))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        token = "Bearer " + json.readTree(body).path("data").path("token").asText();
+    }
+
+    @Test
+    void voiceLedgerParseRunsAliyunAsrThenDeepSeekAndReturnsMultiEntryDrafts() throws Exception {
+        when(aiGateway.transcribeAudio(any(byte[].class), anyString()))
+                .thenReturn("今天早上喝咖啡28块，中午和同事吃火锅260");
+        when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
+                .thenReturn("""
+                        {
+                          "summary": "已识别 2 笔支出，合计 288.00 元",
+                          "entries": [
+                            {
+                              "type": "EXPENSE",
+                              "amount": 28,
+                              "categoryKey": "drink",
+                              "title": "早上喝咖啡",
+                              "note": "",
+                              "entryDate": "2026-12-05",
+                              "paymentMethod": "微信支付"
+                            },
+                            {
+                              "type": "EXPENSE",
+                              "amount": 260,
+                              "categoryKey": "dining",
+                              "title": "和同事吃火锅",
+                              "note": "同事聚餐",
+                              "entryDate": "2026-12-05",
+                              "paymentMethod": "微信支付"
+                            }
+                          ]
+                        }
+                        """);
+
+        MockMultipartFile audio = new MockMultipartFile("file", "record.mp3", "audio/mpeg", "fake-mp3".getBytes());
+        mvc.perform(multipart("/ai/ledger/voice-parse")
+                        .file(audio)
+                        .param("referenceDate", "2026-12-05")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.transcript").value("今天早上喝咖啡28块，中午和同事吃火锅260"))
+                .andExpect(jsonPath("$.data.entries.length()").value(2))
+                .andExpect(jsonPath("$.data.entries[0].categoryKey").value("drink"))
+                .andExpect(jsonPath("$.data.entries[0].sourceType").value("VOICE"))
+                .andExpect(jsonPath("$.data.entries[1].amount").value(260.0));
+    }
+
+    @Test
+    void aiCalculatorGenerateAutoRepairsInvalidConfigAndReturnsSamplePreview() throws Exception {
+        // 首次返回故意漏掉余款分摊（partial=true 但没有 remainder 步骤），触发后端校验与自动修复
+        String invalidFirst = """
+                {
+                  "name": "合租水电",
+                  "description": "按入住天数分摊",
+                  "avatar": "🏠",
+                  "explanation": "房主按天数均摊",
+                  "config": {
+                    "fees": [{"key": "water", "name": "水费", "emoji": "💧"}],
+                    "members": [
+                      {"key": "owner", "name": "房主", "emoji": "👤"},
+                      {"key": "a", "name": "小谢", "emoji": "🌸"},
+                      {"key": "b", "name": "大头", "emoji": "🌻"}
+                    ],
+                    "useStayDays": true,
+                    "dayLabels": {"total": "月份总天数", "counted": "入住天数"},
+                    "rules": [
+                      {
+                        "name": "默认分账",
+                        "steps": [
+                          {
+                            "type": "share",
+                            "allocationMode": "days",
+                            "source": "total",
+                            "sources": ["total"],
+                            "partial": true,
+                            "shares": [{"member": "owner", "weight": 1, "basis": "days/totalDays/memberCount"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+                """;
+        String validRepaired = """
+                {
+                  "name": "合租水电",
+                  "description": "房主按入住天数均摊，其余两人平分",
+                  "avatar": "🏠",
+                  "explanation": "房主先按入住天数占比均摊承担一部分，剩下的费用由小谢和大头平均分担。",
+                  "config": {
+                    "fees": [{"key": "water", "name": "水费", "emoji": "💧"}],
+                    "members": [
+                      {"key": "owner", "name": "房主", "emoji": "👤"},
+                      {"key": "a", "name": "小谢", "emoji": "🌸"},
+                      {"key": "b", "name": "大头", "emoji": "🌻"}
+                    ],
+                    "useStayDays": true,
+                    "dayLabels": {"total": "月份总天数", "counted": "入住天数"},
+                    "rules": [
+                      {
+                        "name": "默认分账",
+                        "steps": [
+                          {
+                            "type": "share",
+                            "allocationMode": "days",
+                            "source": "total",
+                            "sources": ["total"],
+                            "partial": true,
+                            "shares": [{"member": "owner", "weight": 1, "basis": "days/totalDays/memberCount"}]
+                          },
+                          {
+                            "type": "share",
+                            "allocationMode": "equal",
+                            "source": "remainder:total",
+                            "sources": ["remainder:total"],
+                            "partial": false,
+                            "shares": [{"member": "a", "weight": 1}, {"member": "b", "weight": 1}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+                """;
+
+        when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
+                .thenReturn(invalidFirst, validRepaired);
+
+        mvc.perform(post("/ai/calculator/generate")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("{\"prompt\":\"合租水电，房主小谢大头3人，房主按入住天数均摊，剩下的两人平分\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("合租水电"))
+                .andExpect(jsonPath("$.data.config.rules[0].steps.length()").value(2))
+                .andExpect(jsonPath("$.data.samplePreview.shares.length()").value(3));
+    }
+}

@@ -10,36 +10,47 @@
     </view>
 
     <view class="form-container">
+      <view v-if="ledgerBanner" class="ledger-banner">
+        <view class="ledger-banner-row">
+          <AppIcon name="sparkles" color="#d64580" :size="26" />
+          <text class="ledger-banner-title">{{ ledgerBanner }}</text>
+        </view>
+        <text v-if="ledgerMappingHint" class="ledger-banner-sub">{{ ledgerMappingHint }}</text>
+      </view>
       <view class="bill-guide"><text class="bill-guide-title">填金额 → 看结果 → 确认保存</text><text>查看结果不会记账，保存后才会出现在账单列表中。</text></view>
       <view class="form-group">
-        <text class="label">📆 年份</text>
+        <text class="label">年份</text>
         <picker mode="selector" :range="yearOptions" :value="yearIndex" @change="onYearChange">
           <view class="picker"><text class="picker-label">{{ form.year ? `${form.year}年` : "请选择年份" }}</text><text class="iconfont icon-a-icon-down picker-arrow"></text></view>
         </picker>
       </view>
       <view class="form-group">
-        <text class="label">📅 月份</text>
+        <text class="label">月份</text>
         <picker mode="selector" :range="monthOptions" :value="monthIndex" @change="onMonthChange">
           <view class="picker"><text class="picker-label">{{ form.month ? `${form.month}月` : "请选择月份" }}</text><text class="iconfont icon-a-icon-down picker-arrow"></text></view>
         </picker>
       </view>
 
       <view v-if="config.useStayDays" class="form-group">
-        <text class="label">📆 {{ dayLabels.total }}</text>
+        <text class="label">{{ dayLabels.total }}</text>
         <input v-model.number="form.totalDays" type="number" class="input" placeholder="例如：30" />
       </view>
       <view v-if="config.useStayDays" class="form-group">
-        <text class="label">📅 {{ dayLabels.counted }}</text>
+        <text class="label">{{ dayLabels.counted }}</text>
         <input v-model.number="form.ownerDays" type="number" class="input" placeholder="0" />
       </view>
 
       <view v-for="fee in feeDefinitions" :key="fee.key" class="form-group">
-        <text class="label">{{ fee.emoji || '💰' }} {{ fee.name }}（元）</text>
+        <view class="label-row">
+          <text v-if="fee.emoji" class="fee-logo">{{ fee.emoji }}</text>
+          <AppIcon v-else name="coins" color="#5a7c9a" :size="26" />
+          <text class="label">{{ fee.name }}（元）</text>
+        </view>
         <input v-model="form.fees[fee.key]" type="digit" class="input" placeholder="0.00" />
       </view>
 
       <view v-if="config.rules.length > 1" class="form-group">
-        <text class="label">📐 这次使用哪套分配方案？</text>
+        <text class="label">这次使用哪套分配方案？</text>
         <picker mode="selector" :range="ruleNames" :value="ruleIndex" @change="onRuleChange">
           <view class="picker"><text class="picker-label">{{ ruleNames[ruleIndex] || "请选择规则" }}</text><text class="iconfont icon-a-icon-down picker-arrow"></text></view>
         </picker>
@@ -53,11 +64,17 @@
 
       <view v-if="showResult" class="result">
         <view class="result-header">
-          <text class="result-title">💰 费用分摊结果</text>
+          <view class="result-title-row">
+            <AppIcon name="coins" color="#ff6b9d" :size="36" />
+            <text class="result-title">费用分摊结果</text>
+          </view>
           <text class="save-status" :class="{ saved: hasSaved }">{{ hasSaved ? '✓ 账单已保存' : '预览结果 · 尚未保存' }}</text>
         </view>
         <view class="result-item">
-          <text class="result-label">💵 总费用</text>
+          <view class="result-label-row">
+            <AppIcon name="wallet" color="#5a7c9a" :size="28" />
+            <text class="result-label">总费用</text>
+          </view>
           <text class="result-value">{{ totalAmount.toFixed(2) }} 元</text>
         </view>
         <view v-for="share in shares" :key="share.key" class="result-item">
@@ -80,9 +97,11 @@ import { computed, ref, watch } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import api from "@/api/costSharingApi.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels } from "@/utils/formula.js";
+import { consumePendingSplitTransfer } from "@/utils/ledger.js";
 
 const calculator = ref({});
 const config = computed(() => calculator.value.config || { fees: [], members: [], rules: [], useStayDays: false });
@@ -113,6 +132,9 @@ const previewRequest = ref(null);
 const showResult = ref(false);
 const errorMessage = ref("");
 const sharePosterRef = ref(null);
+const ledgerBanner = ref("");
+const ledgerMappingHint = ref("");
+const linkedLedgerEntryIds = ref([]);
 
 const ruleNames = computed(() => config.value.rules.map((rule) => rule.name));
 const totalAmount = computed(() => Number(resultBill.value?.totalAmount || 0));
@@ -188,6 +210,16 @@ const saveBill = async () => {
   const version = inputVersion;
   try {
     const bill = await api.bill.save(previewRequest.value);
+    if (linkedLedgerEntryIds.value.length && api.ledger?.linkBill) {
+      const entryIds = [...linkedLedgerEntryIds.value];
+      linkedLedgerEntryIds.value = [];
+      api.ledger.linkBill({
+        entryIds,
+        billId: bill.id,
+        calculatorId: calculator.value.id,
+        calculatorName: calculator.value.name || "",
+      }).catch((err) => console.error("关联记账簿失败", err));
+    }
     if (version === inputVersion) {
       resultBill.value = bill;
       hasSaved.value = true;
@@ -216,12 +248,38 @@ const generatePoster = () => {
 };
 
 const requestedId = ref("");
+const fromLedger = ref(false);
+const ledgerPrefillApplied = ref(false);
 const refreshing = ref(false);
+const applyLedgerTransfer = () => {
+  if (!fromLedger.value || ledgerPrefillApplied.value || typeof consumePendingSplitTransfer !== "function") return;
+  const payload = consumePendingSplitTransfer(requestedId.value);
+  if (!payload) return;
+  ledgerPrefillApplied.value = true;
+  if (payload.year) {
+    const yIdx = currentYear - Number(payload.year);
+    if (yIdx >= 0 && yIdx < yearOptions.length) {
+      yearIndex.value = yIdx;
+      form.value.year = Number(payload.year);
+    }
+  }
+  if (payload.month && payload.month >= 1 && payload.month <= 12) {
+    monthIndex.value = Number(payload.month) - 1;
+    form.value.month = Number(payload.month);
+  }
+  if (payload.fees && typeof payload.fees === "object") {
+    form.value.fees = { ...form.value.fees, ...payload.fees };
+  }
+  linkedLedgerEntryIds.value = Array.isArray(payload.entryIds) ? payload.entryIds : [];
+  ledgerBanner.value = payload.summary || "已从记账簿自动带入金额";
+  ledgerMappingHint.value = payload.matchedDetails?.length ? `自动匹配：${payload.matchedDetails.join("；")}（可手动微调）` : "";
+};
 const refreshCalculator = async () => {
   if (!requestedId.value || refreshing.value) return;
   refreshing.value = true;
   try {
     calculator.value = await api.calculator.getById(requestedId.value);
+    applyLedgerTransfer();
   } catch (error) {
     calculator.value = {};
     resultBill.value = null;
@@ -230,7 +288,11 @@ const refreshCalculator = async () => {
     console.error("加载计算器失败", error);
   } finally { refreshing.value = false; }
 };
-onLoad((options) => { requestedId.value = options?.id || ""; refreshCalculator(); });
+onLoad((options) => {
+  requestedId.value = options?.id || "";
+  fromLedger.value = options?.fromLedger === "1";
+  refreshCalculator();
+});
 onShow(() => { refreshCalculator(); });
 </script>
 
@@ -330,6 +392,9 @@ onShow(() => { refreshCalculator(); });
   color: #5a7c9a;
 }
 .bill-guide { color: #7894a4; font-size: 24rpx; line-height: 1.6; margin-bottom: 32rpx; padding: 22rpx; background: rgba(255,255,255,.6); border-radius: 20rpx; }
+.ledger-banner { margin-bottom: 24rpx; padding: 20rpx 22rpx; border-radius: 20rpx; background: linear-gradient(135deg, rgba(255, 240, 246, 0.92) 0%, rgba(236, 250, 255, 0.92) 100%); border: 1rpx solid rgba(255, 154, 184, 0.45); }
+.ledger-banner-title { display: block; font-size: 26rpx; font-weight: 700; color: #d64580; }
+.ledger-banner-sub { display: block; margin-top: 6rpx; font-size: 22rpx; color: #5a7c9a; line-height: 1.45; }
 .bill-guide-title { display: block; color: #4b7488; font-size: 28rpx; font-weight: 600; margin-bottom: 8rpx; }
 .save-status { display: block; text-align: center; color: #ab8c64; font-size: 24rpx; margin: -12rpx 0 20rpx; }
 .save-status.saved { color: #568e80; }
@@ -340,5 +405,38 @@ onShow(() => { refreshCalculator(); });
 .toolbar-actions { display: flex; gap: 16rpx; }
 .toolbar-button { margin: 0; padding: 0 22rpx; line-height: 64rpx; border-radius: 16rpx; background: #f5f9fa; color: #4a7485; font-size: 25rpx; }
 .toolbar-button::after { border: none; }
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 16rpx;
+}
+.label-row .label {
+  margin-bottom: 0;
+}
+.fee-logo {
+  font-size: 28rpx;
+  line-height: 1;
+}
+.ledger-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.result-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  margin-bottom: 24rpx;
+}
+.result-title-row .result-title {
+  margin-bottom: 0;
+}
+.result-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
 .bills-button { background: #e4f2f0; color: #386d6c; font-weight: 600; }
 </style>

@@ -42,6 +42,7 @@ page {
 
 /* 重置样式 - 微信小程序兼容 */
 view,
+scroll-view,
 text,
 button,
 input,

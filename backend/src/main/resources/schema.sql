@@ -124,6 +124,34 @@ CREATE TABLE IF NOT EXISTS bills (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通用账单';
 
 -- ============================================
+-- 个人 AI 语音记账簿流水表
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    account_id BIGINT NOT NULL COMMENT '所属账号ID',
+    type VARCHAR(16) NOT NULL DEFAULT 'EXPENSE' COMMENT '类型：EXPENSE 支出 / INCOME 收入',
+    amount DECIMAL(10, 2) NOT NULL COMMENT '金额',
+    category_key VARCHAR(40) NOT NULL COMMENT '分类标识',
+    category_name VARCHAR(40) NOT NULL COMMENT '分类名称',
+    category_emoji VARCHAR(16) NOT NULL DEFAULT '📝' COMMENT '分类图标',
+    title VARCHAR(100) NOT NULL COMMENT '消费/收入摘要标题',
+    note VARCHAR(300) COMMENT '补充备注',
+    entry_date DATE NOT NULL COMMENT '记账日期',
+    year INT NOT NULL COMMENT '年份',
+    month INT NOT NULL COMMENT '月份 (1-12)',
+    payment_method VARCHAR(32) NOT NULL DEFAULT '微信支付' COMMENT '支付方式',
+    source_type VARCHAR(16) NOT NULL DEFAULT 'MANUAL' COMMENT '来源：VOICE / TEXT / MANUAL',
+    raw_input VARCHAR(500) COMMENT '原始口述或文本输入',
+    linked_bill_id BIGINT COMMENT '关联分账账单ID',
+    linked_calculator_id BIGINT COMMENT '关联分账计算器ID',
+    linked_calculator_name VARCHAR(100) COMMENT '关联分账计算器名称',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_ledger_account_month (account_id, year, month),
+    INDEX idx_ledger_account_date (account_id, entry_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='个人AI语音记账簿流水';
+
+-- ============================================
 -- 查询语句示例
 -- ============================================
 

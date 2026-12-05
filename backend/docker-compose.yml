@@ -52,6 +52,13 @@ services:
       # 微信身份与历史计算器归属；真实值从部署环境读取
       WECHAT_APP_ID: ${WECHAT_APP_ID:-}
       WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      # AI 与语音转文字服务（与 high-eq-project 同源配置）
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_API_URL: ${DEEPSEEK_API_URL:-https://api.deepseek.com/v1}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_API_URL: ${QWEN_API_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      QWEN_ASR_MODEL: ${QWEN_ASR_MODEL:-qwen3-asr-flash}
       # JVM 参数
       JAVA_OPTS: -Xmx512m -Xms256m
     ports:

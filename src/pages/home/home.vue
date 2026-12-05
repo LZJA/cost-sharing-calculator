@@ -6,17 +6,55 @@
     <!-- 头部 -->
     <view class="header">
       <text class="header-title">分账计算器</text>
-      <!-- <view class="header-actions">
-        <view class="icon-btn" @click="handleSettings">
-          <text class="icon">⚙️</text>
-        </view>
-      </view> -->
     </view>
 
-    <view class="account-bar"><text>我的与同伴共享的计算器</text><view class="account-link" @tap="openAccount"><text class="account-link-text">我的账号</text><text class="iconfont icon-a-icon-right account-arrow"></text></view></view>
+    <!-- 顶部工具栏：右侧放分账报表与我的账号 -->
+    <view class="account-bar">
+      <text class="account-subtitle">快速新建</text>
+      <view class="bar-links">
+        <view class="bar-pill report-pill" @tap="navigateToStatistics">
+          <AppIcon name="chart-bar" color="#ff6b9d" :size="26" />
+          <text class="bar-pill-text">分账报表</text>
+        </view>
+        <view class="account-link" @tap="openAccount">
+          <text class="account-link-text">我的账号</text>
+          <text class="iconfont icon-a-icon-right account-arrow"></text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 顶部双列紧凑新建区（首屏一跳直达，不埋在长列表底部） -->
+    <view class="quick-create-grid">
+      <view class="quick-tile ai-tile" @click="createCalculatorWithAi">
+        <view class="tile-badge">AI</view>
+        <view class="tile-icon ai-tile-icon">
+          <AppIcon name="sparkles" color="#ffffff" :size="34" />
+        </view>
+        <view class="tile-copy">
+          <text class="tile-title">AI 口述新建</text>
+          <text class="tile-desc">说一句话自动配规则</text>
+        </view>
+      </view>
+
+      <view class="quick-tile manual-tile" @click="createCalculator">
+        <view class="tile-icon manual-tile-icon">
+          <AppIcon name="plus" color="#5a7c9a" :size="34" :stroke-width="2.4" />
+        </view>
+        <view class="tile-copy">
+          <text class="tile-title">手动新建</text>
+          <text class="tile-desc">自定义人员与分法</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="section-heading">
+      <text class="section-title">我的计算器 <text class="section-sub">（含同伴共享）</text></text>
+      <text v-if="loaded" class="section-count">{{ calculators.length }} 个</text>
+    </view>
+
     <view v-if="loadError" class="account-error" @tap="loadCardData">{{ loadError }} · 点击重试</view>
-    <view v-else-if="loaded && !calculators.length" class="empty-calculators">还没有计算器，创建一个或从同伴的邀请卡片加入。</view>
-    <!-- 卡片列表 -->
+    <view v-else-if="loaded && !calculators.length" class="empty-calculators">还没有计算器，点击上方「AI 口述新建」或「手动新建」，也可以从同伴的邀请卡片加入。</view>
+    <!-- 纯粹的计算器卡片列表 -->
     <view class="cards-container">
       <view
         v-for="calculator in calculators"
@@ -46,42 +84,33 @@
           <text class="role-label">{{ calculator.currentRole === 'OWNER' ? '我创建的' : '同伴共享' }}</text>
         </view>
         <view v-if="calculator.currentRole === 'OWNER'" class="card-footer">
-          <view class="card-action-icon" @tap.stop="editCalculator(calculator)">
-            <text>✏️</text>
+          <view class="card-action-pill" @tap.stop="editCalculator(calculator)">
+            <AppIcon
+              name="edit"
+              :color="calculator.background && calculator.enableBackground ? '#ffffff' : '#5a7c9a'"
+              :size="26"
+            />
+            <text class="card-action-label">编辑</text>
           </view>
-          <view class="card-action-icon" @tap.stop="editBackground(calculator.id)">
-            <text>🎨</text>
+          <view class="card-action-pill" @tap.stop="editBackground(calculator.id)">
+            <AppIcon
+              name="image"
+              :color="calculator.background && calculator.enableBackground ? '#ffffff' : '#5a7c9a'"
+              :size="26"
+            />
+            <text class="card-action-label">换背景</text>
           </view>
-        </view>
-      </view>
-
-      <view class="card add-card" @click="createCalculator">
-        <view class="card-content">
-          <text class="card-title">＋ 新增分账计算器</text>
-          <text class="card-balance">自己定人员和分账规则</text>
-        </view>
-      </view>
-
-      <!-- 统计分析 -->
-      <view class="card statistics-card" @click="navigateToStatistics">
-        <view class="card-header">
-          <view class="card-avatars">
-            <view class="avatar statistics-avatar">📊</view>
-          </view>
-        </view>
-        <view class="card-content">
-          <text class="card-title">统计分析</text>
-          <text class="card-balance">可视化查看账单趋势</text>
-        </view>
-        <view class="card-badge">
-          <text class="badge-text">NEW</text>
         </view>
       </view>
     </view>
 
     <!-- 底部提示 -->
     <view class="footer-tip">
-      <text class="tip-text">💡 选择计算器开始分账</text>
+      <view class="tip-row">
+        <AppIcon name="lightbulb" color="#7c95aa" :size="28" />
+        <text class="tip-text">选择计算器开始分账</text>
+      </view>
+      <text class="ai-disclaimer-note">AI 辅助生成的方案内容由AI生成，仅供参考</text>
     </view>
 
   </view>
@@ -91,6 +120,7 @@
 import { ref, onMounted, getCurrentInstance } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import {
   uploadImageWithCompress,
   deleteFromCloud,
@@ -117,6 +147,10 @@ const openCalculator = (calculator) => {
 
 const createCalculator = () => {
   uni.navigateTo({ url: "/pages/calculator/edit" });
+};
+
+const createCalculatorWithAi = () => {
+  uni.navigateTo({ url: "/pages/calculator/edit?ai=1" });
 };
 
 const editCalculator = (calculator) => {
@@ -346,7 +380,7 @@ defineExpose({
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 32rpx 0 48rpx;
+  padding: 20rpx 0 18rpx;
 }
 
 .header-title {
@@ -455,6 +489,28 @@ defineExpose({
   position: relative;
   overflow: hidden;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ai-create-card {
+  border: 2rpx solid rgba(255, 138, 174, 0.55);
+  background: linear-gradient(135deg, rgba(255, 240, 246, 0.72) 0%, rgba(240, 250, 255, 0.72) 100%);
+}
+
+.ai-avatar {
+  background: linear-gradient(135deg, #ff7eb3 0%, #8fc5e8 100%);
+}
+
+.add-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.tip-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
 }
 
 .add-card {
@@ -871,15 +927,31 @@ defineExpose({
   );
 }
 
-.card-action-icon {
-  width: 60rpx;
-  height: 60rpx;
-  display: flex;
+.card-action-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: 32rpx;
+  gap: 8rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1rpx solid rgba(90, 124, 154, 0.16);
   transition: all 0.2s ease;
-  position: relative;
+}
+.card-action-pill:active {
+  transform: scale(0.96);
+}
+.card-action-label {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #5a7c9a;
+  line-height: 1;
+}
+.card.has-bg .card-action-pill {
+  background: rgba(15, 23, 42, 0.28);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.card.has-bg .card-action-label {
+  color: #ffffff;
 }
 
 .card-action-icon:hover {
@@ -893,6 +965,13 @@ defineExpose({
 .footer-tip {
   text-align: center;
   padding: 32rpx 0;
+}
+
+.ai-disclaimer-note {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #7c95aa;
 }
 
 .tip-text {
@@ -959,10 +1038,88 @@ defineExpose({
     transparent 100%
   );
 }
-.account-bar { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; padding: 0 32rpx 28rpx; font-size: 25rpx; color: #6c8795; }
-.account-link { display: flex; align-items: center; justify-content: center; gap: 2rpx; flex-shrink: 0; height: 52rpx; color: #3b7379; background: rgba(255, 255, 255, 0.72); border: 1rpx solid rgba(59, 115, 121, 0.28); border-radius: 999rpx; padding: 0 14rpx 0 22rpx; }
-.account-link-text { font-size: 25rpx; line-height: 1; }
-.account-arrow { display: flex; align-items: center; justify-content: center; width: 32rpx; height: 32rpx; font-size: 30rpx; line-height: 1; transform: translateY(-3rpx); }
-.empty-calculators, .account-error { margin: 0 32rpx 28rpx; padding: 28rpx; border-radius: 20rpx; background: rgba(255,255,255,.65); color: #64818d; line-height: 1.7; font-size: 27rpx; }
+.account-bar { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; padding: 0 4rpx 22rpx; font-size: 25rpx; color: #6c8795; }
+.account-subtitle { font-size: 25rpx; color: #6c8795; }
+.bar-links { display: flex; align-items: center; gap: 12rpx; flex-shrink: 0; }
+.bar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  height: 54rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1rpx solid rgba(255, 107, 157, 0.28);
+}
+.bar-pill-text { font-size: 24rpx; color: #d64580; font-weight: 600; line-height: 1; }
+.account-link { display: flex; align-items: center; justify-content: center; gap: 2rpx; flex-shrink: 0; height: 54rpx; color: #3b7379; background: rgba(255, 255, 255, 0.72); border: 1rpx solid rgba(59, 115, 121, 0.28); border-radius: 999rpx; padding: 0 14rpx 0 22rpx; }
+.account-link-text { font-size: 24rpx; line-height: 1; }
+.account-arrow { display: flex; align-items: center; justify-content: center; width: 30rpx; height: 30rpx; font-size: 28rpx; line-height: 1; transform: translateY(-2rpx); }
+
+.quick-create-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18rpx;
+  margin-bottom: 30rpx;
+}
+.quick-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 24rpx 22rpx;
+  border-radius: 26rpx;
+  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.08);
+}
+.ai-tile {
+  background: linear-gradient(135deg, rgba(255, 245, 249, 0.92) 0%, rgba(242, 250, 255, 0.92) 100%);
+  border: 1.5rpx solid rgba(255, 138, 174, 0.45);
+}
+.manual-tile {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5rpx solid rgba(255, 255, 255, 0.9);
+}
+.tile-badge {
+  position: absolute;
+  top: 12rpx;
+  right: 14rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
+  color: #fff;
+  font-size: 18rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.tile-icon {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ai-tile-icon {
+  background: linear-gradient(135deg, #ff7eb3 0%, #8fc5e8 100%);
+  box-shadow: 0 6rpx 16rpx rgba(255, 126, 179, 0.26);
+}
+.manual-tile-icon {
+  background: #edf5fb;
+}
+.tile-copy { flex: 1; min-width: 0; }
+.tile-title { display: block; font-size: 28rpx; font-weight: 700; color: #3c5873; line-height: 1.3; }
+.tile-desc { display: block; margin-top: 6rpx; font-size: 21rpx; color: #7a93aa; line-height: 1.3; }
+
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 6rpx 18rpx;
+}
+.section-title { font-size: 28rpx; font-weight: 700; color: #4b6884; }
+.section-sub { font-size: 23rpx; font-weight: 400; color: #7a93aa; }
+.section-count { font-size: 23rpx; color: #7a93aa; }
+.empty-calculators, .account-error { margin: 0 0 28rpx; padding: 28rpx; border-radius: 24rpx; background: rgba(255,255,255,.72); color: #64818d; line-height: 1.7; font-size: 26rpx; }
 .role-label { display: block; font-size: 22rpx; color: #597d82; margin-top: 14rpx; }
 </style>

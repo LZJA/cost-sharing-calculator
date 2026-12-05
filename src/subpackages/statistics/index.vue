@@ -19,7 +19,7 @@
     <!-- 筛选面板 -->
     <view class="filter-panel" @tap="showDatePickerModal = true">
       <view class="filter-content">
-        <text class="filter-icon">📅</text>
+        <AppIcon name="calendar" color="#5a7c9a" :size="30" />
         <text class="filter-text">{{ dateRangeText }}</text>
         <text class="iconfont icon-a-icon-down filter-arrow"></text>
       </view>
@@ -32,7 +32,9 @@
 
     <!-- 空状态 -->
     <view v-else-if="!loading && !hasData" class="empty-state">
-      <text class="empty-icon">📊</text>
+      <view class="empty-icon-circle">
+        <AppIcon name="chart-bar" color="#ff6b9d" :size="60" />
+      </view>
       <text class="empty-text">暂无数据</text>
       <text class="empty-hint">请先添加账单记录</text>
     </view>
@@ -57,14 +59,20 @@
 
       <view class="metrics-container">
         <view class="metric-card">
-          <text class="metric-label">📈 最高月份</text>
+          <view class="metric-label-row">
+            <AppIcon name="trending-up" color="#ff6b9d" :size="26" />
+            <text class="metric-label">最高月份</text>
+          </view>
           <text class="metric-value-small">{{ metrics.maxMonth.month }}</text>
           <text class="metric-sub"
             >¥{{ formatAmount(metrics.maxMonth.amount) }}</text
           >
         </view>
         <view class="metric-card">
-          <text class="metric-label">📉 最低月份</text>
+          <view class="metric-label-row">
+            <AppIcon name="trending-down" color="#4cc9a0" :size="26" />
+            <text class="metric-label">最低月份</text>
+          </view>
           <text class="metric-value-small">{{ metrics.minMonth.month }}</text>
           <text class="metric-sub"
             >¥{{ formatAmount(metrics.minMonth.amount) }}</text
@@ -75,7 +83,9 @@
       <!-- 同比分析 -->
       <view class="comparison-container">
         <view class="comparison-card-new">
-          <view class="comparison-icon">📅</view>
+          <view class="comparison-icon">
+            <AppIcon name="calendar" color="#5a7c9a" :size="36" />
+          </view>
           <view class="comparison-content">
             <text class="comparison-label-new">同比去年</text>
             <text
@@ -101,7 +111,10 @@
 
       <!-- 分摊费用统计 -->
       <view class="split-container">
-        <text class="section-title">💰 分摊费用统计</text>
+        <view class="section-title-row">
+          <AppIcon name="coins" color="#5a7c9a" :size="30" />
+          <text class="section-title">分摊费用统计</text>
+        </view>
         <view class="split-list">
           <view
             v-for="(item, index) in splitStatistics"
@@ -125,7 +138,10 @@
 
       <!-- 费用类型占比 -->
       <view class="distribution-container">
-        <text class="section-title">📊 费用类型占比</text>
+        <view class="section-title-row">
+          <AppIcon name="pie-chart" color="#5a7c9a" :size="30" />
+          <text class="section-title">费用类型占比</text>
+        </view>
         <view class="distribution-list">
           <view
             v-for="(item, index) in costDistribution"
@@ -190,7 +206,8 @@
 
     <!-- 底部分享按钮 -->
     <view class="bottom-share-btn" @click="showShareMenu">
-      <text class="share-btn-text">📊 生成统计报告</text>
+      <AppIcon name="chart-bar" color="#ffffff" :size="30" />
+      <text class="share-btn-text">生成统计报告</text>
     </view>
 
     <!-- 统计报告分享弹窗 -->
@@ -289,6 +306,7 @@
 <script setup>
 import { ref, computed, onMounted, getCurrentInstance } from "vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import EChartsLine from "./components/EChartsLine.vue";
 import EChartsBar from "./components/EChartsBar.vue";
 import EChartsPie from "./components/EChartsPie.vue";
@@ -1152,5 +1170,41 @@ defineExpose({
 
 .share-btn-text:active {
   opacity: 0.8;
+}
+.empty-icon-circle {
+  width: 120rpx;
+  height: 120rpx;
+  margin-bottom: 24rpx;
+  border-radius: 32rpx;
+  background: rgba(255, 255, 255, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.1);
+}
+.metric-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin-bottom: 12rpx;
+}
+.metric-label-row .metric-label {
+  margin-bottom: 0;
+}
+.section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 24rpx;
+}
+.section-title-row .section-title {
+  margin-bottom: 0;
+}
+.bottom-share-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
 }
 </style>

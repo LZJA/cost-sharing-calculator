@@ -23,10 +23,28 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
     open-in-view: false
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
 server:
   port: 8080
   servlet:
     context-path: /api
+
+# AI 服务配置（与 high-eq-project 保持一致，全部通过环境变量注入）
+ai:
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY:}
+    api-url: ${DEEPSEEK_API_URL:https://api.deepseek.com/v1}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:45}
+  qwen:
+    api-key: ${QWEN_API_KEY:}
+    api-url: ${QWEN_API_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    asr-model: ${QWEN_ASR_MODEL:qwen3-asr-flash}
+    timeout-seconds: ${AI_ASR_TIMEOUT_SECONDS:45}
 
 logging:
   level:

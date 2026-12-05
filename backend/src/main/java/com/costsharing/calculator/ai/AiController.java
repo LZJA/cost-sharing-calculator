@@ -1,0 +1,143 @@
+package com.costsharing.calculator.ai;
+
+import com.costsharing.calculator.dto.ApiResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.LocalDate;
+
+/**
+ * AI 语音识别、智能记账解析、AI 分账配置生成与消费洞察接口。
+ */
+@Slf4j
+@RestController
+@RequestMapping("/ai")
+@RequiredArgsConstructor
+public class AiController {
+
+    private final AiGateway aiGateway;
+    private final AiLedgerParserService ledgerParserService;
+    private final AiCalculatorConfigService calculatorConfigService;
+    private final ObjectMapper objectMapper;
+
+    @PostMapping(value = "/asr", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<AiDtos.AsrResponse> transcribe(@RequestPart("file") MultipartFile file) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return ApiResponse.error("录音文件不能为空");
+            }
+            String text = aiGateway.transcribeAudio(file.getBytes(), resolveMimeType(file));
+            return ApiResponse.success(new AiDtos.AsrResponse(text));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("语音转文字失败", e);
+            return ApiResponse.error("语音识别失败，请稍后重试");
+        }
+    }
+
+    @PostMapping("/ledger/parse")
+    public ApiResponse<AiDtos.LedgerParseResponse> parseLedger(@Valid @RequestBody AiDtos.LedgerParseRequest request) {
+        try {
+            return ApiResponse.success(ledgerParserService.parseText(
+                    request.getText(), request.getReferenceDate(), request.getSourceType()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("AI 记账解析失败", e);
+            return ApiResponse.error("AI 解析失败，请稍后重试");
+        }
+    }
+
+    @PostMapping(value = "/ledger/voice-parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<AiDtos.LedgerParseResponse> voiceParseLedger(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referenceDate) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return ApiResponse.error("录音文件不能为空");
+            }
+            return ApiResponse.success(ledgerParserService.parseVoice(
+                    file.getBytes(), resolveMimeType(file), referenceDate));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("语音记账解析失败", e);
+            return ApiResponse.error("语音记账解析失败，请稍后重试");
+        }
+    }
+
+    @PostMapping("/calculator/generate")
+    public ApiResponse<AiDtos.CalculatorGenerateResponse> generateCalculator(
+            @Valid @RequestBody AiDtos.CalculatorGenerateRequest request) {
+        try {
+            return ApiResponse.success(calculatorConfigService.generate(request));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("AI 生成分账配置失败", e);
+            return ApiResponse.error("AI 生成分账方案失败，请换个说法重试");
+        }
+    }
+
+    @PostMapping(value = "/calculator/voice-generate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<AiDtos.CalculatorGenerateResponse> voiceGenerateCalculator(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String contextJson) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return ApiResponse.error("录音文件不能为空");
+            }
+            AiDtos.CalculatorGenerateRequest context = null;
+            if (contextJson != null && !contextJson.isBlank()) {
+                context = objectMapper.readValue(contextJson, AiDtos.CalculatorGenerateRequest.class);
+            }
+            return ApiResponse.success(calculatorConfigService.generateFromVoice(
+                    file.getBytes(), resolveMimeType(file), context));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("语音生成分账配置失败", e);
+            return ApiResponse.error("语音生成分账方案失败，请重试");
+        }
+    }
+
+    @PostMapping("/ledger/insight")
+    public ApiResponse<AiDtos.LedgerInsightResponse> ledgerInsight(
+            @RequestBody(required = false) AiDtos.LedgerInsightRequest request) {
+        try {
+            Integer year = request != null ? request.getYear() : null;
+            Integer month = request != null ? request.getMonth() : null;
+            return ApiResponse.success(ledgerParserService.generateInsight(year, month));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (com.costsharing.calculator.auth.AccessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("生成消费洞察失败", e);
+            return ApiResponse.error("消费简评生成失败，请稍后重试");
+        }
+    }
+
+    private String resolveMimeType(MultipartFile file) {
+        String contentType = file.getContentType();
+        if (contentType != null && contentType.startsWith("audio/")) {
+            return contentType;
+        }
+        String name = file.getOriginalFilename();
+        if (name != null) {
+            String lower = name.toLowerCase();
+            if (lower.endsWith(".wav")) return "audio/wav";
+            if (lower.endsWith(".aac") || lower.endsWith(".m4a")) return "audio/mp4";
+            if (lower.endsWith(".ogg") || lower.endsWith(".opus")) return "audio/ogg";
+            if (lower.endsWith(".mp3")) return "audio/mpeg";
+        }
+        return "audio/mpeg";
+    }
+}
