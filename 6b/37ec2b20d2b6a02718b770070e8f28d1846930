@@ -1,0 +1,78 @@
+backend/.env.example
+  h_a60795b5a4b055 5-8
+backend/docker-compose.yml
+  h_a60795b5a4b055 55-61
+backend/src/main/java/com/costsharing/calculator/ai/AiCalculatorConfigService.java
+  h_a60795b5a4b055 1-306
+backend/src/main/java/com/costsharing/calculator/ai/AiController.java
+  h_a60795b5a4b055 1-143
+backend/src/main/java/com/costsharing/calculator/ai/AiDtos.java
+  h_a60795b5a4b055 1-87
+backend/src/main/java/com/costsharing/calculator/ai/AiGateway.java
+  h_a60795b5a4b055 1-13
+backend/src/main/java/com/costsharing/calculator/ai/AiLedgerParserService.java
+  h_a60795b5a4b055 1-290
+backend/src/main/java/com/costsharing/calculator/ai/HttpAiGateway.java
+  h_a60795b5a4b055 1-207
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCategoryCatalog.java
+  h_a60795b5a4b055 1-108
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  h_a60795b5a4b055 1-87
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  h_a60795b5a4b055 1-111
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntry.java
+  h_a60795b5a4b055 1-87
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  h_a60795b5a4b055 1-21
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  h_a60795b5a4b055 1-384
+backend/src/main/resources/application.yml
+  h_a60795b5a4b055 26-30,36-48
+backend/src/main/resources/schema.sql
+  h_a60795b5a4b055 126-153
+backend/src/test/java/com/costsharing/calculator/ai/AiFeaturesTest.java
+  h_a60795b5a4b055 1-193
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  h_a60795b5a4b055 1-183
+src/App.vue
+  h_a60795b5a4b055 45
+src/api/costSharingApi.js
+  h_a60795b5a4b055 115-167,194-220
+src/components/AppIcon/AppIcon.vue
+  h_a60795b5a4b055 1-40
+src/pages.json
+  h_a60795b5a4b055 3-10,20-26,96,100-125
+src/pages/billList/index.vue
+  h_a60795b5a4b055 10,14-15,69-71,175,858-873
+src/pages/calculator/edit.vue
+  h_a60795b5a4b055 3,5-88,93,167-171,373-377,385,389,409-412,902-1040,1042-1045,1048-1049,1078-1240
+src/pages/calculator/index.vue
+  h_a60795b5a4b055 13-19,22,28,35,39,44-48,53,67-70,74-77,100,104,135-137,213-222,251-252,254-276,282,291-295,395-397,408-440
+src/pages/home/home.vue
+  h_a60795b5a4b055 9-21,23-52,56-57,87-93,95-101,109-113,123,152-155,383,494-515,930-931,933-937,939-954,970-976,1041-1123
+src/pages/ledger/index.vue
+  h_a60795b5a4b055 1-1857
+src/pages/statistics/index.vue
+  h_a60795b5a4b055 1-691
+src/subpackages/statistics/index.vue
+  h_a60795b5a4b055 22,35-37,62-65,72-75,86-88,114-117,141-144,209-210,309,1174-1209
+src/utils/icons.js
+  h_a60795b5a4b055 1-120
+src/utils/ledger.js
+  h_a60795b5a4b055 1-230
+src/utils/voiceRecorder.js
+  h_a60795b5a4b055 1-137
+tests/ledger-ai.test.mjs
+  h_a60795b5a4b055 1-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "6b37ec2b20d2b6a02718b770070e8f28d1846930",
+  "prompts": {},
+  "humans": {
+    "h_a60795b5a4b055": {
+      "author": "lizijian <lizijian@sdpjw.com>"
+    }
+  }
+}
