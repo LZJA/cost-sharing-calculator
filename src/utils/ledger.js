@@ -298,3 +298,198 @@ export function sortCalculatorsForBook(calculators = [], defaultCalculatorId = n
     return aMatch - bMatch;
   });
 }
+
+/**
+ * 共享账本极简 AA 清算算法（最少转账次数贪心匹配），与后端 LedgerService.simplifyDebts 保持一致。
+ */
+export function computeAaSettlement(memberStats = []) {
+  const participants = (Array.isArray(memberStats) ? memberStats : []).filter(
+    (m) => m && (m.role !== "FORMER" || Number(m.expense || 0) > 0)
+  );
+  const totalExpense = Number(
+    participants.reduce((sum, m) => sum + Number(m.expense || 0), 0).toFixed(2)
+  );
+  const count = Math.max(1, participants.length);
+  const perPerson = Number((totalExpense / count).toFixed(2));
+
+  let assigned = 0;
+  const memberBalances = participants.map((m, idx) => {
+    const paid = Number(Number(m.expense || 0).toFixed(2));
+    const shouldPay = idx === participants.length - 1
+      ? Number((totalExpense - assigned).toFixed(2))
+      : perPerson;
+    assigned = Number((assigned + shouldPay).toFixed(2));
+    const netBalance = Number((paid - shouldPay).toFixed(2));
+    return {
+      accountId: m.accountId,
+      displayName: m.displayName || "成员",
+      role: m.role || "MEMBER",
+      paid,
+      shouldPay,
+      netBalance,
+    };
+  });
+
+  const debtors = memberBalances
+    .filter((b) => b.netBalance < -0.005)
+    .map((b) => ({ ...b, remain: Math.abs(b.netBalance) }))
+    .sort((a, b) => b.remain - a.remain);
+  const creditors = memberBalances
+    .filter((b) => b.netBalance > 0.005)
+    .map((b) => ({ ...b, remain: b.netBalance }))
+    .sort((a, b) => b.remain - a.remain);
+
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const d = debtors[i];
+    const c = creditors[j];
+    const amt = Number(Math.min(d.remain, c.remain).toFixed(2));
+    if (amt > 0) {
+      transfers.push({
+        fromAccountId: d.accountId,
+        fromName: d.displayName,
+        toAccountId: c.accountId,
+        toName: c.displayName,
+        amount: amt,
+      });
+    }
+    d.remain = Number((d.remain - amt).toFixed(2));
+    c.remain = Number((c.remain - amt).toFixed(2));
+    if (d.remain < 0.01) i++;
+    if (c.remain < 0.01) j++;
+  }
+
+  return {
+    totalExpense,
+    participantCount: participants.length,
+    perPersonAmount: perPerson,
+    memberBalances,
+    transfers,
+  };
+}
+
+export function budgetStatusColor(status) {
+  if (status === "EXCEEDED") return "#dc2626";
+  if (status === "WARNING") return "#d97706";
+  return "#ff6b9d";
+}
+
+/**
+ * 微信小程序导出 CSV 文件：优先写入本地临时文件并通过 wx.shareFileMessage 转发给好友/文件传输助手，
+ * 若宿主不支持则降级复制到剪贴板。
+ */
+export function exportCsvFileOrCopy(filename, csvContent) {
+  return new Promise((resolve) => {
+    const safeName = String(filename || "ledger.csv").replace(/[\\/:*?"<>|]+/g, "_");
+    const content = String(csvContent || "");
+    const fallbackCopy = (hint = "已复制 CSV 内容到剪贴板，可粘贴保存为 .csv") => {
+      if (typeof uni !== "undefined" && typeof uni.setClipboardData === "function") {
+        uni.setClipboardData({
+          data: content,
+          success: () => {
+            uni.showToast({ title: hint, icon: "none", duration: 2600 });
+            resolve({ mode: "clipboard" });
+          },
+          fail: () => resolve({ mode: "failed" }),
+        });
+      } else {
+        resolve({ mode: "unsupported" });
+      }
+    };
+
+    try {
+      if (typeof wx !== "undefined" && wx.getFileSystemManager && wx.env?.USER_DATA_PATH) {
+        const fs = wx.getFileSystemManager();
+        const filePath = `${wx.env.USER_DATA_PATH}/${safeName}`;
+        fs.writeFile({
+          filePath,
+          data: content,
+          encoding: "utf8",
+          success: () => {
+            if (typeof wx.shareFileMessage === "function") {
+              wx.shareFileMessage({
+                filePath,
+                fileName: safeName,
+                success: () => resolve({ mode: "shareFile", filePath }),
+                fail: () => fallbackCopy("已取消转发，CSV 内容已复制到剪贴板"),
+              });
+            } else {
+              fallbackCopy();
+            }
+          },
+          fail: () => fallbackCopy(),
+        });
+        return;
+      }
+    } catch (_) {}
+    fallbackCopy();
+  });
+}
+
+/**
+ * 微信小程序导出原生 Excel (.xlsx) 文件：
+ * 将后端返回的 Base64 二进制内容写入本地 .xlsx 文件，优先调用 wx.openDocument 直接在微信内打开预览（右上角可直接转发给好友、保存或用 Excel/WPS 打开），
+ * 若不支持则降级调用 wx.shareFileMessage 转发。
+ */
+export function exportExcelFile(filename, base64Content) {
+  return new Promise((resolve) => {
+    const safeName = String(filename || "ledger.xlsx").replace(/[\\/:*?"<>|]+/g, "_");
+    const b64 = String(base64Content || "");
+    if (!b64) {
+      uni.showToast({ title: "Excel 文件内容为空", icon: "none" });
+      resolve({ mode: "empty" });
+      return;
+    }
+
+    const shareFallback = (filePath) => {
+      if (typeof wx !== "undefined" && typeof wx.shareFileMessage === "function") {
+        wx.shareFileMessage({
+          filePath,
+          fileName: safeName,
+          success: () => resolve({ mode: "shareFile", filePath }),
+          fail: () => {
+            uni.showToast({ title: "已取消转发", icon: "none" });
+            resolve({ mode: "cancelled", filePath });
+          },
+        });
+      } else {
+        uni.showToast({ title: "当前环境不支持打开 Excel 文件", icon: "none" });
+        resolve({ mode: "unsupported" });
+      }
+    };
+
+    try {
+      if (typeof wx !== "undefined" && wx.getFileSystemManager && wx.env?.USER_DATA_PATH) {
+        const fs = wx.getFileSystemManager();
+        const filePath = `${wx.env.USER_DATA_PATH}/${safeName}`;
+        fs.writeFile({
+          filePath,
+          data: b64,
+          encoding: "base64",
+          success: () => {
+            if (typeof wx.openDocument === "function") {
+              wx.openDocument({
+                filePath,
+                fileType: "xlsx",
+                showMenu: true,
+                success: () => resolve({ mode: "openDocument", filePath }),
+                fail: () => shareFallback(filePath),
+              });
+            } else {
+              shareFallback(filePath);
+            }
+          },
+          fail: () => {
+            uni.showToast({ title: "写入 Excel 文件失败，请重试", icon: "none" });
+            resolve({ mode: "failed" });
+          },
+        });
+        return;
+      }
+    } catch (_) {}
+    uni.showToast({ title: "请在微信小程序中导出 Excel", icon: "none" });
+    resolve({ mode: "unsupported" });
+  });
+}

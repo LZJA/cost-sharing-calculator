@@ -491,4 +491,206 @@ class LedgerServiceTest {
         mvc.perform(delete("/ledger/books/" + sharedBookId).header("Authorization", userA))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void budgetCustomCategoriesTemplatesAaSettlementAndCsvExportWorkEndToEnd() throws Exception {
+        // 1. 创建共享账本并邀请 userB 加入
+        String bookBody = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("name", "合租生活"))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(bookBody).path("data").path("id").asLong();
+
+        String invBody = mvc.perform(post("/ledger/books/" + bookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String inviteToken = json.readTree(invBody).path("data").path("token").asText();
+        mvc.perform(post("/ledger/invitations/" + inviteToken + "/accept").header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // 2. 自定义分类：新增「猫粮」并能正常入账与查询
+        String catBody = mvc.perform(post("/ledger/categories/custom")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "bookId", bookId,
+                                "type", "EXPENSE",
+                                "name", "猫粮",
+                                "iconName", "pet",
+                                "color", "#9333ea",
+                                "bgColor", "#f8f0ff"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("猫粮"))
+                .andExpect(jsonPath("$.data.custom").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String customKey = json.readTree(catBody).path("data").path("key").asText();
+
+        mvc.perform(get("/ledger/categories").param("bookId", String.valueOf(bookId)).header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expense[?(@.key=='" + customKey + "')].name").value(hasItem("猫粮")));
+
+        // 3. 记账：userA 垫付 620（含自定义分类猫粮 220 + 餐饮 400），userB 垫付 380
+        String aEntries = """
+                {
+                  "bookId": %d,
+                  "entries": [
+                    {"type": "EXPENSE", "amount": 220, "categoryKey": "%s", "title": "皇家猫粮", "entryDate": "2026-12-03"},
+                    {"type": "EXPENSE", "amount": 400, "categoryKey": "dining", "title": "周末聚餐", "entryDate": "2026-12-04"}
+                  ]
+                }
+                """.formatted(bookId, customKey);
+        mvc.perform(post("/ledger/entries").header("Authorization", userA).contentType("application/json").content(aEntries))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].categoryName").value("猫粮"));
+
+        String bEntries = """
+                {
+                  "bookId": %d,
+                  "entries": [
+                    {"type": "EXPENSE", "amount": 380, "categoryKey": "grocery", "title": "山姆采购", "entryDate": "2026-12-05"}
+                  ]
+                }
+                """.formatted(bookId);
+        mvc.perform(post("/ledger/entries").header("Authorization", userB).contentType("application/json").content(bEntries))
+                .andExpect(status().isOk());
+
+        // 4. 设置月度总预算 1200 + 餐饮分类预算 350（总预算已用 1000=83.3% WARNING，餐饮 400/350 EXCEEDED）
+        String budgetPayload = """
+                {
+                  "bookId": %d,
+                  "monthlyBudget": 1200,
+                  "categoryBudgets": [
+                    {"categoryKey": "dining", "amount": 350}
+                  ]
+                }
+                """.formatted(bookId);
+        mvc.perform(put("/ledger/budgets").header("Authorization", userA).contentType("application/json").content(budgetPayload))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.budget.monthlyBudget").value(1200.0))
+                .andExpect(jsonPath("$.data.budget.used").value(1000.0))
+                .andExpect(jsonPath("$.data.budget.remaining").value(200.0))
+                .andExpect(jsonPath("$.data.budget.status").value("WARNING"))
+                .andExpect(jsonPath("$.data.budget.categoryProgress[0].status").value("EXCEEDED"));
+
+        // 5. 固定周期账单模板：创建每月房租模板 -> 校验 pendingRecurringCount=1 -> 一键入账 -> pendingRecurringCount=0
+        String tplBody = mvc.perform(post("/ledger/templates")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "name": "每月房租",
+                                  "type": "EXPENSE",
+                                  "amount": 2000,
+                                  "categoryKey": "housing",
+                                  "title": "12月房租",
+                                  "paymentMethod": "银行卡",
+                                  "recurring": true,
+                                  "dayOfMonth": 1
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long tplId = json.readTree(tplBody).path("data").path("id").asLong();
+
+        mvc.perform(get("/ledger/templates")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(1));
+
+        mvc.perform(post("/ledger/templates/apply")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"bookId": %d, "templateIds": [%d], "entryDate": "2026-12-06"}
+                                """.formatted(bookId, tplId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].entryDate").value("2026-12-01"));
+
+        mvc.perform(get("/ledger/templates")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(0));
+
+        // 6. 极简 AA 清算：总支出 3000（A=2620, B=380），人均 1500 -> B 转 A 1120 元；标记结清后持久化
+        mvc.perform(get("/ledger/settlement")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(3000.0))
+                .andExpect(jsonPath("$.data.perPersonAmount").value(1500.0))
+                .andExpect(jsonPath("$.data.transfers.length()").value(1))
+                .andExpect(jsonPath("$.data.transfers[0].fromName").value("小红"))
+                .andExpect(jsonPath("$.data.transfers[0].toName").value("小李"))
+                .andExpect(jsonPath("$.data.transfers[0].amount").value(1120.0))
+                .andExpect(jsonPath("$.data.settled").value(false));
+
+        mvc.perform(post("/ledger/settlement/mark")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"bookId": %d, "year": 2026, "month": 12, "settled": true}
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.settled").value(true))
+                .andExpect(jsonPath("$.data.settledByName").value("小李"));
+
+        // 7. CSV 与原生 Excel (.xlsx) 导出：包含自定义分类、账单明细与汇总双工作表
+        mvc.perform(get("/ledger/entries/export")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.count").value(4))
+                .andExpect(jsonPath("$.data.filename").value(containsString("2026-12.csv")))
+                .andExpect(jsonPath("$.data.csvContent").value(containsString("皇家猫粮")))
+                .andExpect(jsonPath("$.data.csvContent").value(containsString("猫粮")));
+
+        String xlsxResp = mvc.perform(get("/ledger/entries/export-excel")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.count").value(4))
+                .andExpect(jsonPath("$.data.filename").value(containsString("2026-12.xlsx")))
+                .andExpect(jsonPath("$.data.base64Content").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+
+        byte[] xlsxBytes = java.util.Base64.getDecoder()
+                .decode(json.readTree(xlsxResp).path("data").path("base64Content").asText());
+        java.util.Map<String, String> zipEntries = new java.util.HashMap<>();
+        try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(xlsxBytes))) {
+            java.util.zip.ZipEntry ze;
+            while ((ze = zis.getNextEntry()) != null) {
+                zipEntries.put(ze.getName(), new String(zis.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(zipEntries.containsKey("xl/workbook.xml"));
+        org.junit.jupiter.api.Assertions.assertTrue(zipEntries.containsKey("xl/worksheets/sheet1.xml"));
+        org.junit.jupiter.api.Assertions.assertTrue(zipEntries.containsKey("xl/worksheets/sheet2.xml"));
+        org.junit.jupiter.api.Assertions.assertTrue(zipEntries.get("xl/worksheets/sheet1.xml").contains("皇家猫粮"));
+        org.junit.jupiter.api.Assertions.assertTrue(zipEntries.get("xl/worksheets/sheet2.xml").contains("猫粮"));
+    }
 }

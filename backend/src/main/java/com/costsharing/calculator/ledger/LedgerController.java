@@ -20,8 +20,141 @@ public class LedgerController {
     private final LedgerService ledgerService;
 
     @GetMapping("/categories")
-    public ApiResponse<Map<String, Object>> categories() {
-        return ApiResponse.success(ledgerService.categories());
+    public ApiResponse<Map<String, Object>> categories(@RequestParam(required = false) Long bookId) {
+        return ApiResponse.success(ledgerService.categories(bookId));
+    }
+
+    @PostMapping("/categories/custom")
+    public ApiResponse<LedgerDtos.CategoryItem> createCustomCategory(
+            @Valid @RequestBody LedgerDtos.CreateCustomCategoryRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.createCustomCategory(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/categories/custom/{id}")
+    public ApiResponse<Void> deleteCustomCategory(@PathVariable Long id) {
+        ledgerService.deleteCustomCategory(id);
+        return ApiResponse.success();
+    }
+
+    @GetMapping("/budgets")
+    public ApiResponse<LedgerDtos.BudgetSummary> getBudgets(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(ledgerService.getBudgetSummary(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/budgets")
+    public ApiResponse<LedgerDtos.BudgetSummary> saveBudgets(
+            @Valid @RequestBody LedgerDtos.SaveBudgetRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.saveBudgets(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/templates")
+    public ApiResponse<LedgerDtos.TemplatesResponse> listTemplates(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(ledgerService.listTemplates(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/templates")
+    public ApiResponse<LedgerDtos.TemplateView> createTemplate(
+            @Valid @RequestBody LedgerDtos.TemplateRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.createTemplate(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/templates/{id}")
+    public ApiResponse<LedgerDtos.TemplateView> updateTemplate(
+            @PathVariable Long id,
+            @Valid @RequestBody LedgerDtos.TemplateRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.updateTemplate(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/templates/{id}")
+    public ApiResponse<Void> deleteTemplate(@PathVariable Long id) {
+        ledgerService.deleteTemplate(id);
+        return ApiResponse.success();
+    }
+
+    @PostMapping("/templates/apply")
+    public ApiResponse<List<LedgerEntry>> applyTemplates(
+            @Valid @RequestBody LedgerDtos.ApplyTemplatesRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.applyTemplates(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/settlement")
+    public ApiResponse<LedgerDtos.SettlementSummary> getSettlement(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(ledgerService.getSettlement(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/settlement/mark")
+    public ApiResponse<LedgerDtos.SettlementSummary> markSettlement(
+            @Valid @RequestBody LedgerDtos.MarkSettlementRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.markSettlement(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/entries/export")
+    public ApiResponse<LedgerDtos.ExportCsvResponse> exportCsv(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(ledgerService.exportCsv(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/entries/export-excel")
+    public ApiResponse<LedgerDtos.ExportExcelResponse> exportExcel(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(ledgerService.exportExcel(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
     }
 
     @GetMapping("/entries")

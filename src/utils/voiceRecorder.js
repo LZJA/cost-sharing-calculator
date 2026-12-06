@@ -45,6 +45,9 @@ export function ensureRecordPermission() {
   });
 }
 
+export const VOICE_MAX_SECONDS = 60;
+export const VOICE_WARNING_SECONDS = 45;
+
 export function createVoiceRecorder({ onStart, onStop, onError, onTick } = {}) {
   let manager = null;
   let recording = false;
@@ -71,7 +74,9 @@ export function createVoiceRecorder({ onStart, onStop, onError, onTick } = {}) {
       onStart?.();
       clearTimer();
       timer = setInterval(() => {
-        onTick?.(Math.floor((Date.now() - startedAt) / 1000));
+        const elapsed = Math.min(VOICE_MAX_SECONDS, Math.floor((Date.now() - startedAt) / 1000));
+        const remaining = Math.max(0, VOICE_MAX_SECONDS - elapsed);
+        onTick?.(elapsed, remaining);
       }, 250);
     });
     manager.onStop((res) => {

@@ -60,11 +60,26 @@ public final class LedgerCategoryCatalog {
     }
 
     public static Category resolve(String type, String categoryKey, String categoryName) {
+        return resolve(type, categoryKey, categoryName, List.of());
+    }
+
+    public static Category resolve(
+            String type, String categoryKey, String categoryName, List<LedgerCustomCategory> customCategories) {
         String normalizedType = normalizeType(type);
-        List<Category> pool = TYPE_INCOME.equals(normalizedType) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+        List<Category> customPool = customCategories == null ? List.of() : customCategories.stream()
+                .filter(c -> normalizedType.equals(normalizeType(c.getType())))
+                .map(c -> new Category(c.getCategoryKey(), c.getName(), "🏷️", normalizedType))
+                .toList();
+        List<Category> systemPool = TYPE_INCOME.equals(normalizedType) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+
         if (categoryKey != null && !categoryKey.isBlank()) {
             String key = categoryKey.trim().toLowerCase();
-            for (Category category : pool) {
+            for (Category category : customPool) {
+                if (category.key().equalsIgnoreCase(key)) {
+                    return category;
+                }
+            }
+            for (Category category : systemPool) {
                 if (category.key().equals(key)) {
                     return category;
                 }
@@ -72,13 +87,18 @@ public final class LedgerCategoryCatalog {
         }
         if (categoryName != null && !categoryName.isBlank()) {
             String name = categoryName.trim();
-            for (Category category : pool) {
+            for (Category category : customPool) {
+                if (category.name().equals(name) || category.name().contains(name) || name.contains(category.name())) {
+                    return category;
+                }
+            }
+            for (Category category : systemPool) {
                 if (category.name().equals(name) || category.name().contains(name) || name.contains(category.name())) {
                     return category;
                 }
             }
         }
-        return pool.get(pool.size() - 1);
+        return systemPool.get(systemPool.size() - 1);
     }
 
     public static String normalizePaymentMethod(String rawMethod) {
@@ -94,14 +114,32 @@ public final class LedgerCategoryCatalog {
     }
 
     public static String promptCategorySpec() {
+        return promptCategorySpec(List.of());
+    }
+
+    public static String promptCategorySpec(List<LedgerCustomCategory> customCategories) {
         StringBuilder sb = new StringBuilder();
         sb.append("支出分类(EXPENSE)：");
         for (Category c : EXPENSE_CATEGORIES) {
             sb.append(c.key()).append("(").append(c.name()).append("), ");
         }
+        if (customCategories != null) {
+            for (LedgerCustomCategory c : customCategories) {
+                if (TYPE_EXPENSE.equals(normalizeType(c.getType()))) {
+                    sb.append(c.getCategoryKey()).append("(").append(c.getName()).append("), ");
+                }
+            }
+        }
         sb.append("\n收入分类(INCOME)：");
         for (Category c : INCOME_CATEGORIES) {
             sb.append(c.key()).append("(").append(c.name()).append("), ");
+        }
+        if (customCategories != null) {
+            for (LedgerCustomCategory c : customCategories) {
+                if (TYPE_INCOME.equals(normalizeType(c.getType()))) {
+                    sb.append(c.getCategoryKey()).append("(").append(c.getName()).append("), ");
+                }
+            }
         }
         return sb.toString();
     }

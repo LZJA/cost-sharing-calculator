@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -31,7 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.sql.init.mode=never",
         "logging.level.org.hibernate.SQL=WARN",
-        "spring.jpa.show-sql=false"
+        "spring.jpa.show-sql=false",
+        "ai.rate-limit.per-minute=3",
+        "ai.rate-limit.per-day=10",
+        "ai.rate-limit.max-audio-bytes=131072"
 })
 @AutoConfigureMockMvc
 @Transactional
@@ -189,5 +192,69 @@ class AiFeaturesTest {
                 .andExpect(jsonPath("$.data.name").value("合租水电"))
                 .andExpect(jsonPath("$.data.config.rules[0].steps.length()").value(2))
                 .andExpect(jsonPath("$.data.samplePreview.shares.length()").value(3));
+    }
+
+    @Test
+    void aiInsightUsesServerCacheAndRateLimiterBlocksExcessiveRequestsAndOversizedAudio() throws Exception {
+        // 先记一笔账
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "entries": [
+                                    {"type": "EXPENSE", "amount": 98.5, "categoryKey": "dining", "title": "烤肉", "entryDate": "2026-12-06"}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
+                .thenReturn("""
+                        {
+                          "headline": "本月餐饮支出集中",
+                          "highlights": ["餐饮支出 98.50 元占 100%"],
+                          "suggestions": ["建议设置月度餐饮预算"]
+                        }
+                        """);
+
+        // 首次调用命中 AI（cached=false）
+        mvc.perform(post("/ai/ledger/insight")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("{\"year\":2026,\"month\":12}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cached").value(false))
+                .andExpect(jsonPath("$.data.headline").value("本月餐饮支出集中"));
+
+        // 二次调用未变更账单，直接命中缓存（cached=true），不重复调用 AI
+        mvc.perform(post("/ai/ledger/insight")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("{\"year\":2026,\"month\":12}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cached").value(true));
+        verify(aiGateway, times(1)).chatJson(anyString(), anyString(), anyDouble(), anyInt());
+
+        // 超过音频大小上限（128KB 测试配置）被拦截
+        byte[] oversized = new byte[150 * 1024];
+        MockMultipartFile bigAudio = new MockMultipartFile("file", "big.mp3", "audio/mpeg", oversized);
+        mvc.perform(multipart("/ai/asr").file(bigAudio).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("过大")));
+
+        // 连续强制刷新超过每分钟 3 次限额（上面已消耗 1 次，再来 2 次成功，第 3 次触发限流）
+        mvc.perform(post("/ai/ledger/insight").header("Authorization", token)
+                        .contentType("application/json").content("{\"year\":2026,\"month\":12,\"forceRefresh\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(200));
+        mvc.perform(post("/ai/ledger/insight").header("Authorization", token)
+                        .contentType("application/json").content("{\"year\":2026,\"month\":12,\"forceRefresh\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(200));
+        mvc.perform(post("/ai/ledger/insight").header("Authorization", token)
+                        .contentType("application/json").content("{\"year\":2026,\"month\":12,\"forceRefresh\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("过于频繁")));
     }
 }

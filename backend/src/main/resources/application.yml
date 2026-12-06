@@ -4,7 +4,7 @@ spring:
 
   datasource:
     # Docker 环境会通过环境变量覆盖这些配置
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://10.5.102.85:3306/cost_sharing_db?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://10.5.102.85:3306/cost_sharing_db?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
     username: ${SPRING_DATASOURCE_USERNAME:root}
     password: ${SPRING_DATASOURCE_PASSWORD:Li199266jian}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -45,6 +45,10 @@ ai:
     api-url: ${QWEN_API_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     asr-model: ${QWEN_ASR_MODEL:qwen3-asr-flash}
     timeout-seconds: ${AI_ASR_TIMEOUT_SECONDS:45}
+  rate-limit:
+    per-minute: ${AI_RATE_LIMIT_PER_MINUTE:12}
+    per-day: ${AI_RATE_LIMIT_PER_DAY:120}
+    max-audio-bytes: ${AI_MAX_AUDIO_BYTES:5242880}
 
 logging:
   level:

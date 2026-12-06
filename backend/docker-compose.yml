@@ -4,6 +4,7 @@ services:
     image: mysql:8.0
     container_name: cost-sharing-mysql
     restart: always
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
       MYSQL_ROOT_PASSWORD: 123456
       MYSQL_DATABASE: cost_sharing_db
@@ -46,7 +47,7 @@ services:
         condition: service_healthy
     environment:
       # 数据库连接配置
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cost_sharing_db?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cost_sharing_db?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: 123456
       # 微信身份与历史计算器归属；真实值从部署环境读取

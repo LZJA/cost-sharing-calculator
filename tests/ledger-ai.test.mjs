@@ -6,6 +6,8 @@ import dayjs from "dayjs";
 import {
   buildCalendarGrid,
   buildSplitPrefill,
+  budgetStatusColor,
+  computeAaSettlement,
   groupEntriesByDate,
   formatCompactMoney,
   resolveActiveLedgerBook,
@@ -13,7 +15,8 @@ import {
   sortCalculatorsForBook,
   LEDGER_BOOK_ICONS,
 } from "../src/utils/ledger.js";
-import { getSvgIconDataUri, getCategoryVisual } from "../src/utils/icons.js";
+import { getSvgIconDataUri, getCategoryVisual, getBookVisual } from "../src/utils/icons.js";
+import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS } from "../src/utils/voiceRecorder.js";
 
 test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类主题映射", () => {
   const activeUri = getSvgIconDataUri("calendar", "#ff6b9d");
@@ -333,6 +336,7 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
     computed,
     onLoad: (fn) => { loadFn = fn; },
     onShareAppMessage: (fn) => { shareFn = fn; },
+    getBookVisual,
     LEDGER_BOOK_ICONS,
     setActiveLedgerBookId() {},
     api: {
@@ -380,4 +384,45 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
   assert.equal(page.book.value, null);
   assert.equal(page.members.value.length, 0);
   assert.equal(page.currentRole.value, "");
+});
+
+test("极简 AA 清算、预算色值、自定义分类图标、账本图标与录音倒计时常量均正确工作", () => {
+  const aa = computeAaSettlement([
+    { accountId: 1, displayName: "小李", role: "OWNER", expense: 620 },
+    { accountId: 2, displayName: "小红", role: "MEMBER", expense: 380 },
+    { accountId: 3, displayName: "小王", role: "MEMBER", expense: 200 },
+  ]);
+  assert.equal(aa.totalExpense, 1200);
+  assert.equal(aa.perPersonAmount, 400);
+  assert.equal(aa.transfers.length, 2);
+  assert.deepEqual(aa.transfers[0], {
+    fromAccountId: 3,
+    fromName: "小王",
+    toAccountId: 1,
+    toName: "小李",
+    amount: 200,
+  });
+  assert.deepEqual(aa.transfers[1], {
+    fromAccountId: 2,
+    fromName: "小红",
+    toAccountId: 1,
+    toName: "小李",
+    amount: 20,
+  });
+
+  assert.equal(budgetStatusColor("NORMAL"), "#ff6b9d");
+  assert.equal(budgetStatusColor("WARNING"), "#d97706");
+  assert.equal(budgetStatusColor("EXCEEDED"), "#dc2626");
+
+  const customVis = getCategoryVisual("custom_abc123", [
+    { key: "custom_abc123", iconName: "pet", color: "#9333ea", bgColor: "#f8f0ff" },
+  ]);
+  assert.equal(customVis.icon, "pet");
+  assert.equal(customVis.color, "#9333ea");
+  assert.equal(customVis.bg, "#f8f0ff");
+
+  const personalBookVis = getBookVisual("📒", true);
+  assert.equal(personalBookVis.icon, "book");
+  assert.equal(VOICE_MAX_SECONDS, 60);
+  assert.equal(VOICE_WARNING_SECONDS, 45);
 });

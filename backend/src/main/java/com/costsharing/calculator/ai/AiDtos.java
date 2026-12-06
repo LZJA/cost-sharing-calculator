@@ -24,6 +24,7 @@ public final class AiDtos {
         private String text;
         private LocalDate referenceDate;
         private String sourceType;
+        private Long bookId;
     }
 
     public record LedgerDraft(
@@ -78,11 +79,17 @@ public final class AiDtos {
         private Integer year;
         private Integer month;
         private Long bookId;
+        private Boolean forceRefresh;
     }
 
     public record LedgerInsightResponse(
             String headline,
             List<String> highlights,
-            List<String> suggestions
-    ) {}
+            List<String> suggestions,
+            boolean cached
+    ) {
+        public LedgerInsightResponse(String headline, List<String> highlights, List<String> suggestions) {
+            this(headline, highlights, suggestions, false);
+        }
+    }
 }

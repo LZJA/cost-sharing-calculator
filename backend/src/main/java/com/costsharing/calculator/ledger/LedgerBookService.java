@@ -35,6 +35,10 @@ public class LedgerBookService {
     private final LedgerBookMemberRepository memberRepository;
     private final LedgerBookInvitationRepository invitationRepository;
     private final LedgerEntryRepository entryRepository;
+    private final LedgerBudgetRepository budgetRepository;
+    private final LedgerCustomCategoryRepository customCategoryRepository;
+    private final LedgerTemplateRepository templateRepository;
+    private final LedgerSettlementRepository settlementRepository;
     private final AccountRepository accountRepository;
     private final CalculatorRepository calculatorRepository;
     private final CompanionRepository companionRepository;
@@ -216,6 +220,10 @@ public class LedgerBookService {
             throw new AccessException(400, "个人默认账本不能解散");
         }
         entryRepository.deleteByBookId(bookId);
+        budgetRepository.deleteByBookId(bookId);
+        customCategoryRepository.deleteByBookId(bookId);
+        templateRepository.deleteByBookId(bookId);
+        settlementRepository.deleteByBookId(bookId);
         memberRepository.deleteByBookId(bookId);
         invitationRepository.deleteByBookId(bookId);
         bookRepository.delete(book);

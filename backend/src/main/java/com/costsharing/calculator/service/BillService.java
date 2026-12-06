@@ -75,6 +75,14 @@ public class BillService {
         return billRepository.save(bill);
     }
 
+    public Bill getBillById(Long id) {
+        Bill bill = billRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
+        Calculator calculator = calculatorService.getById(bill.getCalculatorId());
+        bill.setCanDelete("OWNER".equals(calculator.getCurrentRole()));
+        return bill;
+    }
+
     public Page<Bill> getBillsPage(Long calculatorId, Integer year, Integer month,
                                    Integer startYear, Integer startMonth,
                                    Integer endYear, Integer endMonth,

@@ -153,6 +153,189 @@ public final class LedgerDtos {
             int count
     ) {}
 
+    @Data
+    public static class CreateCustomCategoryRequest {
+        private Long bookId;
+
+        private String type = LedgerCategoryCatalog.TYPE_EXPENSE;
+
+        @NotBlank(message = "请填写分类名称")
+        @Size(max = 12, message = "分类名称不能超过 12 个字")
+        private String name;
+
+        @Size(max = 32, message = "图标名称过长")
+        private String iconName;
+
+        @Size(max = 16, message = "颜色格式过长")
+        private String color;
+
+        @Size(max = 16, message = "背景色格式过长")
+        private String bgColor;
+    }
+
+    public record CategoryItem(
+            Long id,
+            String key,
+            String name,
+            String emoji,
+            String type,
+            String iconName,
+            String color,
+            String bgColor,
+            boolean custom
+    ) {}
+
+    @Data
+    public static class CategoryBudgetInput {
+        @NotBlank(message = "缺少分类标识")
+        private String categoryKey;
+
+        @DecimalMin(value = "0", message = "分类预算不能为负数")
+        private BigDecimal amount;
+    }
+
+    @Data
+    public static class SaveBudgetRequest {
+        private Long bookId;
+
+        @DecimalMin(value = "0", message = "月总预算不能为负数")
+        private BigDecimal monthlyBudget;
+
+        @Valid
+        private List<CategoryBudgetInput> categoryBudgets;
+    }
+
+    public record CategoryBudgetProgress(
+            String categoryKey,
+            String categoryName,
+            BigDecimal budget,
+            BigDecimal used,
+            BigDecimal remaining,
+            double usedPercent,
+            String status
+    ) {}
+
+    public record BudgetSummary(
+            BigDecimal monthlyBudget,
+            BigDecimal used,
+            BigDecimal remaining,
+            double usedPercent,
+            BigDecimal dailyAvailable,
+            String status,
+            List<CategoryBudgetProgress> categoryProgress
+    ) {}
+
+    @Data
+    public static class TemplateRequest {
+        private Long bookId;
+
+        @NotBlank(message = "请填写模板名称")
+        @Size(max = 60, message = "模板名称不能超过 60 个字")
+        private String name;
+
+        private String type = LedgerCategoryCatalog.TYPE_EXPENSE;
+
+        @NotNull(message = "金额不能为空")
+        @DecimalMin(value = "0.01", message = "金额必须大于 0")
+        private BigDecimal amount;
+
+        private String categoryKey;
+        private String categoryName;
+        private String title;
+        private String note;
+        private String paymentMethod;
+        private boolean recurring;
+        private Integer dayOfMonth;
+    }
+
+    @Data
+    public static class ApplyTemplatesRequest {
+        private Long bookId;
+
+        @NotEmpty(message = "请至少选择一个模板")
+        private List<Long> templateIds;
+
+        private LocalDate entryDate;
+    }
+
+    public record TemplateView(
+            Long id,
+            Long bookId,
+            String name,
+            String type,
+            BigDecimal amount,
+            String categoryKey,
+            String categoryName,
+            String title,
+            String note,
+            String paymentMethod,
+            boolean recurring,
+            Integer dayOfMonth,
+            String lastAppliedMonth,
+            boolean appliedThisMonth
+    ) {}
+
+    public record TemplatesResponse(
+            Long bookId,
+            String yearMonth,
+            int pendingRecurringCount,
+            List<TemplateView> templates
+    ) {}
+
+    public record SettlementMemberBalance(
+            Long accountId,
+            String displayName,
+            String role,
+            BigDecimal paid,
+            BigDecimal shouldPay,
+            BigDecimal netBalance
+    ) {}
+
+    public record SettlementTransfer(
+            Long fromAccountId,
+            String fromName,
+            Long toAccountId,
+            String toName,
+            BigDecimal amount
+    ) {}
+
+    public record SettlementSummary(
+            Long bookId,
+            String bookName,
+            int year,
+            int month,
+            BigDecimal totalExpense,
+            int participantCount,
+            BigDecimal perPersonAmount,
+            List<SettlementMemberBalance> memberBalances,
+            List<SettlementTransfer> transfers,
+            boolean settled,
+            String settledByName,
+            String settledAt
+    ) {}
+
+    @Data
+    public static class MarkSettlementRequest {
+        private Long bookId;
+        @NotNull(message = "年份不能为空")
+        private Integer year;
+        @NotNull(message = "月份不能为空")
+        private Integer month;
+        private boolean settled;
+    }
+
+    public record ExportCsvResponse(
+            String filename,
+            int count,
+            String csvContent
+    ) {}
+
+    public record ExportExcelResponse(
+            String filename,
+            int count,
+            String base64Content
+    ) {}
+
     public record MonthLedgerResponse(
             Long bookId,
             String bookName,
@@ -168,7 +351,9 @@ public final class LedgerDtos {
             int entryCount,
             List<DailySummary> dailySummaries,
             List<MemberStat> memberStats,
-            List<LedgerEntry> entries
+            List<LedgerEntry> entries,
+            BudgetSummary budget,
+            int pendingRecurringCount
     ) {}
 
     public record CategoryStat(
@@ -207,6 +392,7 @@ public final class LedgerDtos {
             List<CategoryStat> incomeCategories,
             List<MemberStat> memberStats,
             List<TrendPoint> trend,
-            List<LedgerEntry> topExpenses
+            List<LedgerEntry> topExpenses,
+            BudgetSummary budget
     ) {}
 }

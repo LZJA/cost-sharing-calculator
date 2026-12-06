@@ -1,6 +1,7 @@
 -- ============================================
 -- 成本分摊计算器数据库初始化脚本
 -- ============================================
+SET NAMES utf8mb4;
 
 -- 创建数据库
 CREATE DATABASE IF NOT EXISTS cost_sharing_db
@@ -188,6 +189,78 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     INDEX idx_ledger_book_month (book_id, year, month),
     INDEX idx_ledger_book_date (book_id, entry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI语音记账簿流水';
+
+-- ============================================
+-- 月度预算与分类预算（按账本维度）
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_budgets (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '所属账本ID',
+    category_key VARCHAR(40) NOT NULL COMMENT '分类标识；__TOTAL__ 表示账本月总预算',
+    amount DECIMAL(10, 2) NOT NULL COMMENT '预算金额',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uk_ledger_budget_book_cat (book_id, category_key),
+    INDEX idx_ledger_budget_book (book_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记账本预算设置';
+
+-- ============================================
+-- 自定义分类（按账本维度，自动注入 AI 解析 Prompt）
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_custom_categories (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '所属账本ID',
+    type VARCHAR(16) NOT NULL DEFAULT 'EXPENSE' COMMENT '类型：EXPENSE / INCOME',
+    category_key VARCHAR(48) NOT NULL COMMENT '唯一分类标识',
+    name VARCHAR(24) NOT NULL COMMENT '分类名称',
+    icon_name VARCHAR(32) NOT NULL DEFAULT 'tag' COMMENT '线性图标名称',
+    color VARCHAR(16) NOT NULL DEFAULT '#ff6b9d' COMMENT '图标主色',
+    bg_color VARCHAR(16) NOT NULL DEFAULT '#fff0f6' COMMENT '图标背景色',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    UNIQUE KEY uk_ledger_custom_cat_key (book_id, category_key),
+    INDEX idx_ledger_custom_cat_book (book_id, type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='自定义记账分类';
+
+-- ============================================
+-- 快捷记账模板 & 固定周期账单
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_templates (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '所属账本ID',
+    account_id BIGINT NOT NULL COMMENT '创建人账号ID',
+    name VARCHAR(60) NOT NULL COMMENT '模板名称',
+    type VARCHAR(16) NOT NULL DEFAULT 'EXPENSE' COMMENT '类型：EXPENSE / INCOME',
+    amount DECIMAL(10, 2) NOT NULL COMMENT '默认金额',
+    category_key VARCHAR(48) NOT NULL COMMENT '分类标识',
+    category_name VARCHAR(40) NOT NULL COMMENT '分类名称',
+    category_emoji VARCHAR(16) NOT NULL DEFAULT '📝' COMMENT '分类图标',
+    title VARCHAR(100) NOT NULL COMMENT '默认消费事项',
+    note VARCHAR(300) COMMENT '默认备注',
+    payment_method VARCHAR(32) NOT NULL DEFAULT '微信支付' COMMENT '默认支付方式',
+    recurring BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否每月固定周期账单',
+    day_of_month INT COMMENT '固定入账日（1-31）',
+    last_applied_month VARCHAR(7) COMMENT '最近一次一键入账年月 YYYY-MM',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_ledger_template_book (book_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='快捷记账模板与固定周期账单';
+
+-- ============================================
+-- 共享账本月度 AA 清算与结清记录
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_settlements (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '所属账本ID',
+    year INT NOT NULL COMMENT '年份',
+    month INT NOT NULL COMMENT '月份 (1-12)',
+    total_expense DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '清算时月总支出',
+    per_person_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '清算时人均金额',
+    transfers_json TEXT COMMENT '清算转账明细 JSON 快照',
+    settled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已标记结清',
+    settled_by BIGINT COMMENT '标记结清的操作人账号ID',
+    settled_at TIMESTAMP NULL COMMENT '标记结清时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uk_ledger_settlement_book_ym (book_id, year, month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='共享账本月度AA清算记录';
 
 -- ============================================
 -- 查询语句示例

@@ -1,6 +1,7 @@
 package com.costsharing.calculator.ai;
 
 import com.costsharing.calculator.ledger.LedgerCategoryCatalog;
+import com.costsharing.calculator.ledger.LedgerCustomCategory;
 import com.costsharing.calculator.ledger.LedgerDtos;
 import com.costsharing.calculator.ledger.LedgerService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,6 +16,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AI 语音/自然语言记账解析与消费洞察服务（由 DeepSeek 驱动）。
@@ -24,41 +27,84 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AiLedgerParserService {
 
+    private static final long INSIGHT_CACHE_TTL_MS = 6L * 60 * 60 * 1000;
+
+    private record CachedInsight(AiDtos.LedgerInsightResponse response, long expiresAt) {}
+
     private final AiGateway aiGateway;
     private final LedgerService ledgerService;
     private final ObjectMapper objectMapper;
+    private final Map<String, CachedInsight> insightCache = new ConcurrentHashMap<>();
 
     public AiDtos.LedgerParseResponse parseVoice(byte[] audioBytes, String mimeType, LocalDate referenceDate) {
+        return parseVoice(audioBytes, mimeType, referenceDate, null);
+    }
+
+    public AiDtos.LedgerParseResponse parseVoice(
+            byte[] audioBytes, String mimeType, LocalDate referenceDate, Long bookId) {
         String transcript = aiGateway.transcribeAudio(audioBytes, mimeType);
-        return parseText(transcript, referenceDate, "VOICE");
+        return parseText(transcript, referenceDate, "VOICE", bookId);
     }
 
     public AiDtos.LedgerParseResponse parseText(String text, LocalDate referenceDate, String sourceType) {
+        return parseText(text, referenceDate, sourceType, null);
+    }
+
+    public AiDtos.LedgerParseResponse parseText(
+            String text, LocalDate referenceDate, String sourceType, Long bookId) {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("请先说话或输入要记账的内容");
         }
         LocalDate baseDate = referenceDate != null ? referenceDate : LocalDate.now(LedgerService.CHINA_ZONE);
         String safeSource = normalizeSource(sourceType);
+        List<LedgerCustomCategory> customCategories = ledgerService.findCustomCategoriesForBook(bookId);
 
-        String systemPrompt = buildLedgerSystemPrompt(baseDate);
+        String systemPrompt = buildLedgerSystemPrompt(baseDate, customCategories);
         String userPrompt = "用户原话：" + text.trim();
         String rawJson = aiGateway.chatJson(systemPrompt, userPrompt, 0.1, 1500);
 
-        return parseLedgerResponse(rawJson, text.trim(), baseDate, safeSource);
+        return parseLedgerResponse(rawJson, text.trim(), baseDate, safeSource, customCategories);
     }
 
     public AiDtos.LedgerInsightResponse generateInsight(Integer year, Integer month) {
-        return generateInsight(year, month, null);
+        return generateInsight(year, month, null, false, null);
     }
 
     public AiDtos.LedgerInsightResponse generateInsight(Integer year, Integer month, Long bookId) {
+        return generateInsight(year, month, bookId, false, null);
+    }
+
+    public AiDtos.LedgerInsightResponse generateInsight(
+            Integer year, Integer month, Long bookId, boolean forceRefresh, Runnable onBeforeAiCall) {
         LedgerDtos.StatisticsResponse stats = ledgerService.getStatistics(bookId, year, month);
         if (stats.entryCount() == 0) {
             return new AiDtos.LedgerInsightResponse(
                     "本期还没有记账记录",
                     List.of("快试试用语音或一句话记下今天的第一笔消费吧"),
-                    List.of("每天睡前花 10 秒口述当天花销，月末就能自动生成消费趋势与省钱建议")
+                    List.of("每天睡前花 10 秒口述当天花销，月末就能自动生成消费趋势与省钱建议"),
+                    false
             );
+        }
+
+        String budgetFingerprint = stats.budget() != null && stats.budget().monthlyBudget() != null
+                ? stats.budget().monthlyBudget().toPlainString()
+                : "none";
+        String cacheKey = stats.bookId() + ":" + stats.periodType() + ":" + stats.year() + ":"
+                + (stats.month() != null ? stats.month() : 0) + ":" + stats.entryCount() + ":"
+                + stats.totalExpense().toPlainString() + ":" + stats.totalIncome().toPlainString()
+                + ":" + budgetFingerprint;
+
+        long now = System.currentTimeMillis();
+        if (!forceRefresh) {
+            CachedInsight hit = insightCache.get(cacheKey);
+            if (hit != null && hit.expiresAt() > now) {
+                AiDtos.LedgerInsightResponse r = hit.response();
+                return new AiDtos.LedgerInsightResponse(r.headline(), r.highlights(), r.suggestions(), true);
+            }
+        }
+
+        if (onBeforeAiCall != null) {
+            onBeforeAiCall.run();
         }
 
         String periodLabel = stats.month() != null
@@ -72,6 +118,13 @@ public class AiLedgerParserService {
                 .append("元，结余：").append(stats.balance()).append("元，笔数：").append(stats.entryCount()).append("\n");
         summary.append("上期总支出：").append(stats.previousExpense()).append("元，变化：")
                 .append(stats.expenseChangePercent()).append("%\n");
+        if (stats.budget() != null && stats.budget().monthlyBudget() != null
+                && stats.budget().monthlyBudget().signum() > 0) {
+            summary.append("本月预算：").append(stats.budget().monthlyBudget()).append("元，已用 ")
+                    .append(stats.budget().usedPercent()).append("%，剩余 ")
+                    .append(stats.budget().remaining()).append("元（状态：")
+                    .append(stats.budget().status()).append("）\n");
+        }
         if (!stats.personal() && stats.memberStats() != null && !stats.memberStats().isEmpty()) {
             summary.append("成员支出分布：");
             stats.memberStats().forEach(m ->
@@ -89,7 +142,7 @@ public class AiLedgerParserService {
                         .append(item.getEntryDate()).append(")；"));
 
         String systemPrompt = """
-                你是一位接地气、实用克制的个人财务助手。根据用户的真实消费统计，输出简短直观的消费简评。
+                你是一位接地气、实用克制的个人财务助手。根据用户的真实消费统计（含预算进度，如有），输出简短直观的消费简评。
                 必须只输出一个 JSON 对象，格式严格为：
                 {
                   "headline": "一句话总结本期消费特征（12-26字）",
@@ -100,10 +153,15 @@ public class AiLedgerParserService {
                 """;
 
         String rawJson = aiGateway.chatJson(systemPrompt, summary.toString(), 0.4, 800);
-        return parseInsightResponse(rawJson, periodLabel, stats);
+        AiDtos.LedgerInsightResponse parsed = parseInsightResponse(rawJson, periodLabel, stats);
+        if (insightCache.size() > 512) {
+            insightCache.entrySet().removeIf(e -> e.getValue().expiresAt() <= now);
+        }
+        insightCache.put(cacheKey, new CachedInsight(parsed, now + INSIGHT_CACHE_TTL_MS));
+        return parsed;
     }
 
-    private String buildLedgerSystemPrompt(LocalDate baseDate) {
+    private String buildLedgerSystemPrompt(LocalDate baseDate, List<LedgerCustomCategory> customCategories) {
         return """
                 你是成熟中文记账 App（类似一木记账/钱迹）的 AI 记账解析引擎。
                 任务：把用户的一段口语或文字，拆解成 1 条或多条结构化记账草稿。
@@ -141,13 +199,14 @@ public class AiLedgerParserService {
                 baseDate,
                 chineseDayOfWeek(baseDate),
                 baseDate,
-                LedgerCategoryCatalog.promptCategorySpec(),
+                LedgerCategoryCatalog.promptCategorySpec(customCategories),
                 baseDate
         );
     }
 
     private AiDtos.LedgerParseResponse parseLedgerResponse(
-            String rawJson, String transcript, LocalDate baseDate, String sourceType) {
+            String rawJson, String transcript, LocalDate baseDate, String sourceType,
+            List<LedgerCustomCategory> customCategories) {
         try {
             JsonNode root = objectMapper.readTree(extractJsonObject(rawJson));
             JsonNode entriesNode = root.path("entries");
@@ -163,7 +222,8 @@ public class AiLedgerParserService {
                     LedgerCategoryCatalog.Category category = LedgerCategoryCatalog.resolve(
                             type,
                             item.path("categoryKey").asText(""),
-                            item.path("categoryName").asText("")
+                            item.path("categoryName").asText(""),
+                            customCategories
                     );
                     LocalDate entryDate = parseDateOrDefault(item.path("entryDate").asText(""), baseDate);
                     String title = item.path("title").asText("").trim();

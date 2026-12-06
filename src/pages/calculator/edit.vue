@@ -33,13 +33,17 @@
         <view class="ai-action-row">
           <view
             class="ai-voice-btn"
-            :class="{ recording: aiRecording }"
+            :class="{ recording: aiRecording, warning: aiRecording && aiRecordSeconds >= 45 }"
             @touchstart.prevent="startAiVoice"
             @touchend.prevent="stopAiVoice"
             @touchcancel.prevent="cancelAiVoice"
           >
             <AppIcon name="mic" color="#ffffff" :size="28" />
-            <text>{{ aiRecording ? `正在听… ${aiRecordSeconds}s（松开生成）` : "按住口述方案" }}</text>
+            <text>{{
+              aiRecording
+                ? (aiRecordSeconds >= 45 ? `即将结束，剩 ${aiRecordRemaining}s（松开生成）` : `正在听… ${aiRecordSeconds}s（松开生成）`)
+                : "按住口述方案"
+            }}</text>
           </view>
           <button
             class="ai-gen-btn"
@@ -915,6 +919,7 @@ const aiError = ref("");
 const aiProposal = ref(null);
 const aiRecording = ref(false);
 const aiRecordSeconds = ref(0);
+const aiRecordRemaining = ref(60);
 let aiRecorder = null;
 
 const aiPromptExamples = [
@@ -938,9 +943,11 @@ const ensureAiRecorder = () => {
     onStart: () => {
       aiRecording.value = true;
       aiRecordSeconds.value = 0;
+      aiRecordRemaining.value = 60;
     },
-    onTick: (sec) => {
+    onTick: (sec, remaining) => {
       aiRecordSeconds.value = sec;
+      aiRecordRemaining.value = remaining ?? Math.max(0, 60 - sec);
     },
     onStop: async (tempFilePath) => {
       aiRecording.value = false;
@@ -1546,6 +1553,7 @@ onLoad(async (options) => {
 .fee-source-option.active { border-color: #8fbab6; background: #edf7f5; color: #3e7773; }
 .fee-source-check { flex: 0 0 32rpx; height: 32rpx; line-height: 32rpx; text-align: center; border: 1rpx solid #cbdcde; border-radius: 8rpx; background: #fff; }
 .fee-source-option.active .fee-source-check { color: #fff; background: #6caaa3; border-color: #6caaa3; }
+.ai-voice-btn.warning { background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%); }
 .fee-source-option.unavailable { color: #bd7780; background: #fff4f5; border-color: #efd4d8; }
 .trial-button { width: 100%; background: #f4f8f9; color: #4d7d8c; border: 2rpx solid #cadfe2; font-size: 28rpx; margin-top: 16rpx; }
 .save-calculator-button { background: #4e8587; color: #fff; box-shadow: 0 6rpx 16rpx rgba(65,116,119,.15); }

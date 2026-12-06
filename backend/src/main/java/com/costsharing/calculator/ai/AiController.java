@@ -24,6 +24,7 @@ public class AiController {
     private final AiGateway aiGateway;
     private final AiLedgerParserService ledgerParserService;
     private final AiCalculatorConfigService calculatorConfigService;
+    private final AiRateLimiter rateLimiter;
     private final ObjectMapper objectMapper;
 
     @PostMapping(value = "/asr", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -32,6 +33,8 @@ public class AiController {
             if (file == null || file.isEmpty()) {
                 return ApiResponse.error("录音文件不能为空");
             }
+            rateLimiter.checkAudioSize(file.getSize());
+            rateLimiter.checkAndAcquire("asr");
             String text = aiGateway.transcribeAudio(file.getBytes(), resolveMimeType(file));
             return ApiResponse.success(new AiDtos.AsrResponse(text));
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -45,10 +48,13 @@ public class AiController {
     @PostMapping("/ledger/parse")
     public ApiResponse<AiDtos.LedgerParseResponse> parseLedger(@Valid @RequestBody AiDtos.LedgerParseRequest request) {
         try {
+            rateLimiter.checkAndAcquire("ledger_parse");
             return ApiResponse.success(ledgerParserService.parseText(
-                    request.getText(), request.getReferenceDate(), request.getSourceType()));
+                    request.getText(), request.getReferenceDate(), request.getSourceType(), request.getBookId()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
+        } catch (com.costsharing.calculator.auth.AccessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("AI 记账解析失败", e);
             return ApiResponse.error("AI 解析失败，请稍后重试");
@@ -58,15 +64,20 @@ public class AiController {
     @PostMapping(value = "/ledger/voice-parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<AiDtos.LedgerParseResponse> voiceParseLedger(
             @RequestPart("file") MultipartFile file,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referenceDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referenceDate,
+            @RequestParam(required = false) Long bookId) {
         try {
             if (file == null || file.isEmpty()) {
                 return ApiResponse.error("录音文件不能为空");
             }
+            rateLimiter.checkAudioSize(file.getSize());
+            rateLimiter.checkAndAcquire("ledger_voice_parse");
             return ApiResponse.success(ledgerParserService.parseVoice(
-                    file.getBytes(), resolveMimeType(file), referenceDate));
+                    file.getBytes(), resolveMimeType(file), referenceDate, bookId));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
+        } catch (com.costsharing.calculator.auth.AccessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("语音记账解析失败", e);
             return ApiResponse.error("语音记账解析失败，请稍后重试");
@@ -77,6 +88,7 @@ public class AiController {
     public ApiResponse<AiDtos.CalculatorGenerateResponse> generateCalculator(
             @Valid @RequestBody AiDtos.CalculatorGenerateRequest request) {
         try {
+            rateLimiter.checkAndAcquire("calculator_generate");
             return ApiResponse.success(calculatorConfigService.generate(request));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
@@ -94,6 +106,8 @@ public class AiController {
             if (file == null || file.isEmpty()) {
                 return ApiResponse.error("录音文件不能为空");
             }
+            rateLimiter.checkAudioSize(file.getSize());
+            rateLimiter.checkAndAcquire("calculator_voice_generate");
             AiDtos.CalculatorGenerateRequest context = null;
             if (contextJson != null && !contextJson.isBlank()) {
                 context = objectMapper.readValue(contextJson, AiDtos.CalculatorGenerateRequest.class);
@@ -115,7 +129,9 @@ public class AiController {
             Integer year = request != null ? request.getYear() : null;
             Integer month = request != null ? request.getMonth() : null;
             Long bookId = request != null ? request.getBookId() : null;
-            return ApiResponse.success(ledgerParserService.generateInsight(year, month, bookId));
+            boolean forceRefresh = request != null && Boolean.TRUE.equals(request.getForceRefresh());
+            return ApiResponse.success(ledgerParserService.generateInsight(
+                    year, month, bookId, forceRefresh, () -> rateLimiter.checkAndAcquire("ledger_insight")));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
         } catch (com.costsharing.calculator.auth.AccessException e) {

@@ -5,14 +5,16 @@
     <!-- 胶囊对齐标题栏：多账本切换器 -->
     <view class="nav-header" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }">
       <view class="book-switcher" @tap="openBookModal(false)">
-        <text class="book-switch-icon">{{ currentBook?.icon || "📒" }}</text>
+        <view class="book-switch-badge" :style="{ background: bookVisual(currentBook).bg }">
+          <AppIcon :name="bookVisual(currentBook).icon" :color="bookVisual(currentBook).color" :size="28" />
+        </view>
         <text class="nav-title">{{ currentBook?.name || "个人账本" }}</text>
         <text v-if="!isPersonalBook && currentBook" class="book-shared-pill">共享·{{ currentBook.memberCount }}人</text>
         <text class="iconfont icon-a-icon-down book-switch-caret"></text>
       </view>
     </view>
 
-    <!-- 年月切换与多选分账栏（全宽展示，不与右上角胶囊挤压换行） -->
+    <!-- 年月切换与多选分账栏（固定年月宽度防左右抖动，且预留边界绝不溢出） -->
     <view class="top-bar">
       <view class="month-nav">
         <view class="month-arrow" @tap="shiftMonth(-1)">‹</view>
@@ -38,40 +40,92 @@
       </view>
     </view>
 
+    <!-- 非当前月份提示条（独立成行，不挤压顶部按钮） -->
+    <view v-if="!isCurrentMonth" class="history-month-bar">
+      <text class="history-month-hint">当前正在查看 {{ year }}年{{ month }}月 账单</text>
+      <view class="today-pill" @tap="jumpToCurrentMonth">
+        <AppIcon name="rotate-ccw" color="#d64580" :size="20" />
+        <text>回到本月</text>
+      </view>
+    </view>
+
     <!-- 月度汇总卡 -->
     <view class="summary-card">
       <view class="summary-main">
         <view class="summary-col">
-          <text class="summary-label">{{ selectedMemberLabel ? `${selectedMemberLabel} · 本月支出（元）` : "本月支出（元）" }}</text>
+          <text class="summary-label">{{ selectedMemberLabel ? `${selectedMemberLabel} · ${isCurrentMonth ? "本月" : "当月"}支出（元）` : `${isCurrentMonth ? "本月" : "当月"}支出（元）` }}</text>
           <text class="summary-expense">¥{{ formatMoney(ledger.totalExpense) }}</text>
         </view>
         <view class="summary-right">
           <view class="summary-mini">
-            <text class="mini-label">本月收入</text>
+            <text class="mini-label">{{ isCurrentMonth ? "本月收入" : "当月收入" }}</text>
             <text class="mini-value income">+¥{{ formatMoney(ledger.totalIncome) }}</text>
           </view>
           <view class="summary-mini">
-            <text class="mini-label">本月结余</text>
+            <text class="mini-label">{{ isCurrentMonth ? "本月结余" : "当月结余" }}</text>
             <text class="mini-value">¥{{ formatMoney(ledger.balance) }}</text>
           </view>
         </view>
       </view>
+
+      <!-- 月度预算进度条 -->
+      <view v-if="hasMonthlyBudget" class="budget-strip" @tap="openBudgetModal">
+        <view class="budget-strip-top">
+          <view class="budget-label-row">
+            <AppIcon name="target" :color="budgetColor" :size="24" />
+            <text class="budget-label-text">月度预算 ¥{{ formatMoney(ledger.budget.monthlyBudget) }}</text>
+            <text class="budget-pct-badge" :class="budgetStatusClass">{{ ledger.budget.usedPercent }}%</text>
+          </view>
+          <text class="budget-remain-text" :class="budgetStatusClass">
+            {{
+              ledger.budget.status === "EXCEEDED"
+                ? `已超支 ¥${formatMoney(Math.abs(ledger.budget.remaining))}`
+                : `剩 ¥${formatMoney(ledger.budget.remaining)} · 日均 ¥${formatMoney(ledger.budget.dailyAvailable)}`
+            }}
+          </text>
+        </view>
+        <view class="budget-track">
+          <view
+            class="budget-fill"
+            :style="{
+              width: Math.min(100, Number(ledger.budget.usedPercent || 0)) + '%',
+              background: budgetColor,
+            }"
+          ></view>
+        </view>
+      </view>
+
       <view class="summary-footer">
         <view class="summary-meta-wrap">
           <view v-if="!isPersonalBook && currentBook?.members?.length" class="avatar-stack">
-            <text
+            <view
               v-for="m in currentBook.members.slice(0, 4)"
               :key="m.accountId"
               class="mini-avatar"
-            >{{ m.displayName ? [...m.displayName][0] : "友" }}</text>
+            >{{ m.displayName ? [...m.displayName][0] : "友" }}</view>
           </view>
           <text class="summary-meta">
             共 {{ ledger.entryCount }} 笔 · {{ isPersonalBook ? "个人私密账本" : `${currentBook?.memberCount || 1}人共同记账` }}
           </text>
         </view>
-        <text v-if="isPersonalBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
-        <text v-else class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
+        <view class="summary-links">
+          <view v-if="!hasMonthlyBudget" class="budget-set-pill" @tap="openBudgetModal">
+            <AppIcon name="target" color="#3a7577" :size="22" />
+            <text>设预算</text>
+          </view>
+          <text v-if="isPersonalBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
+          <text v-else class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
+        </view>
       </view>
+    </view>
+
+    <!-- 固定周期账单待入账提醒 -->
+    <view v-if="ledger.pendingRecurringCount > 0 && !selectMode" class="recurring-banner" @tap="openTemplateModal(true)">
+      <view class="recurring-banner-left">
+        <AppIcon name="repeat" color="#d64580" :size="28" />
+        <text class="recurring-banner-text">本月有 {{ ledger.pendingRecurringCount }} 笔固定周期账单待入账</text>
+      </view>
+      <text class="recurring-banner-action">一键入账 ›</text>
     </view>
 
     <!-- 共享账本按成员筛选（二期对账增强） -->
@@ -96,7 +150,7 @@
           :class="{ active: String(selectedMemberId) === String(m.accountId) }"
           @tap="selectMemberFilter(m.accountId)"
         >
-          <text class="member-chip-avatar">{{ m.displayName ? [...m.displayName][0] : "友" }}</text>
+          <view class="member-chip-avatar">{{ m.displayName ? [...m.displayName][0] : "友" }}</view>
           <text class="member-chip-name">{{ isCurrentUser(m.accountId) ? `${m.displayName}(我)` : m.displayName }}</text>
           <text class="member-chip-amt">¥{{ formatCompactMoney(m.expense) || "0" }}</text>
         </view>
@@ -126,6 +180,75 @@
           {{ item.label }}
         </view>
       </view>
+    </view>
+
+    <!-- 快捷工具行：搜索筛选 / 快捷模板 / 自定义分类 / 导出分享 -->
+    <view class="quick-tools-row">
+      <view
+        class="quick-tool-pill"
+        :class="{ active: searchBarOpen || hasActiveSearchFilter }"
+        @tap="toggleSearchBar"
+      >
+        <AppIcon name="search" :color="(searchBarOpen || hasActiveSearchFilter) ? '#ff6b9d' : '#5a7c9a'" :size="24" />
+        <text>{{ hasActiveSearchFilter ? "筛选中" : "搜索筛选" }}</text>
+      </view>
+      <view class="quick-tool-pill" @tap="openTemplateModal(false)">
+        <AppIcon name="repeat" color="#5a7c9a" :size="24" />
+        <text>模板/固定</text>
+        <text v-if="ledger.pendingRecurringCount > 0" class="tool-dot"></text>
+      </view>
+      <view class="quick-tool-pill" @tap="openCustomCategoryModal">
+        <AppIcon name="tag" color="#5a7c9a" :size="24" />
+        <text>分类管理</text>
+      </view>
+      <view class="quick-tool-pill" @tap="openExportModal">
+        <AppIcon name="download" color="#5a7c9a" :size="24" />
+        <text>导出/月报</text>
+      </view>
+    </view>
+
+    <!-- 可折叠搜索与分类筛选条 -->
+    <view v-if="searchBarOpen || hasActiveSearchFilter" class="search-filter-card">
+      <view class="search-input-row">
+        <AppIcon name="search" color="#8a9cb0" :size="26" />
+        <input
+          v-model="searchKeyword"
+          class="search-input"
+          placeholder="搜索事项、备注、分类或支付方式…"
+          confirm-type="search"
+          @input="onSearchInput"
+          @confirm="loadMonthData"
+        />
+        <text v-if="searchKeyword || filterCategoryKey" class="search-clear" @tap="clearSearchFilters">清空</text>
+      </view>
+      <scroll-view
+        class="cat-filter-scroll"
+        scroll-x
+        scroll-with-animation
+        :scroll-left="catFilterScrollLeft"
+        :show-scrollbar="false"
+        @scroll="onCatFilterScroll"
+      >
+        <view class="cat-filter-row">
+          <view
+            id="cat-filter-all"
+            class="cat-filter-chip"
+            :class="{ active: !filterCategoryKey }"
+            @tap="selectFilterCategory('', -1)"
+          >全部分类</view>
+          <view
+            v-for="(cat, idx) in filterCategoryOptions"
+            :key="cat.key"
+            :id="'cat-filter-idx-' + idx"
+            class="cat-filter-chip"
+            :class="{ active: filterCategoryKey === cat.key }"
+            @tap="selectFilterCategory(cat.key, idx)"
+          >
+            <AppIcon :name="catVisual(cat.key).icon" :color="filterCategoryKey === cat.key ? '#ff6b9d' : catVisual(cat.key).color" :size="22" />
+            <text>{{ cat.name }}</text>
+          </view>
+        </view>
+      </scroll-view>
     </view>
 
     <!-- 日历视图 -->
@@ -225,7 +348,11 @@
                           <AppIcon name="sparkles" color="#d64580" :size="20" />
                           <text>AI</text>
                         </view>
-                        <text v-if="entry.linkedBillId" class="tag-split">已分账{{ entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : "" }}</text>
+                        <text
+                          v-if="entry.linkedBillId"
+                          class="tag-split clickable"
+                          @tap.stop="openLinkedBillDetail(entry)"
+                        >已分账{{ entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : "" }} ›</text>
                       </view>
                       <view
                         v-if="!selectMode && entry.type === 'EXPENSE'"
@@ -302,14 +429,28 @@
       </view>
     </view>
 
+    <!-- 删账 5 秒撤销浮动条 -->
+    <view v-if="undoBannerVisible && lastDeletedEntry" class="undo-toast-bar">
+      <text class="undo-toast-text">已删除「{{ lastDeletedEntry.title || lastDeletedEntry.categoryName }}」</text>
+      <view class="undo-toast-btn" @tap="undoLastDelete">
+        <AppIcon name="rotate-ccw" color="#ffffff" :size="24" />
+        <text>撤销</text>
+      </view>
+    </view>
+
     <!-- 录音中悬浮指示层 -->
     <view v-if="isRecording" class="recording-overlay">
       <view class="recording-box">
-        <view class="recording-mic-circle">
+        <view class="recording-mic-circle" :class="{ warning: isRecordCountdownWarning }">
           <AppIcon name="mic" color="#ffffff" :size="56" />
         </view>
-        <text class="recording-title">正在聆听 {{ recordSeconds }}s</text>
-        <text class="recording-hint">例如：「早上买咖啡28，中午吃火锅260」</text>
+        <text class="recording-title">
+          {{ draftVoiceAppending ? "正在语音补充 " : "正在聆听 " }}{{ recordSeconds }}s
+        </text>
+        <text v-if="isRecordCountdownWarning" class="recording-countdown">
+          即将达到 60s 上限，剩余 {{ recordRemaining }}s
+        </text>
+        <text v-else class="recording-hint">例如：「早上买咖啡28，中午吃火锅260」</text>
         <view class="recording-actions">
           <view class="rec-cancel" @tap="handleVoiceCancel">取消</view>
           <view class="rec-done" @tap="handleVoiceEnd">说完了</view>
@@ -339,12 +480,14 @@
         <view class="target-book-bar" :class="{ shared: draftTargetBook && !draftTargetBook.personal }">
           <view class="target-book-main">
             <text class="target-book-label">将记入：</text>
-            <text class="target-book-name">{{ draftTargetBook?.icon || "📒" }} {{ draftTargetBook?.name || "个人账本" }}</text>
+            <AppIcon :name="bookVisual(draftTargetBook).icon" :color="bookVisual(draftTargetBook).color" :size="24" />
+            <text class="target-book-name">{{ draftTargetBook?.name || "个人账本" }}</text>
             <text class="target-book-tag">{{ draftTargetBook?.personal ? "私密" : "共享" }}</text>
           </view>
-          <text v-if="books.length > 1" class="target-book-switch" @tap="draftBookPickerOpen = !draftBookPickerOpen">
-            {{ draftBookPickerOpen ? "收起" : "切换账本 ▾" }}
-          </text>
+          <view v-if="books.length > 1" class="target-book-switch" @tap="draftBookPickerOpen = !draftBookPickerOpen">
+            <text>{{ draftBookPickerOpen ? "收起" : "切换账本" }}</text>
+            <text v-if="!draftBookPickerOpen" class="iconfont icon-a-icon-down switch-caret"></text>
+          </view>
         </view>
         <view v-if="draftBookPickerOpen && books.length > 1" class="target-book-options">
           <view
@@ -354,12 +497,13 @@
             :class="{ active: String(draftTargetBookId) === String(b.id) }"
             @tap="pickDraftTargetBook(b.id)"
           >
-            <text>{{ b.icon }} {{ b.name }}</text>
+            <AppIcon :name="bookVisual(b).icon" :color="String(draftTargetBookId) === String(b.id) ? '#ff6b9d' : bookVisual(b).color" :size="22" />
+            <text>{{ b.name }}</text>
           </view>
         </view>
 
         <view class="sheet-body-wrap">
-          <scroll-view class="sheet-body-scroll" scroll-y>
+          <scroll-view class="sheet-body-scroll" scroll-y @scroll="finishEditDraftAmount">
             <view class="sheet-body-inner">
             <view v-for="(draft, idx) in drafts" :key="idx" class="draft-card">
             <view class="draft-head">
@@ -384,9 +528,21 @@
                 <text>{{ draft.categoryName }}</text>
                 <text class="iconfont icon-a-icon-down pill-caret"></text>
               </view>
-              <view class="draft-amount-box">
+              <view class="draft-amount-box" :class="{ editing: editingDraftAmountIdx === idx }" @tap.stop="startEditDraftAmount(idx)">
                 <text class="currency">¥</text>
-                <input v-model="draft.amount" type="digit" class="draft-amount-input" placeholder="0.00" />
+                <input
+                  v-if="editingDraftAmountIdx === idx"
+                  v-model="draft.amount"
+                  type="digit"
+                  :focus="true"
+                  class="draft-amount-input"
+                  placeholder="0.00"
+                  @blur="finishEditDraftAmount"
+                  @confirm="finishEditDraftAmount"
+                />
+                <text v-else class="draft-amount-display" :class="{ empty: !draft.amount }">
+                  {{ draft.amount || "0.00" }}
+                </text>
               </view>
             </view>
 
@@ -428,6 +584,23 @@
               <input v-model="draft.note" class="draft-note-input" placeholder="备注（可选）" />
             </view>
           </view>
+
+          <!-- 草稿页内快捷补充：+ 手动加一笔 / 按住语音补充 -->
+          <view class="draft-append-row">
+            <view class="draft-append-btn" @tap="appendEmptyDraft">
+              <AppIcon name="plus" color="#5a7c9a" :size="24" />
+              <text>加一笔</text>
+            </view>
+            <view
+              class="draft-append-btn voice"
+              @touchstart.prevent="startDraftVoiceAppend"
+              @touchend.prevent="handleVoiceEnd"
+              @touchcancel.prevent="handleVoiceCancel"
+            >
+              <AppIcon name="mic" color="#d64580" :size="24" />
+              <text>按住语音补充</text>
+            </view>
+          </view>
           </view>
           </scroll-view>
         </view>
@@ -437,9 +610,9 @@
         </view>
 
         <view class="sheet-footer">
-          <button class="sheet-btn secondary" @tap="closeDraftModal">取消</button>
+          <button class="sheet-btn secondary compact-cancel" @tap="closeDraftModal">取消</button>
           <button class="sheet-btn primary" :loading="savingDrafts" :disabled="!drafts.length || savingDrafts" @tap="confirmSaveDrafts">
-            记入「{{ draftTargetBook?.name || "账本" }}」（{{ drafts.length }}笔）
+            确认记入（{{ drafts.length }}笔）
           </button>
         </view>
       </view>
@@ -457,12 +630,14 @@
         <view v-if="!editingEntryId" class="target-book-bar" :class="{ shared: manualTargetBook && !manualTargetBook.personal }">
           <view class="target-book-main">
             <text class="target-book-label">将记入：</text>
-            <text class="target-book-name">{{ manualTargetBook?.icon || "📒" }} {{ manualTargetBook?.name || "个人账本" }}</text>
+            <AppIcon :name="bookVisual(manualTargetBook).icon" :color="bookVisual(manualTargetBook).color" :size="24" />
+            <text class="target-book-name">{{ manualTargetBook?.name || "个人账本" }}</text>
             <text class="target-book-tag">{{ manualTargetBook?.personal ? "私密" : "共享" }}</text>
           </view>
-          <text v-if="books.length > 1" class="target-book-switch" @tap="manualBookPickerOpen = !manualBookPickerOpen">
-            {{ manualBookPickerOpen ? "收起" : "切换账本 ▾" }}
-          </text>
+          <view v-if="books.length > 1" class="target-book-switch" @tap="manualBookPickerOpen = !manualBookPickerOpen">
+            <text>{{ manualBookPickerOpen ? "收起" : "切换账本" }}</text>
+            <text v-if="!manualBookPickerOpen" class="iconfont icon-a-icon-down switch-caret"></text>
+          </view>
         </view>
         <view v-if="!editingEntryId && manualBookPickerOpen && books.length > 1" class="target-book-options">
           <view
@@ -472,7 +647,8 @@
             :class="{ active: String(manualTargetBookId) === String(b.id) }"
             @tap="pickManualTargetBook(b.id)"
           >
-            <text>{{ b.icon }} {{ b.name }}</text>
+            <AppIcon :name="bookVisual(b).icon" :color="String(manualTargetBookId) === String(b.id) ? '#ff6b9d' : bookVisual(b).color" :size="22" />
+            <text>{{ b.name }}</text>
           </view>
         </view>
         <view v-if="editingEntryId && editingReadOnly" class="readonly-banner">
@@ -481,7 +657,7 @@
         </view>
 
         <view class="sheet-body-wrap">
-          <scroll-view class="sheet-body-scroll" scroll-y>
+          <scroll-view class="sheet-body-scroll" scroll-y @scroll="editingManualAmount = false">
             <view class="sheet-body-inner" :class="{ 'is-readonly': editingReadOnly }">
             <view class="manual-type-tabs">
             <view
@@ -496,12 +672,27 @@
             >收入</view>
           </view>
 
-          <view class="manual-amount-card">
+          <view class="manual-amount-card" @tap="!editingReadOnly && (editingManualAmount = true)">
             <text class="manual-currency">¥</text>
-            <input v-model="manualForm.amount" :disabled="editingReadOnly" type="digit" class="manual-amount-input" placeholder="0.00" />
+            <input
+              v-if="editingManualAmount && !editingReadOnly"
+              v-model="manualForm.amount"
+              type="digit"
+              :focus="true"
+              class="manual-amount-input"
+              placeholder="0.00"
+              @blur="editingManualAmount = false"
+              @confirm="editingManualAmount = false"
+            />
+            <text v-else class="manual-amount-display" :class="{ empty: !manualForm.amount }">
+              {{ manualForm.amount || "0.00" }}
+            </text>
           </view>
 
-          <text class="section-label">选择分类</text>
+          <view class="section-label-row">
+            <text class="section-label">选择分类</text>
+            <text v-if="!editingReadOnly" class="section-action-link" @tap="openCustomCategoryModal">+ 自定义分类</text>
+          </view>
           <view class="cat-grid">
             <view
               v-for="cat in categoriesForType(manualForm.type)"
@@ -598,7 +789,9 @@
                   :class="{ active: currentBook && String(currentBook.id) === String(b.id) }"
                   @tap="switchBook(b)"
                 >
-                  <text class="book-opt-icon">{{ b.icon || "📒" }}</text>
+                  <view class="book-opt-badge" :style="{ background: bookVisual(b).bg }">
+                    <AppIcon :name="bookVisual(b).icon" :color="bookVisual(b).color" :size="34" />
+                  </view>
                   <view class="book-opt-info">
                     <view class="book-opt-top">
                       <text class="book-opt-name">{{ b.name }}</text>
@@ -635,13 +828,15 @@
               <template v-else>
                 <text class="section-label">选择账本图标</text>
                 <view class="book-icon-grid">
-                  <text
+                  <view
                     v-for="ic in bookIconOptions"
                     :key="ic"
                     class="book-icon-chip"
                     :class="{ active: newBookForm.icon === ic }"
                     @tap="newBookForm.icon = ic"
-                  >{{ ic }}</text>
+                  >
+                    <AppIcon :name="bookVisual({ icon: ic }).icon" :color="newBookForm.icon === ic ? '#ff6b9d' : bookVisual({ icon: ic }).color" :size="34" />
+                  </view>
                 </view>
 
                 <view class="form-row">
@@ -682,78 +877,154 @@
       </view>
     </view>
 
-    <!-- 共享账本月度一键结算弹窗（二期闭环） -->
+    <!-- 共享账本月度一键结算弹窗（极简 AA 清算 + 计算器分账双模式） -->
     <view v-if="settlementModalVisible" class="modal-mask" @tap="settlementModalVisible = false">
-      <view class="modal-sheet" @tap.stop>
+      <view class="modal-sheet tall-sheet" @tap.stop>
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
               <AppIcon name="calculator" color="#ff6b9d" :size="34" />
-              <text class="sheet-title">月度一键结算</text>
+              <text class="sheet-title">月度结算</text>
             </view>
             <text class="sheet-sub">{{ year }}年{{ month }}月 · {{ currentBook?.name || "共享账本" }}</text>
           </view>
           <text class="sheet-close" @tap="settlementModalVisible = false">✕</text>
         </view>
 
-        <scroll-view class="sheet-body" scroll-y>
-          <view class="sheet-body-inner">
-            <text class="section-label">结算范围</text>
-            <view class="settle-scope-tabs">
-              <view
-                class="settle-scope-tab"
-                :class="{ active: settlementOnlyUnlinked }"
-                @tap="settlementOnlyUnlinked = true"
-              >
-                <text class="scope-title">仅未分账支出</text>
-                <text class="scope-sub">{{ settlementPreviewUnlinked.unlinkedCount }}笔 · ¥{{ formatMoney(settlementPreviewUnlinked.totalAmount) }}</text>
-              </view>
-              <view
-                class="settle-scope-tab"
-                :class="{ active: !settlementOnlyUnlinked }"
-                @tap="settlementOnlyUnlinked = false"
-              >
-                <text class="scope-title">本月全部支出</text>
-                <text class="scope-sub">{{ settlementPreviewAll.totalExpenseCount }}笔 · ¥{{ formatMoney(settlementPreviewAll.totalAmount) }}</text>
-              </view>
-            </view>
-
-            <text class="section-label">目标分账计算器</text>
-            <view v-if="!sortedCalculators.length" class="empty-calc-tip">
-              <text>还没有可用的分账计算器，可以先去新建一个</text>
-            </view>
-            <view
-              v-for="calc in sortedCalculators"
-              :key="calc.id"
-              class="calc-option"
-              :class="{ 'is-picked': String(settlementCalcId) === String(calc.id) }"
-              @tap="settlementCalcId = calc.id"
-            >
-              <text class="calc-avatar">{{ calc.avatar || "📒" }}</text>
-              <view class="calc-info">
-                <view class="book-opt-top">
-                  <text class="calc-name">{{ calc.name }}</text>
-                  <text v-if="isDefaultCalculator(calc.id)" class="default-calc-badge">账本默认</text>
-                </view>
-                <text class="calc-desc">{{ calc.description || "自动填入金额并试算成员分摊" }}</text>
-              </view>
-              <text class="calc-go">{{ String(settlementCalcId) === String(calc.id) ? "✓" : "选择" }}</text>
-            </view>
-
-            <view class="calc-option ai-create" @tap="createCalculatorWithAiFromSettle">
-              <view class="calc-icon-circle ai">
-                <AppIcon name="sparkles" color="#ff6b9d" :size="36" />
-              </view>
-              <view class="calc-info">
-                <text class="calc-name">AI 口述新建分账计算器</text>
-                <text class="calc-desc">说一句话自动生成人员与分摊比例</text>
-              </view>
-              <text class="calc-go">新建 ›</text>
-            </view>
+        <view class="settle-mode-tabs">
+          <view class="settle-mode-tab" :class="{ active: settlementTab === 'aa' }" @tap="settlementTab = 'aa'">
+            极简 AA 清算
           </view>
-        </scroll-view>
+          <view class="settle-mode-tab" :class="{ active: settlementTab === 'calculator' }" @tap="settlementTab = 'calculator'">
+            按计算器分账
+          </view>
+        </view>
 
-        <view class="sheet-footer">
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y>
+            <view class="sheet-body-inner">
+              <!-- Tab 1: 极简 AA 清算 -->
+              <template v-if="settlementTab === 'aa'">
+                <view v-if="aaSettlement" class="aa-summary-card">
+                  <view class="aa-kpi-row">
+                    <view class="aa-kpi">
+                      <text class="aa-kpi-label">本月总支出</text>
+                      <text class="aa-kpi-val">¥{{ formatMoney(aaSettlement.totalExpense) }}</text>
+                    </view>
+                    <view class="aa-kpi">
+                      <text class="aa-kpi-label">人均应付（{{ aaSettlement.participantCount }}人）</text>
+                      <text class="aa-kpi-val accent">¥{{ formatMoney(aaSettlement.perPersonAmount) }}</text>
+                    </view>
+                  </view>
+                  <view v-if="aaSettlement.settled" class="aa-settled-badge">
+                    <AppIcon name="check-circle" color="#16a34a" :size="24" />
+                    <text>已结清 · {{ aaSettlement.settledByName || "成员" }}于 {{ aaSettlement.settledAt || "本月" }}确认</text>
+                  </view>
+                </view>
+
+                <text class="section-label">成员垫付明细</text>
+                <view v-if="aaSettlement?.memberBalances?.length" class="aa-list">
+                  <view v-for="m in aaSettlement.memberBalances" :key="m.accountId" class="aa-member-row">
+                    <view class="aa-member-left">
+                      <text class="aa-member-name">{{ m.displayName }}</text>
+                      <text class="aa-member-sub">已垫付 ¥{{ formatMoney(m.paid) }} · 应付 ¥{{ formatMoney(m.shouldPay) }}</text>
+                    </view>
+                    <text class="aa-member-net" :class="Number(m.netBalance) >= 0 ? 'pos' : 'neg'">
+                      {{ Number(m.netBalance) >= 0 ? `应收 +¥${formatMoney(m.netBalance)}` : `应付 ¥${formatMoney(Math.abs(m.netBalance))}` }}
+                    </text>
+                  </view>
+                </view>
+
+                <text class="section-label">极简转账方案（最少转账次数）</text>
+                <view v-if="!aaSettlement?.transfers?.length" class="aa-balanced-tip">
+                  <AppIcon name="check-circle" color="#16a34a" :size="30" />
+                  <text>收支已平衡，本月无需转账</text>
+                </view>
+                <view v-else class="aa-transfer-list">
+                  <view v-for="(tr, idx) in aaSettlement.transfers" :key="idx" class="aa-transfer-card">
+                    <view class="aa-transfer-names">
+                      <text class="aa-from">{{ tr.fromName }}</text>
+                      <AppIcon name="arrow-right" color="#ff6b9d" :size="24" />
+                      <text class="aa-to">{{ tr.toName }}</text>
+                    </view>
+                    <text class="aa-transfer-amt">¥{{ formatMoney(tr.amount) }}</text>
+                  </view>
+                </view>
+              </template>
+
+              <!-- Tab 2: 按计算器分账（原有流程） -->
+              <template v-else>
+                <text class="section-label">结算范围</text>
+                <view class="settle-scope-tabs">
+                  <view
+                    class="settle-scope-tab"
+                    :class="{ active: settlementOnlyUnlinked }"
+                    @tap="settlementOnlyUnlinked = true"
+                  >
+                    <text class="scope-title">仅未分账支出</text>
+                    <text class="scope-sub">{{ settlementPreviewUnlinked.unlinkedCount }}笔 · ¥{{ formatMoney(settlementPreviewUnlinked.totalAmount) }}</text>
+                  </view>
+                  <view
+                    class="settle-scope-tab"
+                    :class="{ active: !settlementOnlyUnlinked }"
+                    @tap="settlementOnlyUnlinked = false"
+                  >
+                    <text class="scope-title">本月全部支出</text>
+                    <text class="scope-sub">{{ settlementPreviewAll.totalExpenseCount }}笔 · ¥{{ formatMoney(settlementPreviewAll.totalAmount) }}</text>
+                  </view>
+                </view>
+
+                <text class="section-label">目标分账计算器</text>
+                <view v-if="!sortedCalculators.length" class="empty-calc-tip">
+                  <text>还没有可用的分账计算器，可以先去新建一个</text>
+                </view>
+                <view
+                  v-for="calc in sortedCalculators"
+                  :key="calc.id"
+                  class="calc-option"
+                  :class="{ 'is-picked': String(settlementCalcId) === String(calc.id) }"
+                  @tap="settlementCalcId = calc.id"
+                >
+                  <text class="calc-avatar">{{ calc.avatar || "📒" }}</text>
+                  <view class="calc-info">
+                    <view class="book-opt-top">
+                      <text class="calc-name">{{ calc.name }}</text>
+                      <text v-if="isDefaultCalculator(calc.id)" class="default-calc-badge">账本默认</text>
+                    </view>
+                    <text class="calc-desc">{{ calc.description || "自动填入金额并试算成员分摊" }}</text>
+                  </view>
+                  <text class="calc-go">{{ String(settlementCalcId) === String(calc.id) ? "✓" : "选择" }}</text>
+                </view>
+
+                <view class="calc-option ai-create" @tap="createCalculatorWithAiFromSettle">
+                  <view class="calc-icon-circle ai">
+                    <AppIcon name="sparkles" color="#ff6b9d" :size="36" />
+                  </view>
+                  <view class="calc-info">
+                    <text class="calc-name">AI 口述新建分账计算器</text>
+                    <text class="calc-desc">说一句话自动生成人员与分摊比例</text>
+                  </view>
+                  <text class="calc-go">新建 ›</text>
+                </view>
+              </template>
+            </view>
+          </scroll-view>
+        </view>
+
+        <view v-if="settlementTab === 'aa'" class="sheet-footer">
+          <button class="sheet-btn secondary" :disabled="!aaSettlement" @tap="exportAaPoster">
+            生成对账长图
+          </button>
+          <button
+            class="sheet-btn primary"
+            :loading="markingSettlement"
+            :disabled="!aaSettlement || markingSettlement"
+            @tap="toggleMarkAaSettled"
+          >
+            {{ aaSettlement?.settled ? "撤销结清状态" : "标记本月已结清" }}
+          </button>
+        </view>
+        <view v-else class="sheet-footer">
           <button class="sheet-btn secondary" @tap="settlementModalVisible = false">取消</button>
           <button
             class="sheet-btn primary"
@@ -765,6 +1036,411 @@
         </view>
       </view>
     </view>
+
+    <!-- 月度预算与分类预算设置弹窗 -->
+    <view v-if="budgetModalVisible" class="modal-mask" @tap="budgetModalVisible = false">
+      <view class="modal-sheet tall-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="target" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">月度预算设置</text>
+            </view>
+            <text class="sheet-sub">{{ currentBook?.name || "个人账本" }} · 超 80% 橙色预警，超支红色提醒</text>
+          </view>
+          <text class="sheet-close" @tap="budgetModalVisible = false">✕</text>
+        </view>
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y @scroll="editingBudgetKey = ''">
+            <view class="sheet-body-inner">
+              <view class="form-row">
+                <text class="form-row-label">月度总预算（元，留空或填 0 表示不限制）</text>
+                <view class="manual-amount-card compact" @tap="editingBudgetKey = '__TOTAL__'">
+                  <text class="manual-currency">¥</text>
+                  <input
+                    v-if="editingBudgetKey === '__TOTAL__'"
+                    v-model="budgetForm.monthlyBudget"
+                    type="digit"
+                    :focus="true"
+                    class="manual-amount-input"
+                    placeholder="例如：3000"
+                    @blur="editingBudgetKey = ''"
+                    @confirm="editingBudgetKey = ''"
+                  />
+                  <text v-else class="manual-amount-display" :class="{ empty: !budgetForm.monthlyBudget }">
+                    {{ budgetForm.monthlyBudget || "例如：3000" }}
+                  </text>
+                </view>
+              </view>
+              <text class="section-label">分类预算（可选，按需填写）</text>
+              <view class="cat-budget-list">
+                <view v-for="cat in expenseCategories" :key="cat.key" class="cat-budget-row" @tap="editingBudgetKey = cat.key">
+                  <view class="cat-budget-left">
+                    <view class="cat-mini-badge" :style="{ background: catVisual(cat.key).bg }">
+                      <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="26" />
+                    </view>
+                    <text class="cat-budget-name">{{ cat.name }}</text>
+                  </view>
+                  <input
+                    v-if="editingBudgetKey === cat.key"
+                    v-model="budgetForm.categories[cat.key]"
+                    type="digit"
+                    :focus="true"
+                    class="cat-budget-input"
+                    placeholder="不限"
+                    @blur="editingBudgetKey = ''"
+                    @confirm="editingBudgetKey = ''"
+                  />
+                  <text v-else class="cat-budget-display" :class="{ empty: !budgetForm.categories[cat.key] }">
+                    {{ budgetForm.categories[cat.key] || "不限" }}
+                  </text>
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+        <view class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="clearBudgetForm">清空预算</button>
+          <button class="sheet-btn primary" :loading="savingBudget" :disabled="savingBudget" @tap="saveBudgetSettings">
+            保存预算
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 快捷模板 / 每月固定账单弹窗 -->
+    <view v-if="templateModalVisible" class="modal-mask" @tap="templateModalVisible = false">
+      <view class="modal-sheet tall-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="repeat" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">{{ templateCreateMode ? "新增快捷/固定模板" : "快捷模板与固定账单" }}</text>
+            </view>
+            <text class="sheet-sub">
+              {{ templateCreateMode ? "支持房租、宽带、地铁卡、会员等每月固定账单" : `${year}年${month}月 · 勾选模板一键批量入账` }}
+            </text>
+          </view>
+          <text class="sheet-close" @tap="templateModalVisible = false">✕</text>
+        </view>
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y>
+            <view class="sheet-body-inner">
+              <template v-if="!templateCreateMode">
+                <view v-if="!templates.length" class="empty-inline-card">
+                  <text class="empty-inline-title">还没有快捷或固定账单模板</text>
+                  <text class="empty-inline-desc">可以把房租、水电、宽带、通勤卡存成模板，每月一键入账</text>
+                </view>
+                <view
+                  v-for="tpl in templates"
+                  :key="tpl.id"
+                  class="tpl-card"
+                  :class="{ checked: selectedTemplateIds.includes(tpl.id) }"
+                  @tap="toggleSelectTemplate(tpl.id)"
+                >
+                  <view class="check-box" :class="{ on: selectedTemplateIds.includes(tpl.id) }">
+                    {{ selectedTemplateIds.includes(tpl.id) ? "✓" : "" }}
+                  </view>
+                  <view class="cat-mini-badge" :style="{ background: catVisual(tpl.categoryKey).bg }">
+                    <AppIcon :name="catVisual(tpl.categoryKey).icon" :color="catVisual(tpl.categoryKey).color" :size="28" />
+                  </view>
+                  <view class="tpl-main">
+                    <view class="tpl-top">
+                      <text class="tpl-name">{{ tpl.name }}</text>
+                      <text class="tpl-amt" :class="tpl.type === 'INCOME' ? 'income' : ''">
+                        {{ tpl.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(tpl.amount) }}
+                      </text>
+                    </view>
+                    <view class="tpl-tags">
+                      <text class="tag-cat">{{ tpl.categoryName }}</text>
+                      <text v-if="tpl.recurring" class="tag-recurring">每月{{ tpl.dayOfMonth || 1 }}日固定</text>
+                      <text v-if="tpl.appliedThisMonth" class="tag-applied">本月已入账</text>
+                    </view>
+                  </view>
+                  <view class="tpl-del-btn" @tap.stop="removeTemplate(tpl)">
+                    <AppIcon name="trash" color="#a0b0c0" :size="26" />
+                  </view>
+                </view>
+              </template>
+
+              <template v-else>
+                <view class="manual-type-tabs">
+                  <view class="manual-type-tab" :class="{ active: templateForm.type === 'EXPENSE' }" @tap="switchTemplateType('EXPENSE')">支出</view>
+                  <view class="manual-type-tab income" :class="{ active: templateForm.type === 'INCOME' }" @tap="switchTemplateType('INCOME')">收入</view>
+                </view>
+                <view class="form-row">
+                  <text class="form-row-label">模板名称</text>
+                  <input v-model="templateForm.name" class="form-row-input" placeholder="例如：每月房租、宽带费、视频会员" />
+                </view>
+                <view class="form-row">
+                  <text class="form-row-label">默认金额（元）</text>
+                  <input v-model="templateForm.amount" type="digit" class="form-row-input" placeholder="0.00" />
+                </view>
+                <text class="section-label">选择分类</text>
+                <view class="inline-cat-grid">
+                  <view
+                    v-for="cat in categoriesForType(templateForm.type)"
+                    :key="cat.key"
+                    class="cat-chip"
+                    :class="{ active: templateForm.categoryKey === cat.key }"
+                    @tap="pickTemplateCategory(cat)"
+                  >
+                    <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="24" />
+                    <text>{{ cat.name }}</text>
+                  </view>
+                </view>
+                <view class="form-row recurring-switch-row">
+                  <view>
+                    <text class="form-row-label no-mb">设为每月固定账单</text>
+                    <text class="form-row-hint">开启后每月未入账时会在首页顶部提醒</text>
+                  </view>
+                  <switch :checked="templateForm.recurring" color="#ff6b9d" @change="(e) => (templateForm.recurring = e.detail.value)" />
+                </view>
+                <view v-if="templateForm.recurring" class="form-row">
+                  <text class="form-row-label">每月入账日（1-31）</text>
+                  <input v-model="templateForm.dayOfMonth" type="number" class="form-row-input" placeholder="例如：1 或 15" />
+                </view>
+                <view class="form-row">
+                  <text class="form-row-label">支付方式</text>
+                  <view class="pay-chips">
+                    <text
+                      v-for="pm in paymentMethods"
+                      :key="pm"
+                      class="pay-chip"
+                      :class="{ active: templateForm.paymentMethod === pm }"
+                      @tap="templateForm.paymentMethod = pm"
+                    >{{ pm }}</text>
+                  </view>
+                </view>
+                <view class="form-row">
+                  <text class="form-row-label">备注（可选）</text>
+                  <input v-model="templateForm.note" class="form-row-input" placeholder="可选补充说明" />
+                </view>
+              </template>
+            </view>
+          </scroll-view>
+        </view>
+        <view v-if="!templateCreateMode" class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="openCreateTemplateForm">+ 新增模板</button>
+          <button
+            class="sheet-btn primary"
+            :loading="applyingTemplates"
+            :disabled="!selectedTemplateIds.length || applyingTemplates"
+            @tap="applySelectedTemplates"
+          >
+            一键入账（{{ selectedTemplateIds.length }}笔）
+          </button>
+        </view>
+        <view v-else class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="templateCreateMode = false">返回列表</button>
+          <button class="sheet-btn primary" :loading="savingTemplate" :disabled="savingTemplate" @tap="submitCreateTemplate">
+            保存模板
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 自定义分类管理弹窗 -->
+    <view v-if="customCatModalVisible" class="modal-mask" @tap="customCatModalVisible = false">
+      <view class="modal-sheet tall-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="tag" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">自定义分类管理</text>
+            </view>
+            <text class="sheet-sub">新增后会自动参与手动记账与 AI 语音/文字识别</text>
+          </view>
+          <text class="sheet-close" @tap="customCatModalVisible = false">✕</text>
+        </view>
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y>
+            <view class="sheet-body-inner">
+              <view class="manual-type-tabs">
+                <view class="manual-type-tab" :class="{ active: customCatForm.type === 'EXPENSE' }" @tap="customCatForm.type = 'EXPENSE'">支出分类</view>
+                <view class="manual-type-tab income" :class="{ active: customCatForm.type === 'INCOME' }" @tap="customCatForm.type = 'INCOME'">收入分类</view>
+              </view>
+
+              <view class="form-row">
+                <text class="form-row-label">新分类名称（如：养车、猫粮、母婴）</text>
+                <input v-model="customCatForm.name" maxlength="12" class="form-row-input" placeholder="输入 1-12 字分类名称" />
+              </view>
+
+              <text class="section-label">选择图标</text>
+              <view class="custom-icon-grid">
+                <view
+                  v-for="ic in customIconOptions"
+                  :key="ic"
+                  class="custom-icon-cell"
+                  :class="{ active: customCatForm.iconName === ic }"
+                  @tap="customCatForm.iconName = ic"
+                >
+                  <AppIcon :name="ic" :color="customCatForm.iconName === ic ? customCatForm.color : '#5a7c9a'" :size="32" />
+                </view>
+              </view>
+
+              <text class="section-label">选择配色</text>
+              <view class="custom-color-row">
+                <view
+                  v-for="c in customColorOptions"
+                  :key="c.color"
+                  class="custom-color-dot"
+                  :class="{ active: customCatForm.color === c.color }"
+                  :style="{ background: c.color }"
+                  @tap="pickCustomColor(c)"
+                ></view>
+              </view>
+
+              <text class="section-label">已创建的自定义分类（{{ currentTypeCustomCats.length }}）</text>
+              <view v-if="!currentTypeCustomCats.length" class="empty-inline-card compact">
+                <text class="empty-inline-desc">暂无自定义分类，填写名称点击下方「添加分类」即可</text>
+              </view>
+              <view v-else class="custom-cat-list">
+                <view v-for="c in currentTypeCustomCats" :key="c.id" class="custom-cat-row">
+                  <view class="custom-cat-left">
+                    <view class="cat-mini-badge" :style="{ background: c.bgColor || '#fff0f6' }">
+                      <AppIcon :name="c.iconName || 'tag'" :color="c.color || '#ff6b9d'" :size="28" />
+                    </view>
+                    <text class="custom-cat-name">{{ c.name }}</text>
+                  </view>
+                  <view class="tpl-del-btn" @tap="removeCustomCategory(c)">
+                    <AppIcon name="trash" color="#a0b0c0" :size="26" />
+                  </view>
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+        <view class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="customCatModalVisible = false">关闭</button>
+          <button class="sheet-btn primary" :loading="savingCustomCat" :disabled="savingCustomCat" @tap="submitCreateCustomCategory">
+            添加分类
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 导出 CSV & 月度账单长图弹窗 -->
+    <view v-if="exportModalVisible" class="modal-mask" @tap="exportModalVisible = false">
+      <view class="modal-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="download" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">导出账单与分享月报</text>
+            </view>
+            <text class="sheet-sub">{{ currentBook?.name || "个人账本" }} · {{ year }}年{{ month }}月</text>
+          </view>
+          <text class="sheet-close" @tap="exportModalVisible = false">✕</text>
+        </view>
+        <view class="sheet-body-inner export-options">
+          <view class="calc-option" @tap="handleExportExcel('month')">
+            <view class="calc-icon-circle ai">
+              <AppIcon name="file-text" color="#ff6b9d" :size="34" />
+            </view>
+            <view class="calc-info">
+              <text class="calc-name">导出本月 Excel 表格（.xlsx）</text>
+              <text class="calc-desc">含账单明细与收支汇总双工作表，支持微信预览与转发</text>
+            </view>
+            <text class="calc-go">导出 ›</text>
+          </view>
+          <view class="calc-option" @tap="handleExportExcel('year')">
+            <view class="calc-icon-circle">
+              <AppIcon name="download" color="#4e8587" :size="34" />
+            </view>
+            <view class="calc-info">
+              <text class="calc-name">导出 {{ year }} 年全年 Excel（.xlsx）</text>
+              <text class="calc-desc">汇总全年记账明细与分类占比，方便备份与年度复盘</text>
+            </view>
+            <text class="calc-go">导出 ›</text>
+          </view>
+          <view class="calc-option" @tap="handleGenerateMonthPoster">
+            <view class="calc-icon-circle ai">
+              <AppIcon name="image" color="#ff6b9d" :size="34" />
+            </view>
+            <view class="calc-info">
+              <text class="calc-name">生成本月账单分享长图</text>
+              <text class="calc-desc">含收支汇总、分类排行与大额支出，长按保存发群</text>
+            </view>
+            <text class="calc-go">生成 ›</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 已分账反向穿透：关联分账账单详情弹窗 -->
+    <view v-if="linkedBillModalVisible" class="modal-mask" @tap="linkedBillModalVisible = false">
+      <view class="modal-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="calculator" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">关联分账账单详情</text>
+            </view>
+            <text class="sheet-sub">
+              {{ linkedBillEntry?.linkedCalculatorName || "分账计算器" }}
+              {{ linkedBillDetail ? ` · ${linkedBillDetail.year}年${linkedBillDetail.month}月` : "" }}
+            </text>
+          </view>
+          <text class="sheet-close" @tap="linkedBillModalVisible = false">✕</text>
+        </view>
+        <scroll-view class="sheet-body" scroll-y>
+          <view class="sheet-body-inner">
+            <view v-if="linkedBillLoading" class="empty-inline-card compact">
+              <text class="empty-inline-desc">正在加载分账明细…</text>
+            </view>
+            <view v-else-if="linkedBillError" class="empty-inline-card compact">
+              <text class="empty-inline-desc">{{ linkedBillError }}</text>
+            </view>
+            <template v-else-if="linkedBillDetail">
+              <view class="aa-summary-card">
+                <view class="aa-kpi-row">
+                  <view class="aa-kpi">
+                    <text class="aa-kpi-label">分账总费用</text>
+                    <text class="aa-kpi-val">¥{{ formatMoney(linkedBillDetail.totalAmount) }}</text>
+                  </view>
+                  <view class="aa-kpi">
+                    <text class="aa-kpi-label">分账规则</text>
+                    <text class="aa-kpi-val small">{{ linkedBillDetail.ruleName || "默认分账" }}</text>
+                  </view>
+                </view>
+              </view>
+              <text v-if="linkedBillFees.length" class="section-label">费用明细</text>
+              <view v-if="linkedBillFees.length" class="aa-list">
+                <view v-for="(f, idx) in linkedBillFees" :key="idx" class="aa-member-row">
+                  <text class="aa-member-name">{{ f.emoji ? `${f.emoji} ` : "" }}{{ f.name }}</text>
+                  <text class="aa-member-net">¥{{ formatMoney(f.amount) }}</text>
+                </view>
+              </view>
+              <text v-if="linkedBillDetail.shares?.length" class="section-label">成员分摊结果</text>
+              <view v-if="linkedBillDetail.shares?.length" class="aa-list">
+                <view v-for="(s, idx) in linkedBillDetail.shares" :key="idx" class="aa-member-row">
+                  <text class="aa-member-name">{{ s.emoji ? `${s.emoji} ` : "" }}{{ s.name }}</text>
+                  <text class="aa-member-net neg">应付 ¥{{ formatMoney(s.amount) }}</text>
+                </view>
+              </view>
+            </template>
+          </view>
+        </scroll-view>
+        <view class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="linkedBillModalVisible = false">关闭</button>
+          <button
+            v-if="linkedBillEntry?.linkedCalculatorId"
+            class="sheet-btn primary"
+            @tap="goToLinkedBillList"
+          >
+            查看全部历史账单 ›
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 离屏海报画布（用于生成月报与 AA 对账单长图） -->
+    <canvas
+      canvas-id="ledgerPosterCanvas"
+      class="offscreen-canvas"
+      :style="{ width: '360px', height: '900px' }"
+    ></canvas>
 
     <!-- 选择分账计算器弹窗（记账簿 -> 分账核心联动） -->
     <view v-if="splitModalVisible" class="modal-mask" @tap="splitModalVisible = false">
@@ -822,20 +1498,27 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import { getCategoryVisual } from "@/utils/icons.js";
+import {
+  CUSTOM_CATEGORY_COLOR_OPTIONS,
+  CUSTOM_CATEGORY_ICON_OPTIONS,
+  getBookVisual,
+  getCategoryVisual,
+} from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
   DEFAULT_PAYMENT_METHODS,
   LEDGER_BOOK_ICONS,
+  budgetStatusColor,
   buildCalendarGrid,
   buildSplitPrefill,
+  exportExcelFile,
   formatCompactMoney,
   formatDateISO,
   formatMoney,
@@ -847,7 +1530,10 @@ import {
   setActiveLedgerBookId,
   sortCalculatorsForBook,
 } from "@/utils/ledger.js";
-import { createVoiceRecorder } from "@/utils/voiceRecorder.js";
+import { generateAaSettlementPoster, generateMonthlyReportPoster } from "@/utils/ledgerPoster.js";
+import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS, createVoiceRecorder } from "@/utils/voiceRecorder.js";
+
+const pageInstance = getCurrentInstance();
 
 const statusBarHeight = ref(20);
 const navHeight = ref(44);
@@ -856,10 +1542,19 @@ const todayISO = dayjs().format("YYYY-MM-DD");
 
 const year = ref(dayjs().year());
 const month = ref(dayjs().month() + 1);
+const isCurrentMonth = computed(
+  () => year.value === dayjs().year() && month.value === dayjs().month() + 1
+);
 const viewMode = ref("list");
 const filterType = ref("");
 const selectedDate = ref("");
 const selectedMemberId = ref(null);
+const searchBarOpen = ref(false);
+const searchKeyword = ref("");
+const filterCategoryKey = ref("");
+const catFilterScrollLeft = ref(0);
+let actualCatScrollLeft = 0;
+let searchDebounceTimer = null;
 const loaded = ref(false);
 const loadError = ref("");
 
@@ -886,7 +1581,24 @@ const ledger = ref({
   dailySummaries: [],
   memberStats: [],
   entries: [],
+  budget: null,
+  pendingRecurringCount: 0,
 });
+
+const hasMonthlyBudget = computed(
+  () => Boolean(ledger.value?.budget?.monthlyBudget && Number(ledger.value.budget.monthlyBudget) > 0)
+);
+const budgetColor = computed(() => budgetStatusColor(ledger.value?.budget?.status));
+const budgetStatusClass = computed(() => {
+  const s = ledger.value?.budget?.status;
+  if (s === "EXCEEDED") return "exceeded";
+  if (s === "WARNING") return "warning";
+  return "";
+});
+
+const hasActiveSearchFilter = computed(
+  () => Boolean(searchKeyword.value.trim() || filterCategoryKey.value)
+);
 
 const selectedMemberLabel = computed(() => {
   if (selectedMemberId.value === null) return "";
@@ -924,7 +1636,76 @@ const inputMode = ref("voice");
 const aiTextInput = ref("");
 const isRecording = ref(false);
 const recordSeconds = ref(0);
+const recordRemaining = ref(VOICE_MAX_SECONDS);
+const isRecordCountdownWarning = computed(
+  () => isRecording.value && recordSeconds.value >= VOICE_WARNING_SECONDS
+);
+const draftVoiceAppending = ref(false);
 let recorder = null;
+
+// 删账 5 秒撤销浮动条
+const undoBannerVisible = ref(false);
+const lastDeletedEntry = ref(null);
+let undoTimer = null;
+
+// 月度预算设置弹窗
+const budgetModalVisible = ref(false);
+const savingBudget = ref(false);
+const budgetForm = ref({ monthlyBudget: "", categories: {} });
+
+// 快捷模板 / 每月固定账单弹窗
+const templateModalVisible = ref(false);
+const templateCreateMode = ref(false);
+const templates = ref([]);
+const selectedTemplateIds = ref([]);
+const savingTemplate = ref(false);
+const applyingTemplates = ref(false);
+const templateForm = ref({
+  name: "",
+  type: "EXPENSE",
+  amount: "",
+  categoryKey: "housing",
+  categoryName: "居家水电",
+  title: "",
+  note: "",
+  paymentMethod: "微信支付",
+  recurring: true,
+  dayOfMonth: "1",
+});
+
+// 自定义分类管理弹窗
+const customCatModalVisible = ref(false);
+const savingCustomCat = ref(false);
+const customIconOptions = CUSTOM_CATEGORY_ICON_OPTIONS;
+const customColorOptions = CUSTOM_CATEGORY_COLOR_OPTIONS;
+const customCatForm = ref({
+  type: "EXPENSE",
+  name: "",
+  iconName: "tag",
+  color: "#ff6b9d",
+  bgColor: "#fff0f6",
+});
+
+// 导出 CSV / 月报弹窗
+const exportModalVisible = ref(false);
+
+// 已分账反向穿透弹窗
+const linkedBillModalVisible = ref(false);
+const linkedBillLoading = ref(false);
+const linkedBillError = ref("");
+const linkedBillEntry = ref(null);
+const linkedBillDetail = ref(null);
+
+const linkedBillFees = computed(() => {
+  const b = linkedBillDetail.value;
+  if (!b) return [];
+  if (Array.isArray(b.fees) && b.fees.length) return b.fees;
+  const fallback = [];
+  if (Number(b.waterBill || 0) > 0) fallback.push({ name: "水费", emoji: "💧", amount: b.waterBill });
+  if (Number(b.electricBill || 0) > 0) fallback.push({ name: "电费", emoji: "⚡", amount: b.electricBill });
+  if (Number(b.gasBill || 0) > 0) fallback.push({ name: "燃气费", emoji: "🔥", amount: b.gasBill });
+  return fallback;
+});
 
 // AI 草稿确认弹窗状态（含防记错目标账本）
 const draftModalVisible = ref(false);
@@ -932,6 +1713,9 @@ const draftTranscript = ref("");
 const draftSummary = ref("");
 const drafts = ref([]);
 const activeDraftCatIdx = ref(-1);
+const editingDraftAmountIdx = ref(-1);
+const editingManualAmount = ref(false);
+const editingBudgetKey = ref("");
 const savingDrafts = ref(false);
 const draftTargetBookId = ref(null);
 const draftBookPickerOpen = ref(false);
@@ -964,6 +1748,9 @@ const pendingSplitEntries = ref([]);
 const calculators = ref([]);
 
 const settlementModalVisible = ref(false);
+const settlementTab = ref("aa");
+const aaSettlement = ref(null);
+const markingSettlement = ref(false);
 const settlementOnlyUnlinked = ref(true);
 const settlementMonthEntries = ref([]);
 const settlementCalcId = ref(null);
@@ -1026,12 +1813,28 @@ function emptyManualForm(dateStr = todayISO) {
   };
 }
 
+const allCategories = computed(() => [...expenseCategories.value, ...incomeCategories.value]);
+
+const filterCategoryOptions = computed(() => {
+  if (filterType.value === "INCOME") return incomeCategories.value;
+  if (filterType.value === "EXPENSE") return expenseCategories.value;
+  return allCategories.value;
+});
+
+const currentTypeCustomCats = computed(() =>
+  categoriesForType(customCatForm.value.type).filter((c) => c && c.custom)
+);
+
 function categoriesForType(type) {
   return type === "INCOME" ? incomeCategories.value : expenseCategories.value;
 }
 
 function catVisual(categoryKey) {
-  return getCategoryVisual(categoryKey);
+  return getCategoryVisual(categoryKey, allCategories.value);
+}
+
+function bookVisual(book) {
+  return getBookVisual(book?.icon, book?.personal !== false);
 }
 
 function paymentIndex(method) {
@@ -1067,7 +1870,7 @@ const loadCalculatorsSilent = async () => {
 
 const loadCategories = async () => {
   try {
-    const res = await api.ledger.categories();
+    const res = await api.ledger.categories(activeBookId.value);
     if (res?.expense?.length) expenseCategories.value = res.expense;
     if (res?.income?.length) incomeCategories.value = res.income;
     if (res?.paymentMethods?.length) paymentMethods.value = res.paymentMethods;
@@ -1100,6 +1903,8 @@ const loadMonthData = async () => {
     if (activeBookId.value != null) params.bookId = activeBookId.value;
     if (selectedDate.value) params.date = selectedDate.value;
     if (filterType.value) params.type = filterType.value;
+    if (filterCategoryKey.value) params.categoryKey = filterCategoryKey.value;
+    if (searchKeyword.value.trim()) params.keyword = searchKeyword.value.trim();
     if (selectedMemberId.value != null && !isPersonalBook.value) params.memberId = selectedMemberId.value;
     const data = await api.ledger.getMonth(params);
     ledger.value = data || {
@@ -1110,6 +1915,8 @@ const loadMonthData = async () => {
       dailySummaries: [],
       memberStats: [],
       entries: [],
+      budget: null,
+      pendingRecurringCount: 0,
     };
     loadError.value = "";
     loaded.value = true;
@@ -1150,9 +1957,12 @@ const switchBook = async (book) => {
   setActiveLedgerBookId(book.id);
   selectedDate.value = "";
   selectedMemberId.value = null;
+  filterCategoryKey.value = "";
+  searchKeyword.value = "";
   selectMode.value = false;
   selectedIds.value = [];
   bookModalVisible.value = false;
+  await loadCategories();
   await loadMonthData();
 };
 
@@ -1209,6 +2019,78 @@ const shiftMonth = (delta) => {
   loadMonthData();
 };
 
+const jumpToCurrentMonth = () => {
+  year.value = dayjs().year();
+  month.value = dayjs().month() + 1;
+  selectedDate.value = "";
+  selectedIds.value = [];
+  loadMonthData();
+};
+
+const toggleSearchBar = () => {
+  searchBarOpen.value = !searchBarOpen.value;
+};
+
+const onSearchInput = () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    loadMonthData();
+  }, 320);
+};
+
+const onCatFilterScroll = (e) => {
+  actualCatScrollLeft = Number(e?.detail?.scrollLeft || 0);
+};
+
+const scrollCatFilterToCenter = (selectorId) => {
+  nextTick(() => {
+    try {
+      const query = uni.createSelectorQuery().in(pageInstance?.proxy);
+      query.select(".cat-filter-scroll").boundingClientRect();
+      query.select(".cat-filter-scroll").scrollOffset();
+      query.select(`#${selectorId}`).boundingClientRect();
+      query.exec((res) => {
+        const scrollRect = res?.[0];
+        const scrollOffset = res?.[1];
+        const itemRect = res?.[2];
+        if (!scrollRect || !itemRect) return;
+        const currentLeft = scrollOffset?.scrollLeft ?? actualCatScrollLeft;
+        const itemCenter = currentLeft + (itemRect.left - scrollRect.left) + itemRect.width / 2;
+        const targetLeft = Math.max(0, Math.round(itemCenter - scrollRect.width / 2));
+        if (targetLeft === catFilterScrollLeft.value) {
+          catFilterScrollLeft.value = Math.max(0, Math.round(currentLeft));
+          nextTick(() => {
+            catFilterScrollLeft.value = targetLeft;
+          });
+        } else {
+          catFilterScrollLeft.value = targetLeft;
+        }
+      });
+    } catch (_) {}
+  });
+};
+
+const selectFilterCategory = (key, idx = -1) => {
+  const nextKey = filterCategoryKey.value === key ? "" : key;
+  filterCategoryKey.value = nextKey;
+  if (!nextKey) {
+    scrollCatFilterToCenter("cat-filter-all");
+  } else {
+    const targetIdx = idx >= 0
+      ? idx
+      : filterCategoryOptions.value.findIndex((c) => c.key === nextKey);
+    scrollCatFilterToCenter(targetIdx >= 0 ? `cat-filter-idx-${targetIdx}` : "cat-filter-all");
+  }
+  loadMonthData();
+};
+
+const clearSearchFilters = () => {
+  searchKeyword.value = "";
+  filterCategoryKey.value = "";
+  scrollCatFilterToCenter("cat-filter-all");
+  loadMonthData();
+};
+
 const onMonthPick = (e) => {
   const [y, m] = String(e.detail.value || "").split("-").map(Number);
   if (y && m) {
@@ -1240,10 +2122,27 @@ const toggleInputMode = () => {
 };
 
 const handleVoiceStart = async () => {
+  draftVoiceAppending.value = false;
   try {
     recordSeconds.value = 0;
+    recordRemaining.value = VOICE_MAX_SECONDS;
     await recorder.start();
   } catch (err) {
+    isRecording.value = false;
+    if (err?.message) {
+      uni.showToast({ title: err.message, icon: "none" });
+    }
+  }
+};
+
+const startDraftVoiceAppend = async () => {
+  draftVoiceAppending.value = true;
+  try {
+    recordSeconds.value = 0;
+    recordRemaining.value = VOICE_MAX_SECONDS;
+    await recorder.start();
+  } catch (err) {
+    draftVoiceAppending.value = false;
     isRecording.value = false;
     if (err?.message) {
       uni.showToast({ title: err.message, icon: "none" });
@@ -1258,19 +2157,55 @@ const handleVoiceEnd = () => {
 const handleVoiceCancel = () => {
   recorder?.cancel();
   isRecording.value = false;
+  draftVoiceAppending.value = false;
 };
 
-const presentParseResult = (result) => {
+const recomputeDraftSummary = () => {
+  const total = drafts.value.reduce((s, d) => s + (Number(d.amount) || 0), 0);
+  draftSummary.value = `共 ${drafts.value.length} 笔草稿，合计 ¥${formatMoney(total)}`;
+};
+
+const appendEmptyDraft = () => {
+  const first = expenseCategories.value[0] || DEFAULT_EXPENSE_CATEGORIES[0];
+  drafts.value.push({
+    type: "EXPENSE",
+    amount: "",
+    categoryKey: first.key,
+    categoryName: first.name,
+    categoryEmoji: first.emoji,
+    title: "",
+    note: "",
+    entryDate: todayISO,
+    paymentMethod: "微信支付",
+    sourceType: "MANUAL",
+    rawInput: "",
+  });
+  recomputeDraftSummary();
+};
+
+const presentParseResult = (result, append = false) => {
   if (!result?.entries?.length) {
     uni.showToast({ title: "未识别到消费记录，请重试", icon: "none" });
     return;
   }
-  draftTranscript.value = result.transcript || "";
-  draftSummary.value = result.summary || `共识别 ${result.entries.length} 笔`;
-  drafts.value = result.entries.map((item) => ({
+  const normalized = result.entries.map((item) => ({
     ...item,
     amount: String(Number(item.amount || 0).toFixed(2)),
   }));
+  if (append && draftModalVisible.value) {
+    drafts.value.push(...normalized);
+    if (result.transcript) {
+      draftTranscript.value = draftTranscript.value
+        ? `${draftTranscript.value}；${result.transcript}`
+        : result.transcript;
+    }
+    recomputeDraftSummary();
+    uni.showToast({ title: `已补充 ${normalized.length} 笔`, icon: "success" });
+    return;
+  }
+  draftTranscript.value = result.transcript || "";
+  draftSummary.value = result.summary || `共识别 ${result.entries.length} 笔`;
+  drafts.value = normalized;
   activeDraftCatIdx.value = -1;
   draftTargetBookId.value = activeBookId.value;
   draftBookPickerOpen.value = false;
@@ -1298,6 +2233,7 @@ const submitTextAiParse = async () => {
       text,
       referenceDate: todayISO,
       sourceType: "TEXT",
+      bookId: activeBookId.value,
     });
     aiTextInput.value = "";
     presentParseResult(result);
@@ -1327,13 +2263,27 @@ const pickDraftCategory = (draft, cat) => {
 };
 
 const removeDraft = (idx) => {
+  editingDraftAmountIdx.value = -1;
   drafts.value.splice(idx, 1);
   if (!drafts.value.length) draftModalVisible.value = false;
+  else recomputeDraftSummary();
+};
+
+const startEditDraftAmount = (idx) => {
+  editingDraftAmountIdx.value = idx;
+};
+
+const finishEditDraftAmount = () => {
+  if (editingDraftAmountIdx.value !== -1) {
+    editingDraftAmountIdx.value = -1;
+    recomputeDraftSummary();
+  }
 };
 
 const closeDraftModal = () => {
   draftModalVisible.value = false;
   activeDraftCatIdx.value = -1;
+  editingDraftAmountIdx.value = -1;
   draftBookPickerOpen.value = false;
 };
 
@@ -1422,6 +2372,7 @@ const closeManualModal = () => {
   manualModalVisible.value = false;
   editingEntryId.value = null;
   editingEntryObj.value = null;
+  editingManualAmount.value = false;
   manualBookPickerOpen.value = false;
 };
 
@@ -1495,6 +2446,41 @@ const swipeOptions = ref([
 
 const canSwipeDelete = (entry) => !selectMode.value && entry && entry.canEdit !== false;
 
+const showUndoBannerFor = (entry) => {
+  if (undoTimer) clearTimeout(undoTimer);
+  lastDeletedEntry.value = { ...entry, bookId: entry.bookId ?? activeBookId.value };
+  undoBannerVisible.value = true;
+  undoTimer = setTimeout(() => {
+    undoBannerVisible.value = false;
+    lastDeletedEntry.value = null;
+  }, 5500);
+};
+
+const undoLastDelete = async () => {
+  const snapshot = lastDeletedEntry.value;
+  if (!snapshot) return;
+  if (undoTimer) clearTimeout(undoTimer);
+  undoBannerVisible.value = false;
+  lastDeletedEntry.value = null;
+  try {
+    await api.ledger.createBatch([{
+      type: snapshot.type || "EXPENSE",
+      amount: Number(snapshot.amount),
+      categoryKey: snapshot.categoryKey,
+      categoryName: snapshot.categoryName,
+      categoryEmoji: snapshot.categoryEmoji,
+      title: snapshot.title || snapshot.categoryName,
+      note: snapshot.note || "",
+      entryDate: snapshot.entryDate || todayISO,
+      paymentMethod: snapshot.paymentMethod || "微信支付",
+      sourceType: snapshot.sourceType || "MANUAL",
+      rawInput: snapshot.rawInput || "",
+    }], snapshot.bookId);
+    uni.showToast({ title: "已撤销删除", icon: "success" });
+    await loadMonthData();
+  } catch (_) {}
+};
+
 const handleSwipeClick = (e, entry) => {
   if (e?.index !== 0 || !entry?.id || entry.canEdit === false) return;
   const label = entry.title || entry.categoryName || "这条记录";
@@ -1506,7 +2492,7 @@ const handleSwipeClick = (e, entry) => {
       if (!res.confirm) return;
       try {
         await api.ledger.delete(entry.id);
-        uni.showToast({ title: "删除成功", icon: "success" });
+        showUndoBannerFor(entry);
         await loadMonthData();
       } catch (_) {}
     },
@@ -1515,15 +2501,16 @@ const handleSwipeClick = (e, entry) => {
 
 const deleteEditingEntry = () => {
   if (!editingEntryId.value || editingReadOnly.value) return;
+  const snapshot = editingEntryObj.value ? { ...editingEntryObj.value } : null;
   uni.showModal({
     title: "删除记录",
-    content: "确定删除这条记账记录吗？删除后无法恢复。",
+    content: "确定删除这条记账记录吗？删除后 5 秒内可撤销。",
     success: async (res) => {
       if (!res.confirm) return;
       try {
         await api.ledger.delete(editingEntryId.value);
         closeManualModal();
-        uni.showToast({ title: "已删除", icon: "success" });
+        if (snapshot) showUndoBannerFor(snapshot);
         await loadMonthData();
       } catch (_) {}
     },
@@ -1585,18 +2572,23 @@ const createCalculatorWithAi = () => {
   uni.navigateTo({ url: "/pages/calculator/edit?ai=1" });
 };
 
-// 共享账本月度一键结算（二期）
+// 共享账本月度结算（极简 AA 清算 + 按计算器分账）
 const openMonthlySettlement = async () => {
   if (!currentBook.value) return;
   try {
-    const needFullMonth = Boolean(selectedDate.value || filterType.value || selectedMemberId.value != null);
-    const [monthData] = await Promise.all([
+    const needFullMonth = Boolean(
+      selectedDate.value || filterType.value || filterCategoryKey.value
+      || searchKeyword.value.trim() || selectedMemberId.value != null
+    );
+    const [monthData, settlementData] = await Promise.all([
       needFullMonth
         ? api.ledger.getMonth({ bookId: currentBook.value.id, year: year.value, month: month.value })
         : Promise.resolve(ledger.value),
+      api.ledger.settlement({ bookId: currentBook.value.id, year: year.value, month: month.value }).catch(() => null),
       loadCalculatorsSilent(),
     ]);
     settlementMonthEntries.value = monthData?.entries || [];
+    aaSettlement.value = settlementData;
     const preview = selectMonthlySettlementEntries(settlementMonthEntries.value, true);
     if (preview.totalExpenseCount === 0) {
       uni.showToast({ title: "本月暂无可结算的支出记录", icon: "none" });
@@ -1608,8 +2600,343 @@ const openMonthlySettlement = async () => {
       ? calculators.value.find((c) => String(c.id) === String(defaultId))
       : null;
     settlementCalcId.value = matchedDefault?.id || sortedCalculators.value[0]?.id || null;
+    settlementTab.value = "aa";
     settlementModalVisible.value = true;
   } catch (_) {}
+};
+
+const toggleMarkAaSettled = async () => {
+  if (!aaSettlement.value || !currentBook.value || markingSettlement.value) return;
+  markingSettlement.value = true;
+  try {
+    const nextSettled = !aaSettlement.value.settled;
+    aaSettlement.value = await api.ledger.markSettlement({
+      bookId: currentBook.value.id,
+      year: year.value,
+      month: month.value,
+      settled: nextSettled,
+    });
+    uni.showToast({ title: nextSettled ? "已标记本月结清" : "已恢复为待结清", icon: "success" });
+  } catch (_) {
+  } finally {
+    markingSettlement.value = false;
+  }
+};
+
+const exportAaPoster = async () => {
+  if (!aaSettlement.value) return;
+  uni.showLoading({ title: "正在生成对账长图…" });
+  try {
+    await generateAaSettlementPoster({
+      canvasId: "ledgerPosterCanvas",
+      instance: pageInstance?.proxy,
+      settlement: aaSettlement.value,
+    });
+  } catch (_) {
+    uni.showToast({ title: "生成长图失败，请重试", icon: "none" });
+  } finally {
+    uni.hideLoading();
+  }
+};
+
+// 月度预算设置
+const openBudgetModal = () => {
+  const b = ledger.value?.budget;
+  const cats = {};
+  (b?.categoryProgress || []).forEach((item) => {
+    if (item?.categoryKey && Number(item.budget) > 0) {
+      cats[item.categoryKey] = String(Number(item.budget));
+    }
+  });
+  budgetForm.value = {
+    monthlyBudget: b?.monthlyBudget && Number(b.monthlyBudget) > 0 ? String(Number(b.monthlyBudget)) : "",
+    categories: cats,
+  };
+  budgetModalVisible.value = true;
+};
+
+const clearBudgetForm = () => {
+  budgetForm.value = { monthlyBudget: "", categories: {} };
+};
+
+const saveBudgetSettings = async () => {
+  if (savingBudget.value) return;
+  const monthly = Number(budgetForm.value.monthlyBudget || 0);
+  if (budgetForm.value.monthlyBudget !== "" && (!Number.isFinite(monthly) || monthly < 0)) {
+    uni.showToast({ title: "请输入有效的预算金额", icon: "none" });
+    return;
+  }
+  const categoryBudgets = [];
+  Object.entries(budgetForm.value.categories || {}).forEach(([categoryKey, rawVal]) => {
+    const num = Number(rawVal || 0);
+    if (Number.isFinite(num) && num > 0) {
+      categoryBudgets.push({ categoryKey, amount: Number(num.toFixed(2)) });
+    }
+  });
+  savingBudget.value = true;
+  try {
+    await api.ledger.saveBudgets({
+      bookId: activeBookId.value,
+      monthlyBudget: monthly > 0 ? Number(monthly.toFixed(2)) : 0,
+      categoryBudgets,
+    });
+    budgetModalVisible.value = false;
+    uni.showToast({ title: "预算已保存", icon: "success" });
+    await loadMonthData();
+  } catch (_) {
+  } finally {
+    savingBudget.value = false;
+  }
+};
+
+// 快捷模板 & 固定周期账单
+const openTemplateModal = async (preselectPending = false) => {
+  templateCreateMode.value = false;
+  try {
+    const res = await api.ledger.templates({
+      bookId: activeBookId.value,
+      year: year.value,
+      month: month.value,
+    });
+    templates.value = res?.templates || [];
+    selectedTemplateIds.value = preselectPending
+      ? templates.value.filter((t) => t.recurring && !t.appliedThisMonth).map((t) => t.id)
+      : [];
+    templateModalVisible.value = true;
+  } catch (_) {}
+};
+
+const openCreateTemplateForm = () => {
+  const first = expenseCategories.value[0] || DEFAULT_EXPENSE_CATEGORIES[0];
+  templateForm.value = {
+    name: "",
+    type: "EXPENSE",
+    amount: "",
+    categoryKey: first.key,
+    categoryName: first.name,
+    title: "",
+    note: "",
+    paymentMethod: "微信支付",
+    recurring: true,
+    dayOfMonth: "1",
+  };
+  templateCreateMode.value = true;
+};
+
+const switchTemplateType = (nextType) => {
+  templateForm.value.type = nextType;
+  const first = categoriesForType(nextType)[0];
+  if (first) {
+    templateForm.value.categoryKey = first.key;
+    templateForm.value.categoryName = first.name;
+  }
+};
+
+const pickTemplateCategory = (cat) => {
+  templateForm.value.categoryKey = cat.key;
+  templateForm.value.categoryName = cat.name;
+};
+
+const toggleSelectTemplate = (id) => {
+  const idx = selectedTemplateIds.value.indexOf(id);
+  if (idx >= 0) selectedTemplateIds.value.splice(idx, 1);
+  else selectedTemplateIds.value.push(id);
+};
+
+const submitCreateTemplate = async () => {
+  if (savingTemplate.value) return;
+  const name = templateForm.value.name.trim();
+  const amount = Number(templateForm.value.amount);
+  if (!name) {
+    uni.showToast({ title: "请填写模板名称", icon: "none" });
+    return;
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    uni.showToast({ title: "请输入大于 0 的金额", icon: "none" });
+    return;
+  }
+  savingTemplate.value = true;
+  try {
+    await api.ledger.createTemplate({
+      bookId: activeBookId.value,
+      name,
+      type: templateForm.value.type,
+      amount: Number(amount.toFixed(2)),
+      categoryKey: templateForm.value.categoryKey,
+      categoryName: templateForm.value.categoryName,
+      title: name,
+      note: (templateForm.value.note || "").trim(),
+      paymentMethod: templateForm.value.paymentMethod,
+      recurring: templateForm.value.recurring,
+      dayOfMonth: templateForm.value.recurring ? Math.max(1, Math.min(31, Number(templateForm.value.dayOfMonth) || 1)) : null,
+    });
+    uni.showToast({ title: "模板已保存", icon: "success" });
+    await openTemplateModal(false);
+    await loadMonthData();
+  } catch (_) {
+  } finally {
+    savingTemplate.value = false;
+  }
+};
+
+const removeTemplate = (tpl) => {
+  uni.showModal({
+    title: "删除模板",
+    content: `确定删除模板「${tpl.name}」吗？`,
+    confirmColor: "#ff6b9d",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.deleteTemplate(tpl.id);
+        await openTemplateModal(false);
+        await loadMonthData();
+      } catch (_) {}
+    },
+  });
+};
+
+const applySelectedTemplates = async () => {
+  if (applyingTemplates.value || !selectedTemplateIds.value.length) return;
+  applyingTemplates.value = true;
+  try {
+    const entryDate = isCurrentMonth.value ? todayISO : formatDateISO(year.value, month.value, 1);
+    const created = await api.ledger.applyTemplates({
+      bookId: activeBookId.value,
+      templateIds: selectedTemplateIds.value,
+      entryDate,
+    });
+    templateModalVisible.value = false;
+    uni.showToast({ title: `已入账 ${created?.length || selectedTemplateIds.value.length} 笔`, icon: "success" });
+    await loadMonthData();
+  } catch (_) {
+  } finally {
+    applyingTemplates.value = false;
+  }
+};
+
+// 自定义分类管理
+const openCustomCategoryModal = () => {
+  customCatForm.value = {
+    type: "EXPENSE",
+    name: "",
+    iconName: "tag",
+    color: "#ff6b9d",
+    bgColor: "#fff0f6",
+  };
+  customCatModalVisible.value = true;
+};
+
+const pickCustomColor = (item) => {
+  customCatForm.value.color = item.color;
+  customCatForm.value.bgColor = item.bg;
+};
+
+const submitCreateCustomCategory = async () => {
+  if (savingCustomCat.value) return;
+  const name = customCatForm.value.name.trim();
+  if (!name) {
+    uni.showToast({ title: "请输入分类名称", icon: "none" });
+    return;
+  }
+  savingCustomCat.value = true;
+  try {
+    await api.ledger.createCustomCategory({
+      bookId: activeBookId.value,
+      type: customCatForm.value.type,
+      name,
+      iconName: customCatForm.value.iconName,
+      color: customCatForm.value.color,
+      bgColor: customCatForm.value.bgColor,
+    });
+    customCatForm.value.name = "";
+    await loadCategories();
+    uni.showToast({ title: `已添加「${name}」`, icon: "success" });
+  } catch (_) {
+  } finally {
+    savingCustomCat.value = false;
+  }
+};
+
+const removeCustomCategory = (cat) => {
+  uni.showModal({
+    title: "删除自定义分类",
+    content: `确定删除「${cat.name}」吗？（已记入的旧账单仍会保留）`,
+    confirmColor: "#ff6b9d",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.deleteCustomCategory(cat.id);
+        await loadCategories();
+        uni.showToast({ title: "已删除", icon: "success" });
+      } catch (_) {}
+    },
+  });
+};
+
+// 导出 Excel (.xlsx) & 月度账单分享长图
+const openExportModal = () => {
+  exportModalVisible.value = true;
+};
+
+const handleExportExcel = async (scope) => {
+  try {
+    const params = { bookId: activeBookId.value, year: year.value };
+    if (scope === "month") params.month = month.value;
+    const res = await api.ledger.exportExcel(params);
+    if (!res?.count) {
+      uni.showToast({ title: "所选周期暂无记账记录", icon: "none" });
+      return;
+    }
+    exportModalVisible.value = false;
+    await exportExcelFile(res.filename, res.base64Content);
+  } catch (_) {}
+};
+
+const handleGenerateMonthPoster = async () => {
+  exportModalVisible.value = false;
+  uni.showLoading({ title: "正在生成月报长图…" });
+  try {
+    const stats = await api.ledger.statistics({
+      bookId: activeBookId.value,
+      year: year.value,
+      month: month.value,
+    });
+    await generateMonthlyReportPoster({
+      canvasId: "ledgerPosterCanvas",
+      instance: pageInstance?.proxy,
+      stats,
+      periodLabel: `${year.value}年${month.value}月`,
+    });
+  } catch (_) {
+    uni.showToast({ title: "生成长图失败，请重试", icon: "none" });
+  } finally {
+    uni.hideLoading();
+  }
+};
+
+// 已分账反向穿透查看详情
+const openLinkedBillDetail = async (entry) => {
+  if (!entry?.linkedBillId) return;
+  linkedBillEntry.value = entry;
+  linkedBillDetail.value = null;
+  linkedBillError.value = "";
+  linkedBillLoading.value = true;
+  linkedBillModalVisible.value = true;
+  try {
+    linkedBillDetail.value = await api.bill.getById(entry.linkedBillId);
+  } catch (err) {
+    linkedBillError.value = err?.message || "关联的分账账单可能已被删除或无权查看";
+  } finally {
+    linkedBillLoading.value = false;
+  }
+};
+
+const goToLinkedBillList = () => {
+  const calcId = linkedBillEntry.value?.linkedCalculatorId;
+  linkedBillModalVisible.value = false;
+  if (calcId) {
+    uni.navigateTo({ url: `/pages/billList/index?id=${calcId}` });
+  }
 };
 
 const confirmMonthlySettlement = () => {
@@ -1649,23 +2976,27 @@ onMounted(() => {
     onStart: () => {
       isRecording.value = true;
       recordSeconds.value = 0;
+      recordRemaining.value = VOICE_MAX_SECONDS;
     },
-    onTick: (sec) => {
+    onTick: (sec, remaining) => {
       recordSeconds.value = sec;
+      recordRemaining.value = remaining ?? Math.max(0, VOICE_MAX_SECONDS - sec);
     },
     onStop: async (tempFilePath) => {
+      const appending = draftVoiceAppending.value;
+      draftVoiceAppending.value = false;
       isRecording.value = false;
       try {
-        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO);
-        presentParseResult(result);
+        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value);
+        presentParseResult(result, appending);
       } catch (_) {}
     },
     onError: (err) => {
       isRecording.value = false;
+      draftVoiceAppending.value = false;
       uni.showToast({ title: err?.message || "录音失败", icon: "none" });
     },
   });
-  loadCategories();
 });
 
 onShow(async () => {
@@ -1674,8 +3005,9 @@ onShow(async () => {
   if (String(prevBookId) !== String(activeBookId.value)) {
     selectedMemberId.value = null;
     selectedDate.value = "";
+    filterCategoryKey.value = "";
   }
-  await loadMonthData();
+  await Promise.all([loadCategories(), loadMonthData()]);
 });
 
 onShareAppMessage(() => ({
@@ -1685,6 +3017,8 @@ onShareAppMessage(() => ({
 
 onUnmounted(() => {
   recorder?.destroy();
+  if (undoTimer) clearTimeout(undoTimer);
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
 });
 </script>
 
@@ -1710,45 +3044,62 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6rpx 0 20rpx;
-  gap: 16rpx;
+  padding: 6rpx 0 18rpx;
+  gap: 12rpx;
+  width: 100%;
+  box-sizing: border-box;
 }
-.month-nav { display: flex; align-items: center; gap: 10rpx; flex-shrink: 0; }
+.month-nav { display: flex; align-items: center; gap: 8rpx; flex-shrink: 0; }
 .month-arrow {
-  width: 56rpx;
-  height: 56rpx;
+  width: 52rpx;
+  height: 52rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 36rpx;
+  font-size: 34rpx;
   color: #5a7c9a;
   font-weight: 700;
   flex-shrink: 0;
 }
 .month-title {
+  width: 214rpx;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8rpx;
-  padding: 10rpx 22rpx;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 10rpx 14rpx;
   border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   white-space: nowrap;
 }
-.month-text { font-size: 30rpx; font-weight: 700; color: #3c5873; white-space: nowrap; }
-.month-caret { font-size: 28rpx; color: #5a7c9a; line-height: 1; }
+.month-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3c5873;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.month-caret { font-size: 24rpx; color: #5a7c9a; line-height: 1; flex-shrink: 0; }
 .pill-caret { font-size: 24rpx; color: #7a93aa; margin-left: 6rpx; line-height: 1; }
 .picker-caret { font-size: 28rpx; color: #7a93aa; line-height: 1; }
-.top-actions { flex-shrink: 0; }
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
 .pill-btn {
-  padding: 12rpx 24rpx;
+  padding: 12rpx 18rpx;
   border-radius: 999rpx;
   font-size: 24rpx;
   font-weight: 600;
   color: #5a7c9a;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.78);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .pill-btn.active {
   background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
@@ -2233,9 +3584,24 @@ onUnmounted(() => {
   border-radius: 16rpx;
   padding: 8rpx 16rpx;
   width: 220rpx;
+  min-height: 60rpx;
+  box-sizing: border-box;
+}
+.draft-amount-box.editing {
+  border-color: #ff6b9d;
+  box-shadow: 0 0 0 2rpx rgba(255, 107, 157, 0.14);
 }
 .currency { font-size: 28rpx; font-weight: 700; color: #ff6b9d; margin-right: 6rpx; }
 .draft-amount-input { flex: 1; font-size: 32rpx; font-weight: 800; color: #334e68; text-align: right; }
+.draft-amount-display {
+  flex: 1;
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #334e68;
+  text-align: right;
+  line-height: 44rpx;
+}
+.draft-amount-display.empty { color: #b0c0cf; font-weight: 600; }
 .inline-cat-grid { display: flex; flex-wrap: wrap; gap: 10rpx; margin-bottom: 14rpx; }
 .cat-chip {
   padding: 8rpx 16rpx;
@@ -2295,6 +3661,15 @@ onUnmounted(() => {
 }
 .manual-currency { font-size: 40rpx; font-weight: 800; color: #ff6b9d; margin-right: 12rpx; }
 .manual-amount-input { flex: 1; font-size: 44rpx; font-weight: 800; color: #334e68; }
+.manual-amount-display {
+  flex: 1;
+  font-size: 44rpx;
+  font-weight: 800;
+  color: #334e68;
+  line-height: 60rpx;
+  min-height: 60rpx;
+}
+.manual-amount-display.empty { color: #b0c0cf; font-weight: 600; }
 .section-label { display: block; font-size: 26rpx; font-weight: 700; color: #4b6884; margin-bottom: 14rpx; }
 .cat-grid {
   display: grid;
@@ -2363,6 +3738,7 @@ onUnmounted(() => {
 .sheet-btn::after { border: none; }
 .sheet-btn.primary { background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%); color: #fff; }
 .sheet-btn.secondary { background: #edf3f8; color: #5a7c9a; }
+.sheet-btn.secondary.compact-cancel { flex: 0 0 190rpx; }
 .sheet-btn.danger { flex: 0 0 150rpx; background: #fff0f3; color: #d9486a; }
 
 .empty-calc-tip {
@@ -2552,10 +3928,13 @@ onUnmounted(() => {
 }
 .avatar-stack { display: flex; align-items: center; }
 .mini-avatar {
-  width: 36rpx;
-  height: 36rpx;
-  line-height: 36rpx;
-  text-align: center;
+  width: 38rpx;
+  height: 38rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-sizing: border-box;
   border-radius: 50%;
   background: #e4f3f0;
   color: #3a7577;
@@ -2563,6 +3942,7 @@ onUnmounted(() => {
   font-weight: 700;
   border: 2rpx solid #fff;
   margin-left: -8rpx;
+  flex-shrink: 0;
 }
 .mini-avatar:first-child { margin-left: 0; }
 
@@ -2594,15 +3974,18 @@ onUnmounted(() => {
   border-color: #4e8587;
 }
 .member-chip-avatar {
-  width: 32rpx;
-  height: 32rpx;
-  line-height: 32rpx;
-  text-align: center;
+  width: 34rpx;
+  height: 34rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   border-radius: 50%;
   background: #e6f3f0;
   color: #3f7678;
   font-size: 19rpx;
   font-weight: 700;
+  flex-shrink: 0;
 }
 .member-chip.active .member-chip-avatar {
   background: rgba(255, 255, 255, 0.25);
@@ -2820,5 +4203,626 @@ onUnmounted(() => {
 .calc-option.is-picked {
   background: #fff2f7;
   border-color: #ff6b9d;
+}
+
+/* 账本线性图标徽标 & 回本月 */
+.book-switch-badge {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 14rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.book-opt-badge {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.book-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.history-month-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.74);
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+}
+.history-month-hint {
+  font-size: 22rpx;
+  color: #5a7c9a;
+  font-weight: 600;
+}
+.today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  border: 1rpx solid rgba(255, 107, 157, 0.3);
+  color: #d64580;
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.summary-links {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-shrink: 0;
+}
+.budget-set-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #ebf7f5;
+  border: 1rpx solid rgba(58, 117, 119, 0.28);
+  color: #3a7577;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.budget-set-pill:active {
+  opacity: 0.78;
+}
+
+/* 月度预算进度条 */
+.budget-strip {
+  margin-top: 18rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: #f8fbfd;
+  border: 1rpx solid #e8f0f6;
+}
+.budget-strip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+}
+.budget-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.budget-label-text {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.budget-pct-badge {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+}
+.budget-pct-badge.warning {
+  background: #fef3c7;
+  color: #b45309;
+}
+.budget-pct-badge.exceeded {
+  background: #fee2e2;
+  color: #dc2626;
+}
+.budget-remain-text {
+  font-size: 22rpx;
+  color: #5a7c9a;
+  font-weight: 600;
+}
+.budget-remain-text.warning { color: #b45309; }
+.budget-remain-text.exceeded { color: #dc2626; }
+.budget-track {
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: #ebeff5;
+  overflow: hidden;
+}
+.budget-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  transition: width 0.25s ease;
+}
+
+/* 固定账单提醒条 */
+.recurring-banner {
+  margin-bottom: 16rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 240, 246, 0.92);
+  border: 1rpx solid rgba(255, 107, 157, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.recurring-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.recurring-banner-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #a9285f;
+}
+.recurring-banner-action {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #ff6b9d;
+}
+
+/* 快捷工具行 + 搜索/分类筛选 */
+.quick-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.quick-tool-pill {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 12rpx 8rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.78);
+  color: #4b6884;
+  font-size: 22rpx;
+  font-weight: 600;
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+}
+.quick-tool-pill.active {
+  background: #fff0f6;
+  color: #d64580;
+  border-color: rgba(255, 107, 157, 0.35);
+}
+.tool-dot {
+  position: absolute;
+  top: 8rpx;
+  right: 10rpx;
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #ff4d6d;
+}
+.search-filter-card {
+  margin-bottom: 18rpx;
+  padding: 16rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.08);
+}
+.search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 16rpx;
+  background: #f4f7fb;
+  margin-bottom: 12rpx;
+}
+.search-input {
+  flex: 1;
+  font-size: 25rpx;
+  color: #2c3e50;
+}
+.search-clear {
+  font-size: 23rpx;
+  color: #ff6b9d;
+  font-weight: 700;
+  padding: 4rpx 8rpx;
+}
+.cat-filter-scroll { width: 100%; }
+.cat-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding-bottom: 2rpx;
+}
+.cat-filter-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  color: #5a7c9a;
+  font-size: 22rpx;
+  font-weight: 600;
+  border: 1rpx solid transparent;
+}
+.cat-filter-chip.active {
+  background: #fff0f6;
+  color: #d64580;
+  border: 1rpx solid #ff9eb5;
+}
+
+/* 已分账可点击样式 */
+.tag-split.clickable {
+  text-decoration: underline;
+}
+
+/* 删账 5 秒撤销条 */
+.undo-toast-bar {
+  position: fixed;
+  left: 28rpx;
+  right: 28rpx;
+  bottom: 148rpx;
+  z-index: 95;
+  padding: 18rpx 24rpx;
+  border-radius: 22rpx;
+  background: rgba(34, 48, 66, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.2);
+}
+.undo-toast-text {
+  font-size: 25rpx;
+  color: #ffffff;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 16rpx;
+}
+.undo-toast-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #ff6b9d;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* 录音 45s 倒计时提醒 */
+.recording-mic-circle.warning {
+  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+}
+.recording-countdown {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+/* 草稿内追加操作行 */
+.draft-append-row {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 8rpx;
+  margin-bottom: 10rpx;
+}
+.draft-append-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  padding: 18rpx 14rpx;
+  border-radius: 18rpx;
+  background: #f4f7fb;
+  border: 1rpx dashed #bfd0e0;
+  color: #4b6884;
+  font-size: 25rpx;
+  font-weight: 700;
+}
+.draft-append-btn.voice {
+  background: #fff2f7;
+  border-color: #ff9eb5;
+  color: #d64580;
+}
+.target-book-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+}
+.switch-caret { font-size: 20rpx; }
+.target-book-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+/* 分类管理链接 */
+.section-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.section-label-row .section-label { margin-bottom: 0; }
+.section-action-link {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #ff6b9d;
+}
+
+/* AA 极简清算双 Tab */
+.settle-mode-tabs {
+  display: flex;
+  margin: 0 28rpx 14rpx;
+  padding: 6rpx;
+  border-radius: 18rpx;
+  background: #f1f5f9;
+  flex-shrink: 0;
+}
+.settle-mode-tab {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 0;
+  border-radius: 14rpx;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #5a7c9a;
+}
+.settle-mode-tab.active {
+  background: #ffffff;
+  color: #ff6b9d;
+  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.12);
+}
+.aa-summary-card {
+  padding: 20rpx 22rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%);
+  border: 1rpx solid #f4dce6;
+  margin-bottom: 20rpx;
+}
+.aa-kpi-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.aa-kpi { flex: 1; }
+.aa-kpi-label { display: block; font-size: 22rpx; color: #7a8da0; }
+.aa-kpi-val { display: block; margin-top: 6rpx; font-size: 36rpx; font-weight: 800; color: #2c3e50; }
+.aa-kpi-val.accent { color: #ff6b9d; }
+.aa-kpi-val.small { font-size: 28rpx; }
+.aa-settled-badge {
+  margin-top: 14rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 14rpx;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.aa-list {
+  background: #f8fbfd;
+  border-radius: 20rpx;
+  padding: 8rpx 18rpx;
+  margin-bottom: 20rpx;
+}
+.aa-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #edf2f7;
+}
+.aa-member-row:last-child { border-bottom: none; }
+.aa-member-left { display: flex; flex-direction: column; gap: 4rpx; }
+.aa-member-name { font-size: 26rpx; font-weight: 700; color: #2c3e50; }
+.aa-member-sub { font-size: 22rpx; color: #7a8da0; }
+.aa-member-net { font-size: 25rpx; font-weight: 700; color: #334e68; }
+.aa-member-net.pos { color: #16a34a; }
+.aa-member-net.neg { color: #e11d48; }
+.aa-balanced-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 28rpx 20rpx;
+  border-radius: 20rpx;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+.aa-transfer-list { display: flex; flex-direction: column; gap: 12rpx; }
+.aa-transfer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 22rpx;
+  border-radius: 20rpx;
+  background: #fff2f7;
+  border: 1rpx solid #ffd1e2;
+}
+.aa-transfer-names {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #2c3e50;
+}
+.aa-transfer-amt {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #d64580;
+}
+
+/* 预算与分类预算表单 */
+.manual-amount-card.compact { padding: 14rpx 20rpx; margin-bottom: 12rpx; }
+.cat-budget-list { display: flex; flex-direction: column; gap: 12rpx; }
+.cat-budget-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12rpx 16rpx;
+  border-radius: 16rpx;
+  background: #f8fbfd;
+}
+.cat-budget-left { display: flex; align-items: center; gap: 12rpx; }
+.cat-mini-badge {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cat-budget-name { font-size: 26rpx; font-weight: 600; color: #334e68; }
+.cat-budget-input,
+.cat-budget-display {
+  width: 180rpx;
+  box-sizing: border-box;
+  text-align: right;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2c3e50;
+  padding: 8rpx 14rpx;
+  border-radius: 12rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
+  line-height: 36rpx;
+  min-height: 54rpx;
+}
+.cat-budget-display.empty { color: #9fb0c0; font-weight: 500; }
+
+/* 模板列表 */
+.empty-inline-card {
+  padding: 40rpx 24rpx;
+  border-radius: 20rpx;
+  background: #f8fbfd;
+  text-align: center;
+}
+.empty-inline-card.compact { padding: 26rpx 20rpx; }
+.empty-inline-title { display: block; font-size: 27rpx; font-weight: 700; color: #334e68; }
+.empty-inline-desc { display: block; margin-top: 8rpx; font-size: 23rpx; color: #7a8da0; }
+.tpl-card {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 18rpx 16rpx;
+  border-radius: 20rpx;
+  background: #f8fbfd;
+  border: 2rpx solid transparent;
+  margin-bottom: 14rpx;
+}
+.tpl-card.checked {
+  background: #fff2f7;
+  border-color: #ff6b9d;
+}
+.tpl-main { flex: 1; min-width: 0; }
+.tpl-top { display: flex; justify-content: space-between; align-items: center; gap: 10rpx; }
+.tpl-name { font-size: 27rpx; font-weight: 700; color: #2c3e50; }
+.tpl-amt { font-size: 28rpx; font-weight: 800; color: #2c3e50; }
+.tpl-amt.income { color: #16a34a; }
+.tpl-tags { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 8rpx; }
+.tag-recurring {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 600;
+}
+.tag-applied {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 600;
+}
+.tpl-del-btn {
+  padding: 10rpx;
+  flex-shrink: 0;
+}
+.recurring-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 18rpx;
+  border-radius: 16rpx;
+  background: #f8fbfd;
+}
+.form-row-label.no-mb { margin-bottom: 0; }
+.form-row-hint { display: block; margin-top: 4rpx; font-size: 21rpx; color: #7a8da0; }
+
+/* 自定义分类图标 & 颜色选择 */
+.custom-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+}
+.custom-icon-cell {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 18rpx;
+  background: #f4f7fb;
+  border: 2rpx solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.custom-icon-cell.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+}
+.custom-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-bottom: 22rpx;
+}
+.custom-color-dot {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  border: 4rpx solid transparent;
+}
+.custom-color-dot.active {
+  border-color: #2c3e50;
+  transform: scale(1.08);
+}
+.custom-cat-list { display: flex; flex-direction: column; gap: 10rpx; }
+.custom-cat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12rpx 16rpx;
+  border-radius: 16rpx;
+  background: #f8fbfd;
+}
+.custom-cat-left { display: flex; align-items: center; gap: 12rpx; }
+.custom-cat-name { font-size: 26rpx; font-weight: 700; color: #2c3e50; }
+.export-options { padding: 12rpx 28rpx 32rpx; }
+.offscreen-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  pointer-events: none;
 }
 </style>

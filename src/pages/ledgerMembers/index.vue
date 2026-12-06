@@ -5,7 +5,9 @@
     <!-- 账本设置 & 默认分账计算器（创建者可编辑） -->
     <view v-if="book" class="sharing-card">
       <view class="book-head">
-        <text class="book-big-icon">{{ book.icon || "💑" }}</text>
+        <view class="book-big-badge" :style="{ background: bookVisual(book).bg }">
+          <AppIcon :name="bookVisual(book).icon" :color="bookVisual(book).color" :size="44" />
+        </view>
         <view class="book-head-copy">
           <text class="sharing-title">{{ book.name }}</text>
           <text class="book-meta">
@@ -17,13 +19,15 @@
       <template v-if="currentRole === 'OWNER' && !book.personal">
         <text class="field-label">账本图标</text>
         <view class="icon-picker">
-          <text
+          <view
             v-for="ic in iconOptions"
             :key="ic"
             class="icon-chip"
             :class="{ active: editForm.icon === ic }"
             @tap="editForm.icon = ic"
-          >{{ ic }}</text>
+          >
+            <AppIcon :name="bookVisual({ icon: ic }).icon" :color="editForm.icon === ic ? '#ff6b9d' : bookVisual({ icon: ic }).color" :size="32" />
+          </view>
         </view>
 
         <text class="field-label">账本名称</text>
@@ -132,8 +136,12 @@
 import { computed, ref } from "vue";
 import { onLoad, onShareAppMessage } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import api from "@/api/costSharingApi.js";
+import { getBookVisual } from "@/utils/icons.js";
 import { LEDGER_BOOK_ICONS, setActiveLedgerBookId } from "@/utils/ledger.js";
+
+const bookVisual = (b) => getBookVisual(b?.icon, b?.personal === true);
 
 const bookId = ref("");
 const book = ref(null);
@@ -459,4 +467,18 @@ onShareAppMessage((event) => {
   border: 1rpx solid #f9cdd7;
 }
 .danger-outline-btn::after { border: none; }
+.book-big-badge {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 </style>

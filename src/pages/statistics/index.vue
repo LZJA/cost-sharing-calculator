@@ -18,15 +18,27 @@
 
     <!-- 记账簿统计视图 -->
     <template v-if="activeDomain === 'ledger'">
-      <!-- 账本切换条（个人账本 / 共享账本） -->
+      <!-- 账本切换条（个人账本 / 共享账本）+ 导出/月报 -->
       <view v-if="books.length" class="book-bar">
         <view class="book-pill" @tap="bookModalVisible = true">
-          <text class="book-pill-icon">{{ currentBook?.icon || "📒" }}</text>
+          <view class="book-pill-badge" :style="{ background: bookVisual(currentBook).bg }">
+            <AppIcon :name="bookVisual(currentBook).icon" :color="bookVisual(currentBook).color" :size="24" />
+          </view>
           <text class="book-pill-name">{{ currentBook?.name || "个人账本" }}</text>
-          <text v-if="!isPersonalBook && currentBook" class="book-pill-badge">共享·{{ currentBook.memberCount }}人</text>
+          <text v-if="!isPersonalBook && currentBook" class="book-pill-badge-text">共享·{{ currentBook.memberCount }}人</text>
           <text class="iconfont icon-a-icon-down book-pill-caret"></text>
         </view>
-        <text v-if="!isPersonalBook && currentBook" class="book-manage-btn" @tap="openBookMembers">管理同伴 ›</text>
+        <view class="book-bar-actions">
+          <view class="stats-tool-btn" @tap="handleExportStatsExcel">
+            <AppIcon name="download" color="#5a7c9a" :size="22" />
+            <text>Excel</text>
+          </view>
+          <view class="stats-tool-btn primary" @tap="handleGenerateStatsPoster">
+            <AppIcon name="image" color="#d64580" :size="22" />
+            <text>月报图</text>
+          </view>
+          <text v-if="!isPersonalBook && currentBook" class="book-manage-btn" @tap="openBookMembers">同伴 ›</text>
+        </view>
       </view>
 
       <!-- 按月 / 按年切换 + 时间选择 -->
@@ -64,14 +76,57 @@
         </view>
       </view>
 
+      <!-- 月度预算达成卡片（仅月度且已设置预算时展示） -->
+      <view v-if="periodType === 'MONTH' && hasBudget" class="section-card budget-stats-card">
+        <view class="card-head">
+          <view class="card-title-row">
+            <AppIcon name="target" :color="statsBudgetColor" :size="30" />
+            <text class="card-title">月度预算进度</text>
+          </view>
+          <text class="budget-stats-badge" :class="statsBudgetClass">
+            {{ stats.budget.status === "EXCEEDED" ? "已超支" : stats.budget.status === "WARNING" ? "接近上限" : "节奏健康" }} · {{ stats.budget.usedPercent }}%
+          </text>
+        </view>
+        <view class="budget-stats-nums">
+          <text class="budget-stats-main">
+            已花 ¥{{ formatMoney(stats.budget.used) }} / 预算 ¥{{ formatMoney(stats.budget.monthlyBudget) }}
+          </text>
+          <text class="budget-stats-sub" :class="statsBudgetClass">
+            {{
+              stats.budget.status === "EXCEEDED"
+                ? `超支 ¥${formatMoney(Math.abs(stats.budget.remaining))}`
+                : `剩余 ¥${formatMoney(stats.budget.remaining)}（日均可用 ¥${formatMoney(stats.budget.dailyAvailable)}）`
+            }}
+          </text>
+        </view>
+        <view class="rank-track">
+          <view
+            class="rank-bar"
+            :style="{
+              width: Math.min(100, Number(stats.budget.usedPercent || 0)) + '%',
+              background: statsBudgetColor,
+            }"
+          ></view>
+        </view>
+        <view v-if="stats.budget.categoryProgress?.length" class="cat-budget-progress-list">
+          <view v-for="cb in stats.budget.categoryProgress" :key="cb.categoryKey" class="cat-bp-row">
+            <text class="cat-bp-name">{{ cb.categoryName }}</text>
+            <text class="cat-bp-val" :class="cb.status === 'EXCEEDED' ? 'exceeded' : cb.status === 'WARNING' ? 'warning' : ''">
+              ¥{{ formatMoney(cb.used) }} / ¥{{ formatMoney(cb.budget) }} ({{ cb.usedPercent }}%)
+            </text>
+          </view>
+        </view>
+      </view>
+
       <!-- AI 消费洞察卡片 -->
       <view class="section-card ai-insight-card">
         <view class="card-head">
           <view class="card-title-row">
             <AppIcon name="sparkles" color="#ff6b9d" :size="30" />
             <text class="card-title">AI 消费简评</text>
+            <text v-if="insight?.cached" class="cache-tag">已缓存</text>
           </view>
-          <button class="ai-btn" :loading="insightLoading" :disabled="insightLoading" @tap="generateAiInsight">
+          <button class="ai-btn" :loading="insightLoading" :disabled="insightLoading" @tap="generateAiInsight(Boolean(insight))">
             {{ insight ? "重新分析" : "生成简评" }}
           </button>
         </view>
@@ -152,7 +207,14 @@
             <AppIcon name="chart-bar" color="#5a7c9a" :size="30" />
             <text class="card-title">{{ periodType === "MONTH" ? "每日支出趋势" : "月度支出趋势" }}</text>
           </view>
-          <text v-if="selectedTrendPoint" class="trend-focus">
+          <text
+            v-if="selectedTrendPoint && Number(selectedTrendPoint.expense) > 0"
+            class="trend-focus clickable"
+            @tap="openTrendDrilldown(selectedTrendPoint, selectedTrendIdx)"
+          >
+            {{ selectedTrendPoint.label }}：支 ¥{{ formatMoney(selectedTrendPoint.expense) }} · 明细 ›
+          </text>
+          <text v-else-if="selectedTrendPoint" class="trend-focus">
             {{ selectedTrendPoint.label }}：支 ¥{{ formatMoney(selectedTrendPoint.expense) }}
           </text>
         </view>
@@ -190,14 +252,19 @@
         </view>
         <view v-if="!activeCategories.length" class="empty-inline">暂无分类统计数据</view>
         <view v-else class="rank-list">
-          <view v-for="(cat, idx) in activeCategories" :key="cat.categoryKey" class="rank-item">
+          <view
+            v-for="(cat, idx) in activeCategories"
+            :key="cat.categoryKey"
+            class="rank-item clickable-row"
+            @tap="openCategoryDrilldown(cat)"
+          >
             <view class="rank-emoji" :style="{ background: catVisual(cat.categoryKey).bg }">
               <AppIcon :name="catVisual(cat.categoryKey).icon" :color="catVisual(cat.categoryKey).color" :size="34" />
             </view>
             <view class="rank-main">
               <view class="rank-top">
                 <text class="rank-name">{{ cat.categoryName }} <text class="rank-count">({{ cat.count }}笔)</text></text>
-                <text class="rank-amount">¥{{ formatMoney(cat.amount) }} · {{ cat.percentage }}%</text>
+                <text class="rank-amount">¥{{ formatMoney(cat.amount) }} · {{ cat.percentage }}% ›</text>
               </view>
               <view class="rank-track">
                 <view
@@ -274,20 +341,22 @@
         </view>
         <scroll-view class="sheet-body" scroll-y>
           <view class="sheet-body-inner">
-            <view
-              v-for="b in books"
-              :key="b.id"
-              class="calc-link-row"
-              :class="{ 'book-row-active': currentBook && String(currentBook.id) === String(b.id) }"
-              @tap="switchStatsBook(b)"
-            >
-              <text class="calc-icon">{{ b.icon || "📒" }}</text>
-              <view class="calc-copy">
-                <text class="calc-name">{{ b.name }}</text>
-                <text class="calc-desc">{{ b.personal ? "个人私密账本" : `共享账本 · ${b.memberCount}人共记` }}</text>
+              <view
+                v-for="b in books"
+                :key="b.id"
+                class="calc-link-row"
+                :class="{ 'book-row-active': currentBook && String(currentBook.id) === String(b.id) }"
+                @tap="switchStatsBook(b)"
+              >
+                <view class="book-opt-badge" :style="{ background: bookVisual(b).bg }">
+                  <AppIcon :name="bookVisual(b).icon" :color="bookVisual(b).color" :size="30" />
+                </view>
+                <view class="calc-copy">
+                  <text class="calc-name">{{ b.name }}</text>
+                  <text class="calc-desc">{{ b.personal ? "个人私密账本" : `共享账本 · ${b.memberCount}人共记` }}</text>
+                </view>
+                <text class="calc-arrow">{{ currentBook && String(currentBook.id) === String(b.id) ? "当前 ✓" : "切换 ›" }}</text>
               </view>
-              <text class="calc-arrow">{{ currentBook && String(currentBook.id) === String(b.id) ? "当前 ✓" : "切换 ›" }}</text>
-            </view>
           </view>
         </scroll-view>
       </view>
@@ -317,19 +386,66 @@
         </scroll-view>
       </view>
     </view>
+    <!-- 统计分类/日期下钻明细弹窗 -->
+    <view v-if="drilldownVisible" class="modal-mask" @tap="drilldownVisible = false">
+      <view class="modal-sheet tall-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <text class="sheet-title">{{ drilldownTitle }}</text>
+            <text class="sheet-sub">{{ drilldownSub }}</text>
+          </view>
+          <text class="sheet-close" @tap="drilldownVisible = false">✕</text>
+        </view>
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y>
+            <view class="sheet-body-inner">
+              <view v-if="drilldownLoading" class="empty-inline">正在加载明细…</view>
+              <view v-else-if="!drilldownEntries.length" class="empty-inline">暂无匹配明细记录</view>
+              <view v-else class="drilldown-list">
+                <view v-for="entry in drilldownEntries" :key="entry.id" class="drilldown-row">
+                  <view class="top-icon-badge" :style="{ background: catVisual(entry.categoryKey).bg }">
+                    <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="30" />
+                  </view>
+                  <view class="top-info">
+                    <text class="top-title">{{ entry.title }}</text>
+                    <text class="top-date">
+                      {{ entry.entryDate }} · {{ entry.categoryName }}{{ !stats.personal && entry.recorderName ? ` · ${entry.recorderName}` : "" }}
+                    </text>
+                  </view>
+                  <text class="top-amount" :class="{ income: entry.type === 'INCOME' }">
+                    {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entry.amount) }}
+                  </text>
+                  <text v-if="entry.type === 'EXPENSE'" class="top-split" @tap="splitFromDrilldown(entry)">分账</text>
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 离屏月报长图画布 -->
+    <canvas
+      canvas-id="statsPosterCanvas"
+      class="offscreen-canvas"
+      :style="{ width: '360px', height: '900px' }"
+    ></canvas>
   </view>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, getCurrentInstance, onMounted, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import { getCategoryVisual } from "@/utils/icons.js";
+import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import {
+  budgetStatusColor,
   buildSplitPrefill,
+  exportExcelFile,
   formatCompactMoney,
+  formatDateISO,
   formatMoney,
   resolveActiveLedgerBook,
   savePendingSplitTransfer,
@@ -337,6 +453,9 @@ import {
   setActiveLedgerBookId,
   sortCalculatorsForBook,
 } from "@/utils/ledger.js";
+import { generateMonthlyReportPoster } from "@/utils/ledgerPoster.js";
+
+const pageInstance = getCurrentInstance();
 
 const statusBarHeight = ref(20);
 const activeDomain = ref("ledger");
@@ -378,12 +497,32 @@ const insightLoading = ref(false);
 const calculators = ref([]);
 const splitModalVisible = ref(false);
 const targetEntries = ref([]);
+const customCategories = ref([]);
+
+// 下钻明细弹窗
+const drilldownVisible = ref(false);
+const drilldownLoading = ref(false);
+const drilldownTitle = ref("");
+const drilldownSub = ref("");
+const drilldownEntries = ref([]);
 
 const palette = ["#ff6b9d", "#5b9bd5", "#4cc9a0", "#f6ad55", "#9f7aea", "#f56565", "#38b2ac"];
 const memberBgPalette = ["#e8f6f3", "#fff0f6", "#eef5ff", "#fff6e8", "#f3efff"];
 const barColor = (idx) => palette[idx % palette.length];
 const memberAvatarBg = (idx) => memberBgPalette[idx % memberBgPalette.length];
-const catVisual = (key) => getCategoryVisual(key);
+const catVisual = (key) => getCategoryVisual(key, customCategories.value);
+const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
+
+const hasBudget = computed(
+  () => Boolean(stats.value?.budget?.monthlyBudget && Number(stats.value.budget.monthlyBudget) > 0)
+);
+const statsBudgetColor = computed(() => budgetStatusColor(stats.value?.budget?.status));
+const statsBudgetClass = computed(() => {
+  const s = stats.value?.budget?.status;
+  if (s === "EXCEEDED") return "exceeded";
+  if (s === "WARNING") return "warning";
+  return "";
+});
 
 const sortedCalculators = computed(() =>
   sortCalculatorsForBook(calculators.value, stats.value.defaultCalculatorId)
@@ -423,13 +562,20 @@ const loadBooks = async () => {
   } catch (_) {}
 };
 
+const loadCategories = async () => {
+  try {
+    const res = await api.ledger.categories(activeBookId.value);
+    customCategories.value = [...(res?.expense || []), ...(res?.income || [])];
+  } catch (_) {}
+};
+
 const switchStatsBook = async (book) => {
   if (!book) return;
   activeBookId.value = book.id;
   setActiveLedgerBookId(book.id);
   bookModalVisible.value = false;
   insight.value = null;
-  await loadStatistics();
+  await Promise.all([loadCategories(), loadStatistics()]);
 };
 
 const openBookMembers = () => {
@@ -467,17 +613,137 @@ const shiftPeriod = (delta) => {
   loadStatistics();
 };
 
-const generateAiInsight = async () => {
+const generateAiInsight = async (forceRefresh = false) => {
   if (insightLoading.value) return;
   insightLoading.value = true;
   try {
-    const payload = { year: year.value };
+    const payload = { year: year.value, forceRefresh: Boolean(forceRefresh) };
     if (activeBookId.value != null) payload.bookId = activeBookId.value;
     if (periodType.value === "MONTH") payload.month = month.value;
     insight.value = await api.ai.ledgerInsight(payload);
   } catch (_) {
   } finally {
     insightLoading.value = false;
+  }
+};
+
+// 分类占比点击下钻
+const openCategoryDrilldown = async (cat) => {
+  if (!cat?.categoryKey) return;
+  drilldownTitle.value = `${cat.categoryName} · 明细`;
+  drilldownSub.value = `${periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年`} · 共 ${cat.count} 笔 · ¥${formatMoney(cat.amount)}`;
+  drilldownEntries.value = [];
+  drilldownLoading.value = true;
+  drilldownVisible.value = true;
+  try {
+    if (periodType.value === "MONTH") {
+      const res = await api.ledger.getMonth({
+        bookId: activeBookId.value,
+        year: year.value,
+        month: month.value,
+        type: rankType.value,
+        categoryKey: cat.categoryKey,
+      });
+      drilldownEntries.value = res?.entries || [];
+    } else {
+      // 年度按分类下钻：并行拉取有支出的月份聚合
+      const activeMonths = (stats.value.trend || [])
+        .map((p, idx) => ({ m: idx + 1, count: Number(p.count || 0) }))
+        .filter((item) => item.count > 0)
+        .map((item) => item.m);
+      const results = await Promise.all(
+        activeMonths.map((m) =>
+          api.ledger.getMonth({
+            bookId: activeBookId.value,
+            year: year.value,
+            month: m,
+            type: rankType.value,
+            categoryKey: cat.categoryKey,
+          }).catch(() => ({ entries: [] }))
+        )
+      );
+      drilldownEntries.value = results
+        .flatMap((r) => r?.entries || [])
+        .sort((a, b) => String(b.entryDate || "").localeCompare(String(a.entryDate || "")));
+    }
+  } catch (_) {
+  } finally {
+    drilldownLoading.value = false;
+  }
+};
+
+// 趋势图某日/某月点击下钻
+const openTrendDrilldown = async (point, idx) => {
+  if (!point || idx < 0) return;
+  drilldownEntries.value = [];
+  drilldownLoading.value = true;
+  drilldownVisible.value = true;
+  try {
+    if (periodType.value === "MONTH") {
+      const dateStr = formatDateISO(year.value, month.value, idx + 1);
+      drilldownTitle.value = `${year.value}年${month.value}月${idx + 1}日 · 明细`;
+      drilldownSub.value = `当日支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
+      const res = await api.ledger.getMonth({
+        bookId: activeBookId.value,
+        year: year.value,
+        month: month.value,
+        date: dateStr,
+      });
+      drilldownEntries.value = res?.entries || [];
+    } else {
+      const targetMonth = idx + 1;
+      drilldownTitle.value = `${year.value}年${targetMonth}月 · 明细`;
+      drilldownSub.value = `当月支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
+      const res = await api.ledger.getMonth({
+        bookId: activeBookId.value,
+        year: year.value,
+        month: targetMonth,
+      });
+      drilldownEntries.value = res?.entries || [];
+    }
+  } catch (_) {
+  } finally {
+    drilldownLoading.value = false;
+  }
+};
+
+const splitFromDrilldown = (entry) => {
+  drilldownVisible.value = false;
+  openSplitPicker(entry);
+};
+
+// 统计页直接导出 Excel (.xlsx) & 生成账单报告长图
+const handleExportStatsExcel = async () => {
+  try {
+    const params = { bookId: activeBookId.value, year: year.value };
+    if (periodType.value === "MONTH") params.month = month.value;
+    const res = await api.ledger.exportExcel(params);
+    if (!res?.count) {
+      uni.showToast({ title: "本期暂无可导出的账单记录", icon: "none" });
+      return;
+    }
+    await exportExcelFile(res.filename, res.base64Content);
+  } catch (_) {}
+};
+
+const handleGenerateStatsPoster = async () => {
+  if (!stats.value?.entryCount) {
+    uni.showToast({ title: "本期暂无账单数据可生成报告", icon: "none" });
+    return;
+  }
+  uni.showLoading({ title: "正在生成报告长图…" });
+  try {
+    const periodLabel = periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年全年`;
+    await generateMonthlyReportPoster({
+      canvasId: "statsPosterCanvas",
+      instance: pageInstance?.proxy,
+      stats: stats.value,
+      periodLabel,
+    });
+  } catch (_) {
+    uni.showToast({ title: "生成报告失败，请重试", icon: "none" });
+  } finally {
+    uni.hideLoading();
   }
 };
 
@@ -555,7 +821,7 @@ onShow(async () => {
   if (String(prevBookId) !== String(activeBookId.value)) {
     insight.value = null;
   }
-  await loadStatistics();
+  await Promise.all([loadCategories(), loadStatistics()]);
   if (activeDomain.value === "split") loadCalculators();
 });
 </script>
@@ -632,7 +898,15 @@ onShow(async () => {
   color: #5a7c9a;
   font-weight: 700;
 }
-.period-label { font-size: 30rpx; font-weight: 700; color: #3c5873; min-width: 150rpx; text-align: center; }
+.period-label {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #3c5873;
+  width: 186rpx;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16rpx; margin-bottom: 20rpx; }
 .kpi-card {
@@ -973,5 +1247,143 @@ onShow(async () => {
   padding-left: 16rpx;
   padding-right: 16rpx;
   border-radius: 18rpx;
+}
+.book-pill-badge {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 12rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.book-pill-badge-text {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #edf6f3;
+  color: #3f7678;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.book-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.stats-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5a7c9a;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.stats-tool-btn.primary {
+  background: #fff0f6;
+  color: #d64580;
+}
+.book-opt-badge {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.budget-stats-badge {
+  font-size: 22rpx;
+  font-weight: 700;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+}
+.budget-stats-badge.warning { background: #fef3c7; color: #b45309; }
+.budget-stats-badge.exceeded { background: #fee2e2; color: #dc2626; }
+.budget-stats-nums {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  margin-bottom: 14rpx;
+}
+.budget-stats-main { font-size: 26rpx; font-weight: 700; color: #2c3e50; }
+.budget-stats-sub { font-size: 22rpx; color: #5a7c9a; }
+.budget-stats-sub.warning { color: #b45309; font-weight: 600; }
+.budget-stats-sub.exceeded { color: #dc2626; font-weight: 700; }
+.cat-budget-progress-list {
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #edf2f7;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.cat-bp-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 22rpx;
+}
+.cat-bp-name { color: #4b6884; font-weight: 600; }
+.cat-bp-val { color: #5a7c9a; font-weight: 700; }
+.cat-bp-val.warning { color: #b45309; }
+.cat-bp-val.exceeded { color: #dc2626; }
+.cache-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #edf6f3;
+  color: #3f7678;
+  font-size: 19rpx;
+  font-weight: 600;
+}
+.trend-focus.clickable {
+  color: #ff6b9d;
+  font-weight: 700;
+}
+.clickable-row:active {
+  opacity: 0.72;
+}
+.tall-sheet {
+  height: 76vh;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-body-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.sheet-body-scroll {
+  position: absolute;
+  inset: 0;
+}
+.sheet-sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #7a8da0;
+}
+.drilldown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.drilldown-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 16rpx;
+  border-radius: 18rpx;
+  background: #f8fbfd;
+}
+.top-amount.income { color: #16a34a; }
+.offscreen-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  pointer-events: none;
 }
 </style>

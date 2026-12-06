@@ -2,6 +2,7 @@ package com.costsharing.calculator.ledger;
 
 import com.costsharing.calculator.auth.AccessException;
 import com.costsharing.calculator.auth.CurrentAccount;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -10,8 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -21,12 +24,449 @@ import java.util.stream.Collectors;
 public class LedgerService {
 
     public static final ZoneId CHINA_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final LedgerEntryRepository repository;
     private final LedgerBookService bookService;
+    private final LedgerBudgetRepository budgetRepository;
+    private final LedgerCustomCategoryRepository customCategoryRepository;
+    private final LedgerTemplateRepository templateRepository;
+    private final LedgerSettlementRepository settlementRepository;
+    private final ObjectMapper objectMapper;
 
     public Map<String, Object> categories() {
-        return LedgerCategoryCatalog.catalogPayload();
+        return categories(null);
+    }
+
+    @Transactional
+    public Map<String, Object> categories(Long bookId) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
+
+        List<LedgerDtos.CategoryItem> expense = new ArrayList<>();
+        for (LedgerCategoryCatalog.Category c : LedgerCategoryCatalog.EXPENSE_CATEGORIES) {
+            expense.add(new LedgerDtos.CategoryItem(null, c.key(), c.name(), c.emoji(), c.type(), c.key(), null, null, false));
+        }
+        List<LedgerDtos.CategoryItem> income = new ArrayList<>();
+        for (LedgerCategoryCatalog.Category c : LedgerCategoryCatalog.INCOME_CATEGORIES) {
+            income.add(new LedgerDtos.CategoryItem(null, c.key(), c.name(), c.emoji(), c.type(), c.key(), null, null, false));
+        }
+        for (LedgerCustomCategory c : customs) {
+            LedgerDtos.CategoryItem item = new LedgerDtos.CategoryItem(
+                    c.getId(), c.getCategoryKey(), c.getName(), "🏷️",
+                    c.getType(), c.getIconName(), c.getColor(), c.getBgColor(), true);
+            if (LedgerCategoryCatalog.TYPE_INCOME.equals(c.getType())) {
+                income.add(item);
+            } else {
+                expense.add(item);
+            }
+        }
+        return Map.of(
+                "bookId", access.book().getId(),
+                "expense", expense,
+                "income", income,
+                "paymentMethods", LedgerCategoryCatalog.PAYMENT_METHODS
+        );
+    }
+
+    @Transactional
+    public List<LedgerCustomCategory> findCustomCategoriesForBook(Long bookId) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        return customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
+    }
+
+    @Transactional
+    public LedgerDtos.CategoryItem createCustomCategory(LedgerDtos.CreateCustomCategoryRequest request) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
+        Long bookId = access.book().getId();
+        String type = LedgerCategoryCatalog.normalizeType(request.getType());
+        String name = request.getName() == null ? "" : request.getName().trim();
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("请填写分类名称");
+        }
+        List<LedgerCategoryCatalog.Category> sysList = LedgerCategoryCatalog.TYPE_INCOME.equals(type)
+                ? LedgerCategoryCatalog.INCOME_CATEGORIES : LedgerCategoryCatalog.EXPENSE_CATEGORIES;
+        if (sysList.stream().anyMatch(c -> c.name().equals(name))
+                || customCategoryRepository.existsByBookIdAndTypeAndName(bookId, type, name)) {
+            throw new IllegalArgumentException("该分类名称已存在");
+        }
+        List<LedgerCustomCategory> existing = customCategoryRepository.findByBookIdOrderByIdAsc(bookId);
+        if (existing.size() >= 30) {
+            throw new IllegalArgumentException("每个账本最多创建 30 个自定义分类");
+        }
+
+        LedgerCustomCategory entity = new LedgerCustomCategory();
+        entity.setBookId(bookId);
+        entity.setType(type);
+        entity.setCategoryKey("custom_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10));
+        entity.setName(name);
+        entity.setIconName(safeText(request.getIconName(), "tag", 32));
+        entity.setColor(safeHexColor(request.getColor(), "#ff6b9d"));
+        entity.setBgColor(safeHexColor(request.getBgColor(), "#fff0f6"));
+        entity = customCategoryRepository.save(entity);
+
+        return new LedgerDtos.CategoryItem(
+                entity.getId(), entity.getCategoryKey(), entity.getName(), "🏷️",
+                entity.getType(), entity.getIconName(), entity.getColor(), entity.getBgColor(), true);
+    }
+
+    @Transactional
+    public void deleteCustomCategory(Long id) {
+        LedgerCustomCategory entity = customCategoryRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "自定义分类不存在"));
+        bookService.resolveAccessibleBook(entity.getBookId());
+        customCategoryRepository.delete(entity);
+    }
+
+    @Transactional
+    public LedgerDtos.BudgetSummary saveBudgets(LedgerDtos.SaveBudgetRequest request) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
+        Long bookId = access.book().getId();
+
+        Optional<LedgerBudget> totalOpt = budgetRepository.findByBookIdAndCategoryKey(bookId, LedgerBudget.TOTAL_KEY);
+        if (request.getMonthlyBudget() == null || request.getMonthlyBudget().signum() <= 0) {
+            totalOpt.ifPresent(budgetRepository::delete);
+        } else {
+            LedgerBudget total = totalOpt.orElseGet(() -> {
+                LedgerBudget b = new LedgerBudget();
+                b.setBookId(bookId);
+                b.setCategoryKey(LedgerBudget.TOTAL_KEY);
+                return b;
+            });
+            total.setAmount(scale(request.getMonthlyBudget()));
+            budgetRepository.save(total);
+        }
+
+        if (request.getCategoryBudgets() != null) {
+            List<LedgerBudget> existingCats = budgetRepository.findByBookIdOrderByIdAsc(bookId).stream()
+                    .filter(b -> !LedgerBudget.TOTAL_KEY.equals(b.getCategoryKey()))
+                    .toList();
+            Map<String, LedgerBudget> existingByKey = existingCats.stream()
+                    .collect(Collectors.toMap(LedgerBudget::getCategoryKey, b -> b, (a, b) -> a));
+
+            Set<String> keepKeys = new HashSet<>();
+            for (LedgerDtos.CategoryBudgetInput input : request.getCategoryBudgets()) {
+                if (input == null || input.getCategoryKey() == null || input.getCategoryKey().isBlank()) continue;
+                String catKey = input.getCategoryKey().trim();
+                if (LedgerBudget.TOTAL_KEY.equals(catKey)) continue;
+                if (input.getAmount() == null || input.getAmount().signum() <= 0) continue;
+                keepKeys.add(catKey);
+                LedgerBudget b = existingByKey.getOrDefault(catKey, new LedgerBudget());
+                b.setBookId(bookId);
+                b.setCategoryKey(catKey);
+                b.setAmount(scale(input.getAmount()));
+                budgetRepository.save(b);
+            }
+            for (LedgerBudget old : existingCats) {
+                if (!keepKeys.contains(old.getCategoryKey())) {
+                    budgetRepository.delete(old);
+                }
+            }
+        }
+
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        List<LedgerEntry> currentMonthEntries = repository
+                .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(bookId, today.getYear(), today.getMonthValue());
+        return buildBudgetSummary(bookId, today.getYear(), today.getMonthValue(), currentMonthEntries);
+    }
+
+    @Transactional
+    public LedgerDtos.BudgetSummary getBudgetSummary(Long bookId, Integer year, Integer month) {
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int y = year != null ? year : today.getYear();
+        int m = month != null ? month : today.getMonthValue();
+        validateYearMonth(y, m);
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        List<LedgerEntry> entries = repository
+                .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(access.book().getId(), y, m);
+        return buildBudgetSummary(access.book().getId(), y, m, entries);
+    }
+
+    @Transactional
+    public LedgerDtos.TemplatesResponse listTemplates(Long bookId, Integer year, Integer month) {
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int y = year != null ? year : today.getYear();
+        int m = month != null ? month : today.getMonthValue();
+        validateYearMonth(y, m);
+        String ym = formatYearMonth(y, m);
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        List<LedgerTemplate> list = templateRepository.findByBookIdOrderByRecurringDescIdDesc(access.book().getId());
+
+        int pending = 0;
+        List<LedgerDtos.TemplateView> views = new ArrayList<>();
+        for (LedgerTemplate t : list) {
+            boolean applied = ym.equals(t.getLastAppliedMonth());
+            if (t.isRecurring() && !applied) pending++;
+            views.add(toTemplateView(t, ym));
+        }
+        return new LedgerDtos.TemplatesResponse(access.book().getId(), ym, pending, views);
+    }
+
+    @Transactional
+    public LedgerDtos.TemplateView createTemplate(LedgerDtos.TemplateRequest request) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
+        Long bookId = access.book().getId();
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(bookId);
+        LedgerTemplate t = new LedgerTemplate();
+        t.setBookId(bookId);
+        t.setAccountId(CurrentAccount.id());
+        applyTemplateRequest(t, request, customs);
+        t = templateRepository.save(t);
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        return toTemplateView(t, formatYearMonth(today.getYear(), today.getMonthValue()));
+    }
+
+    @Transactional
+    public LedgerDtos.TemplateView updateTemplate(Long id, LedgerDtos.TemplateRequest request) {
+        LedgerTemplate t = templateRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "记账模板不存在"));
+        bookService.resolveAccessibleBook(t.getBookId());
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(t.getBookId());
+        applyTemplateRequest(t, request, customs);
+        t = templateRepository.save(t);
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        return toTemplateView(t, formatYearMonth(today.getYear(), today.getMonthValue()));
+    }
+
+    @Transactional
+    public void deleteTemplate(Long id) {
+        LedgerTemplate t = templateRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "记账模板不存在"));
+        bookService.resolveAccessibleBook(t.getBookId());
+        templateRepository.delete(t);
+    }
+
+    @Transactional
+    public List<LedgerEntry> applyTemplates(LedgerDtos.ApplyTemplatesRequest request) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
+        Long bookId = access.book().getId();
+        Long accountId = CurrentAccount.id();
+        LocalDate baseDate = request.getEntryDate() != null ? request.getEntryDate() : LocalDate.now(CHINA_ZONE);
+        YearMonth ym = YearMonth.of(baseDate.getYear(), baseDate.getMonthValue());
+        String ymStr = formatYearMonth(ym.getYear(), ym.getMonthValue());
+
+        List<LedgerTemplate> found = templateRepository.findAllById(request.getTemplateIds()).stream()
+                .filter(t -> Objects.equals(t.getBookId(), bookId))
+                .toList();
+        if (found.isEmpty()) {
+            throw new AccessException(404, "未找到可用的记账模板");
+        }
+
+        List<LedgerEntry> created = new ArrayList<>();
+        for (LedgerTemplate t : found) {
+            LocalDate entryDate = baseDate;
+            if (t.isRecurring() && t.getDayOfMonth() != null && t.getDayOfMonth() >= 1) {
+                int day = Math.min(t.getDayOfMonth(), ym.lengthOfMonth());
+                entryDate = LocalDate.of(ym.getYear(), ym.getMonthValue(), day);
+            }
+            LedgerEntry entry = new LedgerEntry();
+            entry.setBookId(bookId);
+            entry.setAccountId(accountId);
+            entry.setType(t.getType());
+            entry.setAmount(scale(t.getAmount()));
+            entry.setCategoryKey(t.getCategoryKey());
+            entry.setCategoryName(t.getCategoryName());
+            entry.setCategoryEmoji(t.getCategoryEmoji());
+            entry.setTitle(t.getTitle());
+            entry.setNote(t.getNote());
+            entry.setEntryDate(entryDate);
+            entry.setYear(entryDate.getYear());
+            entry.setMonth(entryDate.getMonthValue());
+            entry.setPaymentMethod(t.getPaymentMethod());
+            entry.setSourceType("MANUAL");
+            created.add(entry);
+            t.setLastAppliedMonth(ymStr);
+        }
+
+        templateRepository.saveAll(found);
+        List<LedgerEntry> saved = repository.saveAll(created);
+        enrichEntries(saved, access, accountId);
+        return saved;
+    }
+
+    @Transactional
+    public LedgerDtos.SettlementSummary getSettlement(Long bookId, Integer year, Integer month) {
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int targetYear = year != null ? year : today.getYear();
+        int targetMonth = month != null ? month : today.getMonthValue();
+        validateYearMonth(targetYear, targetMonth);
+
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+        List<LedgerEntry> entries = repository
+                .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, targetMonth);
+
+        List<LedgerDtos.MemberStat> memberStats = buildMemberStats(book, entries);
+        List<LedgerDtos.MemberStat> participants = memberStats.stream()
+                .filter(m -> !"FORMER".equals(m.role()) || m.expense().signum() > 0)
+                .toList();
+
+        BigDecimal totalExpense = sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
+        int count = Math.max(1, participants.size());
+        BigDecimal perPerson = totalExpense.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+
+        List<LedgerDtos.SettlementMemberBalance> balances = new ArrayList<>();
+        BigDecimal assignedShouldPay = BigDecimal.ZERO;
+        for (int i = 0; i < participants.size(); i++) {
+            LedgerDtos.MemberStat m = participants.get(i);
+            BigDecimal shouldPay = (i == participants.size() - 1)
+                    ? scale(totalExpense.subtract(assignedShouldPay))
+                    : perPerson;
+            assignedShouldPay = assignedShouldPay.add(shouldPay);
+            BigDecimal net = scale(m.expense().subtract(shouldPay));
+            balances.add(new LedgerDtos.SettlementMemberBalance(
+                    m.accountId(), m.displayName(), m.role(), scale(m.expense()), shouldPay, net));
+        }
+
+        List<LedgerDtos.SettlementTransfer> transfers = simplifyDebts(balances);
+
+        LedgerSettlement record = settlementRepository
+                .findByBookIdAndYearAndMonth(book.getId(), targetYear, targetMonth)
+                .orElse(null);
+        boolean settled = record != null && record.isSettled();
+        String settledByName = null;
+        String settledAt = null;
+        if (settled && record.getSettledBy() != null) {
+            Map<Long, String> names = bookService.resolveAccountNames(Set.of(record.getSettledBy()));
+            settledByName = names.getOrDefault(record.getSettledBy(), "成员");
+        }
+        if (settled && record.getSettledAt() != null) {
+            settledAt = record.getSettledAt().format(TIME_FMT);
+        }
+
+        return new LedgerDtos.SettlementSummary(
+                book.getId(),
+                book.getName(),
+                targetYear,
+                targetMonth,
+                scale(totalExpense),
+                participants.size(),
+                perPerson,
+                balances,
+                transfers,
+                settled,
+                settledByName,
+                settledAt
+        );
+    }
+
+    @Transactional
+    public LedgerDtos.SettlementSummary markSettlement(LedgerDtos.MarkSettlementRequest request) {
+        validateYearMonth(request.getYear(), request.getMonth());
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
+        Long bookId = access.book().getId();
+        LedgerDtos.SettlementSummary current = getSettlement(bookId, request.getYear(), request.getMonth());
+
+        LedgerSettlement entity = settlementRepository
+                .findByBookIdAndYearAndMonth(bookId, request.getYear(), request.getMonth())
+                .orElseGet(() -> {
+                    LedgerSettlement s = new LedgerSettlement();
+                    s.setBookId(bookId);
+                    s.setYear(request.getYear());
+                    s.setMonth(request.getMonth());
+                    return s;
+                });
+        entity.setTotalExpense(current.totalExpense());
+        entity.setPerPersonAmount(current.perPersonAmount());
+        try {
+            entity.setTransfersJson(objectMapper.writeValueAsString(current.transfers()));
+        } catch (Exception ignored) {
+            entity.setTransfersJson("[]");
+        }
+        entity.setSettled(request.isSettled());
+        if (request.isSettled()) {
+            entity.setSettledBy(CurrentAccount.id());
+            entity.setSettledAt(LocalDateTime.now(CHINA_ZONE));
+        } else {
+            entity.setSettledBy(null);
+            entity.setSettledAt(null);
+        }
+        settlementRepository.save(entity);
+        return getSettlement(bookId, request.getYear(), request.getMonth());
+    }
+
+    @Transactional
+    public LedgerDtos.ExportCsvResponse exportCsv(Long bookId, Integer year, Integer month) {
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int targetYear = year != null ? year : today.getYear();
+        if (targetYear < 2000 || targetYear > 2100) {
+            throw new IllegalArgumentException("年份无效");
+        }
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+        List<LedgerEntry> entries;
+        String periodTag;
+        if (month != null) {
+            validateYearMonth(targetYear, month);
+            entries = repository.findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, month);
+            periodTag = targetYear + "-" + String.format("%02d", month);
+        } else {
+            entries = repository.findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear);
+            periodTag = String.valueOf(targetYear);
+        }
+        enrichEntries(entries, access, CurrentAccount.id());
+
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        sb.append("日期,类型,分类,事项,金额(元),支付方式,记账人,录入方式,分账状态,备注\n");
+        for (LedgerEntry e : entries) {
+            sb.append(csvCell(e.getEntryDate() != null ? e.getEntryDate().toString() : "")).append(',')
+                    .append(csvCell(LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "收入" : "支出")).append(',')
+                    .append(csvCell(e.getCategoryName())).append(',')
+                    .append(csvCell(e.getTitle())).append(',')
+                    .append(csvCell((LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "+" : "-") + scale(e.getAmount()))).append(',')
+                    .append(csvCell(e.getPaymentMethod())).append(',')
+                    .append(csvCell(e.getRecorderName())).append(',')
+                    .append(csvCell(formatSourceLabel(e.getSourceType()))).append(',')
+                    .append(csvCell(e.getLinkedBillId() != null
+                            ? ("已分账" + (e.getLinkedCalculatorName() != null ? "(" + e.getLinkedCalculatorName() + ")" : ""))
+                            : "未分账")).append(',')
+                    .append(csvCell(e.getNote())).append('\n');
+        }
+        String safeName = (book.getName() == null ? "ledger" : book.getName())
+                .replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        String filename = safeName + "_" + periodTag + ".csv";
+        return new LedgerDtos.ExportCsvResponse(filename, entries.size(), sb.toString());
+    }
+
+    @Transactional
+    public LedgerDtos.ExportExcelResponse exportExcel(Long bookId, Integer year, Integer month) {
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int targetYear = year != null ? year : today.getYear();
+        if (targetYear < 2000 || targetYear > 2100) {
+            throw new IllegalArgumentException("年份无效");
+        }
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+        List<LedgerEntry> entries;
+        String periodTag;
+        String periodLabel;
+        if (month != null) {
+            validateYearMonth(targetYear, month);
+            entries = repository.findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, month);
+            periodTag = targetYear + "-" + String.format("%02d", month);
+            periodLabel = targetYear + "年" + month + "月";
+        } else {
+            entries = repository.findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear);
+            periodTag = String.valueOf(targetYear);
+            periodLabel = targetYear + "年全年";
+        }
+        enrichEntries(entries, access, CurrentAccount.id());
+
+        BigDecimal totalExpense = sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
+        List<LedgerDtos.CategoryStat> expenseCats = buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense);
+        List<LedgerDtos.MemberStat> memberStats = buildMemberStats(book, entries);
+
+        byte[] xlsxBytes = LedgerExcelBuilder.build(
+                book.getName(), periodLabel, entries, expenseCats, memberStats, book.isPersonal());
+        String safeName = (book.getName() == null ? "ledger" : book.getName())
+                .replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        String filename = safeName + "_" + periodTag + ".xlsx";
+        return new LedgerDtos.ExportExcelResponse(
+                filename,
+                entries.size(),
+                Base64.getEncoder().encodeToString(xlsxBytes)
+        );
     }
 
     @Transactional
@@ -41,12 +481,13 @@ public class LedgerService {
         }
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
         Long accountId = CurrentAccount.id();
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
         List<LedgerEntry> entries = new ArrayList<>();
         for (LedgerDtos.EntryRequest req : requests) {
             LedgerEntry entry = new LedgerEntry();
             entry.setBookId(access.book().getId());
             entry.setAccountId(accountId);
-            applyRequest(entry, req);
+            applyRequest(entry, req, customs);
             entries.add(entry);
         }
         List<LedgerEntry> saved = repository.saveAll(entries);
@@ -64,7 +505,8 @@ public class LedgerService {
         if (!access.isOwner() && !Objects.equals(entry.getAccountId(), accountId)) {
             throw new AccessException(403, "仅记账人本人或账本创建者可修改此记录");
         }
-        applyRequest(entry, request);
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
+        applyRequest(entry, request, customs);
         LedgerEntry saved = repository.save(entry);
         enrichEntries(List.of(saved), access, accountId);
         return saved;
@@ -187,6 +629,8 @@ public class LedgerService {
 
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
+        LedgerDtos.BudgetSummary budget = buildBudgetSummary(book.getId(), targetYear, targetMonth, allMonthEntries);
+        int pendingRecurring = countPendingRecurring(book.getId(), targetYear, targetMonth);
 
         return new LedgerDtos.MonthLedgerResponse(
                 book.getId(),
@@ -203,7 +647,9 @@ public class LedgerService {
                 scopedEntries.size(),
                 dailySummaries,
                 memberStats,
-                filtered
+                filtered,
+                budget,
+                pendingRecurring
         );
     }
 
@@ -283,6 +729,7 @@ public class LedgerService {
 
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
+        LedgerDtos.BudgetSummary budget = buildBudgetSummary(book.getId(), year, month, entries);
 
         return new LedgerDtos.StatisticsResponse(
                 book.getId(),
@@ -304,7 +751,8 @@ public class LedgerService {
                 buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome),
                 buildMemberStats(book, entries),
                 trend,
-                top
+                top,
+                budget
         );
     }
 
@@ -368,7 +816,8 @@ public class LedgerService {
                 buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome),
                 buildMemberStats(book, entries),
                 trend,
-                top
+                top,
+                null
         );
     }
 
@@ -505,13 +954,13 @@ public class LedgerService {
                 .doubleValue();
     }
 
-    private void applyRequest(LedgerEntry entry, LedgerDtos.EntryRequest request) {
+    private void applyRequest(LedgerEntry entry, LedgerDtos.EntryRequest request, List<LedgerCustomCategory> customs) {
         if (request == null || request.getAmount() == null || request.getAmount().signum() <= 0) {
             throw new IllegalArgumentException("金额必须大于 0");
         }
         String type = LedgerCategoryCatalog.normalizeType(request.getType());
         LedgerCategoryCatalog.Category category = LedgerCategoryCatalog.resolve(
-                type, request.getCategoryKey(), request.getCategoryName());
+                type, request.getCategoryKey(), request.getCategoryName(), customs);
         LocalDate date = request.getEntryDate() != null ? request.getEntryDate() : LocalDate.now(CHINA_ZONE);
 
         entry.setType(type);
@@ -532,6 +981,188 @@ public class LedgerService {
         entry.setPaymentMethod(LedgerCategoryCatalog.normalizePaymentMethod(request.getPaymentMethod()));
         entry.setSourceType(normalizeSourceType(request.getSourceType()));
         entry.setRawInput(trimToMax(request.getRawInput(), 500));
+    }
+
+    private LedgerDtos.BudgetSummary buildBudgetSummary(Long bookId, int year, int month, List<LedgerEntry> monthEntries) {
+        List<LedgerBudget> budgets = budgetRepository.findByBookIdOrderByIdAsc(bookId);
+        BigDecimal totalUsed = sumByType(monthEntries, LedgerCategoryCatalog.TYPE_EXPENSE);
+
+        BigDecimal monthlyBudget = null;
+        List<LedgerBudget> catBudgets = new ArrayList<>();
+        for (LedgerBudget b : budgets) {
+            if (LedgerBudget.TOTAL_KEY.equals(b.getCategoryKey())) {
+                monthlyBudget = scale(b.getAmount());
+            } else if (b.getAmount() != null && b.getAmount().signum() > 0) {
+                catBudgets.add(b);
+            }
+        }
+
+        Map<String, BigDecimal> usedByCat = new HashMap<>();
+        for (LedgerEntry e : monthEntries) {
+            if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType())) {
+                usedByCat.merge(e.getCategoryKey(), e.getAmount(), BigDecimal::add);
+            }
+        }
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(bookId);
+        List<LedgerDtos.CategoryBudgetProgress> catProgress = new ArrayList<>();
+        for (LedgerBudget cb : catBudgets) {
+            BigDecimal bAmt = scale(cb.getAmount());
+            BigDecimal used = scale(usedByCat.getOrDefault(cb.getCategoryKey(), BigDecimal.ZERO));
+            BigDecimal rem = scale(bAmt.subtract(used));
+            double pct = bAmt.signum() > 0
+                    ? used.multiply(BigDecimal.valueOf(100)).divide(bAmt, 1, RoundingMode.HALF_UP).doubleValue()
+                    : 0.0;
+            LedgerCategoryCatalog.Category resolved = LedgerCategoryCatalog.resolve(
+                    LedgerCategoryCatalog.TYPE_EXPENSE, cb.getCategoryKey(), "", customs);
+            catProgress.add(new LedgerDtos.CategoryBudgetProgress(
+                    cb.getCategoryKey(), resolved.name(), bAmt, used, rem, pct, budgetStatus(pct)));
+        }
+
+        if (monthlyBudget == null || monthlyBudget.signum() <= 0) {
+            return new LedgerDtos.BudgetSummary(
+                    null, scale(totalUsed), BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                    0.0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), "NONE", catProgress);
+        }
+
+        BigDecimal remaining = scale(monthlyBudget.subtract(totalUsed));
+        double usedPercent = totalUsed.multiply(BigDecimal.valueOf(100))
+                .divide(monthlyBudget, 1, RoundingMode.HALF_UP).doubleValue();
+
+        YearMonth ym = YearMonth.of(year, month);
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int remainingDays;
+        if (today.getYear() == year && today.getMonthValue() == month) {
+            remainingDays = Math.max(1, ym.lengthOfMonth() - today.getDayOfMonth() + 1);
+        } else if (YearMonth.from(today).isBefore(ym)) {
+            remainingDays = ym.lengthOfMonth();
+        } else {
+            remainingDays = 1;
+        }
+        BigDecimal dailyAvailable = remaining.signum() > 0
+                ? remaining.divide(BigDecimal.valueOf(remainingDays), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        return new LedgerDtos.BudgetSummary(
+                monthlyBudget, scale(totalUsed), remaining, usedPercent, dailyAvailable,
+                budgetStatus(usedPercent), catProgress);
+    }
+
+    private String budgetStatus(double pct) {
+        if (pct > 100.0) return "EXCEEDED";
+        if (pct >= 80.0) return "WARNING";
+        return "NORMAL";
+    }
+
+    private int countPendingRecurring(Long bookId, int year, int month) {
+        String ym = formatYearMonth(year, month);
+        List<LedgerTemplate> list = templateRepository.findByBookIdOrderByRecurringDescIdDesc(bookId);
+        int count = 0;
+        for (LedgerTemplate t : list) {
+            if (t.isRecurring() && !ym.equals(t.getLastAppliedMonth())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void applyTemplateRequest(
+            LedgerTemplate t, LedgerDtos.TemplateRequest req, List<LedgerCustomCategory> customs) {
+        String name = req.getName() == null ? "" : req.getName().trim();
+        if (name.isEmpty()) throw new IllegalArgumentException("请填写模板名称");
+        if (req.getAmount() == null || req.getAmount().signum() <= 0) {
+            throw new IllegalArgumentException("金额必须大于 0");
+        }
+        String type = LedgerCategoryCatalog.normalizeType(req.getType());
+        LedgerCategoryCatalog.Category cat = LedgerCategoryCatalog.resolve(
+                type, req.getCategoryKey(), req.getCategoryName(), customs);
+        t.setName(trimToMax(name, 60));
+        t.setType(type);
+        t.setAmount(scale(req.getAmount()));
+        t.setCategoryKey(cat.key());
+        t.setCategoryName(cat.name());
+        t.setCategoryEmoji(cat.emoji());
+        String title = req.getTitle() != null && !req.getTitle().isBlank() ? req.getTitle().trim() : name;
+        t.setTitle(trimToMax(title, 100));
+        t.setNote(trimToMax(req.getNote(), 300));
+        t.setPaymentMethod(LedgerCategoryCatalog.normalizePaymentMethod(req.getPaymentMethod()));
+        t.setRecurring(req.isRecurring());
+        if (req.isRecurring()) {
+            int day = req.getDayOfMonth() == null ? 1 : Math.max(1, Math.min(31, req.getDayOfMonth()));
+            t.setDayOfMonth(day);
+        } else {
+            t.setDayOfMonth(null);
+        }
+    }
+
+    private LedgerDtos.TemplateView toTemplateView(LedgerTemplate t, String currentYm) {
+        return new LedgerDtos.TemplateView(
+                t.getId(), t.getBookId(), t.getName(), t.getType(), scale(t.getAmount()),
+                t.getCategoryKey(), t.getCategoryName(), t.getTitle(), t.getNote(),
+                t.getPaymentMethod(), t.isRecurring(), t.getDayOfMonth(),
+                t.getLastAppliedMonth(), currentYm.equals(t.getLastAppliedMonth()));
+    }
+
+    static List<LedgerDtos.SettlementTransfer> simplifyDebts(List<LedgerDtos.SettlementMemberBalance> balances) {
+        record Party(Long accountId, String name, BigDecimal[] remain) {}
+        List<Party> debtors = new ArrayList<>();
+        List<Party> creditors = new ArrayList<>();
+        for (LedgerDtos.SettlementMemberBalance b : balances) {
+            if (b.netBalance().signum() < 0) {
+                debtors.add(new Party(b.accountId(), b.displayName(), new BigDecimal[]{b.netBalance().abs()}));
+            } else if (b.netBalance().signum() > 0) {
+                creditors.add(new Party(b.accountId(), b.displayName(), new BigDecimal[]{b.netBalance()}));
+            }
+        }
+        debtors.sort((a, b) -> b.remain()[0].compareTo(a.remain()[0]));
+        creditors.sort((a, b) -> b.remain()[0].compareTo(a.remain()[0]));
+
+        List<LedgerDtos.SettlementTransfer> transfers = new ArrayList<>();
+        int i = 0, j = 0;
+        while (i < debtors.size() && j < creditors.size()) {
+            Party d = debtors.get(i);
+            Party c = creditors.get(j);
+            BigDecimal amt = d.remain()[0].min(c.remain()[0]).setScale(2, RoundingMode.HALF_UP);
+            if (amt.signum() > 0) {
+                transfers.add(new LedgerDtos.SettlementTransfer(
+                        d.accountId(), d.name(), c.accountId(), c.name(), amt));
+            }
+            d.remain()[0] = d.remain()[0].subtract(amt);
+            c.remain()[0] = c.remain()[0].subtract(amt);
+            if (d.remain()[0].compareTo(new BigDecimal("0.01")) < 0) i++;
+            if (c.remain()[0].compareTo(new BigDecimal("0.01")) < 0) j++;
+        }
+        return transfers;
+    }
+
+    private String formatYearMonth(int year, int month) {
+        return year + "-" + String.format("%02d", month);
+    }
+
+    private String safeText(String value, String fallback, int max) {
+        if (value == null || value.isBlank()) return fallback;
+        String trimmed = value.trim();
+        return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
+    }
+
+    private String safeHexColor(String value, String fallback) {
+        if (value != null && value.trim().matches("^#[0-9a-fA-F]{6}$")) {
+            return value.trim();
+        }
+        return fallback;
+    }
+
+    private String csvCell(String raw) {
+        String s = raw == null ? "" : raw;
+        if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
+    }
+
+    private String formatSourceLabel(String sourceType) {
+        if ("VOICE".equalsIgnoreCase(sourceType)) return "语音记账";
+        if ("TEXT".equalsIgnoreCase(sourceType)) return "AI文字";
+        return "手动记账";
     }
 
     private String normalizeSourceType(String raw) {

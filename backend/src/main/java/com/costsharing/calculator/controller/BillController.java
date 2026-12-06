@@ -46,6 +46,15 @@ public class BillController {
         }
     }
 
+    @GetMapping("/{id}")
+    public ApiResponse<Bill> getBillById(@PathVariable Long id) {
+        try {
+            return ApiResponse.success(billService.getBillById(id));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
     @GetMapping
     public ApiResponse<Page<Bill>> getBillsPage(
             @RequestParam Long calculatorId,

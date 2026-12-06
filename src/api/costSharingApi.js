@@ -189,11 +189,25 @@ export default {
   bill: {
     preview: (data) => request('/bills/preview', 'POST', data),
     save: (data) => request('/bills', 'POST', data),
+    getById: (id) => request(`/bills/${id}`),
     getPage: (params = {}) => request('/bills', 'GET', params),
     delete: (id) => request(`/bills/${id}`, 'DELETE')
   },
   ledger: {
-    categories: () => request('/ledger/categories'),
+    categories: (bookId = null) => request('/ledger/categories', 'GET', bookId != null ? { bookId } : null),
+    createCustomCategory: (data) => request('/ledger/categories/custom', 'POST', data),
+    deleteCustomCategory: (id) => request(`/ledger/categories/custom/${id}`, 'DELETE'),
+    getBudgets: (params = {}) => request('/ledger/budgets', 'GET', params),
+    saveBudgets: (data) => request('/ledger/budgets', 'PUT', data),
+    templates: (params = {}) => request('/ledger/templates', 'GET', params),
+    createTemplate: (data) => request('/ledger/templates', 'POST', data),
+    updateTemplate: (id, data) => request(`/ledger/templates/${id}`, 'PUT', data),
+    deleteTemplate: (id) => request(`/ledger/templates/${id}`, 'DELETE'),
+    applyTemplates: (data) => request('/ledger/templates/apply', 'POST', data),
+    settlement: (params = {}) => request('/ledger/settlement', 'GET', params),
+    markSettlement: (data) => request('/ledger/settlement/mark', 'POST', data),
+    exportCsv: (params = {}) => request('/ledger/entries/export', 'GET', params),
+    exportExcel: (params = {}) => request('/ledger/entries/export-excel', 'GET', params),
     books: () => request('/ledger/books'),
     createBook: (data) => request('/ledger/books', 'POST', data),
     updateBook: (id, data) => request(`/ledger/books/${id}`, 'PUT', data),
@@ -219,12 +233,12 @@ export default {
   ai: {
     asr: (filePath) => uploadRequest('/ai/asr', filePath, {}, '正在转写语音…'),
     parseLedger: (data) => request('/ai/ledger/parse', 'POST', data),
-    voiceParseLedger: (filePath, referenceDate = '') => uploadRequest(
-      '/ai/ledger/voice-parse',
-      filePath,
-      referenceDate ? { referenceDate } : {},
-      'AI 识别记账中…'
-    ),
+    voiceParseLedger: (filePath, referenceDate = '', bookId = null) => {
+      const formData = {}
+      if (referenceDate) formData.referenceDate = referenceDate
+      if (bookId != null) formData.bookId = String(bookId)
+      return uploadRequest('/ai/ledger/voice-parse', filePath, formData, 'AI 识别记账中…')
+    },
     generateCalculator: (data) => request('/ai/calculator/generate', 'POST', data),
     voiceGenerateCalculator: (filePath, context = null) => uploadRequest(
       '/ai/calculator/voice-generate',

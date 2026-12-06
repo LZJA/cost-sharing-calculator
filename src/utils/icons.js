@@ -32,6 +32,20 @@ const ICON_PATHS = {
   "file-text": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  search: '<circle cx="11" cy="11" r="7.5"/><line x1="20" y1="20" x2="16.4" y2="16.4"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="{color}" stroke="none"/>',
+  repeat: '<polyline points="17 2 21 6 17 10"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 22 3 18 7 14"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  tag: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.3" fill="{color}" stroke="none"/>',
+  "check-circle": '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  "rotate-ccw": '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  "arrow-right": '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+  heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+  car: '<path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="14.5" r="1" fill="{color}" stroke="none"/><circle cx="16.5" cy="14.5" r="1" fill="{color}" stroke="none"/><line x1="5.5" y1="12" x2="18.5" y2="12"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
 
   // 支出分类
   dining: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
@@ -104,8 +118,60 @@ function encodeAsciiBase64(str) {
   return out;
 }
 
-export function getCategoryVisual(categoryKey) {
-  return CATEGORY_THEME[categoryKey] || CATEGORY_THEME.other_expense;
+export const CUSTOM_CATEGORY_ICON_OPTIONS = [
+  "tag", "heart", "car", "pet", "dining", "drink", "shopping",
+  "housing", "travel", "music", "gift", "medical", "education", "coins",
+];
+
+export const CUSTOM_CATEGORY_COLOR_OPTIONS = [
+  { color: "#ff6b9d", bg: "#fff0f6" },
+  { color: "#ea580c", bg: "#fff3eb" },
+  { color: "#16a34a", bg: "#edf9f1" },
+  { color: "#2563eb", bg: "#edf4ff" },
+  { color: "#7c3aed", bg: "#f4f0ff" },
+  { color: "#0891b2", bg: "#eaf9fb" },
+  { color: "#d97706", bg: "#fef6e6" },
+  { color: "#e11d48", bg: "#fff0f4" },
+];
+
+const BOOK_ICON_VISUALS = {
+  "📒": { icon: "book", color: "#ff6b9d", bg: "#fff0f6" },
+  "💑": { icon: "heart", color: "#e11d48", bg: "#fff0f4" },
+  "🏠": { icon: "housing", color: "#0891b2", bg: "#eaf9fb" },
+  "✈️": { icon: "travel", color: "#0ea5e9", bg: "#eef8ff" },
+  "🍲": { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
+  "👨‍👩‍👧": { icon: "users", color: "#7c3aed", bg: "#f4f0ff" },
+  "🎉": { icon: "gift", color: "#d97706", bg: "#fef6e6" },
+  "💼": { icon: "salary", color: "#059669", bg: "#ebfbf4" },
+};
+
+export function getBookVisual(rawIcon, isPersonal = false) {
+  if (rawIcon && BOOK_ICON_VISUALS[rawIcon]) {
+    return BOOK_ICON_VISUALS[rawIcon];
+  }
+  return isPersonal
+    ? { icon: "book", color: "#ff6b9d", bg: "#fff0f6" }
+    : { icon: "users", color: "#4e8587", bg: "#ebf7f7" };
+}
+
+export function getCategoryVisual(categoryKey, customCategories = []) {
+  if (CATEGORY_THEME[categoryKey]) {
+    return CATEGORY_THEME[categoryKey];
+  }
+  if (Array.isArray(customCategories) && customCategories.length) {
+    const hit = customCategories.find((c) => c && c.key === categoryKey);
+    if (hit) {
+      return {
+        icon: ICON_PATHS[hit.iconName] ? hit.iconName : "tag",
+        color: hit.color || "#ff6b9d",
+        bg: hit.bgColor || "#fff0f6",
+      };
+    }
+  }
+  if (String(categoryKey || "").startsWith("custom_")) {
+    return { icon: "tag", color: "#ff6b9d", bg: "#fff0f6" };
+  }
+  return CATEGORY_THEME.other_expense;
 }
 
 export function getSvgIconDataUri(name, color = "#5a7c9a", strokeWidth = 2) {
