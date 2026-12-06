@@ -1,0 +1,24 @@
+backend/src/main/java/com/costsharing/calculator/ai/AiLedgerParserService.java
+  h_a60795b5a4b055 167,174-190,194,197,202,206-218,229,257-258,391-468
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCategoryCatalog.java
+  h_a60795b5a4b055 19-20,78-83,107-114,119-125
+backend/src/test/java/com/costsharing/calculator/ai/AiFeaturesTest.java
+  h_a60795b5a4b055 260-290
+src/utils/icons.js
+  h_a60795b5a4b055 53-54,81-82
+src/utils/ledger.js
+  h_a60795b5a4b055 6-7
+tests/ledger-ai.test.mjs
+  h_a60795b5a4b055 31-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "b864f7e8367e261c1e1957069f186841bde408ff",
+  "prompts": {},
+  "humans": {
+    "h_a60795b5a4b055": {
+      "author": "lizijian <lizijian@sdpjw.com>"
+    }
+  }
+}
