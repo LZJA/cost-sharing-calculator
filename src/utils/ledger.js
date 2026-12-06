@@ -3,7 +3,8 @@ import { getFeeDefinitions } from "./formula.js";
 export const DEFAULT_EXPENSE_CATEGORIES = [
   { key: "dining", name: "餐饮", emoji: "🍜", type: "EXPENSE" },
   { key: "drink", name: "奶茶零食", emoji: "☕", type: "EXPENSE" },
-  { key: "grocery", name: "买菜日用", emoji: "🛒", type: "EXPENSE" },
+  { key: "fresh_produce", name: "瓜果蔬菜", emoji: "🥬", type: "EXPENSE" },
+  { key: "daily_goods", name: "生活用品", emoji: "🧴", type: "EXPENSE" },
   { key: "transport", name: "交通出行", emoji: "🚇", type: "EXPENSE" },
   { key: "housing", name: "居家水电", emoji: "🏠", type: "EXPENSE" },
   { key: "shopping", name: "购物服饰", emoji: "🛍️", type: "EXPENSE" },

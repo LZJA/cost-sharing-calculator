@@ -164,32 +164,58 @@ public class AiLedgerParserService {
     private String buildLedgerSystemPrompt(LocalDate baseDate, List<LedgerCustomCategory> customCategories) {
         return """
                 你是成熟中文记账 App（类似一木记账/钱迹）的 AI 记账解析引擎。
-                任务：把用户的一段口语或文字，拆解成 1 条或多条结构化记账草稿。
+                任务：把用户的一段口语或文字，拆解成 1 条或多条结构化记账草稿，并根据具体商品/消费内容做**精准分类**。
 
                 当前参考日期：%s（%s）。请将“今天、昨天、前天、大前天、上周X、X月X号”等相对时间准确换算为 YYYY-MM-DD；未提及日期时默认使用 %s。
 
                 允许的分类如下（必须严格从下列 categoryKey 中选择）：
                 %s
 
+                各支出分类精准判定标准（务必按实际商品/事项归类，严禁笼统乱分）：
+                - dining（餐饮）：正餐、外卖、堂食、早午晚餐、夜宵、面条、米粉、火锅、烧烤、快餐等**做熟可直接食用的餐食**。
+                - drink（奶茶零食）：奶茶、咖啡、饮料、酸奶、甜品蛋糕、面包糕点、冰淇淋、薯片/坚果/糖果等**饮品与休闲零食**（买新鲜水果不算零食，归 fresh_produce）。
+                - fresh_produce（瓜果蔬菜）：蔬菜（青菜/土豆/西红柿/黄瓜/葱姜蒜等）、新鲜水果（苹果/香蕉/草莓/西瓜/橘子/车厘子/榴莲等）、买菜、生鲜肉蛋禽鱼虾、豆腐菌菇、米面粮油调味品等**生鲜与食材**。
+                - daily_goods（生活用品）：抽纸/卷纸/湿巾、洗衣液/洗洁精/洗衣凝珠、洗发水/沐浴露/牙膏牙刷/洗面奶/肥皂/洗手液、垃圾袋、保鲜膜、衣架、拖把抹布、电池、插线板、收纳、雨伞等**居家日化耗材与日常用品**。
+                - shopping（购物服饰）：衣服鞋袜包包、彩妆/护肤品、数码电子/手机配件、首饰、家电家具等**服饰美妆与非消耗品购物**（勿将抽纸/洗衣液等日化归入 shopping）。
+                - housing（居家水电）：房租、物业费、水费、电费、燃气费/天然气、暖气费、家居维修开锁。
+                - communication（通讯网费）：充话费、手机月租、流量包、宽带费、云盘/软件会员。
+                - transport（交通出行）：地铁、公交、打车/网约车、共享单车、加油、汽车充电、停车费、过路费、日常通勤车票（明确旅游交通归 travel）。
+                - entertainment（休闲娱乐）：电影票、KTV、游戏充值、剧本杀、健身球馆、演出门票、视频/音乐会员。
+                - medical（医疗健康）：挂号看病、药店买药、体检、牙科、医疗器械/口罩/创可贴。
+                - travel（旅行出游）：旅游酒店民宿、景区门票、旅行机酒与跟团费。
+                - social（人情往来）：请客送礼、份子钱、发红包、给父母/长辈买礼物或转账。
+                - education（学习成长）：买书、网课培训、考试报名费、文具。
+                - pet（宠物）：猫粮狗粮、猫砂、宠物零食、宠物洗澡/驱虫/看病/玩具。
+                - 若列表中有用户自定义分类，且消费商品与该自定义分类高度吻合时，优先选用该自定义分类。
+
                 支付方式可选：微信支付、支付宝、银行卡、现金、其他（未提及默认“微信支付”）。
 
                 规则：
-                1. 一句话可能包含多笔消费或收入（例如“早上豆浆8块，中午火锅280，打车35”），必须拆分为多条记录。
+                1. 一句话可能包含多笔不同类目的消费或收入（例如“买苹果25，买抽纸18，喝奶茶16，吃拉面28”），必须逐笔拆分，并严格按各自商品的实际类目分别赋值（苹果->fresh_produce，抽纸->daily_goods，奶茶->drink，拉面->dining），绝不能打包归进同一个分类。
                 2. 纠偏常见语音同音字和口语数字（如“两百八”=280，“三十五块五”=35.5，“一顿饭一百二”=120）。
                 3. 如果提到收入（发工资、收到红包、报销到账、分账回款、转我钱等），type 填 "INCOME"，否则填 "EXPENSE"。
-                4. title 简洁概括消费事项（2-14字，如“和同事吃火锅”“打车去机场”）；note 放补充细节（人物/地点/商家，可为空字符串）。
+                4. title 简洁概括具体商品或消费事项（2-14字，如“买苹果草莓”“买抽纸和洗衣液”“充话费”）；note 放补充细节（人物/地点/商家，可为空字符串）。
                 5. amount 必须是大于 0 的数字（保留最多 2 位小数）。如果完全没有金额信息，entries 返回空数组并在 summary 说明原因。
 
                 只输出 JSON 对象，格式严格如下：
                 {
-                  "summary": "一句简短确认语，如：已为你识别 2 笔支出，共 315.00 元",
+                  "summary": "一句简短确认语，如：已为你识别 2 笔支出，共 43.00 元",
                   "entries": [
                     {
                       "type": "EXPENSE",
-                      "amount": 280.00,
-                      "categoryKey": "dining",
-                      "title": "和同事吃火锅",
-                      "note": "公司附近",
+                      "amount": 25.00,
+                      "categoryKey": "fresh_produce",
+                      "title": "买苹果",
+                      "note": "水果店",
+                      "entryDate": "%s",
+                      "paymentMethod": "微信支付"
+                    },
+                    {
+                      "type": "EXPENSE",
+                      "amount": 18.00,
+                      "categoryKey": "daily_goods",
+                      "title": "买抽纸",
+                      "note": "超市",
                       "entryDate": "%s",
                       "paymentMethod": "微信支付"
                     }
@@ -200,6 +226,7 @@ public class AiLedgerParserService {
                 chineseDayOfWeek(baseDate),
                 baseDate,
                 LedgerCategoryCatalog.promptCategorySpec(customCategories),
+                baseDate,
                 baseDate
         );
     }
@@ -227,10 +254,11 @@ public class AiLedgerParserService {
                     );
                     LocalDate entryDate = parseDateOrDefault(item.path("entryDate").asText(""), baseDate);
                     String title = item.path("title").asText("").trim();
+                    String note = item.path("note").asText("").trim();
+                    category = refineExpenseCategoryIfMisclassified(type, category, title, note, customCategories);
                     if (title.isEmpty()) {
                         title = category.name();
                     }
-                    String note = item.path("note").asText("").trim();
                     String payment = LedgerCategoryCatalog.normalizePaymentMethod(item.path("paymentMethod").asText(""));
                     drafts.add(new AiDtos.LedgerDraft(
                             type,
@@ -359,5 +387,83 @@ public class AiLedgerParserService {
     private String truncate(String text, int max) {
         if (text == null || text.isEmpty()) return "";
         return text.length() <= max ? text : text.substring(0, max);
+    }
+
+    /**
+     * 对明显误判的系统支出分类做二次精准纠偏（例如把抽纸/洗衣液误归成瓜果蔬菜或购物，或把买水果/买菜误归成零食/餐饮）。
+     * 严格尊重用户自定义分类，且避开“牛肉面/水果茶/番茄炒蛋/火锅”等已做熟餐食或饮品。
+     */
+    static LedgerCategoryCatalog.Category refineExpenseCategoryIfMisclassified(
+            String type,
+            LedgerCategoryCatalog.Category resolved,
+            String title,
+            String note,
+            List<LedgerCustomCategory> customCategories) {
+        if (!LedgerCategoryCatalog.TYPE_EXPENSE.equals(type) || resolved == null) {
+            return resolved;
+        }
+        // 已命中账本自定义分类时不覆盖
+        if (resolved.key().startsWith("custom_")) {
+            return resolved;
+        }
+        String text = ((title == null ? "" : title) + " " + (note == null ? "" : note)).trim();
+        if (text.isEmpty()) {
+            return resolved;
+        }
+        // 若商品文字明确命中了某个自定义支出分类名，优先归到自定义分类
+        if (customCategories != null) {
+            for (LedgerCustomCategory custom : customCategories) {
+                if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(LedgerCategoryCatalog.normalizeType(custom.getType()))
+                        && custom.getName() != null && !custom.getName().isBlank()
+                        && text.contains(custom.getName())) {
+                    return new LedgerCategoryCatalog.Category(custom.getCategoryKey(), custom.getName(), "🏷️", type);
+                }
+            }
+        }
+
+        // 1. 明确属于生活用品（居家日化/消耗品）
+        if (containsAny(text,
+                "抽纸", "卷纸", "卫生纸", "纸巾", "湿巾", "洗脸巾", "厨房纸", "棉柔巾",
+                "洗衣液", "洗衣粉", "洗衣凝珠", "洗洁精", "柔顺剂", "漂白水", "消毒液", "洁厕灵",
+                "洗发水", "洗发露", "沐浴露", "护发素", "牙膏", "牙刷", "漱口水", "肥皂", "香皂", "洗手液",
+                "垃圾袋", "保鲜膜", "保鲜袋", "衣架", "拖把", "扫把", "抹布", "百洁布", "粘毛器",
+                "生活用品", "日用品", "日用商品", "卫生巾", "护垫", "剃须刀", "电池", "插线板", "收纳盒")) {
+            return LedgerCategoryCatalog.findSystemExpense("daily_goods");
+        }
+
+        // 2. 明确属于瓜果蔬菜/生鲜食材（排除已做熟的餐食/奶茶水果茶）
+        boolean looksCookedMealOrDrink = containsAny(text,
+                "奶茶", "果茶", "果汁", "气泡水", "咖啡", "拿铁", "蛋糕", "派", "披萨", "汉堡", "三明治",
+                "炒", "面", "粉", "粥", "饭", "火锅", "烧烤", "烤肉", "麻辣烫", "外卖", "食堂", "餐厅",
+                "灌饼", "包子", "饺子", "馄饨", "沙拉", "快餐", "便当", "干锅", "焖锅");
+        if (!looksCookedMealOrDrink && containsAny(text,
+                "买菜", "菜市场", "瓜果", "蔬菜", "水果", "生鲜", "青菜", "白菜", "生菜", "菠菜", "油麦菜",
+                "西红柿", "番茄", "黄瓜", "土豆", "茄子", "辣椒", "西兰花", "萝卜", "豆角", "葱姜蒜", "香菜",
+                "苹果", "香蕉", "草莓", "西瓜", "哈密瓜", "橘子", "柑橘", "橙子", "柚子", "梨", "桃子", "水蜜桃",
+                "葡萄", "提子", "车厘子", "樱桃", "蓝莓", "芒果", "榴莲", "火龙果", "猕猴桃", "荔枝", "龙眼", "山竹",
+                "猪肉", "五花肉", "排骨", "牛肉", "羊肉", "鸡胸肉", "鸡蛋", "鸭蛋", "豆腐", "金针菇", "香菇",
+                "活虾", "基围虾", "螃蟹", "大米", "面粉", "食用油", "酱油", "陈醋", "食盐")) {
+            return LedgerCategoryCatalog.findSystemExpense("fresh_produce");
+        }
+
+        // 3. 明确属于通讯网费 / 水电燃气 / 宠物（防止被误分到购物或其他）
+        if (containsAny(text, "话费", "充话费", "手机费", "流量包", "宽带费", "网费")) {
+            return LedgerCategoryCatalog.findSystemExpense("communication");
+        }
+        if (containsAny(text, "水费", "电费", "燃气费", "煤气费", "天然气", "物业费", "房租", "租金", "暖气费")) {
+            return LedgerCategoryCatalog.findSystemExpense("housing");
+        }
+        if (containsAny(text, "猫粮", "狗粮", "猫砂", "猫条", "宠物洗澡", "宠物驱虫", "宠物医院")) {
+            return LedgerCategoryCatalog.findSystemExpense("pet");
+        }
+
+        return resolved;
+    }
+
+    private static boolean containsAny(String text, String... keywords) {
+        for (String kw : keywords) {
+            if (text.contains(kw)) return true;
+        }
+        return false;
     }
 }

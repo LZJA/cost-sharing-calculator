@@ -16,7 +16,8 @@ public final class LedgerCategoryCatalog {
     public static final List<Category> EXPENSE_CATEGORIES = List.of(
             new Category("dining", "餐饮", "🍜", TYPE_EXPENSE),
             new Category("drink", "奶茶零食", "☕", TYPE_EXPENSE),
-            new Category("grocery", "买菜日用", "🛒", TYPE_EXPENSE),
+            new Category("fresh_produce", "瓜果蔬菜", "🥬", TYPE_EXPENSE),
+            new Category("daily_goods", "生活用品", "🧴", TYPE_EXPENSE),
             new Category("transport", "交通出行", "🚇", TYPE_EXPENSE),
             new Category("housing", "居家水电", "🏠", TYPE_EXPENSE),
             new Category("shopping", "购物服饰", "🛍️", TYPE_EXPENSE),
@@ -74,6 +75,12 @@ public final class LedgerCategoryCatalog {
 
         if (categoryKey != null && !categoryKey.isBlank()) {
             String key = categoryKey.trim().toLowerCase();
+            // 兼容旧版「买菜日用(grocery)」标识，避免老版本或历史请求落入其他支出
+            if ("grocery".equals(key)) {
+                key = (categoryName != null && (categoryName.contains("菜") || categoryName.contains("果") || categoryName.contains("生鲜")))
+                        ? "fresh_produce"
+                        : "daily_goods";
+            }
             for (Category category : customPool) {
                 if (category.key().equalsIgnoreCase(key)) {
                     return category;
@@ -97,8 +104,23 @@ public final class LedgerCategoryCatalog {
                     return category;
                 }
             }
+            if (TYPE_EXPENSE.equals(normalizedType)) {
+                if (name.contains("菜") || name.contains("果") || name.contains("生鲜")) {
+                    return findSystemExpense("fresh_produce");
+                }
+                if (name.contains("日用") || name.contains("日化") || name.contains("生活")) {
+                    return findSystemExpense("daily_goods");
+                }
+            }
         }
         return systemPool.get(systemPool.size() - 1);
+    }
+
+    public static Category findSystemExpense(String key) {
+        for (Category c : EXPENSE_CATEGORIES) {
+            if (c.key().equals(key)) return c;
+        }
+        return EXPENSE_CATEGORIES.get(EXPENSE_CATEGORIES.size() - 1);
     }
 
     public static String normalizePaymentMethod(String rawMethod) {

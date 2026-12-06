@@ -257,4 +257,35 @@ class AiFeaturesTest {
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("过于频繁")));
     }
+
+    @Test
+    void aiLedgerParserAccuratelySeparatesFreshProduceDailyGoodsAndMeals() throws Exception {
+        // 即使大模型把抽纸误归成 shopping、把买草莓误归成 drink、但水果茶/牛肉面应保持 drink/dining
+        when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
+                .thenReturn("""
+                        {
+                          "summary": "已识别 4 笔支出",
+                          "entries": [
+                            {"type": "EXPENSE", "amount": 26, "categoryKey": "drink", "title": "买草莓和青菜", "note": "生鲜店", "entryDate": "2026-12-06"},
+                            {"type": "EXPENSE", "amount": 19.9, "categoryKey": "shopping", "title": "买抽纸和洗衣液", "note": "超市", "entryDate": "2026-12-06"},
+                            {"type": "EXPENSE", "amount": 18, "categoryKey": "drink", "title": "杨枝甘露水果茶", "note": "", "entryDate": "2026-12-06"},
+                            {"type": "EXPENSE", "amount": 32, "categoryKey": "dining", "title": "番茄牛肉面", "note": "午饭", "entryDate": "2026-12-06"}
+                          ]
+                        }
+                        """);
+
+        mvc.perform(post("/ai/ledger/parse")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {"text":"买草莓和青菜26，买抽纸和洗衣液19.9，杨枝甘露水果茶18，番茄牛肉面32","referenceDate":"2026-12-06"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries[0].categoryKey").value("fresh_produce"))
+                .andExpect(jsonPath("$.data.entries[0].categoryName").value("瓜果蔬菜"))
+                .andExpect(jsonPath("$.data.entries[1].categoryKey").value("daily_goods"))
+                .andExpect(jsonPath("$.data.entries[1].categoryName").value("生活用品"))
+                .andExpect(jsonPath("$.data.entries[2].categoryKey").value("drink"))
+                .andExpect(jsonPath("$.data.entries[3].categoryKey").value("dining"));
+    }
 }

@@ -28,6 +28,10 @@ test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类�
   const dining = getCategoryVisual("dining");
   assert.equal(dining.icon, "dining");
   assert.match(dining.color, /^#[0-9a-f]{6}$/i);
+  const produce = getCategoryVisual("fresh_produce");
+  assert.equal(produce.icon, "fresh_produce");
+  const daily = getCategoryVisual("daily_goods");
+  assert.equal(daily.icon, "daily_goods");
   const fallback = getCategoryVisual("unknown_key");
   assert.equal(fallback.icon, "other_expense");
 });

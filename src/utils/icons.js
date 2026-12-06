@@ -50,6 +50,8 @@ const ICON_PATHS = {
   // 支出分类
   dining: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
   drink: '<path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
+  fresh_produce: '<path d="M12 6.5C12 4 14 2.5 16.5 2.5c0 2.5-1.5 4-4.5 4z"/><path d="M12 6.5c-4.5 0-7.5 3.2-7.5 7.5 0 4 2.8 7.5 5.5 7.5 1 0 1.4-.5 2-.5s1 .5 2 .5c2.7 0 5.5-3.5 5.5-7.5 0-4.3-3-7.5-7.5-7.5z"/>',
+  daily_goods: '<path d="M9 3h6"/><path d="M12 3v3"/><rect x="6.5" y="8" width="11" height="13" rx="2.5"/><path d="M10 6h4v2h-4z"/><line x1="9.5" y1="13" x2="14.5" y2="13"/>',
   grocery: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 1.9-1.5L21.5 7H6"/>',
   transport: '<path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M5 17v2"/><path d="M19 17v2"/><circle cx="7.5" cy="14.5" r="1" fill="{color}" stroke="none"/><circle cx="16.5" cy="14.5" r="1" fill="{color}" stroke="none"/><line x1="5.5" y1="12" x2="18.5" y2="12"/>',
   housing: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>',
@@ -76,6 +78,8 @@ const ICON_PATHS = {
 const CATEGORY_THEME = {
   dining: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
   drink: { icon: "drink", color: "#d97706", bg: "#fef6e6" },
+  fresh_produce: { icon: "fresh_produce", color: "#16a34a", bg: "#edf9f1" },
+  daily_goods: { icon: "daily_goods", color: "#0d9488", bg: "#e8faf7" },
   grocery: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
   transport: { icon: "transport", color: "#2563eb", bg: "#edf4ff" },
   housing: { icon: "housing", color: "#0891b2", bg: "#eaf9fb" },
