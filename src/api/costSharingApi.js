@@ -240,14 +240,14 @@ export default {
       if (options?.year != null) formData.year = String(options.year)
       if (options?.month != null) formData.month = String(options.month)
       if (options?.targetEntryId != null) formData.targetEntryId = String(options.targetEntryId)
-      return uploadRequest('/ai/ledger/voice-parse', filePath, formData, 'AI 识别处理中…')
+      return uploadRequest('/ai/ledger/voice-parse', filePath, formData, '语音识别处理中…')
     },
     generateCalculator: (data) => request('/ai/calculator/generate', 'POST', data),
     voiceGenerateCalculator: (filePath, context = null) => uploadRequest(
       '/ai/calculator/voice-generate',
       filePath,
       context ? { contextJson: JSON.stringify(context) } : {},
-      'AI 生成分账方案中…'
+      '正在解析分账规则…'
     ),
     ledgerInsight: (data = {}) => request('/ai/ledger/insight', 'POST', data)
   }

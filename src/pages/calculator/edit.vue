@@ -1,21 +1,21 @@
 <template>
   <view class="container">
-    <CustomHeader :title="calculatorId ? '编辑计算器' : (aiEntryMode ? 'AI 口述新建' : '手动新建计算器')" />
+    <CustomHeader :title="calculatorId ? '编辑计算器' : (aiEntryMode ? '口述快捷新建' : '手动新建计算器')" />
 
-    <!-- AI 口述生成分账配置卡片：从 AI 入口进入时全屏专注展示；手动新建/编辑时默认折叠为一行轻提示 -->
+    <!-- 口述快速填入分账配置卡片：从快捷入口进入时全屏专注展示；手动新建/编辑时默认折叠为一行轻提示 -->
     <view class="ai-builder-card" :class="{ compact: !aiPanelOpen }">
       <view class="ai-builder-head" @tap="toggleAiPanel">
         <view class="ai-builder-title-wrap">
           <view class="ai-builder-badge">
             <AppIcon name="sparkles" color="#ffffff" :size="24" />
-            <text>AI 助手</text>
+            <text>快捷配置</text>
           </view>
-          <text class="ai-builder-title">{{ calculatorId ? '口述微调分账方案' : '口述自动生成分账方案' }}</text>
+          <text class="ai-builder-title">{{ calculatorId ? '口述微调分账规则' : '口述快速填入分账规则' }}</text>
         </view>
-        <text v-if="!aiEntryMode" class="ai-builder-toggle">{{ aiPanelOpen ? "收起" : "试试 AI" }} <text class="iconfont picker-arrow" :class="aiPanelOpen ? 'icon-icon-top' : 'icon-a-icon-down'"></text></text>
+        <text v-if="!aiEntryMode" class="ai-builder-toggle">{{ aiPanelOpen ? "收起" : "语音快填" }} <text class="iconfont picker-arrow" :class="aiPanelOpen ? 'icon-icon-top' : 'icon-a-icon-down'"></text></text>
       </view>
       <view v-if="aiPanelOpen" class="ai-builder-body">
-        <text class="ai-builder-hint">直接说出参与人、费用项和分法，AI 自动生成全部规则并通过后端校验，无需手动逐项配置。</text>
+        <text class="ai-builder-hint">直接说出参与人、费用项和分法，系统自动填入对应规则并通过校验，无需手动逐项配置。</text>
         <view class="ai-examples">
           <text
             v-for="sample in aiPromptExamples"
@@ -41,8 +41,8 @@
             <AppIcon name="mic" color="#ffffff" :size="28" />
             <text>{{
               aiRecording
-                ? (aiRecordSeconds >= 45 ? `即将结束，剩 ${aiRecordRemaining}s（松开生成）` : `正在听… ${aiRecordSeconds}s（松开生成）`)
-                : "按住口述方案"
+                ? (aiRecordSeconds >= 45 ? `即将结束，剩 ${aiRecordRemaining}s（松开解析）` : `正在听… ${aiRecordSeconds}s（松开解析）`)
+                : "按住口述规则"
             }}</text>
           </view>
           <button
@@ -51,17 +51,16 @@
             :disabled="aiGenerating || !aiPrompt.trim()"
             @tap="generateConfigByText"
           >
-            {{ aiGenerating ? "生成中…" : "AI 生成" }}
+            {{ aiGenerating ? "解析中…" : "一键填入" }}
           </button>
         </view>
         <text v-if="aiError" class="error">{{ aiError }}</text>
 
         <view v-if="aiProposal" class="ai-proposal-box">
           <view class="ai-proposal-head">
-            <text class="ai-proposal-name">{{ aiProposal.avatar || "🤖" }} {{ aiProposal.name }}</text>
+            <text class="ai-proposal-name">{{ aiProposal.avatar || "📒" }} {{ aiProposal.name }}</text>
             <text class="ai-proposal-tag">已通过校验</text>
           </view>
-          <text class="ai-proposal-explain">{{ aiProposal.explanation }}</text>
           <view class="ai-proposal-meta">
             <view class="ai-meta-pill">
               <AppIcon name="users" color="#5a7c9a" :size="24" />
@@ -80,9 +79,8 @@
             </view>
           </view>
           <button class="ai-apply-btn" @tap="applyAiProposal">一键应用到配置并确认试算 →</button>
-          <text class="ai-inline-disclaimer">内容由AI生成，仅供参考，请试算核对后保存</text>
+          <text class="ai-inline-disclaimer">请试算核对各项规则无误后再保存</text>
         </view>
-        <text v-else class="ai-inline-disclaimer">内容由AI生成，仅供参考</text>
         <view v-if="aiEntryMode" class="switch-manual-row" @tap="switchToManualMode">
           <text class="switch-manual-link">想自己逐步配置？切换到手动新建 →</text>
         </view>
@@ -373,11 +371,6 @@
         <button v-if="wizardStep < 2" class="btn btn-primary" @tap="goWizardStep(wizardStep + 1)">{{ wizardStep === 0 ? '下一步：费用和人员' : '下一步：选择分法' }}</button>
       </view>
       <text v-if="calculatorId && wizardStep === 0" class="delete-calculator" @tap="removeCalculator">删除这个计算器</text>
-    </view>
-
-    <!-- 微信 AI 合规声明 -->
-    <view class="ai-page-disclaimer">
-      <text class="ai-page-disclaimer-text">AI 分账配置方案内容由AI生成，仅供参考</text>
     </view>
   </view>
 </template>
@@ -959,7 +952,7 @@ const ensureAiRecorder = () => {
         aiPrompt.value = result.transcript || aiPrompt.value;
         aiProposal.value = result;
       } catch (err) {
-        aiError.value = err?.message || "语音生成分账方案失败，请重试";
+        aiError.value = err?.message || "语音解析分账规则失败，请重试";
       } finally {
         aiGenerating.value = false;
       }
@@ -1014,7 +1007,7 @@ const generateConfigByText = async () => {
       prompt: aiPrompt.value.trim(),
     });
   } catch (err) {
-    aiError.value = err?.message || "生成失败，请补充人员和分法后重试";
+    aiError.value = err?.message || "解析失败，请补充人员和分法后重试";
   } finally {
     aiGenerating.value = false;
   }
@@ -1026,9 +1019,9 @@ const applyAiProposal = () => {
   presetOverrides.value = new Map();
   form.value = {
     ...form.value,
-    name: proposal.name || form.value.name || "AI 分账计算器",
+    name: proposal.name || form.value.name || "分账计算器",
     description: proposal.description || form.value.description || "",
-    avatar: proposal.avatar || form.value.avatar || "🤖",
+    avatar: proposal.avatar || form.value.avatar || "📒",
     config: {
       ...proposal.config,
       fees: getFeeDefinitions(proposal.config),
@@ -1042,7 +1035,7 @@ const applyAiProposal = () => {
   aiEntryMode.value = false;
   aiPanelOpen.value = false;
   wizardStep.value = 2;
-  uni.showToast({ title: "已应用 AI 方案，可试算后保存", icon: "success" });
+  uni.showToast({ title: "已填入分账规则，可试算后保存", icon: "success" });
 };
 
 onLoad(async (options) => {

@@ -26,13 +26,13 @@
     <!-- 顶部双列紧凑新建区（首屏一跳直达，不埋在长列表底部） -->
     <view class="quick-create-grid">
       <view class="quick-tile ai-tile" @click="createCalculatorWithAi">
-        <view class="tile-badge">AI</view>
+        <view class="tile-badge">快捷</view>
         <view class="tile-icon ai-tile-icon">
           <AppIcon name="sparkles" color="#ffffff" :size="34" />
         </view>
         <view class="tile-copy">
-          <text class="tile-title">AI 口述新建</text>
-          <text class="tile-desc">说一句话自动配规则</text>
+          <text class="tile-title">口述快捷新建</text>
+          <text class="tile-desc">说一句话快速填规则</text>
         </view>
       </view>
 
@@ -53,7 +53,7 @@
     </view>
 
     <view v-if="loadError" class="account-error" @tap="loadCardData">{{ loadError }} · 点击重试</view>
-    <view v-else-if="loaded && !calculators.length" class="empty-calculators">还没有计算器，点击上方「AI 口述新建」或「手动新建」，也可以从同伴的邀请卡片加入。</view>
+    <view v-else-if="loaded && !calculators.length" class="empty-calculators">还没有计算器，点击上方「口述快捷新建」或「手动新建」，也可以从同伴的邀请卡片加入。</view>
     <!-- 纯粹的计算器卡片列表 -->
     <view class="cards-container">
       <view
@@ -110,7 +110,6 @@
         <AppIcon name="lightbulb" color="#7c95aa" :size="28" />
         <text class="tip-text">选择计算器开始分账</text>
       </view>
-      <text class="ai-disclaimer-note">AI 辅助生成的方案内容由AI生成，仅供参考</text>
     </view>
 
   </view>

@@ -118,40 +118,6 @@
         </view>
       </view>
 
-      <!-- AI 消费洞察卡片 -->
-      <view class="section-card ai-insight-card">
-        <view class="card-head">
-          <view class="card-title-row">
-            <AppIcon name="sparkles" color="#ff6b9d" :size="30" />
-            <text class="card-title">AI 消费简评</text>
-            <text v-if="insight?.cached" class="cache-tag">已缓存</text>
-          </view>
-          <button class="ai-btn" :loading="insightLoading" :disabled="insightLoading" @tap="generateAiInsight(Boolean(insight))">
-            {{ insight ? "重新分析" : "生成简评" }}
-          </button>
-        </view>
-        <view v-if="insight" class="insight-body">
-          <text class="insight-headline">{{ insight.headline }}</text>
-          <view v-for="(item, idx) in insight.highlights" :key="'h' + idx" class="insight-item">
-            <text class="dot">•</text>
-            <text>{{ item }}</text>
-          </view>
-          <view v-if="insight.suggestions?.length" class="insight-tips">
-            <view class="tips-title-row">
-              <AppIcon name="lightbulb" color="#d64580" :size="26" />
-              <text class="tips-title">优化建议</text>
-            </view>
-            <text v-for="(tip, idx) in insight.suggestions" :key="'s' + idx" class="tip-line">
-              {{ idx + 1 }}. {{ tip }}
-            </text>
-          </view>
-        </view>
-        <text v-else class="insight-placeholder">
-          点击「生成简评」，由 AI 分析你的消费结构并给出实用省钱建议。
-        </text>
-        <text class="ai-card-disclaimer">内容由AI生成，仅供参考</text>
-      </view>
-
       <!-- 共享账本：成员支出对比（二期核心对账卡片） -->
       <view v-if="!stats.personal && stats.memberStats?.length" class="section-card member-compare-card">
         <view class="card-head">
@@ -327,11 +293,6 @@
       </view>
     </template>
 
-    <!-- 微信 AI 合规声明 -->
-    <view class="ai-disclaimer-footer">
-      <text class="ai-disclaimer-text">AI 消费简评等内容由AI生成，仅供参考</text>
-    </view>
-
     <!-- 账本切换弹窗 -->
     <view v-if="bookModalVisible" class="modal-mask" @tap="bookModalVisible = false">
       <view class="modal-sheet" @tap.stop>
@@ -492,8 +453,6 @@ const stats = ref({
   topExpenses: [],
 });
 
-const insight = ref(null);
-const insightLoading = ref(false);
 const calculators = ref([]);
 const splitModalVisible = ref(false);
 const targetEntries = ref([]);
@@ -574,7 +533,6 @@ const switchStatsBook = async (book) => {
   activeBookId.value = book.id;
   setActiveLedgerBookId(book.id);
   bookModalVisible.value = false;
-  insight.value = null;
   await Promise.all([loadCategories(), loadStatistics()]);
 };
 
@@ -597,7 +555,6 @@ const loadStatistics = async () => {
 const setPeriodType = (next) => {
   if (periodType.value === next) return;
   periodType.value = next;
-  insight.value = null;
   loadStatistics();
 };
 
@@ -609,22 +566,7 @@ const shiftPeriod = (delta) => {
   } else {
     year.value += delta;
   }
-  insight.value = null;
   loadStatistics();
-};
-
-const generateAiInsight = async (forceRefresh = false) => {
-  if (insightLoading.value) return;
-  insightLoading.value = true;
-  try {
-    const payload = { year: year.value, forceRefresh: Boolean(forceRefresh) };
-    if (activeBookId.value != null) payload.bookId = activeBookId.value;
-    if (periodType.value === "MONTH") payload.month = month.value;
-    insight.value = await api.ai.ledgerInsight(payload);
-  } catch (_) {
-  } finally {
-    insightLoading.value = false;
-  }
 };
 
 // 分类占比点击下钻
@@ -816,11 +758,7 @@ onMounted(() => {
 });
 
 onShow(async () => {
-  const prevBookId = activeBookId.value;
   await loadBooks();
-  if (String(prevBookId) !== String(activeBookId.value)) {
-    insight.value = null;
-  }
   await Promise.all([loadCategories(), loadStatistics()]);
   if (activeDomain.value === "split") loadCalculators();
 });

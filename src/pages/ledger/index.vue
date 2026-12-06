@@ -346,7 +346,7 @@
                         </view>
                         <view v-else-if="entry.sourceType === 'TEXT'" class="tag-ai">
                           <AppIcon name="sparkles" color="#d64580" :size="20" />
-                          <text>AI</text>
+                          <text>速记</text>
                         </view>
                         <text
                           v-if="entry.linkedBillId"
@@ -370,11 +370,6 @@
           </uni-swipe-action>
         </view>
       </view>
-    </view>
-
-    <!-- 微信 AI 合规声明 -->
-    <view class="ai-disclaimer-footer">
-      <text class="ai-disclaimer-text">智能记账解析内容由AI生成，仅供参考</text>
     </view>
 
     <!-- 多选模式底部操作条 -->
@@ -408,7 +403,7 @@
       >
         <AppIcon name="mic" color="#ffffff" :size="32" />
         <text class="voice-hold-text">
-          {{ isRecording ? `正在听你说… ${recordSeconds}s（松开识别）` : "按住说话 · AI 自动记账" }}
+          {{ isRecording ? `正在听你说… ${recordSeconds}s（松开识别）` : "按住说话 · 语音速记" }}
         </text>
       </view>
 
@@ -420,7 +415,7 @@
           confirm-type="send"
           @confirm="submitTextAiParse"
         />
-        <view class="text-send-btn" @tap="submitTextAiParse">AI 记/改</view>
+        <view class="text-send-btn" @tap="submitTextAiParse">快捷记/改</view>
       </view>
 
       <view class="manual-btn" @tap="openManualModal()">
@@ -466,7 +461,7 @@
           <view>
             <view class="sheet-title-row">
               <AppIcon name="sparkles" color="#ff6b9d" :size="34" />
-              <text class="sheet-title">AI 记账草稿确认</text>
+              <text class="sheet-title">速记草稿确认</text>
             </view>
             <text class="sheet-sub">{{ draftSummary }}</text>
           </view>
@@ -607,7 +602,7 @@
         </view>
 
         <view class="ai-disclaimer-inline">
-          <text class="ai-disclaimer-text">以上草稿内容由AI生成，仅供参考，请核对后记入账本</text>
+          <text class="ai-disclaimer-text">请核对金额、日期和分类后确认记入账本</text>
         </view>
 
         <view class="sheet-footer">
@@ -626,7 +621,7 @@
           <view>
             <view class="sheet-title-row">
               <AppIcon name="sparkles" color="#ff6b9d" :size="34" />
-              <text class="sheet-title">AI 语音改账确认</text>
+              <text class="sheet-title">语音改账确认</text>
             </view>
             <text class="sheet-sub">{{ updateSummary }}</text>
           </view>
@@ -723,7 +718,7 @@
         </view>
 
         <view class="ai-disclaimer-inline">
-          <text class="ai-disclaimer-text">以上修改方案由AI生成，仅供参考，请核对后确认更新</text>
+          <text class="ai-disclaimer-text">请核对变更内容后确认更新记录</text>
         </view>
 
         <view class="sheet-footer">
@@ -1130,8 +1125,8 @@
                     <AppIcon name="sparkles" color="#ff6b9d" :size="36" />
                   </view>
                   <view class="calc-info">
-                    <text class="calc-name">AI 口述新建分账计算器</text>
-                    <text class="calc-desc">说一句话自动生成人员与分摊比例</text>
+                    <text class="calc-name">口述快捷新建分账计算器</text>
+                    <text class="calc-desc">说一句话快速填入人员与分摊比例</text>
                   </view>
                   <text class="calc-go">新建 ›</text>
                 </view>
@@ -1378,7 +1373,7 @@
               <AppIcon name="tag" color="#ff6b9d" :size="34" />
               <text class="sheet-title">自定义分类管理</text>
             </view>
-            <text class="sheet-sub">新增后会自动参与手动记账与 AI 语音/文字识别</text>
+            <text class="sheet-sub">新增后会自动参与手动记账与语音/文字速记</text>
           </view>
           <text class="sheet-close" @tap="customCatModalVisible = false">✕</text>
         </view>
@@ -1590,7 +1585,7 @@
         <scroll-view class="sheet-body" scroll-y>
           <view class="sheet-body-inner">
           <view v-if="!sortedCalculators.length" class="empty-calc-tip">
-            <text>还没有分账计算器，可以直接用 AI 口述新建一个！</text>
+            <text>还没有分账计算器，可以直接口述快捷新建一个！</text>
           </view>
           <view
             v-for="calc in sortedCalculators"
@@ -1614,8 +1609,8 @@
               <AppIcon name="sparkles" color="#ff6b9d" :size="36" />
             </view>
             <view class="calc-info">
-              <text class="calc-name">AI 口述新建分账计算器</text>
-              <text class="calc-desc">说一句话自动生成人员与分摊方案，无需手动配置</text>
+              <text class="calc-name">口述快捷新建分账计算器</text>
+              <text class="calc-desc">说一句话快速填入人员与分摊方案，无需逐项配置</text>
             </view>
             <text class="calc-go">新建 ›</text>
           </view>
@@ -3309,7 +3304,7 @@ onShow(async () => {
 });
 
 onShareAppMessage(() => ({
-  title: "AI 语音记账簿 · 一起轻松记账与分账",
+  title: "记账簿 · 一起轻松记账与分账",
   path: "/pages/ledger/index",
 }));
 
@@ -3665,7 +3660,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 14rpx;
-  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: 16rpx 20rpx;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
   border-top: 1rpx solid rgba(90, 124, 154, 0.12);

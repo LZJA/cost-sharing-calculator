@@ -4,7 +4,7 @@
       "path": "pages/ledger/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "AI 记账簿",
+        "navigationBarTitleText": "记账簿",
         "enableShareAppMessage": true
       }
     },
