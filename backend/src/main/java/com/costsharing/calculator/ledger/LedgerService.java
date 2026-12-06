@@ -75,6 +75,53 @@ public class LedgerService {
         return customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
     }
 
+    /**
+     * 查询当前用户在目标账本中可编辑的候选流水（优先当前查看月份，按界面展示顺序倒序），供 AI 语音/文字改账定位目标记录。
+     */
+    @Transactional
+    public List<LedgerEntry> findEditableEntriesForAi(Long bookId, Integer year, Integer month, Long targetEntryId) {
+        Long accountId = CurrentAccount.id();
+        if (targetEntryId != null) {
+            LedgerEntry single = repository.findById(targetEntryId)
+                    .orElseThrow(() -> new AccessException(404, "记账记录不存在或无权访问"));
+            LedgerBookService.AccessibleBook access = resolveEntryAccess(single, accountId);
+            if (!access.isOwner() && !Objects.equals(single.getAccountId(), accountId)) {
+                throw new AccessException(403, "仅记账人本人或账本创建者可修改此记录");
+            }
+            enrichEntries(List.of(single), access, accountId);
+            return List.of(single);
+        }
+
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+        LocalDate today = LocalDate.now(CHINA_ZONE);
+        int targetYear = year != null ? year : today.getYear();
+        int targetMonth = month != null ? month : today.getMonthValue();
+
+        LinkedHashMap<Long, LedgerEntry> merged = new LinkedHashMap<>();
+        if (targetYear >= 2000 && targetYear <= 2100 && targetMonth >= 1 && targetMonth <= 12) {
+            for (LedgerEntry e : repository.findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, targetMonth)) {
+                if (access.isOwner() || Objects.equals(e.getAccountId(), accountId)) {
+                    merged.putIfAbsent(e.getId(), e);
+                }
+            }
+        }
+        if (merged.size() < 25) {
+            for (LedgerEntry e : repository.findTop30ByBookIdOrderByEntryDateDescIdDesc(book.getId())) {
+                if (access.isOwner() || Objects.equals(e.getAccountId(), accountId)) {
+                    merged.putIfAbsent(e.getId(), e);
+                }
+                if (merged.size() >= 30) break;
+            }
+        }
+        List<LedgerEntry> result = new ArrayList<>(merged.values());
+        if (result.size() > 35) {
+            result = result.subList(0, 35);
+        }
+        enrichEntries(result, access, accountId);
+        return result;
+    }
+
     @Transactional
     public LedgerDtos.CategoryItem createCustomCategory(LedgerDtos.CreateCustomCategoryRequest request) {
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());

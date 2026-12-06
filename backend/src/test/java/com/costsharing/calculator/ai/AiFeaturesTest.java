@@ -288,4 +288,69 @@ class AiFeaturesTest {
                 .andExpect(jsonPath("$.data.entries[2].categoryKey").value("drink"))
                 .andExpect(jsonPath("$.data.entries[3].categoryKey").value("dining"));
     }
+
+    @Test
+    void aiVoiceOrTextUpdateModifiesDateAmountAndCategoryWithBeforeAfterDiff() throws Exception {
+        // 先记一条写错日期的记录（2026-12-19 坐地铁 12 元）
+        String createdBody = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "entries": [
+                                    {
+                                      "type": "EXPENSE",
+                                      "amount": 12.00,
+                                      "categoryKey": "transport",
+                                      "title": "坐地铁",
+                                      "entryDate": "2026-12-19",
+                                      "paymentMethod": "微信支付",
+                                      "sourceType": "VOICE"
+                                    }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long entryId = json.readTree(createdBody).path("data").get(0).path("id").asLong();
+
+        when(aiGateway.transcribeAudio(any(byte[].class), anyString()))
+                .thenReturn("把第一条坐地铁的日期改成今天，金额改成15块，分类改成旅行出游");
+        when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
+                .thenReturn("""
+                        {
+                          "action": "UPDATE",
+                          "summary": "已识别 1 条修改：坐地铁",
+                          "updates": [
+                            {
+                              "entryId": %d,
+                              "entryDate": "2026-12-06",
+                              "amount": 15.00,
+                              "categoryKey": "travel",
+                              "reason": "将第1条「坐地铁」的日期改为 2026-12-06，金额改为 15.00，分类改为旅行出游"
+                            }
+                          ]
+                        }
+                        """.formatted(entryId));
+
+        MockMultipartFile audio = new MockMultipartFile("file", "edit.mp3", "audio/mpeg", "fake-mp3".getBytes());
+        mvc.perform(multipart("/ai/ledger/voice-parse")
+                        .file(audio)
+                        .param("referenceDate", "2026-12-06")
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("UPDATE"))
+                .andExpect(jsonPath("$.data.updates.length()").value(1))
+                .andExpect(jsonPath("$.data.updates[0].entryId").value(entryId))
+                .andExpect(jsonPath("$.data.updates[0].before.entryDate").value("2026-12-19"))
+                .andExpect(jsonPath("$.data.updates[0].after.entryDate").value("2026-12-06"))
+                .andExpect(jsonPath("$.data.updates[0].before.amount").value(12.0))
+                .andExpect(jsonPath("$.data.updates[0].after.amount").value(15.0))
+                .andExpect(jsonPath("$.data.updates[0].after.categoryKey").value("travel"))
+                .andExpect(jsonPath("$.data.updates[0].after.categoryName").value("旅行出游"))
+                .andExpect(jsonPath("$.data.updates[0].after.title").value("坐地铁"))
+                .andExpect(jsonPath("$.data.updates[0].changedFields.length()").value(3));
+    }
 }

@@ -416,11 +416,11 @@
         <input
           v-model="aiTextInput"
           class="ai-text-input"
-          placeholder="一句话记一笔或多笔，如：午饭35 打车18"
+          placeholder="记账或改账，如：买苹果25 / 第一条日期改今天"
           confirm-type="send"
           @confirm="submitTextAiParse"
         />
-        <view class="text-send-btn" @tap="submitTextAiParse">AI 记账</view>
+        <view class="text-send-btn" @tap="submitTextAiParse">AI 记/改</view>
       </view>
 
       <view class="manual-btn" @tap="openManualModal()">
@@ -445,12 +445,13 @@
           <AppIcon name="mic" color="#ffffff" :size="56" />
         </view>
         <text class="recording-title">
-          {{ draftVoiceAppending ? "正在语音补充 " : "正在聆听 " }}{{ recordSeconds }}s
+          {{ manualVoiceEditing ? "正在语音改此条 " : (draftVoiceAppending ? "正在语音补充 " : "正在聆听 ") }}{{ recordSeconds }}s
         </text>
         <text v-if="isRecordCountdownWarning" class="recording-countdown">
           即将达到 60s 上限，剩余 {{ recordRemaining }}s
         </text>
-        <text v-else class="recording-hint">例如：「早上买咖啡28，中午吃火锅260」</text>
+        <text v-else-if="manualVoiceEditing" class="recording-hint">例如：「日期改成今天，金额改成15，标签改成生活用品」</text>
+        <text v-else class="recording-hint">记账：「买苹果25，买抽纸18」 · 改账：「第一条日期改今天」</text>
         <view class="recording-actions">
           <view class="rec-cancel" @tap="handleVoiceCancel">取消</view>
           <view class="rec-done" @tap="handleVoiceEnd">说完了</view>
@@ -618,6 +619,122 @@
       </view>
     </view>
 
+    <!-- AI 语音/文字智能改账确认弹窗（前后对比 Diff + 可微调） -->
+    <view v-if="updateModalVisible" class="modal-mask" @tap="closeUpdateModal">
+      <view class="modal-sheet tall-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="sparkles" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">AI 语音改账确认</text>
+            </view>
+            <text class="sheet-sub">{{ updateSummary }}</text>
+          </view>
+          <text class="sheet-close" @tap="closeUpdateModal">✕</text>
+        </view>
+
+        <view v-if="updateTranscript" class="transcript-box">
+          <text class="transcript-label">识别原话：</text>
+          <text class="transcript-text">{{ updateTranscript }}</text>
+        </view>
+
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y @scroll="editingUpdateAmountIdx = -1">
+            <view class="sheet-body-inner">
+              <view v-for="(item, idx) in updateProposals" :key="item.entryId" class="draft-card update-diff-card">
+                <view class="draft-head">
+                  <view class="update-origin-tag">
+                    <AppIcon name="edit" color="#3a7577" :size="22" />
+                    <text>原记录：{{ item.before.title }}（{{ item.before.entryDate }} · ¥{{ formatMoney(item.before.amount) }}）</text>
+                  </view>
+                  <text v-if="updateProposals.length > 1" class="draft-remove" @tap="removeUpdateProposal(idx)">移除</text>
+                </view>
+
+                <!-- 变更项高亮对比 -->
+                <view class="diff-pills">
+                  <view v-for="(line, lIdx) in formatUpdateDiffLines(item)" :key="lIdx" class="diff-pill">
+                    <text>{{ line }}</text>
+                  </view>
+                </view>
+
+                <!-- 修改后结果可微调 -->
+                <view class="draft-row">
+                  <view class="draft-cat-pill" @tap="toggleUpdateCatPicker(idx)">
+                    <AppIcon :name="catVisual(item.after.categoryKey).icon" :color="catVisual(item.after.categoryKey).color" :size="28" />
+                    <text>{{ item.after.categoryName }}</text>
+                    <text class="iconfont icon-a-icon-down pill-caret"></text>
+                  </view>
+                  <view class="draft-amount-box" :class="{ editing: editingUpdateAmountIdx === idx }" @tap.stop="editingUpdateAmountIdx = idx">
+                    <text class="currency">¥</text>
+                    <input
+                      v-if="editingUpdateAmountIdx === idx"
+                      v-model="item.after.amount"
+                      type="digit"
+                      :focus="true"
+                      class="draft-amount-input"
+                      placeholder="0.00"
+                      @blur="editingUpdateAmountIdx = -1"
+                      @confirm="editingUpdateAmountIdx = -1"
+                    />
+                    <text v-else class="draft-amount-display">{{ item.after.amount || "0.00" }}</text>
+                  </view>
+                </view>
+
+                <view v-if="activeUpdateCatIdx === idx" class="inline-cat-grid">
+                  <view
+                    v-for="cat in categoriesForType(item.after.type)"
+                    :key="cat.key"
+                    class="cat-chip"
+                    :class="{ active: item.after.categoryKey === cat.key }"
+                    @tap="pickUpdateCategory(item, cat)"
+                  >
+                    <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="24" />
+                    <text>{{ cat.name }}</text>
+                  </view>
+                </view>
+
+                <view class="draft-fields">
+                  <input v-model="item.after.title" class="draft-input" placeholder="消费事项" />
+                  <view class="draft-sub-row">
+                    <picker mode="date" :value="item.after.entryDate" @change="(e) => (item.after.entryDate = e.detail.value)">
+                      <view class="draft-pill" :class="{ changed: item.after.entryDate !== item.before.entryDate }">
+                        <AppIcon name="calendar" color="#5a7c9a" :size="24" />
+                        <text>{{ item.after.entryDate }}</text>
+                      </view>
+                    </picker>
+                    <picker
+                      mode="selector"
+                      :range="paymentMethods"
+                      :value="paymentIndex(item.after.paymentMethod)"
+                      @change="(e) => (item.after.paymentMethod = paymentMethods[Number(e.detail.value)])"
+                    >
+                      <view class="draft-pill" :class="{ changed: item.after.paymentMethod !== item.before.paymentMethod }">
+                        <AppIcon name="credit-card" color="#5a7c9a" :size="24" />
+                        <text>{{ item.after.paymentMethod }}</text>
+                        <text class="iconfont icon-a-icon-down pill-caret"></text>
+                      </view>
+                    </picker>
+                  </view>
+                  <input v-model="item.after.note" class="draft-note-input" placeholder="备注（可选）" />
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+
+        <view class="ai-disclaimer-inline">
+          <text class="ai-disclaimer-text">以上修改方案由AI生成，仅供参考，请核对后确认更新</text>
+        </view>
+
+        <view class="sheet-footer">
+          <button class="sheet-btn secondary compact-cancel" @tap="closeUpdateModal">取消</button>
+          <button class="sheet-btn primary" :loading="savingUpdates" :disabled="!updateProposals.length || savingUpdates" @tap="confirmApplyUpdates">
+            确认修改（{{ updateProposals.length }}条）
+          </button>
+        </view>
+      </view>
+    </view>
+
     <!-- 手动记一笔 / 编辑已有条目弹窗 -->
     <view v-if="manualModalVisible" class="modal-mask" @tap="closeManualModal">
       <view class="modal-sheet tall-sheet" @tap.stop>
@@ -654,6 +771,18 @@
         <view v-if="editingEntryId && editingReadOnly" class="readonly-banner">
           <AppIcon name="lock" color="#5a7c9a" :size="26" />
           <text>该笔记录由「{{ editingEntryObj?.recorderName || "同伴" }}」记入，仅记账人本人或账本创建者可修改或删除</text>
+        </view>
+
+        <view v-if="editingEntryId && !editingReadOnly" class="manual-voice-edit-bar">
+          <view
+            class="manual-voice-edit-btn"
+            @touchstart.prevent="startManualVoiceEdit"
+            @touchend.prevent="handleVoiceEnd"
+            @touchcancel.prevent="handleVoiceCancel"
+          >
+            <AppIcon name="mic" color="#d64580" :size="26" />
+            <text>按住语音修改此条（如：日期改今天、金额改15、分类改生活用品）</text>
+          </view>
         </view>
 
         <view class="sheet-body-wrap">
@@ -1641,7 +1770,17 @@ const isRecordCountdownWarning = computed(
   () => isRecording.value && recordSeconds.value >= VOICE_WARNING_SECONDS
 );
 const draftVoiceAppending = ref(false);
+const manualVoiceEditing = ref(false);
 let recorder = null;
+
+// AI 语音/文字改账确认弹窗状态
+const updateModalVisible = ref(false);
+const updateTranscript = ref("");
+const updateSummary = ref("");
+const updateProposals = ref([]);
+const activeUpdateCatIdx = ref(-1);
+const editingUpdateAmountIdx = ref(-1);
+const savingUpdates = ref(false);
 
 // 删账 5 秒撤销浮动条
 const undoBannerVisible = ref(false);
@@ -2123,6 +2262,7 @@ const toggleInputMode = () => {
 
 const handleVoiceStart = async () => {
   draftVoiceAppending.value = false;
+  manualVoiceEditing.value = false;
   try {
     recordSeconds.value = 0;
     recordRemaining.value = VOICE_MAX_SECONDS;
@@ -2137,12 +2277,30 @@ const handleVoiceStart = async () => {
 
 const startDraftVoiceAppend = async () => {
   draftVoiceAppending.value = true;
+  manualVoiceEditing.value = false;
   try {
     recordSeconds.value = 0;
     recordRemaining.value = VOICE_MAX_SECONDS;
     await recorder.start();
   } catch (err) {
     draftVoiceAppending.value = false;
+    isRecording.value = false;
+    if (err?.message) {
+      uni.showToast({ title: err.message, icon: "none" });
+    }
+  }
+};
+
+const startManualVoiceEdit = async () => {
+  if (!editingEntryId.value || editingReadOnly.value) return;
+  draftVoiceAppending.value = false;
+  manualVoiceEditing.value = true;
+  try {
+    recordSeconds.value = 0;
+    recordRemaining.value = VOICE_MAX_SECONDS;
+    await recorder.start();
+  } catch (err) {
+    manualVoiceEditing.value = false;
     isRecording.value = false;
     if (err?.message) {
       uni.showToast({ title: err.message, icon: "none" });
@@ -2158,6 +2316,7 @@ const handleVoiceCancel = () => {
   recorder?.cancel();
   isRecording.value = false;
   draftVoiceAppending.value = false;
+  manualVoiceEditing.value = false;
 };
 
 const recomputeDraftSummary = () => {
@@ -2183,9 +2342,54 @@ const appendEmptyDraft = () => {
   recomputeDraftSummary();
 };
 
-const presentParseResult = (result, append = false) => {
+const presentParseResult = (result, append = false, forManualEdit = false) => {
+  // 场景1：AI 识别为「修改已有账单」意图
+  if (result?.action === "UPDATE" && Array.isArray(result.updates) && result.updates.length) {
+    if (forManualEdit && manualModalVisible.value) {
+      const target = result.updates[0];
+      const after = target?.after;
+      if (after) {
+        manualForm.value = {
+          ...manualForm.value,
+          type: after.type || manualForm.value.type,
+          amount: String(Number(after.amount || 0).toFixed(2)),
+          categoryKey: after.categoryKey || manualForm.value.categoryKey,
+          categoryName: after.categoryName || manualForm.value.categoryName,
+          categoryEmoji: after.categoryEmoji || manualForm.value.categoryEmoji,
+          title: after.title || manualForm.value.title,
+          note: after.note ?? manualForm.value.note,
+          entryDate: after.entryDate || manualForm.value.entryDate,
+          paymentMethod: after.paymentMethod || manualForm.value.paymentMethod,
+        };
+        const changedNames = formatUpdateDiffLines(target);
+        uni.showToast({
+          title: changedNames.length ? `已语音填入修改，请确认保存` : "已识别修改",
+          icon: "none",
+          duration: 2400,
+        });
+      }
+      return;
+    }
+
+    updateTranscript.value = result.transcript || "";
+    updateSummary.value = result.summary || `已为你识别 ${result.updates.length} 条修改`;
+    updateProposals.value = result.updates.map((u) => ({
+      ...u,
+      before: { ...u.before },
+      after: {
+        ...u.after,
+        amount: String(Number(u.after?.amount || 0).toFixed(2)),
+      },
+    }));
+    activeUpdateCatIdx.value = -1;
+    editingUpdateAmountIdx.value = -1;
+    updateModalVisible.value = true;
+    return;
+  }
+
+  // 场景2：新增记账草稿
   if (!result?.entries?.length) {
-    uni.showToast({ title: "未识别到消费记录，请重试", icon: "none" });
+    uni.showToast({ title: "未识别到消费或修改指令，请重试", icon: "none" });
     return;
   }
   const normalized = result.entries.map((item) => ({
@@ -2212,6 +2416,91 @@ const presentParseResult = (result, append = false) => {
   draftModalVisible.value = true;
 };
 
+const formatUpdateDiffLines = (item) => {
+  if (!item?.before || !item?.after) return [];
+  const b = item.before;
+  const a = item.after;
+  const lines = [];
+  if (b.entryDate !== a.entryDate) lines.push(`日期：${b.entryDate} → ${a.entryDate}`);
+  if (Number(b.amount) !== Number(a.amount)) lines.push(`金额：¥${formatMoney(b.amount)} → ¥${formatMoney(a.amount)}`);
+  if (b.categoryKey !== a.categoryKey) lines.push(`分类：${b.categoryName} → ${a.categoryName}`);
+  if (b.type !== a.type) lines.push(`类型：${b.type === "INCOME" ? "收入" : "支出"} → ${a.type === "INCOME" ? "收入" : "支出"}`);
+  if ((b.title || "") !== (a.title || "")) lines.push(`事项：${b.title} → ${a.title}`);
+  if ((b.paymentMethod || "") !== (a.paymentMethod || "")) lines.push(`支付：${b.paymentMethod} → ${a.paymentMethod}`);
+  if ((b.note || "") !== (a.note || "")) lines.push(`备注：${b.note || "无"} → ${a.note || "无"}`);
+  return lines;
+};
+
+const toggleUpdateCatPicker = (idx) => {
+  activeUpdateCatIdx.value = activeUpdateCatIdx.value === idx ? -1 : idx;
+};
+
+const pickUpdateCategory = (item, cat) => {
+  item.after.categoryKey = cat.key;
+  item.after.categoryName = cat.name;
+  item.after.categoryEmoji = cat.emoji;
+  activeUpdateCatIdx.value = -1;
+};
+
+const removeUpdateProposal = (idx) => {
+  editingUpdateAmountIdx.value = -1;
+  updateProposals.value.splice(idx, 1);
+  if (!updateProposals.value.length) updateModalVisible.value = false;
+};
+
+const closeUpdateModal = () => {
+  updateModalVisible.value = false;
+  activeUpdateCatIdx.value = -1;
+  editingUpdateAmountIdx.value = -1;
+};
+
+const confirmApplyUpdates = async () => {
+  if (savingUpdates.value || !updateProposals.value.length) return;
+  for (const item of updateProposals.value) {
+    const amt = Number(item.after.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      uni.showToast({ title: "修改后的金额必须大于 0", icon: "none" });
+      return;
+    }
+  }
+  savingUpdates.value = true;
+  try {
+    let lastDateStr = "";
+    for (const item of updateProposals.value) {
+      const a = item.after;
+      await api.ledger.update(item.entryId, {
+        type: a.type,
+        amount: Number(Number(a.amount).toFixed(2)),
+        categoryKey: a.categoryKey,
+        categoryName: a.categoryName,
+        categoryEmoji: a.categoryEmoji,
+        title: (a.title || a.categoryName || "").trim(),
+        note: (a.note || "").trim(),
+        entryDate: a.entryDate || todayISO,
+        paymentMethod: a.paymentMethod || "微信支付",
+        sourceType: a.sourceType || "VOICE",
+        rawInput: a.rawInput || "",
+      });
+      lastDateStr = a.entryDate || lastDateStr;
+    }
+    const count = updateProposals.value.length;
+    closeUpdateModal();
+    if (lastDateStr) {
+      const [y, m] = lastDateStr.split("-").map(Number);
+      if (y && m) {
+        year.value = y;
+        month.value = m;
+        selectedDate.value = "";
+      }
+    }
+    uni.showToast({ title: `已更新 ${count} 条记录`, icon: "success" });
+    await loadMonthData();
+  } catch (_) {
+  } finally {
+    savingUpdates.value = false;
+  }
+};
+
 const pickDraftTargetBook = (bookId) => {
   draftTargetBookId.value = bookId;
   draftBookPickerOpen.value = false;
@@ -2225,7 +2514,7 @@ const pickManualTargetBook = (bookId) => {
 const submitTextAiParse = async () => {
   const text = aiTextInput.value.trim();
   if (!text) {
-    uni.showToast({ title: "请输入要记账的一句话", icon: "none" });
+    uni.showToast({ title: "请输入要记账或修改的一句话", icon: "none" });
     return;
   }
   try {
@@ -2234,6 +2523,8 @@ const submitTextAiParse = async () => {
       referenceDate: todayISO,
       sourceType: "TEXT",
       bookId: activeBookId.value,
+      year: year.value,
+      month: month.value,
     });
     aiTextInput.value = "";
     presentParseResult(result);
@@ -2984,16 +3275,23 @@ onMounted(() => {
     },
     onStop: async (tempFilePath) => {
       const appending = draftVoiceAppending.value;
+      const forManualEdit = manualVoiceEditing.value;
       draftVoiceAppending.value = false;
+      manualVoiceEditing.value = false;
       isRecording.value = false;
       try {
-        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value);
-        presentParseResult(result, appending);
+        const opts = { year: year.value, month: month.value };
+        if (forManualEdit && editingEntryId.value) {
+          opts.targetEntryId = editingEntryId.value;
+        }
+        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, opts);
+        presentParseResult(result, appending, forManualEdit);
       } catch (_) {}
     },
     onError: (err) => {
       isRecording.value = false;
       draftVoiceAppending.value = false;
+      manualVoiceEditing.value = false;
       uni.showToast({ title: err?.message || "录音失败", icon: "none" });
     },
   });
@@ -4824,5 +5122,59 @@ onUnmounted(() => {
   left: -9999px;
   top: -9999px;
   pointer-events: none;
+}
+
+/* AI 语音改账对比弹窗 & 编辑页单条语音修改 */
+.update-diff-card {
+  border-color: rgba(255, 107, 157, 0.25);
+}
+.update-origin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #3a7577;
+  background: #ebf7f5;
+  padding: 6rpx 14rpx;
+  border-radius: 12rpx;
+  max-width: 82%;
+}
+.diff-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-bottom: 14rpx;
+}
+.diff-pill {
+  padding: 6rpx 14rpx;
+  border-radius: 12rpx;
+  background: #fff0f6;
+  border: 1rpx solid rgba(255, 107, 157, 0.3);
+  color: #c2255c;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.draft-pill.changed {
+  background: #fff0f6;
+  border: 1rpx solid #ff9eb5;
+  color: #c2255c;
+}
+.manual-voice-edit-bar {
+  padding: 0 28rpx 14rpx;
+  flex-shrink: 0;
+}
+.manual-voice-edit-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 18rpx;
+  background: #fff2f7;
+  border: 1rpx dashed #ff9eb5;
+  color: #d64580;
+  font-size: 23rpx;
+  font-weight: 700;
 }
 </style>

@@ -3,6 +3,7 @@ package com.costsharing.calculator.ai;
 import com.costsharing.calculator.ledger.LedgerCategoryCatalog;
 import com.costsharing.calculator.ledger.LedgerCustomCategory;
 import com.costsharing.calculator.ledger.LedgerDtos;
+import com.costsharing.calculator.ledger.LedgerEntry;
 import com.costsharing.calculator.ledger.LedgerService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,8 +16,10 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -37,33 +40,46 @@ public class AiLedgerParserService {
     private final Map<String, CachedInsight> insightCache = new ConcurrentHashMap<>();
 
     public AiDtos.LedgerParseResponse parseVoice(byte[] audioBytes, String mimeType, LocalDate referenceDate) {
-        return parseVoice(audioBytes, mimeType, referenceDate, null);
+        return parseVoice(audioBytes, mimeType, referenceDate, null, null, null, null);
     }
 
     public AiDtos.LedgerParseResponse parseVoice(
             byte[] audioBytes, String mimeType, LocalDate referenceDate, Long bookId) {
+        return parseVoice(audioBytes, mimeType, referenceDate, bookId, null, null, null);
+    }
+
+    public AiDtos.LedgerParseResponse parseVoice(
+            byte[] audioBytes, String mimeType, LocalDate referenceDate, Long bookId,
+            Integer year, Integer month, Long targetEntryId) {
         String transcript = aiGateway.transcribeAudio(audioBytes, mimeType);
-        return parseText(transcript, referenceDate, "VOICE", bookId);
+        return parseText(transcript, referenceDate, "VOICE", bookId, year, month, targetEntryId);
     }
 
     public AiDtos.LedgerParseResponse parseText(String text, LocalDate referenceDate, String sourceType) {
-        return parseText(text, referenceDate, sourceType, null);
+        return parseText(text, referenceDate, sourceType, null, null, null, null);
     }
 
     public AiDtos.LedgerParseResponse parseText(
             String text, LocalDate referenceDate, String sourceType, Long bookId) {
+        return parseText(text, referenceDate, sourceType, bookId, null, null, null);
+    }
+
+    public AiDtos.LedgerParseResponse parseText(
+            String text, LocalDate referenceDate, String sourceType, Long bookId,
+            Integer year, Integer month, Long targetEntryId) {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("请先说话或输入要记账的内容");
         }
         LocalDate baseDate = referenceDate != null ? referenceDate : LocalDate.now(LedgerService.CHINA_ZONE);
         String safeSource = normalizeSource(sourceType);
         List<LedgerCustomCategory> customCategories = ledgerService.findCustomCategoriesForBook(bookId);
+        List<LedgerEntry> editableCandidates = ledgerService.findEditableEntriesForAi(bookId, year, month, targetEntryId);
 
-        String systemPrompt = buildLedgerSystemPrompt(baseDate, customCategories);
+        String systemPrompt = buildLedgerSystemPrompt(baseDate, customCategories, editableCandidates, targetEntryId);
         String userPrompt = "用户原话：" + text.trim();
-        String rawJson = aiGateway.chatJson(systemPrompt, userPrompt, 0.1, 1500);
+        String rawJson = aiGateway.chatJson(systemPrompt, userPrompt, 0.1, 1800);
 
-        return parseLedgerResponse(rawJson, text.trim(), baseDate, safeSource, customCategories);
+        return parseLedgerResponse(rawJson, text.trim(), baseDate, safeSource, customCategories, editableCandidates, targetEntryId);
     }
 
     public AiDtos.LedgerInsightResponse generateInsight(Integer year, Integer month) {
@@ -161,16 +177,50 @@ public class AiLedgerParserService {
         return parsed;
     }
 
-    private String buildLedgerSystemPrompt(LocalDate baseDate, List<LedgerCustomCategory> customCategories) {
-        return """
-                你是成熟中文记账 App（类似一木记账/钱迹）的 AI 记账解析引擎。
-                任务：把用户的一段口语或文字，拆解成 1 条或多条结构化记账草稿，并根据具体商品/消费内容做**精准分类**。
+    private String buildLedgerSystemPrompt(
+            LocalDate baseDate,
+            List<LedgerCustomCategory> customCategories,
+            List<LedgerEntry> editableCandidates,
+            Long targetEntryId) {
+        StringBuilder existingBlock = new StringBuilder();
+        if (editableCandidates != null && !editableCandidates.isEmpty()) {
+            existingBlock.append("\n当前账本可修改的已有记录（按页面展示顺序从上到下编号 #1 为第一条，#2 为第二条…）：\n");
+            for (int i = 0; i < editableCandidates.size(); i++) {
+                LedgerEntry e = editableCandidates.get(i);
+                existingBlock.append("#").append(i + 1)
+                        .append(" [id=").append(e.getId()).append("] ")
+                        .append(e.getEntryDate()).append(" | ")
+                        .append(LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "收入" : "支出").append(" | ")
+                        .append(e.getCategoryName()).append("(").append(e.getCategoryKey()).append(") | ")
+                        .append(e.getTitle()).append(" | ¥").append(e.getAmount())
+                        .append(" | ").append(e.getPaymentMethod());
+                if (e.getNote() != null && !e.getNote().isBlank()) {
+                    existingBlock.append(" | 备注:").append(e.getNote());
+                }
+                existingBlock.append("\n");
+            }
+        } else {
+            existingBlock.append("\n当前账本暂无已有记录。\n");
+        }
 
-                当前参考日期：%s（%s）。请将“今天、昨天、前天、大前天、上周X、X月X号”等相对时间准确换算为 YYYY-MM-DD；未提及日期时默认使用 %s。
+        String modeDirective = targetEntryId != null
+                ? "当前用户正在编辑指定记录 id=" + targetEntryId + "，请务必输出 action=\"UPDATE\"，且 updates 中仅修改该条记录的指定字段。"
+                : """
+                  意图判断（CREATE 新增记账 vs UPDATE 修改已有账单）：
+                  - 当用户表达“修改/改一下/改成/写错了/记错了/把第一条/第二条/刚才那笔/某月某日某笔的日期、金额、分类、标签、标题、支付方式或备注改成…”时，必须输出 action="UPDATE"，并从上方已有记录中精准匹配对应的 entryId（例如“第一条”对应 #1）。
+                  - 当用户描述新的消费或收入时，输出 action="CREATE"，并在 entries 中返回新增草稿。
+                  """;
+
+        return """
+                你是成熟中文记账 App（类似一木记账/钱迹）的 AI 记账与改账引擎。
+                任务：根据用户的口语或文字，判断是「新增记账(CREATE)」还是「修改已有记录(UPDATE)」，输出严格 JSON。
+
+                当前参考日期：%s（%s）。请将“今天、昨天、前天、大前天、上周X、X月X号”等相对时间准确换算为 YYYY-MM-DD；新增未提及日期时默认使用 %s。
 
                 允许的分类如下（必须严格从下列 categoryKey 中选择）：
                 %s
-
+                %s
+                %s
                 各支出分类精准判定标准（务必按实际商品/事项归类，严禁笼统乱分）：
                 - dining（餐饮）：正餐、外卖、堂食、早午晚餐、夜宵、面条、米粉、火锅、烧烤、快餐等**做熟可直接食用的餐食**。
                 - drink（奶茶零食）：奶茶、咖啡、饮料、酸奶、甜品蛋糕、面包糕点、冰淇淋、薯片/坚果/糖果等**饮品与休闲零食**（买新鲜水果不算零食，归 fresh_produce）。
@@ -186,20 +236,22 @@ public class AiLedgerParserService {
                 - social（人情往来）：请客送礼、份子钱、发红包、给父母/长辈买礼物或转账。
                 - education（学习成长）：买书、网课培训、考试报名费、文具。
                 - pet（宠物）：猫粮狗粮、猫砂、宠物零食、宠物洗澡/驱虫/看病/玩具。
-                - 若列表中有用户自定义分类，且消费商品与该自定义分类高度吻合时，优先选用该自定义分类。
+                - 若列表中有用户自定义分类，且消费商品或用户口述的标签名与该自定义分类吻合时，优先选用该自定义分类。
 
-                支付方式可选：微信支付、支付宝、银行卡、现金、其他（未提及默认“微信支付”）。
+                支付方式可选：微信支付、支付宝、银行卡、现金、其他（新增未提及默认“微信支付”）。
 
                 规则：
-                1. 一句话可能包含多笔不同类目的消费或收入（例如“买苹果25，买抽纸18，喝奶茶16，吃拉面28”），必须逐笔拆分，并严格按各自商品的实际类目分别赋值（苹果->fresh_produce，抽纸->daily_goods，奶茶->drink，拉面->dining），绝不能打包归进同一个分类。
-                2. 纠偏常见语音同音字和口语数字（如“两百八”=280，“三十五块五”=35.5，“一顿饭一百二”=120）。
-                3. 如果提到收入（发工资、收到红包、报销到账、分账回款、转我钱等），type 填 "INCOME"，否则填 "EXPENSE"。
-                4. title 简洁概括具体商品或消费事项（2-14字，如“买苹果草莓”“买抽纸和洗衣液”“充话费”）；note 放补充细节（人物/地点/商家，可为空字符串）。
-                5. amount 必须是大于 0 的数字（保留最多 2 位小数）。如果完全没有金额信息，entries 返回空数组并在 summary 说明原因。
+                1. CREATE 模式：一句话包含多笔不同类目消费（如“买苹果25，买抽纸18，喝奶茶16”），必须逐笔拆分并按实际商品分类（fresh_produce / daily_goods / drink）。纠偏口语数字（“两百八”=280）。收入填 type="INCOME"。
+                2. UPDATE 模式：
+                   - entryId 必须是上方已有记录列表里真实存在的数字 id。
+                   - 用户只说改日期/金额/分类/标签/标题/支付方式/备注中的某几项时，只填需要修改的字段（未提及的字段不要乱改，保持 null 或省略）。
+                   - 例如用户说“第一条坐地铁日期改成今天”，updates 返回该条的 entryId 和 entryDate="%s"；若说“把买可乐金额改成15，标签改成餐饮”，则返回 amount=15、categoryKey="dining"。
 
-                只输出 JSON 对象，格式严格如下：
+                只输出 JSON 对象，两种输出格式二选一：
+                【格式A：新增记账】
                 {
-                  "summary": "一句简短确认语，如：已为你识别 2 笔支出，共 43.00 元",
+                  "action": "CREATE",
+                  "summary": "已为你识别 2 笔支出，共 43.00 元",
                   "entries": [
                     {
                       "type": "EXPENSE",
@@ -209,15 +261,25 @@ public class AiLedgerParserService {
                       "note": "水果店",
                       "entryDate": "%s",
                       "paymentMethod": "微信支付"
-                    },
+                    }
+                  ]
+                }
+                【格式B：修改已有记录】
+                {
+                  "action": "UPDATE",
+                  "summary": "已识别 1 条修改：将「坐地铁」日期改为 %s",
+                  "updates": [
                     {
-                      "type": "EXPENSE",
-                      "amount": 18.00,
-                      "categoryKey": "daily_goods",
-                      "title": "买抽纸",
-                      "note": "超市",
+                      "entryId": 108,
                       "entryDate": "%s",
-                      "paymentMethod": "微信支付"
+                      "amount": null,
+                      "categoryKey": null,
+                      "categoryName": null,
+                      "type": null,
+                      "title": null,
+                      "paymentMethod": null,
+                      "note": null,
+                      "reason": "将第1条「坐地铁」的日期改为 %s"
                     }
                   ]
                 }
@@ -226,6 +288,11 @@ public class AiLedgerParserService {
                 chineseDayOfWeek(baseDate),
                 baseDate,
                 LedgerCategoryCatalog.promptCategorySpec(customCategories),
+                existingBlock,
+                modeDirective,
+                baseDate,
+                baseDate,
+                baseDate,
                 baseDate,
                 baseDate
         );
@@ -233,12 +300,24 @@ public class AiLedgerParserService {
 
     private AiDtos.LedgerParseResponse parseLedgerResponse(
             String rawJson, String transcript, LocalDate baseDate, String sourceType,
-            List<LedgerCustomCategory> customCategories) {
+            List<LedgerCustomCategory> customCategories,
+            List<LedgerEntry> editableCandidates,
+            Long targetEntryId) {
         try {
             JsonNode root = objectMapper.readTree(extractJsonObject(rawJson));
+            String action = root.path("action").asText("").trim().toUpperCase();
+            JsonNode updatesNode = root.path("updates");
             JsonNode entriesNode = root.path("entries");
-            List<AiDtos.LedgerDraft> drafts = new ArrayList<>();
 
+            boolean isUpdate = "UPDATE".equals(action)
+                    || targetEntryId != null
+                    || (updatesNode.isArray() && updatesNode.size() > 0 && (!entriesNode.isArray() || entriesNode.isEmpty()));
+
+            if (isUpdate) {
+                return parseUpdateResponse(root, updatesNode, transcript, baseDate, customCategories, editableCandidates, targetEntryId);
+            }
+
+            List<AiDtos.LedgerDraft> drafts = new ArrayList<>();
             if (entriesNode.isArray()) {
                 for (JsonNode item : entriesNode) {
                     BigDecimal amount = parsePositiveAmount(item.path("amount"));
@@ -277,7 +356,7 @@ public class AiLedgerParserService {
             }
 
             if (drafts.isEmpty()) {
-                throw new IllegalArgumentException("没有识别到有效金额，可以这样说：「中午吃面花了25，打车18」");
+                throw new IllegalArgumentException("没有识别到有效金额或要修改的账单，可以这样说：「买苹果25」或「第一条日期改成今天」");
             }
 
             String summary = root.path("summary").asText("").trim();
@@ -285,12 +364,172 @@ public class AiLedgerParserService {
                 BigDecimal sum = drafts.stream().map(AiDtos.LedgerDraft::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
                 summary = "已识别 " + drafts.size() + " 笔记录，合计 ¥" + sum.setScale(2, RoundingMode.HALF_UP);
             }
-            return new AiDtos.LedgerParseResponse(transcript, drafts, summary);
+            return new AiDtos.LedgerParseResponse(transcript, drafts, summary, "CREATE", List.of());
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             log.error("解析 AI 记账结果失败: {}", rawJson, e);
             throw new RuntimeException("AI 记账解析失败，请换一种说法重试");
+        }
+    }
+
+    private AiDtos.LedgerParseResponse parseUpdateResponse(
+            JsonNode root,
+            JsonNode updatesNode,
+            String transcript,
+            LocalDate baseDate,
+            List<LedgerCustomCategory> customCategories,
+            List<LedgerEntry> editableCandidates,
+            Long targetEntryId) {
+        if (editableCandidates == null || editableCandidates.isEmpty()) {
+            throw new IllegalArgumentException("当前账本还没有可修改的记录");
+        }
+        Map<Long, LedgerEntry> candidateById = new LinkedHashMap<>();
+        for (LedgerEntry e : editableCandidates) {
+            candidateById.put(e.getId(), e);
+        }
+
+        List<AiDtos.LedgerUpdateProposal> proposals = new ArrayList<>();
+        if (updatesNode != null && updatesNode.isArray()) {
+            for (JsonNode item : updatesNode) {
+                Long id = item.path("entryId").isIntegralNumber()
+                        ? item.path("entryId").asLong()
+                        : (item.path("entryId").isTextual() ? parseLongOrNull(item.path("entryId").asText()) : null);
+                if (id == null && targetEntryId != null) {
+                    id = targetEntryId;
+                }
+                if (id == null || !candidateById.containsKey(id)) {
+                    continue;
+                }
+                LedgerEntry original = candidateById.get(id);
+                AiDtos.LedgerDraft before = toDraftSnapshot(original);
+
+                String rawType = readOptionalText(item.path("type"));
+                String nextType = rawType != null ? LedgerCategoryCatalog.normalizeType(rawType) : original.getType();
+
+                BigDecimal parsedAmt = parsePositiveAmount(item.path("amount"));
+                BigDecimal nextAmount = parsedAmt != null ? parsedAmt : original.getAmount().setScale(2, RoundingMode.HALF_UP);
+
+                String rawDate = readOptionalText(item.path("entryDate"));
+                LocalDate nextDate = rawDate != null ? parseDateOrDefault(rawDate, original.getEntryDate()) : original.getEntryDate();
+
+                String rawTitle = readOptionalText(item.path("title"));
+                String nextTitle = rawTitle != null ? truncate(rawTitle, 100) : original.getTitle();
+
+                JsonNode noteNode = item.path("note");
+                String nextNote = (!noteNode.isMissingNode() && !noteNode.isNull())
+                        ? truncate(noteNode.asText("").trim(), 300)
+                        : (original.getNote() == null ? "" : original.getNote());
+
+                String rawPayment = readOptionalText(item.path("paymentMethod"));
+                String nextPayment = rawPayment != null
+                        ? LedgerCategoryCatalog.normalizePaymentMethod(rawPayment)
+                        : original.getPaymentMethod();
+
+                String rawCatKey = readOptionalText(item.path("categoryKey"));
+                String rawCatName = readOptionalText(item.path("categoryName"));
+                LedgerCategoryCatalog.Category nextCat;
+                if (rawCatKey != null || rawCatName != null) {
+                    nextCat = LedgerCategoryCatalog.resolve(nextType, rawCatKey, rawCatName, customCategories);
+                } else if (!Objects.equals(nextType, original.getType())) {
+                    nextCat = LedgerCategoryCatalog.resolve(nextType, "", "", customCategories);
+                } else {
+                    nextCat = new LedgerCategoryCatalog.Category(
+                            original.getCategoryKey(), original.getCategoryName(), original.getCategoryEmoji(), original.getType());
+                    if (rawTitle != null) {
+                        nextCat = refineExpenseCategoryIfMisclassified(nextType, nextCat, nextTitle, nextNote, customCategories);
+                    }
+                }
+
+                AiDtos.LedgerDraft after = new AiDtos.LedgerDraft(
+                        nextType,
+                        nextAmount,
+                        nextCat.key(),
+                        nextCat.name(),
+                        nextCat.emoji(),
+                        nextTitle,
+                        nextNote,
+                        nextDate.toString(),
+                        nextPayment,
+                        original.getSourceType(),
+                        original.getRawInput()
+                );
+
+                List<String> changedFields = detectChangedFields(before, after);
+                if (changedFields.isEmpty()) {
+                    continue;
+                }
+                String reason = readOptionalText(item.path("reason"));
+                if (reason == null) {
+                    reason = "修改「" + before.title() + "」的" + String.join("、", changedFields.stream().map(this::fieldLabel).toList());
+                }
+                proposals.add(new AiDtos.LedgerUpdateProposal(original.getId(), before, after, changedFields, reason));
+            }
+        }
+
+        if (proposals.isEmpty()) {
+            throw new IllegalArgumentException("未识别出要修改的具体账单或变更项，可以这样说：「第一条坐地铁日期改成今天」或「把买可乐金额改成15块」");
+        }
+
+        String summary = readOptionalText(root.path("summary"));
+        if (summary == null) {
+            summary = "已为你识别 " + proposals.size() + " 条修改，请核对后确认更新";
+        }
+        return new AiDtos.LedgerParseResponse(transcript, List.of(), summary, "UPDATE", proposals);
+    }
+
+    private AiDtos.LedgerDraft toDraftSnapshot(LedgerEntry e) {
+        return new AiDtos.LedgerDraft(
+                e.getType(),
+                e.getAmount().setScale(2, RoundingMode.HALF_UP),
+                e.getCategoryKey(),
+                e.getCategoryName(),
+                e.getCategoryEmoji(),
+                e.getTitle(),
+                e.getNote() == null ? "" : e.getNote(),
+                e.getEntryDate() != null ? e.getEntryDate().toString() : "",
+                e.getPaymentMethod(),
+                e.getSourceType(),
+                e.getRawInput()
+        );
+    }
+
+    private List<String> detectChangedFields(AiDtos.LedgerDraft before, AiDtos.LedgerDraft after) {
+        List<String> changed = new ArrayList<>();
+        if (!Objects.equals(before.entryDate(), after.entryDate())) changed.add("entryDate");
+        if (before.amount().compareTo(after.amount()) != 0) changed.add("amount");
+        if (!Objects.equals(before.categoryKey(), after.categoryKey())) changed.add("categoryKey");
+        if (!Objects.equals(before.type(), after.type())) changed.add("type");
+        if (!Objects.equals(before.title(), after.title())) changed.add("title");
+        if (!Objects.equals(before.paymentMethod(), after.paymentMethod())) changed.add("paymentMethod");
+        if (!Objects.equals(before.note() == null ? "" : before.note(), after.note() == null ? "" : after.note())) changed.add("note");
+        return changed;
+    }
+
+    private String fieldLabel(String field) {
+        return switch (field) {
+            case "entryDate" -> "日期";
+            case "amount" -> "金额";
+            case "categoryKey" -> "分类标签";
+            case "type" -> "收支类型";
+            case "title" -> "事项名称";
+            case "paymentMethod" -> "支付方式";
+            case "note" -> "备注";
+            default -> field;
+        };
+    }
+
+    private String readOptionalText(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) return null;
+        String text = node.asText("").trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    private Long parseLongOrNull(String raw) {
+        try {
+            return raw == null || raw.isBlank() ? null : Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

@@ -233,11 +233,14 @@ export default {
   ai: {
     asr: (filePath) => uploadRequest('/ai/asr', filePath, {}, '正在转写语音…'),
     parseLedger: (data) => request('/ai/ledger/parse', 'POST', data),
-    voiceParseLedger: (filePath, referenceDate = '', bookId = null) => {
+    voiceParseLedger: (filePath, referenceDate = '', bookId = null, options = {}) => {
       const formData = {}
       if (referenceDate) formData.referenceDate = referenceDate
       if (bookId != null) formData.bookId = String(bookId)
-      return uploadRequest('/ai/ledger/voice-parse', filePath, formData, 'AI 识别记账中…')
+      if (options?.year != null) formData.year = String(options.year)
+      if (options?.month != null) formData.month = String(options.month)
+      if (options?.targetEntryId != null) formData.targetEntryId = String(options.targetEntryId)
+      return uploadRequest('/ai/ledger/voice-parse', filePath, formData, 'AI 识别处理中…')
     },
     generateCalculator: (data) => request('/ai/calculator/generate', 'POST', data),
     voiceGenerateCalculator: (filePath, context = null) => uploadRequest(

@@ -25,6 +25,9 @@ public final class AiDtos {
         private LocalDate referenceDate;
         private String sourceType;
         private Long bookId;
+        private Integer year;
+        private Integer month;
+        private Long targetEntryId;
     }
 
     public record LedgerDraft(
@@ -41,11 +44,25 @@ public final class AiDtos {
             String rawInput
     ) {}
 
+    public record LedgerUpdateProposal(
+            Long entryId,
+            LedgerDraft before,
+            LedgerDraft after,
+            List<String> changedFields,
+            String reason
+    ) {}
+
     public record LedgerParseResponse(
             String transcript,
             List<LedgerDraft> entries,
-            String summary
-    ) {}
+            String summary,
+            String action,
+            List<LedgerUpdateProposal> updates
+    ) {
+        public LedgerParseResponse(String transcript, List<LedgerDraft> entries, String summary) {
+            this(transcript, entries, summary, "CREATE", List.of());
+        }
+    }
 
     @Data
     public static class CalculatorGenerateRequest {
