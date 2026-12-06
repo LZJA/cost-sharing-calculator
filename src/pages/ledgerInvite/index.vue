@@ -1,0 +1,157 @@
+<template>
+  <view class="sharing-page">
+    <CustomHeader title="共同记账邀请" />
+    <view class="sharing-card">
+      <template v-if="invitation">
+        <view class="invite-hero">
+          <text class="invite-icon">{{ invitation.bookIcon || "💑" }}</text>
+          <view class="invite-hero-copy">
+            <text class="sharing-title">{{ invitation.ownerName }} 邀请你</text>
+            <text class="book-name">加入共享账本「{{ invitation.bookName }}」</text>
+          </view>
+        </view>
+        <text class="member-pill">当前已有 {{ invitation.memberCount }} 位成员</text>
+        <text class="sharing-note">
+          加入后可一起语音或手动记账、查看共同明细与成员支出对比。自己记的流水随时可改删，账本设置由创建者管理，你的个人账本仍完全私密独立。
+        </text>
+        <template v-if="!invitation.alreadyJoined">
+          <text class="field-label">给同伴看的称呼</text>
+          <input
+            v-model="displayName"
+            class="sharing-input"
+            maxlength="40"
+            placeholder="填写你的称呼，方便同伴辨认是谁记的账"
+          />
+        </template>
+        <button class="sharing-primary accept-btn" :loading="busy" :disabled="busy" @tap="accept">
+          {{ invitation.alreadyJoined ? "进入共享账本" : "确认加入共同记账" }}
+        </button>
+      </template>
+
+      <text v-else-if="!error" class="sharing-note">正在确认邀请…</text>
+      <text v-if="error" class="sharing-error">{{ error }}</text>
+      <button v-if="error" class="sharing-primary" @tap="load">重新检查邀请</button>
+      <button class="home-button" @tap="goLedger">返回我的记账簿</button>
+    </view>
+  </view>
+</template>
+
+<script setup>
+import { ref } from "vue";
+import { onLoad } from "@dcloudio/uni-app";
+import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import api from "@/api/costSharingApi.js";
+import { setActiveLedgerBookId } from "@/utils/ledger.js";
+
+const token = ref("");
+const invitation = ref(null);
+const busy = ref(false);
+const error = ref("");
+const displayName = ref("");
+
+const goLedger = () => uni.switchTab({ url: "/pages/ledger/index" });
+
+const load = async () => {
+  error.value = "";
+  invitation.value = null;
+  if (!token.value) {
+    error.value = "邀请不完整，请让账本创建者重新发送";
+    return;
+  }
+  try {
+    const [preview, account] = await Promise.all([
+      api.ledger.previewBookInvite(token.value),
+      api.auth.me(),
+    ]);
+    invitation.value = preview;
+    displayName.value = account?.displayName === "微信用户" ? "" : (account?.displayName || "");
+  } catch (e) {
+    error.value = e?.message || "邀请已失效，请联系账本创建者重新邀请";
+  }
+};
+
+const accept = async () => {
+  if (busy.value || !invitation.value) return;
+  if (invitation.value.alreadyJoined) {
+    setActiveLedgerBookId(invitation.value.bookId);
+    goLedger();
+    return;
+  }
+  if (!displayName.value.trim()) {
+    uni.showToast({ title: "请填写给同伴看的称呼", icon: "none" });
+    return;
+  }
+  busy.value = true;
+  try {
+    await api.auth.rename(displayName.value.trim());
+    const result = await api.ledger.acceptBookInvite(token.value);
+    setActiveLedgerBookId(result?.bookId || invitation.value.bookId);
+    uni.showToast({ title: "已加入共享账本", icon: "success" });
+    setTimeout(() => goLedger(), 350);
+  } catch (e) {
+    error.value = e?.message || "加入失败，请稍后重试";
+  } finally {
+    busy.value = false;
+  }
+};
+
+onLoad((options) => {
+  token.value = options?.token || "";
+  load();
+});
+</script>
+
+<style scoped lang="scss">
+@import "@/styles/sharing.scss";
+.invite-hero {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+.invite-icon {
+  width: 92rpx;
+  height: 92rpx;
+  line-height: 92rpx;
+  text-align: center;
+  border-radius: 26rpx;
+  background: #fff2f7;
+  font-size: 48rpx;
+  flex-shrink: 0;
+}
+.invite-hero-copy { flex: 1; min-width: 0; }
+.book-name {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 31rpx;
+  color: #4c7b7c;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.member-pill {
+  display: inline-block;
+  margin-top: 18rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: #edf6f3;
+  color: #4a7d80;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.field-label {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #5b7988;
+}
+.accept-btn {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+}
+.home-button {
+  background: transparent;
+  color: #6e8b9a;
+  margin-top: 24rpx;
+  font-size: 27rpx;
+}
+.home-button::after { border: none; }
+</style>

@@ -1,0 +1,489 @@
+package com.costsharing.calculator.ledger;
+
+import com.costsharing.calculator.auth.AccessException;
+import com.costsharing.calculator.auth.Account;
+import com.costsharing.calculator.auth.AccountRepository;
+import com.costsharing.calculator.auth.CompanionRepository;
+import com.costsharing.calculator.auth.CurrentAccount;
+import com.costsharing.calculator.auth.Tokens;
+import com.costsharing.calculator.entity.Calculator;
+import com.costsharing.calculator.repository.CalculatorRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 记账本（个人默认账本 + 共享账本）、成员管理与微信邀请核心服务。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class LedgerBookService {
+
+    public static final String DEFAULT_PERSONAL_BOOK_NAME = "个人账本";
+    public static final String DEFAULT_PERSONAL_BOOK_ICON = "📒";
+    public static final String DEFAULT_SHARED_BOOK_ICON = "💑";
+
+    private final LedgerBookRepository bookRepository;
+    private final LedgerBookMemberRepository memberRepository;
+    private final LedgerBookInvitationRepository invitationRepository;
+    private final LedgerEntryRepository entryRepository;
+    private final AccountRepository accountRepository;
+    private final CalculatorRepository calculatorRepository;
+    private final CompanionRepository companionRepository;
+
+    public record AccessibleBook(LedgerBook book, String currentRole) {
+        public boolean isOwner() {
+            return LedgerBookMember.ROLE_OWNER.equals(currentRole);
+        }
+    }
+
+    /**
+     * 确保账号拥有唯一的个人默认账本，并将历史 book_id 为空的记账流水自动归入该个人账本。
+     */
+    @Transactional
+    public LedgerBook ensurePersonalBook(Long accountId) {
+        LedgerBook book = bookRepository.findFirstByOwnerIdAndPersonalTrueOrderByIdAsc(accountId).orElse(null);
+        if (book == null) {
+            accountRepository.lockById(accountId);
+            book = bookRepository.findFirstByOwnerIdAndPersonalTrueOrderByIdAsc(accountId).orElse(null);
+            if (book == null) {
+                LedgerBook created = new LedgerBook();
+                created.setName(DEFAULT_PERSONAL_BOOK_NAME);
+                created.setIcon(DEFAULT_PERSONAL_BOOK_ICON);
+                created.setOwnerId(accountId);
+                created.setPersonal(true);
+                book = bookRepository.save(created);
+
+                LedgerBookMember ownerMember = new LedgerBookMember();
+                ownerMember.setBookId(book.getId());
+                ownerMember.setAccountId(accountId);
+                ownerMember.setRole(LedgerBookMember.ROLE_OWNER);
+                memberRepository.save(ownerMember);
+            }
+        } else if (!memberRepository.existsByBookIdAndAccountId(book.getId(), accountId)) {
+            LedgerBookMember ownerMember = new LedgerBookMember();
+            ownerMember.setBookId(book.getId());
+            ownerMember.setAccountId(accountId);
+            ownerMember.setRole(LedgerBookMember.ROLE_OWNER);
+            memberRepository.save(ownerMember);
+        }
+
+        if (entryRepository.existsByAccountIdAndBookIdIsNull(accountId)) {
+            int migrated = entryRepository.assignBookIdForLegacyEntries(accountId, book.getId());
+            if (migrated > 0) {
+                log.info("已自动迁移历史个人记账流水: accountId={}, bookId={}, count={}", accountId, book.getId(), migrated);
+            }
+        }
+        return book;
+    }
+
+    /**
+     * 解析当前账号可访问的账本。bookId 为空时默认返回个人账本（兼容旧版小程序）。
+     */
+    @Transactional
+    public AccessibleBook resolveAccessibleBook(Long bookId) {
+        Long accountId = CurrentAccount.id();
+        if (bookId == null) {
+            LedgerBook personal = ensurePersonalBook(accountId);
+            return new AccessibleBook(personal, LedgerBookMember.ROLE_OWNER);
+        }
+
+        LedgerBook book = bookRepository.findById(bookId)
+                .orElseThrow(() -> new AccessException(404, "账本不存在或无权访问"));
+        if (book.isPersonal()) {
+            if (!Objects.equals(book.getOwnerId(), accountId)) {
+                throw new AccessException(404, "账本不存在或无权访问");
+            }
+            if (entryRepository.existsByAccountIdAndBookIdIsNull(accountId)) {
+                entryRepository.assignBookIdForLegacyEntries(accountId, book.getId());
+            }
+            return new AccessibleBook(book, LedgerBookMember.ROLE_OWNER);
+        }
+
+        if (Objects.equals(book.getOwnerId(), accountId)) {
+            return new AccessibleBook(book, LedgerBookMember.ROLE_OWNER);
+        }
+        LedgerBookMember member = memberRepository.findByBookIdAndAccountId(bookId, accountId)
+                .orElseThrow(() -> new AccessException(404, "账本不存在或无权访问"));
+        return new AccessibleBook(book, member.getRole());
+    }
+
+    @Transactional
+    public LedgerBook requireOwner(Long bookId) {
+        AccessibleBook access = resolveAccessibleBook(bookId);
+        if (!access.isOwner()) {
+            throw new AccessException(403, "仅账本创建者可执行此操作");
+        }
+        return access.book();
+    }
+
+    @Transactional
+    public List<LedgerDtos.BookSummary> listBooks() {
+        Long accountId = CurrentAccount.id();
+        LedgerBook personal = ensurePersonalBook(accountId);
+
+        List<LedgerBookMember> myMemberships = memberRepository.findByAccountIdOrderByJoinedAtAscIdAsc(accountId);
+        LinkedHashSet<Long> bookIds = new LinkedHashSet<>();
+        bookIds.add(personal.getId());
+        for (LedgerBookMember m : myMemberships) {
+            bookIds.add(m.getBookId());
+        }
+
+        List<LedgerBook> books = bookRepository.findByIdIn(bookIds);
+        books.sort(Comparator
+                .comparing(LedgerBook::isPersonal).reversed()
+                .thenComparing(LedgerBook::getId, Comparator.reverseOrder()));
+
+        return toBookSummaries(books, accountId);
+    }
+
+    @Transactional
+    public LedgerDtos.BookSummary createBook(LedgerDtos.CreateBookRequest request) {
+        Long accountId = CurrentAccount.id();
+        ensurePersonalBook(accountId);
+
+        String name = request.getName() == null ? "" : request.getName().trim();
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("请填写账本名称");
+        }
+        String icon = (request.getIcon() == null || request.getIcon().isBlank())
+                ? DEFAULT_SHARED_BOOK_ICON
+                : request.getIcon().trim();
+
+        Long calcId = request.getDefaultCalculatorId();
+        if (calcId != null) {
+            validateAccessibleCalculator(calcId, accountId);
+        }
+
+        LedgerBook book = new LedgerBook();
+        book.setName(name);
+        book.setIcon(icon);
+        book.setOwnerId(accountId);
+        book.setPersonal(false);
+        book.setDefaultCalculatorId(calcId);
+        book = bookRepository.save(book);
+
+        LedgerBookMember ownerMember = new LedgerBookMember();
+        ownerMember.setBookId(book.getId());
+        ownerMember.setAccountId(accountId);
+        ownerMember.setRole(LedgerBookMember.ROLE_OWNER);
+        memberRepository.save(ownerMember);
+
+        log.info("创建共享账本: bookId={}, ownerId={}, name={}", book.getId(), accountId, name);
+        return toBookSummaries(List.of(book), accountId).get(0);
+    }
+
+    @Transactional
+    public LedgerDtos.BookSummary updateBook(Long bookId, LedgerDtos.UpdateBookRequest request) {
+        lockBook(bookId);
+        LedgerBook book = requireOwner(bookId);
+        Long accountId = CurrentAccount.id();
+
+        if (request.getName() != null) {
+            String trimmed = request.getName().trim();
+            if (trimmed.isEmpty()) {
+                throw new IllegalArgumentException("账本名称不能为空");
+            }
+            book.setName(trimmed);
+        }
+        if (request.getIcon() != null && !request.getIcon().isBlank()) {
+            book.setIcon(request.getIcon().trim());
+        }
+        if (Boolean.TRUE.equals(request.getClearDefaultCalculator())) {
+            book.setDefaultCalculatorId(null);
+        } else if (request.getDefaultCalculatorId() != null) {
+            validateAccessibleCalculator(request.getDefaultCalculatorId(), accountId);
+            book.setDefaultCalculatorId(request.getDefaultCalculatorId());
+        }
+
+        book = bookRepository.save(book);
+        return toBookSummaries(List.of(book), accountId).get(0);
+    }
+
+    @Transactional
+    public void deleteBook(Long bookId) {
+        lockBook(bookId);
+        LedgerBook book = requireOwner(bookId);
+        if (book.isPersonal()) {
+            throw new AccessException(400, "个人默认账本不能解散");
+        }
+        entryRepository.deleteByBookId(bookId);
+        memberRepository.deleteByBookId(bookId);
+        invitationRepository.deleteByBookId(bookId);
+        bookRepository.delete(book);
+        log.info("解散共享账本: bookId={}, ownerId={}", bookId, CurrentAccount.id());
+    }
+
+    @Transactional
+    public LedgerDtos.BookMembersResponse getMembers(Long bookId) {
+        AccessibleBook access = resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+        Long accountId = CurrentAccount.id();
+        LedgerDtos.BookSummary summary = toBookSummaries(List.of(book), accountId).get(0);
+
+        List<LedgerBookInvitation> activeInvites = access.isOwner()
+                ? invitationRepository.findByBookIdOrderByIdDesc(bookId).stream()
+                .filter(i -> !i.isRevoked() && i.getAcceptedBy() == null && i.getExpiresAt().isAfter(Instant.now()))
+                .toList()
+                : List.of();
+
+        return new LedgerDtos.BookMembersResponse(
+                summary,
+                summary.members(),
+                activeInvites,
+                access.currentRole()
+        );
+    }
+
+    @Transactional
+    public LedgerDtos.BookInviteLink createInvitation(Long bookId) {
+        lockBook(bookId);
+        LedgerBook book = requireOwner(bookId);
+        if (book.isPersonal()) {
+            throw new AccessException(400, "个人账本不支持共享，请先新建共享账本");
+        }
+        String token = Tokens.create();
+        LedgerBookInvitation invite = new LedgerBookInvitation();
+        invite.setBookId(bookId);
+        invite.setTokenHash(Tokens.hash(token));
+        invite.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+        invitationRepository.save(invite);
+        return new LedgerDtos.BookInviteLink(invite.getId(), token, invite.getExpiresAt());
+    }
+
+    @Transactional
+    public void revokeInvitation(Long bookId, Long inviteId) {
+        lockBook(bookId);
+        requireOwner(bookId);
+        LedgerBookInvitation invite = invitationRepository.findById(inviteId)
+                .filter(i -> i.getBookId().equals(bookId))
+                .orElseThrow(this::invalidInvite);
+        invite.setRevoked(true);
+        invitationRepository.save(invite);
+    }
+
+    @Transactional
+    public void removeMember(Long bookId, Long targetAccountId) {
+        lockBook(bookId);
+        LedgerBook book = requireOwner(bookId);
+        if (book.isPersonal()) {
+            throw new AccessException(400, "个人账本不能移除成员");
+        }
+        if (Objects.equals(book.getOwnerId(), targetAccountId)) {
+            throw new AccessException(400, "不能移除账本创建者");
+        }
+        memberRepository.deleteByBookIdAndAccountId(bookId, targetAccountId);
+        // 防止被移除的人通过已拿到的旧邀请再次加入；历史记账流水保留。
+        invitationRepository.revokeAll(bookId);
+        log.info("移除共享账本成员: bookId={}, removedAccountId={}", bookId, targetAccountId);
+    }
+
+    @Transactional
+    public void leaveBook(Long bookId) {
+        lockBook(bookId);
+        AccessibleBook access = resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+        if (book.isPersonal()) {
+            throw new AccessException(400, "个人默认账本不能退出");
+        }
+        if (access.isOwner()) {
+            throw new AccessException(400, "账本创建者不能直接退出，如需结束共享可解散账本");
+        }
+        memberRepository.deleteByBookIdAndAccountId(bookId, CurrentAccount.id());
+        log.info("成员主动退出共享账本: bookId={}, accountId={}", bookId, CurrentAccount.id());
+    }
+
+    public LedgerDtos.BookInvitePreview previewInvitation(String token) {
+        Long accountId = CurrentAccount.id();
+        LedgerBookInvitation invite = findInviteByToken(token);
+        if (!isReturningMember(invite, accountId)) {
+            validateInvite(invite);
+        }
+        LedgerBook book = bookRepository.findById(invite.getBookId()).orElseThrow(this::invalidInvite);
+        String ownerName = accountRepository.findById(book.getOwnerId())
+                .map(Account::getDisplayName)
+                .orElse("创建者");
+        List<LedgerBookMember> members = memberRepository.findByBookIdOrderByJoinedAtAscIdAsc(book.getId());
+        boolean joined = Objects.equals(book.getOwnerId(), accountId)
+                || members.stream().anyMatch(m -> Objects.equals(m.getAccountId(), accountId));
+        return new LedgerDtos.BookInvitePreview(
+                book.getId(),
+                book.getName(),
+                book.getIcon(),
+                ownerName,
+                Math.max(1, members.size()),
+                joined
+        );
+    }
+
+    @Transactional
+    public LedgerDtos.BookAcceptResult acceptInvitation(String token) {
+        if (token == null || token.length() != 43) {
+            throw invalidInvite();
+        }
+        Long accountId = CurrentAccount.id();
+        String hash = Tokens.hash(token);
+        Long bookId = invitationRepository.findBookIdByHash(hash).orElseThrow(this::invalidInvite);
+        lockBook(bookId);
+        LedgerBookInvitation invite = invitationRepository.lockByHash(hash).orElseThrow(this::invalidInvite);
+        LedgerBook book = bookRepository.findById(bookId).orElseThrow(this::invalidInvite);
+        if (book.isPersonal()) {
+            throw invalidInvite();
+        }
+        if (isReturningMember(invite, accountId)) {
+            return new LedgerDtos.BookAcceptResult(book.getId(), book.getName());
+        }
+        validateInvite(invite);
+        if (Objects.equals(book.getOwnerId(), accountId)
+                || memberRepository.existsByBookIdAndAccountId(bookId, accountId)) {
+            // 已是成员不消耗留给其他同伴的邀请。
+            return new LedgerDtos.BookAcceptResult(book.getId(), book.getName());
+        }
+        LedgerBookMember member = new LedgerBookMember();
+        member.setBookId(bookId);
+        member.setAccountId(accountId);
+        member.setRole(LedgerBookMember.ROLE_MEMBER);
+        memberRepository.save(member);
+
+        invite.setAcceptedBy(accountId);
+        invitationRepository.save(invite);
+        log.info("接受共享账本邀请: bookId={}, accountId={}", bookId, accountId);
+        return new LedgerDtos.BookAcceptResult(book.getId(), book.getName());
+    }
+
+    public String resolveCalculatorName(Long calculatorId) {
+        if (calculatorId == null) return null;
+        return calculatorRepository.findById(calculatorId).map(Calculator::getName).orElse(null);
+    }
+
+    public Map<Long, String> resolveAccountNames(Collection<Long> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) return Map.of();
+        Map<Long, String> map = new HashMap<>();
+        accountRepository.findAllById(accountIds).forEach(a -> map.put(a.getId(), a.getDisplayName()));
+        return map;
+    }
+
+    public List<LedgerBookMember> findBookMembers(Long bookId) {
+        return memberRepository.findByBookIdOrderByJoinedAtAscIdAsc(bookId);
+    }
+
+    private List<LedgerDtos.BookSummary> toBookSummaries(List<LedgerBook> books, Long currentAccountId) {
+        if (books.isEmpty()) return List.of();
+        List<Long> bookIds = books.stream().map(LedgerBook::getId).toList();
+        List<LedgerBookMember> allMembers = memberRepository.findByBookIdInOrderByJoinedAtAscIdAsc(bookIds);
+        Map<Long, List<LedgerBookMember>> membersByBook = allMembers.stream()
+                .collect(Collectors.groupingBy(LedgerBookMember::getBookId));
+
+        Set<Long> accountIds = new HashSet<>();
+        Set<Long> calcIds = new HashSet<>();
+        for (LedgerBook b : books) {
+            accountIds.add(b.getOwnerId());
+            if (b.getDefaultCalculatorId() != null) {
+                calcIds.add(b.getDefaultCalculatorId());
+            }
+        }
+        for (LedgerBookMember m : allMembers) {
+            accountIds.add(m.getAccountId());
+        }
+
+        Map<Long, String> accountNames = resolveAccountNames(accountIds);
+        Map<Long, Calculator> calcMap = calcIds.isEmpty()
+                ? Map.of()
+                : calculatorRepository.findAllById(calcIds).stream()
+                .collect(Collectors.toMap(Calculator::getId, Function.identity()));
+
+        List<LedgerDtos.BookSummary> result = new ArrayList<>();
+        for (LedgerBook book : books) {
+            List<LedgerBookMember> rawMembers = membersByBook.getOrDefault(book.getId(), List.of());
+            List<LedgerDtos.BookMemberView> views = new ArrayList<>();
+            boolean hasOwnerRow = false;
+            for (LedgerBookMember m : rawMembers) {
+                boolean isOwner = Objects.equals(book.getOwnerId(), m.getAccountId());
+                if (isOwner) hasOwnerRow = true;
+                views.add(new LedgerDtos.BookMemberView(
+                        m.getAccountId(),
+                        accountNames.getOrDefault(m.getAccountId(), "微信用户"),
+                        isOwner ? LedgerBookMember.ROLE_OWNER : LedgerBookMember.ROLE_MEMBER,
+                        m.getJoinedAt()
+                ));
+            }
+            if (!hasOwnerRow) {
+                views.add(0, new LedgerDtos.BookMemberView(
+                        book.getOwnerId(),
+                        accountNames.getOrDefault(book.getOwnerId(), "微信用户"),
+                        LedgerBookMember.ROLE_OWNER,
+                        Instant.now()
+                ));
+            }
+            views.sort(Comparator
+                    .comparing((LedgerDtos.BookMemberView v) -> !LedgerBookMember.ROLE_OWNER.equals(v.role()))
+                    .thenComparing(LedgerDtos.BookMemberView::joinedAt));
+
+            String currentRole = Objects.equals(book.getOwnerId(), currentAccountId)
+                    ? LedgerBookMember.ROLE_OWNER
+                    : LedgerBookMember.ROLE_MEMBER;
+            Calculator calc = book.getDefaultCalculatorId() != null ? calcMap.get(book.getDefaultCalculatorId()) : null;
+            Long calcId = calc != null ? calc.getId() : null;
+            String calcName = calc != null ? calc.getName() : null;
+
+            result.add(new LedgerDtos.BookSummary(
+                    book.getId(),
+                    book.getName(),
+                    book.getIcon(),
+                    book.isPersonal(),
+                    book.getOwnerId(),
+                    accountNames.getOrDefault(book.getOwnerId(), "微信用户"),
+                    currentRole,
+                    views.size(),
+                    views,
+                    calcId,
+                    calcName
+            ));
+        }
+        return result;
+    }
+
+    private void validateAccessibleCalculator(Long calculatorId, Long accountId) {
+        Calculator calc = calculatorRepository.findById(calculatorId)
+                .orElseThrow(() -> new AccessException(404, "关联的分账计算器不存在或无权访问"));
+        if (!Objects.equals(calc.getOwnerId(), accountId)
+                && !companionRepository.existsByCalculatorIdAndAccountId(calculatorId, accountId)) {
+            throw new AccessException(404, "关联的分账计算器不存在或无权访问");
+        }
+    }
+
+    private LedgerBookInvitation findInviteByToken(String token) {
+        if (token == null || token.length() != 43) {
+            throw invalidInvite();
+        }
+        return invitationRepository.findByTokenHash(Tokens.hash(token)).orElseThrow(this::invalidInvite);
+    }
+
+    private boolean isReturningMember(LedgerBookInvitation invite, Long accountId) {
+        return !invite.isRevoked()
+                && Objects.equals(invite.getAcceptedBy(), accountId)
+                && memberRepository.existsByBookIdAndAccountId(invite.getBookId(), accountId);
+    }
+
+    private void validateInvite(LedgerBookInvitation invite) {
+        if (invite.isRevoked() || invite.getAcceptedBy() != null || !invite.getExpiresAt().isAfter(Instant.now())) {
+            throw invalidInvite();
+        }
+    }
+
+    private AccessException invalidInvite() {
+        return new AccessException(410, "邀请已失效，请联系账本创建者重新邀请");
+    }
+
+    private void lockBook(Long bookId) {
+        bookRepository.lockById(bookId).orElseThrow(() -> new AccessException(404, "账本不存在或无权访问"));
+    }
+}

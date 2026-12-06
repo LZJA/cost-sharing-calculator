@@ -48,7 +48,11 @@ public class AiLedgerParserService {
     }
 
     public AiDtos.LedgerInsightResponse generateInsight(Integer year, Integer month) {
-        LedgerDtos.StatisticsResponse stats = ledgerService.getStatistics(year, month);
+        return generateInsight(year, month, null);
+    }
+
+    public AiDtos.LedgerInsightResponse generateInsight(Integer year, Integer month, Long bookId) {
+        LedgerDtos.StatisticsResponse stats = ledgerService.getStatistics(bookId, year, month);
         if (stats.entryCount() == 0) {
             return new AiDtos.LedgerInsightResponse(
                     "本期还没有记账记录",
@@ -61,11 +65,20 @@ public class AiLedgerParserService {
                 ? stats.year() + "年" + stats.month() + "月"
                 : stats.year() + "年全年";
         StringBuilder summary = new StringBuilder();
+        summary.append("账本：").append(stats.bookName())
+                .append(stats.personal() ? "（个人账本）" : "（多人共享账本）").append("\n");
         summary.append("统计周期：").append(periodLabel).append("\n");
         summary.append("总支出：").append(stats.totalExpense()).append("元，总收入：").append(stats.totalIncome())
                 .append("元，结余：").append(stats.balance()).append("元，笔数：").append(stats.entryCount()).append("\n");
         summary.append("上期总支出：").append(stats.previousExpense()).append("元，变化：")
                 .append(stats.expenseChangePercent()).append("%\n");
+        if (!stats.personal() && stats.memberStats() != null && !stats.memberStats().isEmpty()) {
+            summary.append("成员支出分布：");
+            stats.memberStats().forEach(m ->
+                    summary.append(m.displayName()).append(" 支出").append(m.expense()).append("元(")
+                            .append(m.expensePercentage()).append("% / ").append(m.count()).append("笔)；"));
+            summary.append("\n");
+        }
         summary.append("支出分类前几项：");
         stats.expenseCategories().stream().limit(6).forEach(cat ->
                 summary.append(cat.categoryName()).append(" ").append(cat.amount()).append("元(")

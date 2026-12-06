@@ -114,7 +114,8 @@ public class AiController {
         try {
             Integer year = request != null ? request.getYear() : null;
             Integer month = request != null ? request.getMonth() : null;
-            return ApiResponse.success(ledgerParserService.generateInsight(year, month));
+            Long bookId = request != null ? request.getBookId() : null;
+            return ApiResponse.success(ledgerParserService.generateInsight(year, month, bookId));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
         } catch (com.costsharing.calculator.auth.AccessException e) {

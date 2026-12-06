@@ -29,7 +29,10 @@ export const DEFAULT_INCOME_CATEGORIES = [
 
 export const DEFAULT_PAYMENT_METHODS = ["微信支付", "支付宝", "银行卡", "现金", "其他"];
 
+export const LEDGER_BOOK_ICONS = ["💑", "🏠", "✈️", "🍲", "👨‍👩‍👧", "🎉", "💼", "📒"];
+
 const SPLIT_TRANSFER_KEY = "ledger-to-split-transfer-v1";
+const ACTIVE_BOOK_KEY = "ledger-active-book-v1";
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 export function formatMoney(value) {
@@ -227,4 +230,71 @@ export function consumePendingSplitTransfer(calculatorId) {
   } catch (_) {
     return null;
   }
+}
+
+export function getActiveLedgerBookId() {
+  try {
+    const raw = uni.getStorageSync(ACTIVE_BOOK_KEY);
+    if (raw === null || raw === undefined || raw === "") return null;
+    const id = Number(raw);
+    return Number.isFinite(id) && id > 0 ? id : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function setActiveLedgerBookId(bookId) {
+  try {
+    if (bookId === null || bookId === undefined || bookId === "") {
+      uni.removeStorageSync(ACTIVE_BOOK_KEY);
+    } else {
+      uni.setStorageSync(ACTIVE_BOOK_KEY, Number(bookId));
+    }
+  } catch (_) {}
+}
+
+/**
+ * 从账本列表中解析当前应选中的账本：优先显式指定或本地缓存，否则回落到默认个人账本。
+ */
+export function resolveActiveLedgerBook(books = [], preferredId = null) {
+  const list = Array.isArray(books) ? books : [];
+  if (!list.length) return null;
+  const targetId = preferredId != null ? preferredId : getActiveLedgerBookId();
+  if (targetId != null) {
+    const matched = list.find((b) => String(b.id) === String(targetId));
+    if (matched) return matched;
+  }
+  return list.find((b) => b.personal) || list[0];
+}
+
+/**
+ * 筛选某月可用于一键结算的支出记录（支持仅未分账或全部支出）。
+ */
+export function selectMonthlySettlementEntries(entries = [], onlyUnlinked = true) {
+  const expenses = (Array.isArray(entries) ? entries : []).filter(
+    (e) => e && e.type === "EXPENSE" && Number(e.amount || 0) > 0
+  );
+  const unlinked = expenses.filter((e) => !e.linkedBillId);
+  const picked = onlyUnlinked ? unlinked : expenses;
+  const totalAmount = Number(picked.reduce((sum, e) => sum + Number(e.amount || 0), 0).toFixed(2));
+  return {
+    entries: picked,
+    totalAmount,
+    unlinkedCount: unlinked.length,
+    totalExpenseCount: expenses.length,
+  };
+}
+
+/**
+ * 若账本已关联默认分账计算器，将其置顶展示。
+ */
+export function sortCalculatorsForBook(calculators = [], defaultCalculatorId = null) {
+  const list = Array.isArray(calculators) ? [...calculators] : [];
+  if (defaultCalculatorId == null) return list;
+  const target = String(defaultCalculatorId);
+  return list.sort((a, b) => {
+    const aMatch = String(a?.id) === target ? 0 : 1;
+    const bMatch = String(b?.id) === target ? 0 : 1;
+    return aMatch - bMatch;
+  });
 }

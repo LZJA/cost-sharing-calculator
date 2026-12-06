@@ -77,6 +77,7 @@ public final class AiDtos {
     public static class LedgerInsightRequest {
         private Integer year;
         private Integer month;
+        private Long bookId;
     }
 
     public record LedgerInsightResponse(

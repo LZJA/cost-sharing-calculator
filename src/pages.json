@@ -70,6 +70,21 @@
       }
     },
     {
+      "path": "pages/ledgerMembers/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "账本与成员",
+        "enableShareAppMessage": true
+      }
+    },
+    {
+      "path": "pages/ledgerInvite/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "共同记账邀请"
+      }
+    },
+    {
       "path": "pages/account/index",
       "style": {
         "navigationStyle": "custom",

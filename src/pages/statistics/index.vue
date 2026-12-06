@@ -18,6 +18,17 @@
 
     <!-- 记账簿统计视图 -->
     <template v-if="activeDomain === 'ledger'">
+      <!-- 账本切换条（个人账本 / 共享账本） -->
+      <view v-if="books.length" class="book-bar">
+        <view class="book-pill" @tap="bookModalVisible = true">
+          <text class="book-pill-icon">{{ currentBook?.icon || "📒" }}</text>
+          <text class="book-pill-name">{{ currentBook?.name || "个人账本" }}</text>
+          <text v-if="!isPersonalBook && currentBook" class="book-pill-badge">共享·{{ currentBook.memberCount }}人</text>
+          <text class="iconfont icon-a-icon-down book-pill-caret"></text>
+        </view>
+        <text v-if="!isPersonalBook && currentBook" class="book-manage-btn" @tap="openBookMembers">管理同伴 ›</text>
+      </view>
+
       <!-- 按月 / 按年切换 + 时间选择 -->
       <view class="period-bar">
         <view class="granularity-tabs">
@@ -84,6 +95,54 @@
           点击「生成简评」，由 AI 分析你的消费结构并给出实用省钱建议。
         </text>
         <text class="ai-card-disclaimer">内容由AI生成，仅供参考</text>
+      </view>
+
+      <!-- 共享账本：成员支出对比（二期核心对账卡片） -->
+      <view v-if="!stats.personal && stats.memberStats?.length" class="section-card member-compare-card">
+        <view class="card-head">
+          <view class="card-title-row">
+            <AppIcon name="users" color="#4e8587" :size="30" />
+            <text class="card-title">成员支出对比</text>
+          </view>
+          <text
+            v-if="periodType === 'MONTH' && Number(stats.totalExpense) > 0"
+            class="settle-shortcut"
+            @tap="openMonthlySettlementFromStats"
+          >
+            {{ stats.defaultCalculatorName ? `用「${stats.defaultCalculatorName}」结算 ›` : "一键月度结算 ›" }}
+          </text>
+        </view>
+        <view class="rank-list">
+          <view v-for="(member, idx) in stats.memberStats" :key="member.accountId" class="rank-item">
+            <view class="member-stat-avatar" :style="{ background: memberAvatarBg(idx) }">
+              <text>{{ member.displayName ? [...member.displayName][0] : "友" }}</text>
+            </view>
+            <view class="rank-main">
+              <view class="rank-top">
+                <view class="member-name-line">
+                  <text class="rank-name">{{ member.displayName }}</text>
+                  <text class="member-role-tag" :class="{ former: member.role === 'FORMER' }">
+                    {{ member.role === "OWNER" ? "创建者" : member.role === "FORMER" ? "已退出" : "同伴" }}
+                  </text>
+                  <text class="rank-count">({{ member.count }}笔)</text>
+                </view>
+                <text class="rank-amount">¥{{ formatMoney(member.expense) }} · {{ member.expensePercentage }}%</text>
+              </view>
+              <view class="rank-track">
+                <view
+                  class="rank-bar"
+                  :style="{
+                    width: (Number(member.expense) > 0 ? Math.max(4, member.expensePercentage) : 0) + '%',
+                    background: barColor(idx),
+                  }"
+                ></view>
+              </view>
+              <text v-if="Number(member.income) > 0" class="member-income-sub">
+                本期收入 +¥{{ formatMoney(member.income) }}
+              </text>
+            </view>
+          </view>
+        </view>
       </view>
 
       <!-- 趋势柱状图（超轻量无依赖可视化） -->
@@ -167,7 +226,9 @@
           </view>
           <view class="top-info">
             <text class="top-title">{{ entry.title }}</text>
-            <text class="top-date">{{ entry.entryDate }} · {{ entry.categoryName }}</text>
+            <text class="top-date">
+              {{ entry.entryDate }} · {{ entry.categoryName }}{{ !stats.personal && entry.recorderName ? ` · ${entry.recorderName}` : "" }}
+            </text>
           </view>
           <text class="top-amount">¥{{ formatMoney(entry.amount) }}</text>
           <text class="top-split" @tap="openSplitPicker(entry)">分账</text>
@@ -204,6 +265,34 @@
       <text class="ai-disclaimer-text">AI 消费简评等内容由AI生成，仅供参考</text>
     </view>
 
+    <!-- 账本切换弹窗 -->
+    <view v-if="bookModalVisible" class="modal-mask" @tap="bookModalVisible = false">
+      <view class="modal-sheet" @tap.stop>
+        <view class="sheet-header">
+          <text class="sheet-title">选择要统计的账本</text>
+          <text class="sheet-close" @tap="bookModalVisible = false">✕</text>
+        </view>
+        <scroll-view class="sheet-body" scroll-y>
+          <view class="sheet-body-inner">
+            <view
+              v-for="b in books"
+              :key="b.id"
+              class="calc-link-row"
+              :class="{ 'book-row-active': currentBook && String(currentBook.id) === String(b.id) }"
+              @tap="switchStatsBook(b)"
+            >
+              <text class="calc-icon">{{ b.icon || "📒" }}</text>
+              <view class="calc-copy">
+                <text class="calc-name">{{ b.name }}</text>
+                <text class="calc-desc">{{ b.personal ? "个人私密账本" : `共享账本 · ${b.memberCount}人共记` }}</text>
+              </view>
+              <text class="calc-arrow">{{ currentBook && String(currentBook.id) === String(b.id) ? "当前 ✓" : "切换 ›" }}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
     <!-- 分账计算器选择弹窗 -->
     <view v-if="splitModalVisible" class="modal-mask" @tap="splitModalVisible = false">
       <view class="modal-sheet" @tap.stop>
@@ -213,10 +302,13 @@
         </view>
         <scroll-view class="sheet-body" scroll-y>
           <view class="sheet-body-inner">
-          <view v-for="calc in calculators" :key="calc.id" class="calc-link-row" @tap="goSplit(calc)">
+          <view v-for="calc in sortedCalculators" :key="calc.id" class="calc-link-row" @tap="goSplit(calc)">
             <text class="calc-icon">{{ calc.avatar || "📒" }}</text>
             <view class="calc-copy">
-              <text class="calc-name">{{ calc.name }}</text>
+              <view class="member-name-line">
+                <text class="calc-name">{{ calc.name }}</text>
+                <text v-if="stats.defaultCalculatorId && String(stats.defaultCalculatorId) === String(calc.id)" class="default-tag">账本默认</text>
+              </view>
               <text class="calc-desc">{{ calc.description || "点击带入金额去分账" }}</text>
             </view>
             <text class="calc-arrow">分账 ›</text>
@@ -235,7 +327,16 @@ import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getCategoryVisual } from "@/utils/icons.js";
-import { buildSplitPrefill, formatCompactMoney, formatMoney, savePendingSplitTransfer } from "@/utils/ledger.js";
+import {
+  buildSplitPrefill,
+  formatCompactMoney,
+  formatMoney,
+  resolveActiveLedgerBook,
+  savePendingSplitTransfer,
+  selectMonthlySettlementEntries,
+  setActiveLedgerBookId,
+  sortCalculatorsForBook,
+} from "@/utils/ledger.js";
 
 const statusBarHeight = ref(20);
 const activeDomain = ref("ledger");
@@ -245,7 +346,18 @@ const month = ref(dayjs().month() + 1);
 const rankType = ref("EXPENSE");
 const selectedTrendIdx = ref(-1);
 
+const books = ref([]);
+const activeBookId = ref(null);
+const bookModalVisible = ref(false);
+const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value));
+const isPersonalBook = computed(() => !currentBook.value || currentBook.value.personal !== false);
+
 const stats = ref({
+  bookId: null,
+  bookName: "个人账本",
+  personal: true,
+  defaultCalculatorId: null,
+  defaultCalculatorName: null,
   periodType: "MONTH",
   totalExpense: 0,
   totalIncome: 0,
@@ -256,6 +368,7 @@ const stats = ref({
   expenseChangePercent: 0,
   expenseCategories: [],
   incomeCategories: [],
+  memberStats: [],
   trend: [],
   topExpenses: [],
 });
@@ -264,11 +377,17 @@ const insight = ref(null);
 const insightLoading = ref(false);
 const calculators = ref([]);
 const splitModalVisible = ref(false);
-const targetEntry = ref(null);
+const targetEntries = ref([]);
 
 const palette = ["#ff6b9d", "#5b9bd5", "#4cc9a0", "#f6ad55", "#9f7aea", "#f56565", "#38b2ac"];
+const memberBgPalette = ["#e8f6f3", "#fff0f6", "#eef5ff", "#fff6e8", "#f3efff"];
 const barColor = (idx) => palette[idx % palette.length];
+const memberAvatarBg = (idx) => memberBgPalette[idx % memberBgPalette.length];
 const catVisual = (key) => getCategoryVisual(key);
+
+const sortedCalculators = computed(() =>
+  sortCalculatorsForBook(calculators.value, stats.value.defaultCalculatorId)
+);
 
 const activeCategories = computed(() =>
   rankType.value === "INCOME" ? stats.value.incomeCategories || [] : stats.value.expenseCategories || []
@@ -292,9 +411,36 @@ const barHeightPercent = (amount) => {
   return Math.max(6, Math.round((Number(amount) / max) * 100));
 };
 
+const loadBooks = async () => {
+  try {
+    const list = await api.ledger.books();
+    books.value = Array.isArray(list) ? list : [];
+    const resolved = resolveActiveLedgerBook(books.value);
+    if (resolved) {
+      activeBookId.value = resolved.id;
+      setActiveLedgerBookId(resolved.id);
+    }
+  } catch (_) {}
+};
+
+const switchStatsBook = async (book) => {
+  if (!book) return;
+  activeBookId.value = book.id;
+  setActiveLedgerBookId(book.id);
+  bookModalVisible.value = false;
+  insight.value = null;
+  await loadStatistics();
+};
+
+const openBookMembers = () => {
+  if (!currentBook.value?.id) return;
+  uni.navigateTo({ url: `/pages/ledgerMembers/index?bookId=${currentBook.value.id}` });
+};
+
 const loadStatistics = async () => {
   try {
     const params = { year: year.value };
+    if (activeBookId.value != null) params.bookId = activeBookId.value;
     if (periodType.value === "MONTH") params.month = month.value;
     const data = await api.ledger.statistics(params);
     stats.value = data || stats.value;
@@ -326,6 +472,7 @@ const generateAiInsight = async () => {
   insightLoading.value = true;
   try {
     const payload = { year: year.value };
+    if (activeBookId.value != null) payload.bookId = activeBookId.value;
     if (periodType.value === "MONTH") payload.month = month.value;
     insight.value = await api.ai.ledgerInsight(payload);
   } catch (_) {
@@ -350,7 +497,7 @@ const openFullSplitStatistics = () => {
 };
 
 const openSplitPicker = async (entry) => {
-  targetEntry.value = entry;
+  targetEntries.value = Array.isArray(entry) ? entry : [entry];
   await loadCalculators();
   if (!calculators.value.length) {
     uni.showToast({ title: "请先创建一个分账计算器", icon: "none" });
@@ -359,9 +506,38 @@ const openSplitPicker = async (entry) => {
   splitModalVisible.value = true;
 };
 
+const openMonthlySettlementFromStats = async () => {
+  if (!activeBookId.value) return;
+  try {
+    const [monthData] = await Promise.all([
+      api.ledger.getMonth({ bookId: activeBookId.value, year: year.value, month: month.value }),
+      loadCalculators(),
+    ]);
+    const unlinked = selectMonthlySettlementEntries(monthData?.entries || [], true);
+    const chosen = unlinked.entries.length ? unlinked : selectMonthlySettlementEntries(monthData?.entries || [], false);
+    if (!chosen.entries.length) {
+      uni.showToast({ title: "本月暂无可结算支出", icon: "none" });
+      return;
+    }
+    targetEntries.value = chosen.entries;
+    const defaultCalc = stats.value.defaultCalculatorId
+      ? calculators.value.find((c) => String(c.id) === String(stats.value.defaultCalculatorId))
+      : null;
+    if (defaultCalc) {
+      goSplit(defaultCalc);
+      return;
+    }
+    if (!calculators.value.length) {
+      uni.showToast({ title: "请先创建一个分账计算器", icon: "none" });
+      return;
+    }
+    splitModalVisible.value = true;
+  } catch (_) {}
+};
+
 const goSplit = (calc) => {
-  if (!targetEntry.value) return;
-  savePendingSplitTransfer(buildSplitPrefill([targetEntry.value], calc));
+  if (!targetEntries.value.length) return;
+  savePendingSplitTransfer(buildSplitPrefill(targetEntries.value, calc));
   splitModalVisible.value = false;
   uni.navigateTo({ url: `/pages/calculator/index?id=${calc.id}&fromLedger=1` });
 };
@@ -373,8 +549,13 @@ onMounted(() => {
   });
 });
 
-onShow(() => {
-  loadStatistics();
+onShow(async () => {
+  const prevBookId = activeBookId.value;
+  await loadBooks();
+  if (String(prevBookId) !== String(activeBookId.value)) {
+    insight.value = null;
+  }
+  await loadStatistics();
   if (activeDomain.value === "split") loadCalculators();
 });
 </script>
@@ -687,5 +868,110 @@ onShow(() => {
 .ai-disclaimer-text {
   font-size: 22rpx;
   color: #7a93aa;
+}
+
+.book-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18rpx;
+  gap: 12rpx;
+}
+.book-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 4rpx 14rpx rgba(90, 124, 154, 0.08);
+  max-width: 72%;
+}
+.book-pill-icon { font-size: 30rpx; line-height: 1; }
+.book-pill-name {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #334e68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-pill-badge {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #e6f5f2;
+  color: #2f7d76;
+  font-size: 19rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.book-pill-caret { font-size: 24rpx; color: #5a7c9a; flex-shrink: 0; }
+.book-manage-btn {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #ff6b9d;
+  flex-shrink: 0;
+}
+
+.member-compare-card {
+  border: 2rpx solid rgba(78, 133, 135, 0.22);
+}
+.settle-shortcut {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #ff6b9d;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 107, 157, 0.12);
+}
+.member-stat-avatar {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  font-weight: 800;
+  color: #367275;
+  flex-shrink: 0;
+}
+.member-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-wrap: wrap;
+}
+.member-role-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #edf6f3;
+  color: #3f7678;
+  font-size: 19rpx;
+  font-weight: 600;
+}
+.member-role-tag.former {
+  background: #f1f5f9;
+  color: #829ab1;
+}
+.member-income-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #1f9d6b;
+}
+.default-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #e6f5f2;
+  color: #2f7d76;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.book-row-active {
+  background: #fff5f9;
+  padding-left: 16rpx;
+  padding-right: 16rpx;
+  border-radius: 18rpx;
 }
 </style>

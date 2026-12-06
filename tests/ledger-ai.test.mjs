@@ -8,6 +8,10 @@ import {
   buildSplitPrefill,
   groupEntriesByDate,
   formatCompactMoney,
+  resolveActiveLedgerBook,
+  selectMonthlySettlementEntries,
+  sortCalculatorsForBook,
+  LEDGER_BOOK_ICONS,
 } from "../src/utils/ledger.js";
 import { getSvgIconDataUri, getCategoryVisual } from "../src/utils/icons.js";
 
@@ -225,4 +229,155 @@ test("AI 生成的分账配置应用到编辑器后可直接通过表单校验�
   assert.equal(page.form.value.name, "AI 聚餐分账");
   assert.equal(page.wizardStep.value, 2);
   assert.equal(page.validate(), "");
+});
+
+test("多账本解析、默认计算器置顶与月度结算支出筛选", () => {
+  const books = [
+    { id: 1, name: "个人账本", personal: true },
+    { id: 2, name: "两人小家", personal: false, defaultCalculatorId: 10 },
+  ];
+  assert.equal(resolveActiveLedgerBook(books, 2).id, 2);
+  assert.equal(resolveActiveLedgerBook(books, 999).id, 1);
+
+  const sorted = sortCalculatorsForBook([{ id: 3 }, { id: 10 }, { id: 5 }], 10);
+  assert.deepEqual(sorted.map((c) => c.id), [10, 3, 5]);
+
+  const monthEntries = [
+    { id: 1, type: "EXPENSE", amount: 200, linkedBillId: null },
+    { id: 2, type: "EXPENSE", amount: 150.5, linkedBillId: 88 },
+    { id: 3, type: "INCOME", amount: 500, linkedBillId: null },
+  ];
+  const unlinked = selectMonthlySettlementEntries(monthEntries, true);
+  assert.equal(unlinked.entries.length, 1);
+  assert.equal(unlinked.totalAmount, 200);
+  assert.equal(unlinked.unlinkedCount, 1);
+  assert.equal(unlinked.totalExpenseCount, 2);
+
+  const allExp = selectMonthlySettlementEntries(monthEntries, false);
+  assert.equal(allExp.entries.length, 2);
+  assert.equal(allExp.totalAmount, 350.5);
+});
+
+test("共享账本邀请页默认只预览，确认后设置称呼并写入激活账本，重复点击仅加入一次", async () => {
+  let accepts = 0;
+  let renamed = "";
+  let activeBook = null;
+  let switchedTab = "";
+  const source = readFileSync(new URL("../src/pages/ledgerInvite/index.vue", import.meta.url), "utf8")
+    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
+    .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "");
+  let loadFn;
+  const deps = {
+    ref,
+    onLoad: (fn) => { loadFn = fn; },
+    setActiveLedgerBookId: (id) => { activeBook = id; },
+    api: {
+      ledger: {
+        previewBookInvite: async () => ({
+          bookId: 9,
+          bookName: "两人小家",
+          bookIcon: "💑",
+          ownerName: "小李",
+          memberCount: 1,
+          alreadyJoined: false,
+        }),
+        acceptBookInvite: async () => {
+          accepts++;
+          return { bookId: 9, bookName: "两人小家" };
+        },
+      },
+      auth: {
+        me: async () => ({ displayName: "微信用户" }),
+        rename: async (name) => { renamed = name; },
+      },
+    },
+    uni: {
+      showToast() {},
+      switchTab: (opts) => { switchedTab = opts.url; },
+    },
+  };
+  const page = new Function(
+    ...Object.keys(deps),
+    `${source}; return { accept, invitation, displayName, error };`
+  )(...Object.values(deps));
+
+  loadFn({ token: "shared-book-token" });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(accepts, 0);
+  assert.equal(page.invitation.value.bookName, "两人小家");
+  // 默认微信用户会被清空，要求填写称呼后才提交
+  assert.equal(page.displayName.value, "");
+  await page.accept();
+  assert.equal(accepts, 0);
+
+  page.displayName.value = "小红";
+  await Promise.all([page.accept(), page.accept()]);
+  assert.equal(renamed, "小红");
+  assert.equal(accepts, 1);
+  assert.equal(activeBook, 9);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(switchedTab, "/pages/ledger/index");
+});
+
+test("共享账本成员页不会自动生成邀请，仅明确按钮分享携带令牌，撤销与失权后立即清理状态", async () => {
+  let issued = 0;
+  let revoked = false;
+  let denied = false;
+  const source = readFileSync(new URL("../src/pages/ledgerMembers/index.vue", import.meta.url), "utf8")
+    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
+    .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "");
+  let loadFn;
+  let shareFn;
+  const deps = {
+    ref,
+    computed,
+    onLoad: (fn) => { loadFn = fn; },
+    onShareAppMessage: (fn) => { shareFn = fn; },
+    LEDGER_BOOK_ICONS,
+    setActiveLedgerBookId() {},
+    api: {
+      ledger: {
+        bookMembers: async () => {
+          if (denied) throw new Error("账本不存在或无权访问");
+          return {
+            book: { id: 9, name: "两人小家", icon: "💑", personal: false, defaultCalculatorId: null },
+            members: [{ accountId: 1, displayName: "小李", role: "OWNER" }],
+            invitations: issued && !revoked ? [{ id: 21, expiresAt: "2099-01-01T00:00:00Z" }] : [],
+            currentRole: "OWNER",
+          };
+        },
+        createBookInvite: async () => {
+          issued++;
+          return { id: 21, token: "ledger-secret-token", expiresAt: "2099-01-01T00:00:00Z" };
+        },
+        revokeBookInvite: async () => { revoked = true; },
+      },
+      calculator: { getAll: async () => [] },
+    },
+    uni: { showToast() {}, showModal() {}, switchTab() {} },
+  };
+  const page = new Function(
+    ...Object.keys(deps),
+    `${source}; return { createInvite, revokeInvite, refresh, book, members, currentRole, link };`
+  )(...Object.values(deps));
+
+  loadFn({ bookId: "9" });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(issued, 0);
+  assert.equal(shareFn({ from: "menu" }).path, "/pages/ledger/index");
+
+  await Promise.all([page.createInvite(), page.createInvite()]);
+  assert.equal(issued, 1);
+  assert.equal(shareFn({ from: "menu" }).path, "/pages/ledger/index");
+  assert.equal(shareFn({ from: "button" }).path, "/pages/ledgerInvite/index?token=ledger-secret-token");
+
+  await page.revokeInvite(21);
+  assert.equal(page.link.value, null);
+  assert.equal(shareFn({ from: "button" }).path, "/pages/ledger/index");
+
+  denied = true;
+  await page.refresh();
+  assert.equal(page.book.value, null);
+  assert.equal(page.members.value.length, 0);
+  assert.equal(page.currentRole.value, "");
 });

@@ -2,9 +2,14 @@
   <view class="container">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
-    <!-- 胶囊对齐标题栏 -->
+    <!-- 胶囊对齐标题栏：多账本切换器 -->
     <view class="nav-header" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }">
-      <text class="nav-title">AI 记账簿</text>
+      <view class="book-switcher" @tap="openBookModal(false)">
+        <text class="book-switch-icon">{{ currentBook?.icon || "📒" }}</text>
+        <text class="nav-title">{{ currentBook?.name || "个人账本" }}</text>
+        <text v-if="!isPersonalBook && currentBook" class="book-shared-pill">共享·{{ currentBook.memberCount }}人</text>
+        <text class="iconfont icon-a-icon-down book-switch-caret"></text>
+      </view>
     </view>
 
     <!-- 年月切换与多选分账栏（全宽展示，不与右上角胶囊挤压换行） -->
@@ -20,6 +25,13 @@
         <view class="month-arrow" @tap="shiftMonth(1)">›</view>
       </view>
       <view class="top-actions">
+        <view
+          v-if="!isPersonalBook && !selectMode"
+          class="pill-btn settle-pill"
+          @tap="openMonthlySettlement"
+        >
+          月度结算
+        </view>
         <view class="pill-btn" :class="{ active: selectMode }" @tap="toggleSelectMode">
           {{ selectMode ? "完成" : "多选分账" }}
         </view>
@@ -30,7 +42,7 @@
     <view class="summary-card">
       <view class="summary-main">
         <view class="summary-col">
-          <text class="summary-label">本月支出（元）</text>
+          <text class="summary-label">{{ selectedMemberLabel ? `${selectedMemberLabel} · 本月支出（元）` : "本月支出（元）" }}</text>
           <text class="summary-expense">¥{{ formatMoney(ledger.totalExpense) }}</text>
         </view>
         <view class="summary-right">
@@ -45,10 +57,51 @@
         </view>
       </view>
       <view class="summary-footer">
-        <text class="summary-meta">共 {{ ledger.entryCount }} 笔记录 · 个人私密账本</text>
-        <text class="summary-link" @tap="openAccount">我的账号 ›</text>
+        <view class="summary-meta-wrap">
+          <view v-if="!isPersonalBook && currentBook?.members?.length" class="avatar-stack">
+            <text
+              v-for="m in currentBook.members.slice(0, 4)"
+              :key="m.accountId"
+              class="mini-avatar"
+            >{{ m.displayName ? [...m.displayName][0] : "友" }}</text>
+          </view>
+          <text class="summary-meta">
+            共 {{ ledger.entryCount }} 笔 · {{ isPersonalBook ? "个人私密账本" : `${currentBook?.memberCount || 1}人共同记账` }}
+          </text>
+        </view>
+        <text v-if="isPersonalBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
+        <text v-else class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
       </view>
     </view>
+
+    <!-- 共享账本按成员筛选（二期对账增强） -->
+    <scroll-view
+      v-if="!isPersonalBook && ledger.memberStats?.length"
+      class="member-filter-scroll"
+      scroll-x
+      :show-scrollbar="false"
+    >
+      <view class="member-filter-row">
+        <view
+          class="member-chip"
+          :class="{ active: selectedMemberId === null }"
+          @tap="selectMemberFilter(null)"
+        >
+          <text class="member-chip-name">全部成员</text>
+        </view>
+        <view
+          v-for="m in ledger.memberStats"
+          :key="m.accountId"
+          class="member-chip"
+          :class="{ active: String(selectedMemberId) === String(m.accountId) }"
+          @tap="selectMemberFilter(m.accountId)"
+        >
+          <text class="member-chip-avatar">{{ m.displayName ? [...m.displayName][0] : "友" }}</text>
+          <text class="member-chip-name">{{ isCurrentUser(m.accountId) ? `${m.displayName}(我)` : m.displayName }}</text>
+          <text class="member-chip-amt">¥{{ formatCompactMoney(m.expense) || "0" }}</text>
+        </view>
+      </view>
+    </scroll-view>
 
     <!-- 视图切换 + 筛选栏 -->
     <view class="toolbar-row">
@@ -135,51 +188,59 @@
         </view>
 
         <view class="day-list">
-          <view
-            v-for="entry in group.items"
-            :key="entry.id"
-            class="entry-row"
-            :class="{ checked: selectMode && isSelected(entry.id) }"
-            @tap="onEntryTap(entry)"
-          >
-            <view v-if="selectMode && entry.type === 'EXPENSE'" class="check-box" :class="{ on: isSelected(entry.id) }">
-              {{ isSelected(entry.id) ? "✓" : "" }}
-            </view>
-            <view class="entry-emoji" :style="{ background: catVisual(entry.categoryKey).bg }">
-              <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="38" />
-            </view>
-            <view class="entry-main">
-              <view class="entry-top-line">
-                <text class="entry-title">{{ entry.title }}</text>
-                <text class="entry-amount" :class="entry.type === 'INCOME' ? 'income' : 'expense'">
-                  {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entry.amount) }}
-                </text>
-              </view>
-              <view class="entry-meta-line">
-                <view class="entry-tags">
-                  <text class="tag-cat">{{ entry.categoryName }}</text>
-                  <text class="tag-pay">{{ entry.paymentMethod }}</text>
-                  <view v-if="entry.sourceType === 'VOICE'" class="tag-ai">
-                    <AppIcon name="mic" color="#d64580" :size="20" />
-                    <text>语音</text>
-                  </view>
-                  <view v-else-if="entry.sourceType === 'TEXT'" class="tag-ai">
-                    <AppIcon name="sparkles" color="#d64580" :size="20" />
-                    <text>AI</text>
-                  </view>
-                  <text v-if="entry.linkedBillId" class="tag-split">已分账{{ entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : "" }}</text>
-                </view>
+          <uni-swipe-action>
+            <view v-for="entry in group.items" :key="entry.id" class="entry-swipe-wrap">
+              <uni-swipe-action-item
+                :right-options="canSwipeDelete(entry) ? swipeOptions : []"
+                @click="handleSwipeClick($event, entry)"
+              >
                 <view
-                  v-if="!selectMode && entry.type === 'EXPENSE'"
-                  class="quick-split-btn"
-                  @tap.stop="openSplitPicker([entry])"
+                  class="entry-row"
+                  :class="{ checked: selectMode && isSelected(entry.id) }"
+                  @tap="onEntryTap(entry)"
                 >
-                  去分账
+                  <view v-if="selectMode && entry.type === 'EXPENSE'" class="check-box" :class="{ on: isSelected(entry.id) }">
+                    {{ isSelected(entry.id) ? "✓" : "" }}
+                  </view>
+                  <view class="entry-emoji" :style="{ background: catVisual(entry.categoryKey).bg }">
+                    <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="38" />
+                  </view>
+                  <view class="entry-main">
+                    <view class="entry-top-line">
+                      <text class="entry-title">{{ entry.title }}</text>
+                      <text class="entry-amount" :class="entry.type === 'INCOME' ? 'income' : 'expense'">
+                        {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entry.amount) }}
+                      </text>
+                    </view>
+                    <view class="entry-meta-line">
+                      <view class="entry-tags">
+                        <text v-if="!isPersonalBook && entry.recorderName" class="tag-recorder">{{ entry.recorderName }}</text>
+                        <text class="tag-cat">{{ entry.categoryName }}</text>
+                        <text class="tag-pay">{{ entry.paymentMethod }}</text>
+                        <view v-if="entry.sourceType === 'VOICE'" class="tag-ai">
+                          <AppIcon name="mic" color="#d64580" :size="20" />
+                          <text>语音</text>
+                        </view>
+                        <view v-else-if="entry.sourceType === 'TEXT'" class="tag-ai">
+                          <AppIcon name="sparkles" color="#d64580" :size="20" />
+                          <text>AI</text>
+                        </view>
+                        <text v-if="entry.linkedBillId" class="tag-split">已分账{{ entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : "" }}</text>
+                      </view>
+                      <view
+                        v-if="!selectMode && entry.type === 'EXPENSE'"
+                        class="quick-split-btn"
+                        @tap.stop="openSplitPicker([entry])"
+                      >
+                        去分账
+                      </view>
+                    </view>
+                    <text v-if="entry.note" class="entry-note">{{ entry.note }}</text>
+                  </view>
                 </view>
-              </view>
-              <text v-if="entry.note" class="entry-note">{{ entry.note }}</text>
+              </uni-swipe-action-item>
             </view>
-          </view>
+          </uni-swipe-action>
         </view>
       </view>
     </view>
@@ -274,6 +335,29 @@
           <text class="transcript-text">{{ draftTranscript }}</text>
         </view>
 
+        <!-- 防记错账本提示条 -->
+        <view class="target-book-bar" :class="{ shared: draftTargetBook && !draftTargetBook.personal }">
+          <view class="target-book-main">
+            <text class="target-book-label">将记入：</text>
+            <text class="target-book-name">{{ draftTargetBook?.icon || "📒" }} {{ draftTargetBook?.name || "个人账本" }}</text>
+            <text class="target-book-tag">{{ draftTargetBook?.personal ? "私密" : "共享" }}</text>
+          </view>
+          <text v-if="books.length > 1" class="target-book-switch" @tap="draftBookPickerOpen = !draftBookPickerOpen">
+            {{ draftBookPickerOpen ? "收起" : "切换账本 ▾" }}
+          </text>
+        </view>
+        <view v-if="draftBookPickerOpen && books.length > 1" class="target-book-options">
+          <view
+            v-for="b in books"
+            :key="b.id"
+            class="target-book-chip"
+            :class="{ active: String(draftTargetBookId) === String(b.id) }"
+            @tap="pickDraftTargetBook(b.id)"
+          >
+            <text>{{ b.icon }} {{ b.name }}</text>
+          </view>
+        </view>
+
         <view class="sheet-body-wrap">
           <scroll-view class="sheet-body-scroll" scroll-y>
             <view class="sheet-body-inner">
@@ -355,7 +439,7 @@
         <view class="sheet-footer">
           <button class="sheet-btn secondary" @tap="closeDraftModal">取消</button>
           <button class="sheet-btn primary" :loading="savingDrafts" :disabled="!drafts.length || savingDrafts" @tap="confirmSaveDrafts">
-            确认记入账本（{{ drafts.length }}笔）
+            记入「{{ draftTargetBook?.name || "账本" }}」（{{ drafts.length }}笔）
           </button>
         </view>
       </view>
@@ -365,29 +449,56 @@
     <view v-if="manualModalVisible" class="modal-mask" @tap="closeManualModal">
       <view class="modal-sheet tall-sheet" @tap.stop>
         <view class="sheet-header">
-          <text class="sheet-title">{{ editingEntryId ? "编辑记账记录" : "手动记一笔" }}</text>
+          <text class="sheet-title">{{ editingEntryId ? (editingReadOnly ? "查看记账记录" : "编辑记账记录") : "手动记一笔" }}</text>
           <text class="sheet-close" @tap="closeManualModal">✕</text>
+        </view>
+
+        <!-- 新增时显示目标账本防记错条；编辑他人记录时显示只读提示 -->
+        <view v-if="!editingEntryId" class="target-book-bar" :class="{ shared: manualTargetBook && !manualTargetBook.personal }">
+          <view class="target-book-main">
+            <text class="target-book-label">将记入：</text>
+            <text class="target-book-name">{{ manualTargetBook?.icon || "📒" }} {{ manualTargetBook?.name || "个人账本" }}</text>
+            <text class="target-book-tag">{{ manualTargetBook?.personal ? "私密" : "共享" }}</text>
+          </view>
+          <text v-if="books.length > 1" class="target-book-switch" @tap="manualBookPickerOpen = !manualBookPickerOpen">
+            {{ manualBookPickerOpen ? "收起" : "切换账本 ▾" }}
+          </text>
+        </view>
+        <view v-if="!editingEntryId && manualBookPickerOpen && books.length > 1" class="target-book-options">
+          <view
+            v-for="b in books"
+            :key="b.id"
+            class="target-book-chip"
+            :class="{ active: String(manualTargetBookId) === String(b.id) }"
+            @tap="pickManualTargetBook(b.id)"
+          >
+            <text>{{ b.icon }} {{ b.name }}</text>
+          </view>
+        </view>
+        <view v-if="editingEntryId && editingReadOnly" class="readonly-banner">
+          <AppIcon name="lock" color="#5a7c9a" :size="26" />
+          <text>该笔记录由「{{ editingEntryObj?.recorderName || "同伴" }}」记入，仅记账人本人或账本创建者可修改或删除</text>
         </view>
 
         <view class="sheet-body-wrap">
           <scroll-view class="sheet-body-scroll" scroll-y>
-            <view class="sheet-body-inner">
+            <view class="sheet-body-inner" :class="{ 'is-readonly': editingReadOnly }">
             <view class="manual-type-tabs">
             <view
               class="manual-type-tab"
               :class="{ active: manualForm.type === 'EXPENSE' }"
-              @tap="switchManualType('EXPENSE')"
+              @tap="!editingReadOnly && switchManualType('EXPENSE')"
             >支出</view>
             <view
               class="manual-type-tab income"
               :class="{ active: manualForm.type === 'INCOME' }"
-              @tap="switchManualType('INCOME')"
+              @tap="!editingReadOnly && switchManualType('INCOME')"
             >收入</view>
           </view>
 
           <view class="manual-amount-card">
             <text class="manual-currency">¥</text>
-            <input v-model="manualForm.amount" type="digit" class="manual-amount-input" placeholder="0.00" />
+            <input v-model="manualForm.amount" :disabled="editingReadOnly" type="digit" class="manual-amount-input" placeholder="0.00" />
           </view>
 
           <text class="section-label">选择分类</text>
@@ -397,7 +508,7 @@
               :key="cat.key"
               class="cat-tile"
               :class="{ active: manualForm.categoryKey === cat.key }"
-              @tap="selectManualCategory(cat)"
+              @tap="!editingReadOnly && selectManualCategory(cat)"
             >
               <view class="cat-icon-badge" :style="{ background: catVisual(cat.key).bg }">
                 <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="36" />
@@ -408,14 +519,14 @@
 
           <view class="form-row">
             <text class="form-row-label">事项标题</text>
-            <input v-model="manualForm.title" class="form-row-input" placeholder="例如：午饭、打车、交电费" />
+            <input v-model="manualForm.title" :disabled="editingReadOnly" class="form-row-input" placeholder="例如：午饭、打车、交电费" />
           </view>
           <view class="form-row">
             <text class="form-row-label">记账日期</text>
-            <picker mode="date" :value="manualForm.entryDate" @change="(e) => (manualForm.entryDate = e.detail.value)">
+            <picker mode="date" :disabled="editingReadOnly" :value="manualForm.entryDate" @change="(e) => (manualForm.entryDate = e.detail.value)">
               <view class="form-row-picker">
                 <text>{{ manualForm.entryDate }}</text>
-                <text class="iconfont icon-a-icon-down picker-caret"></text>
+                <text v-if="!editingReadOnly" class="iconfont icon-a-icon-down picker-caret"></text>
               </view>
             </picker>
           </view>
@@ -427,27 +538,229 @@
                 :key="pm"
                 class="pay-chip"
                 :class="{ active: manualForm.paymentMethod === pm }"
-                @tap="manualForm.paymentMethod = pm"
+                @tap="!editingReadOnly && (manualForm.paymentMethod = pm)"
               >{{ pm }}</text>
             </view>
           </view>
           <view class="form-row">
             <text class="form-row-label">备注</text>
-            <input v-model="manualForm.note" class="form-row-input" placeholder="可选，记录地点或同行人" />
+            <input v-model="manualForm.note" :disabled="editingReadOnly" class="form-row-input" placeholder="可选，记录地点或同行人" />
           </view>
           </view>
           </scroll-view>
         </view>
 
         <view class="sheet-footer">
-          <button v-if="editingEntryId" class="sheet-btn danger" @tap="deleteEditingEntry">删除</button>
+          <button v-if="editingEntryId && !editingReadOnly" class="sheet-btn danger" @tap="deleteEditingEntry">删除</button>
           <button
             v-if="editingEntryId && manualForm.type === 'EXPENSE'"
             class="sheet-btn secondary"
             @tap="splitFromEditModal"
           >去分账</button>
-          <button class="sheet-btn primary" :loading="savingManual" :disabled="savingManual" @tap="saveManualEntry">
+          <button
+            v-if="!editingReadOnly"
+            class="sheet-btn primary"
+            :loading="savingManual"
+            :disabled="savingManual"
+            @tap="saveManualEntry"
+          >
             {{ editingEntryId ? "保存修改" : "确认记账" }}
+          </button>
+          <button v-else class="sheet-btn primary" @tap="closeManualModal">关闭</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 账本切换 & 新建共享账本弹窗 -->
+    <view v-if="bookModalVisible" class="modal-mask" @tap="closeBookModal">
+      <view class="modal-sheet tall-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="book" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">{{ createBookMode ? "新建共享账本" : "切换记账本" }}</text>
+            </view>
+            <text class="sheet-sub">
+              {{ createBookMode ? "新建后可通过微信邀请同伴一起记账与对账" : "个人私密账本与多人共享账本相互独立" }}
+            </text>
+          </view>
+          <text class="sheet-close" @tap="closeBookModal">✕</text>
+        </view>
+
+        <view class="sheet-body-wrap">
+          <scroll-view class="sheet-body-scroll" scroll-y>
+            <view class="sheet-body-inner">
+              <template v-if="!createBookMode">
+                <view
+                  v-for="b in books"
+                  :key="b.id"
+                  class="book-option"
+                  :class="{ active: currentBook && String(currentBook.id) === String(b.id) }"
+                  @tap="switchBook(b)"
+                >
+                  <text class="book-opt-icon">{{ b.icon || "📒" }}</text>
+                  <view class="book-opt-info">
+                    <view class="book-opt-top">
+                      <text class="book-opt-name">{{ b.name }}</text>
+                      <text v-if="currentBook && String(currentBook.id) === String(b.id)" class="book-cur-badge">当前</text>
+                    </view>
+                    <text class="book-opt-desc">
+                      {{ b.personal ? "仅自己可见 · 个人私密账本" : `${b.memberCount}人共记 · ${b.currentRole === "OWNER" ? "我创建的" : "受邀加入"}${b.defaultCalculatorName ? ` · 默认分账：${b.defaultCalculatorName}` : ""}` }}
+                    </text>
+                  </view>
+                  <text
+                    v-if="!b.personal"
+                    class="book-manage-link"
+                    @tap.stop="goManageBook(b.id)"
+                  >管理 ›</text>
+                </view>
+
+                <view class="book-option create-trigger" @tap="enterCreateBookMode">
+                  <view class="calc-icon-circle ai">
+                    <AppIcon name="users" color="#ff6b9d" :size="36" />
+                  </view>
+                  <view class="book-opt-info">
+                    <text class="book-opt-name">新建共享账本</text>
+                    <text class="book-opt-desc">情侣生活、合租日常、旅行出游，邀请微信好友一起记</text>
+                  </view>
+                  <text class="calc-go">新建 ›</text>
+                </view>
+
+                <view class="account-entry-row" @tap="openAccountFromModal">
+                  <text class="account-entry-text">我的账号与称呼设置</text>
+                  <text class="account-entry-arrow">前往 ›</text>
+                </view>
+              </template>
+
+              <template v-else>
+                <text class="section-label">选择账本图标</text>
+                <view class="book-icon-grid">
+                  <text
+                    v-for="ic in bookIconOptions"
+                    :key="ic"
+                    class="book-icon-chip"
+                    :class="{ active: newBookForm.icon === ic }"
+                    @tap="newBookForm.icon = ic"
+                  >{{ ic }}</text>
+                </view>
+
+                <view class="form-row">
+                  <text class="form-row-label">共享账本名称</text>
+                  <input
+                    v-model="newBookForm.name"
+                    class="form-row-input"
+                    maxlength="60"
+                    placeholder="例如：两人小家、合租日常、厦门旅行"
+                  />
+                </view>
+
+                <view class="form-row">
+                  <text class="form-row-label">默认关联分账计算器（可选，便于月底一键结算）</text>
+                  <picker
+                    mode="selector"
+                    :range="createBookCalcLabels"
+                    :value="createBookCalcIndex"
+                    @change="onCreateBookCalcPick"
+                  >
+                    <view class="form-row-picker">
+                      <text>{{ createBookCalcLabels[createBookCalcIndex] || "暂不关联" }}</text>
+                      <text class="iconfont icon-a-icon-down picker-caret"></text>
+                    </view>
+                  </picker>
+                </view>
+              </template>
+            </view>
+          </scroll-view>
+        </view>
+
+        <view v-if="createBookMode" class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="createBookMode = false">返回列表</button>
+          <button class="sheet-btn primary" :loading="creatingBook" :disabled="creatingBook" @tap="submitCreateBook">
+            创建共享账本
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 共享账本月度一键结算弹窗（二期闭环） -->
+    <view v-if="settlementModalVisible" class="modal-mask" @tap="settlementModalVisible = false">
+      <view class="modal-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <view class="sheet-title-row">
+              <AppIcon name="calculator" color="#ff6b9d" :size="34" />
+              <text class="sheet-title">月度一键结算</text>
+            </view>
+            <text class="sheet-sub">{{ year }}年{{ month }}月 · {{ currentBook?.name || "共享账本" }}</text>
+          </view>
+          <text class="sheet-close" @tap="settlementModalVisible = false">✕</text>
+        </view>
+
+        <scroll-view class="sheet-body" scroll-y>
+          <view class="sheet-body-inner">
+            <text class="section-label">结算范围</text>
+            <view class="settle-scope-tabs">
+              <view
+                class="settle-scope-tab"
+                :class="{ active: settlementOnlyUnlinked }"
+                @tap="settlementOnlyUnlinked = true"
+              >
+                <text class="scope-title">仅未分账支出</text>
+                <text class="scope-sub">{{ settlementPreviewUnlinked.unlinkedCount }}笔 · ¥{{ formatMoney(settlementPreviewUnlinked.totalAmount) }}</text>
+              </view>
+              <view
+                class="settle-scope-tab"
+                :class="{ active: !settlementOnlyUnlinked }"
+                @tap="settlementOnlyUnlinked = false"
+              >
+                <text class="scope-title">本月全部支出</text>
+                <text class="scope-sub">{{ settlementPreviewAll.totalExpenseCount }}笔 · ¥{{ formatMoney(settlementPreviewAll.totalAmount) }}</text>
+              </view>
+            </view>
+
+            <text class="section-label">目标分账计算器</text>
+            <view v-if="!sortedCalculators.length" class="empty-calc-tip">
+              <text>还没有可用的分账计算器，可以先去新建一个</text>
+            </view>
+            <view
+              v-for="calc in sortedCalculators"
+              :key="calc.id"
+              class="calc-option"
+              :class="{ 'is-picked': String(settlementCalcId) === String(calc.id) }"
+              @tap="settlementCalcId = calc.id"
+            >
+              <text class="calc-avatar">{{ calc.avatar || "📒" }}</text>
+              <view class="calc-info">
+                <view class="book-opt-top">
+                  <text class="calc-name">{{ calc.name }}</text>
+                  <text v-if="isDefaultCalculator(calc.id)" class="default-calc-badge">账本默认</text>
+                </view>
+                <text class="calc-desc">{{ calc.description || "自动填入金额并试算成员分摊" }}</text>
+              </view>
+              <text class="calc-go">{{ String(settlementCalcId) === String(calc.id) ? "✓" : "选择" }}</text>
+            </view>
+
+            <view class="calc-option ai-create" @tap="createCalculatorWithAiFromSettle">
+              <view class="calc-icon-circle ai">
+                <AppIcon name="sparkles" color="#ff6b9d" :size="36" />
+              </view>
+              <view class="calc-info">
+                <text class="calc-name">AI 口述新建分账计算器</text>
+                <text class="calc-desc">说一句话自动生成人员与分摊比例</text>
+              </view>
+              <text class="calc-go">新建 ›</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="settlementModalVisible = false">取消</button>
+          <button
+            class="sheet-btn primary"
+            :disabled="!activeSettlement.entries.length || !settlementCalcId"
+            @tap="confirmMonthlySettlement"
+          >
+            带入 ¥{{ formatMoney(activeSettlement.totalAmount) }} 去分账 →
           </button>
         </view>
       </view>
@@ -471,18 +784,21 @@
 
         <scroll-view class="sheet-body" scroll-y>
           <view class="sheet-body-inner">
-          <view v-if="!calculators.length" class="empty-calc-tip">
+          <view v-if="!sortedCalculators.length" class="empty-calc-tip">
             <text>还没有分账计算器，可以直接用 AI 口述新建一个！</text>
           </view>
           <view
-            v-for="calc in calculators"
+            v-for="calc in sortedCalculators"
             :key="calc.id"
             class="calc-option"
             @tap="goSplitWithCalculator(calc)"
           >
             <text class="calc-avatar">{{ calc.avatar || "📒" }}</text>
             <view class="calc-info">
-              <text class="calc-name">{{ calc.name }}</text>
+              <view class="book-opt-top">
+                <text class="calc-name">{{ calc.name }}</text>
+                <text v-if="isDefaultCalculator(calc.id)" class="default-calc-badge">账本默认</text>
+              </view>
               <text class="calc-desc">{{ calc.description || "点击自动填入金额并试算分摊" }}</text>
             </view>
             <text class="calc-go">分账 ›</text>
@@ -507,7 +823,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
@@ -517,6 +833,7 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
   DEFAULT_PAYMENT_METHODS,
+  LEDGER_BOOK_ICONS,
   buildCalendarGrid,
   buildSplitPrefill,
   formatCompactMoney,
@@ -524,7 +841,11 @@ import {
   formatMoney,
   groupEntriesByDate,
   pad2,
+  resolveActiveLedgerBook,
   savePendingSplitTransfer,
+  selectMonthlySettlementEntries,
+  setActiveLedgerBookId,
+  sortCalculatorsForBook,
 } from "@/utils/ledger.js";
 import { createVoiceRecorder } from "@/utils/voiceRecorder.js";
 
@@ -538,16 +859,41 @@ const month = ref(dayjs().month() + 1);
 const viewMode = ref("list");
 const filterType = ref("");
 const selectedDate = ref("");
+const selectedMemberId = ref(null);
 const loaded = ref(false);
 const loadError = ref("");
 
+// 当前账号与多账本状态
+const currentAccount = ref(null);
+const books = ref([]);
+const activeBookId = ref(null);
+const bookIconOptions = LEDGER_BOOK_ICONS;
+
+const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value));
+const isPersonalBook = computed(() => !currentBook.value || currentBook.value.personal !== false);
+
 const ledger = ref({
+  bookId: null,
+  bookName: "个人账本",
+  personal: true,
+  currentRole: "OWNER",
+  defaultCalculatorId: null,
+  defaultCalculatorName: null,
   totalExpense: 0,
   totalIncome: 0,
   balance: 0,
   entryCount: 0,
   dailySummaries: [],
+  memberStats: [],
   entries: [],
+});
+
+const selectedMemberLabel = computed(() => {
+  if (selectedMemberId.value === null) return "";
+  const hit = (ledger.value.memberStats || []).find(
+    (m) => String(m.accountId) === String(selectedMemberId.value)
+  );
+  return hit ? hit.displayName : "";
 });
 
 const expenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES]);
@@ -567,6 +913,12 @@ const calendarCells = computed(() =>
 );
 const groupedEntries = computed(() => groupEntriesByDate(ledger.value.entries, todayISO));
 
+// 账本切换 & 新建共享账本弹窗
+const bookModalVisible = ref(false);
+const createBookMode = ref(false);
+const creatingBook = ref(false);
+const newBookForm = ref({ name: "", icon: "💑", defaultCalculatorId: null });
+
 // 输入与语音录音状态
 const inputMode = ref("voice");
 const aiTextInput = ref("");
@@ -574,13 +926,19 @@ const isRecording = ref(false);
 const recordSeconds = ref(0);
 let recorder = null;
 
-// AI 草稿确认弹窗状态
+// AI 草稿确认弹窗状态（含防记错目标账本）
 const draftModalVisible = ref(false);
 const draftTranscript = ref("");
 const draftSummary = ref("");
 const drafts = ref([]);
 const activeDraftCatIdx = ref(-1);
 const savingDrafts = ref(false);
+const draftTargetBookId = ref(null);
+const draftBookPickerOpen = ref(false);
+
+const draftTargetBook = computed(() =>
+  resolveActiveLedgerBook(books.value, draftTargetBookId.value ?? activeBookId.value)
+);
 
 // 手动记账 / 编辑弹窗
 const manualModalVisible = ref(false);
@@ -588,13 +946,58 @@ const editingEntryId = ref(null);
 const editingEntryObj = ref(null);
 const savingManual = ref(false);
 const manualForm = ref(emptyManualForm());
+const manualTargetBookId = ref(null);
+const manualBookPickerOpen = ref(false);
 
-// 多选与去分账联动
+const manualTargetBook = computed(() =>
+  resolveActiveLedgerBook(books.value, manualTargetBookId.value ?? activeBookId.value)
+);
+const editingReadOnly = computed(() =>
+  Boolean(editingEntryId.value && editingEntryObj.value && editingEntryObj.value.canEdit === false)
+);
+
+// 多选、去分账与月度一键结算
 const selectMode = ref(false);
 const selectedIds = ref([]);
 const splitModalVisible = ref(false);
 const pendingSplitEntries = ref([]);
 const calculators = ref([]);
+
+const settlementModalVisible = ref(false);
+const settlementOnlyUnlinked = ref(true);
+const settlementMonthEntries = ref([]);
+const settlementCalcId = ref(null);
+
+const sortedCalculators = computed(() =>
+  sortCalculatorsForBook(calculators.value, currentBook.value?.defaultCalculatorId)
+);
+
+const isDefaultCalculator = (calcId) =>
+  currentBook.value?.defaultCalculatorId != null
+  && String(currentBook.value.defaultCalculatorId) === String(calcId);
+
+const createBookCalcLabels = computed(() => [
+  "暂不关联（结算时手动选择）",
+  ...calculators.value.map((c) => `${c.avatar || "📒"} ${c.name}`),
+]);
+
+const createBookCalcIndex = computed(() => {
+  if (!newBookForm.value.defaultCalculatorId) return 0;
+  const idx = calculators.value.findIndex(
+    (c) => String(c.id) === String(newBookForm.value.defaultCalculatorId)
+  );
+  return idx >= 0 ? idx + 1 : 0;
+});
+
+const settlementPreviewUnlinked = computed(() =>
+  selectMonthlySettlementEntries(settlementMonthEntries.value, true)
+);
+const settlementPreviewAll = computed(() =>
+  selectMonthlySettlementEntries(settlementMonthEntries.value, false)
+);
+const activeSettlement = computed(() =>
+  settlementOnlyUnlinked.value ? settlementPreviewUnlinked.value : settlementPreviewAll.value
+);
 
 const selectedTotalAmount = computed(() => {
   const idSet = new Set(selectedIds.value);
@@ -636,7 +1039,31 @@ function paymentIndex(method) {
   return idx >= 0 ? idx : 0;
 }
 
-const openAccount = () => uni.navigateTo({ url: "/pages/account/index" });
+const isCurrentUser = (accountId) =>
+  currentAccount.value?.id != null && String(currentAccount.value.id) === String(accountId);
+
+const openBookMembers = () => {
+  if (!currentBook.value?.id) return;
+  uni.navigateTo({ url: `/pages/ledgerMembers/index?bookId=${currentBook.value.id}` });
+};
+
+const goManageBook = (bookId) => {
+  bookModalVisible.value = false;
+  uni.navigateTo({ url: `/pages/ledgerMembers/index?bookId=${bookId}` });
+};
+
+const openAccountFromModal = () => {
+  bookModalVisible.value = false;
+  uni.navigateTo({ url: "/pages/account/index" });
+};
+
+const loadCalculatorsSilent = async () => {
+  try {
+    calculators.value = (await api.calculator.getAll()) || [];
+  } catch (_) {
+    calculators.value = [];
+  }
+};
 
 const loadCategories = async () => {
   try {
@@ -649,11 +1076,31 @@ const loadCategories = async () => {
   }
 };
 
+const loadBooks = async () => {
+  try {
+    const [list, me] = await Promise.all([
+      api.ledger.books(),
+      currentAccount.value ? Promise.resolve(currentAccount.value) : api.auth.me().catch(() => null),
+    ]);
+    if (me) currentAccount.value = me;
+    books.value = Array.isArray(list) ? list : [];
+    const resolved = resolveActiveLedgerBook(books.value);
+    if (resolved) {
+      activeBookId.value = resolved.id;
+      setActiveLedgerBookId(resolved.id);
+    }
+  } catch (_) {
+    // 兼容模式：即使拉取账本列表失败，仍按默认个人账本请求流水
+  }
+};
+
 const loadMonthData = async () => {
   try {
     const params = { year: year.value, month: month.value };
+    if (activeBookId.value != null) params.bookId = activeBookId.value;
     if (selectedDate.value) params.date = selectedDate.value;
     if (filterType.value) params.type = filterType.value;
+    if (selectedMemberId.value != null && !isPersonalBook.value) params.memberId = selectedMemberId.value;
     const data = await api.ledger.getMonth(params);
     ledger.value = data || {
       totalExpense: 0,
@@ -661,6 +1108,7 @@ const loadMonthData = async () => {
       balance: 0,
       entryCount: 0,
       dailySummaries: [],
+      memberStats: [],
       entries: [],
     };
     loadError.value = "";
@@ -669,6 +1117,87 @@ const loadMonthData = async () => {
     loadError.value = err?.message || "加载账本失败";
     loaded.value = true;
   }
+};
+
+const openBookModal = async (startCreate = false) => {
+  createBookMode.value = Boolean(startCreate);
+  newBookForm.value = { name: "", icon: "💑", defaultCalculatorId: null };
+  bookModalVisible.value = true;
+  if (startCreate) {
+    await loadCalculatorsSilent();
+  }
+};
+
+const enterCreateBookMode = async () => {
+  newBookForm.value = { name: "", icon: "💑", defaultCalculatorId: null };
+  createBookMode.value = true;
+  await loadCalculatorsSilent();
+};
+
+const closeBookModal = () => {
+  bookModalVisible.value = false;
+  createBookMode.value = false;
+};
+
+const onCreateBookCalcPick = (e) => {
+  const idx = Number(e.detail.value || 0);
+  newBookForm.value.defaultCalculatorId = idx <= 0 ? null : (calculators.value[idx - 1]?.id || null);
+};
+
+const switchBook = async (book) => {
+  if (!book) return;
+  activeBookId.value = book.id;
+  setActiveLedgerBookId(book.id);
+  selectedDate.value = "";
+  selectedMemberId.value = null;
+  selectMode.value = false;
+  selectedIds.value = [];
+  bookModalVisible.value = false;
+  await loadMonthData();
+};
+
+const submitCreateBook = async () => {
+  if (creatingBook.value) return;
+  const name = newBookForm.value.name.trim();
+  if (!name) {
+    uni.showToast({ title: "请填写共享账本名称", icon: "none" });
+    return;
+  }
+  creatingBook.value = true;
+  try {
+    const payload = { name, icon: newBookForm.value.icon || "💑" };
+    if (newBookForm.value.defaultCalculatorId) {
+      payload.defaultCalculatorId = newBookForm.value.defaultCalculatorId;
+    }
+    const created = await api.ledger.createBook(payload);
+    closeBookModal();
+    activeBookId.value = created.id;
+    setActiveLedgerBookId(created.id);
+    selectedMemberId.value = null;
+    selectedDate.value = "";
+    await loadBooks();
+    await loadMonthData();
+    uni.showModal({
+      title: "共享账本已创建",
+      content: `已切换到「${created.name}」，现在去生成微信邀请卡片发给同伴吗？`,
+      confirmText: "去邀请",
+      cancelText: "稍后",
+      success: (res) => {
+        if (res.confirm) {
+          uni.navigateTo({ url: `/pages/ledgerMembers/index?bookId=${created.id}` });
+        }
+      },
+    });
+  } catch (_) {
+  } finally {
+    creatingBook.value = false;
+  }
+};
+
+const selectMemberFilter = (accountId) => {
+  selectedMemberId.value = String(selectedMemberId.value) === String(accountId) ? null : accountId;
+  selectedIds.value = [];
+  loadMonthData();
 };
 
 const shiftMonth = (delta) => {
@@ -743,7 +1272,19 @@ const presentParseResult = (result) => {
     amount: String(Number(item.amount || 0).toFixed(2)),
   }));
   activeDraftCatIdx.value = -1;
+  draftTargetBookId.value = activeBookId.value;
+  draftBookPickerOpen.value = false;
   draftModalVisible.value = true;
+};
+
+const pickDraftTargetBook = (bookId) => {
+  draftTargetBookId.value = bookId;
+  draftBookPickerOpen.value = false;
+};
+
+const pickManualTargetBook = (bookId) => {
+  manualTargetBookId.value = bookId;
+  manualBookPickerOpen.value = false;
 };
 
 const submitTextAiParse = async () => {
@@ -793,6 +1334,7 @@ const removeDraft = (idx) => {
 const closeDraftModal = () => {
   draftModalVisible.value = false;
   activeDraftCatIdx.value = -1;
+  draftBookPickerOpen.value = false;
 };
 
 const confirmSaveDrafts = async () => {
@@ -818,11 +1360,18 @@ const confirmSaveDrafts = async () => {
       rawInput: item.rawInput || draftTranscript.value,
     });
   }
+  const targetId = draftTargetBookId.value ?? activeBookId.value;
   savingDrafts.value = true;
   try {
-    await api.ledger.createBatch(payload);
+    await api.ledger.createBatch(payload, targetId);
     draftModalVisible.value = false;
-    // 自动切到第一笔的年月便于立刻看到刚记的账
+    draftBookPickerOpen.value = false;
+    // 如果临时切换了目标账本，同步切过去便于立刻看到入账记录
+    if (targetId != null && String(targetId) !== String(activeBookId.value)) {
+      activeBookId.value = targetId;
+      setActiveLedgerBookId(targetId);
+      selectedMemberId.value = null;
+    }
     const firstDate = String(payload[0].entryDate || "").split("-").map(Number);
     if (firstDate.length === 3 && firstDate[0] && firstDate[1]) {
       year.value = firstDate[0];
@@ -839,6 +1388,7 @@ const confirmSaveDrafts = async () => {
 
 // 手动记账与编辑
 const openManualModal = (entry = null) => {
+  manualBookPickerOpen.value = false;
   if (entry) {
     editingEntryId.value = entry.id;
     editingEntryObj.value = entry;
@@ -857,6 +1407,7 @@ const openManualModal = (entry = null) => {
   } else {
     editingEntryId.value = null;
     editingEntryObj.value = null;
+    manualTargetBookId.value = activeBookId.value;
     const defaultDate = selectedDate.value || (
       year.value === dayjs().year() && month.value === dayjs().month() + 1
         ? todayISO
@@ -871,6 +1422,7 @@ const closeManualModal = () => {
   manualModalVisible.value = false;
   editingEntryId.value = null;
   editingEntryObj.value = null;
+  manualBookPickerOpen.value = false;
 };
 
 const switchManualType = (nextType) => {
@@ -887,7 +1439,7 @@ const selectManualCategory = (cat) => {
 };
 
 const saveManualEntry = async () => {
-  if (savingManual.value) return;
+  if (savingManual.value || editingReadOnly.value) return;
   const amount = Number(manualForm.value.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
     uni.showToast({ title: "请输入大于 0 的金额", icon: "none" });
@@ -905,13 +1457,19 @@ const saveManualEntry = async () => {
     paymentMethod: manualForm.value.paymentMethod || "微信支付",
     sourceType: manualForm.value.sourceType || "MANUAL",
   };
+  const targetId = manualTargetBookId.value ?? activeBookId.value;
   savingManual.value = true;
   try {
     if (editingEntryId.value) {
       await api.ledger.update(editingEntryId.value, payload);
       uni.showToast({ title: "已更新", icon: "success" });
     } else {
-      await api.ledger.createBatch([payload]);
+      await api.ledger.createBatch([payload], targetId);
+      if (targetId != null && String(targetId) !== String(activeBookId.value)) {
+        activeBookId.value = targetId;
+        setActiveLedgerBookId(targetId);
+        selectedMemberId.value = null;
+      }
       uni.showToast({ title: "记账成功", icon: "success" });
     }
     closeManualModal();
@@ -922,8 +1480,41 @@ const saveManualEntry = async () => {
   }
 };
 
+// 左滑删除选项（与分账账单列表保持一致）
+const swipeOptions = ref([
+  {
+    text: "删除",
+    style: {
+      backgroundColor: "#ff6b9d",
+      color: "#fff",
+      fontSize: "28rpx",
+      padding: "0 30rpx",
+    },
+  },
+]);
+
+const canSwipeDelete = (entry) => !selectMode.value && entry && entry.canEdit !== false;
+
+const handleSwipeClick = (e, entry) => {
+  if (e?.index !== 0 || !entry?.id || entry.canEdit === false) return;
+  const label = entry.title || entry.categoryName || "这条记录";
+  uni.showModal({
+    title: "确认删除",
+    content: `确定要删除「${label}（¥${formatMoney(entry.amount)}）」吗？`,
+    confirmColor: "#ff6b9d",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.delete(entry.id);
+        uni.showToast({ title: "删除成功", icon: "success" });
+        await loadMonthData();
+      } catch (_) {}
+    },
+  });
+};
+
 const deleteEditingEntry = () => {
-  if (!editingEntryId.value) return;
+  if (!editingEntryId.value || editingReadOnly.value) return;
   uni.showModal({
     title: "删除记录",
     content: "确定删除这条记账记录吗？删除后无法恢复。",
@@ -976,11 +1567,7 @@ const splitSelectedEntries = () => {
 
 const openSplitPicker = async (entries) => {
   pendingSplitEntries.value = entries;
-  try {
-    calculators.value = (await api.calculator.getAll()) || [];
-  } catch (_) {
-    calculators.value = [];
-  }
+  await loadCalculatorsSilent();
   splitModalVisible.value = true;
 };
 
@@ -995,6 +1582,47 @@ const goSplitWithCalculator = (calc) => {
 
 const createCalculatorWithAi = () => {
   splitModalVisible.value = false;
+  uni.navigateTo({ url: "/pages/calculator/edit?ai=1" });
+};
+
+// 共享账本月度一键结算（二期）
+const openMonthlySettlement = async () => {
+  if (!currentBook.value) return;
+  try {
+    const needFullMonth = Boolean(selectedDate.value || filterType.value || selectedMemberId.value != null);
+    const [monthData] = await Promise.all([
+      needFullMonth
+        ? api.ledger.getMonth({ bookId: currentBook.value.id, year: year.value, month: month.value })
+        : Promise.resolve(ledger.value),
+      loadCalculatorsSilent(),
+    ]);
+    settlementMonthEntries.value = monthData?.entries || [];
+    const preview = selectMonthlySettlementEntries(settlementMonthEntries.value, true);
+    if (preview.totalExpenseCount === 0) {
+      uni.showToast({ title: "本月暂无可结算的支出记录", icon: "none" });
+      return;
+    }
+    settlementOnlyUnlinked.value = preview.unlinkedCount > 0;
+    const defaultId = currentBook.value.defaultCalculatorId;
+    const matchedDefault = defaultId != null
+      ? calculators.value.find((c) => String(c.id) === String(defaultId))
+      : null;
+    settlementCalcId.value = matchedDefault?.id || sortedCalculators.value[0]?.id || null;
+    settlementModalVisible.value = true;
+  } catch (_) {}
+};
+
+const confirmMonthlySettlement = () => {
+  const targetCalc = calculators.value.find((c) => String(c.id) === String(settlementCalcId.value));
+  if (!targetCalc || !activeSettlement.value.entries.length) return;
+  const prefill = buildSplitPrefill(activeSettlement.value.entries, targetCalc);
+  savePendingSplitTransfer(prefill);
+  settlementModalVisible.value = false;
+  uni.navigateTo({ url: `/pages/calculator/index?id=${targetCalc.id}&fromLedger=1` });
+};
+
+const createCalculatorWithAiFromSettle = () => {
+  settlementModalVisible.value = false;
   uni.navigateTo({ url: "/pages/calculator/edit?ai=1" });
 };
 
@@ -1040,9 +1668,20 @@ onMounted(() => {
   loadCategories();
 });
 
-onShow(() => {
-  loadMonthData();
+onShow(async () => {
+  const prevBookId = activeBookId.value;
+  await loadBooks();
+  if (String(prevBookId) !== String(activeBookId.value)) {
+    selectedMemberId.value = null;
+    selectedDate.value = "";
+  }
+  await loadMonthData();
 });
+
+onShareAppMessage(() => ({
+  title: "AI 语音记账簿 · 一起轻松记账与分账",
+  path: "/pages/ledger/index",
+}));
 
 onUnmounted(() => {
   recorder?.destroy();
@@ -1279,13 +1918,22 @@ onUnmounted(() => {
 .day-exp { color: #d9486a; font-weight: 600; }
 .day-inc { color: #1f9d6b; font-weight: 600; }
 
-.day-list { display: flex; flex-direction: column; gap: 16rpx; }
+.day-list { display: flex; flex-direction: column; }
+.entry-swipe-wrap {
+  margin-bottom: 14rpx;
+  border-radius: 18rpx;
+  overflow: hidden;
+}
+.entry-swipe-wrap:last-child {
+  margin-bottom: 0;
+}
 .entry-row {
   display: flex;
   align-items: flex-start;
   gap: 16rpx;
   padding: 12rpx 8rpx;
   border-radius: 18rpx;
+  background: #ffffff;
 }
 .entry-row.checked { background: rgba(255, 107, 157, 0.08); }
 .check-box {
@@ -1853,5 +2501,324 @@ onUnmounted(() => {
   font-size: 22rpx;
   color: #7a93aa;
   line-height: 1.5;
+}
+
+/* 多账本切换与共同记账样式 */
+.book-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  max-width: 100%;
+  padding: 8rpx 20rpx 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4rpx 14rpx rgba(90, 124, 154, 0.08);
+}
+.book-switch-icon { font-size: 34rpx; line-height: 1; flex-shrink: 0; }
+.book-switcher .nav-title {
+  font-size: 32rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-shared-pill {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e6f5f2;
+  color: #2f7d76;
+  font-size: 20rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.book-switch-caret { font-size: 26rpx; color: #5a7c9a; flex-shrink: 0; }
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.settle-pill {
+  background: linear-gradient(135deg, #fff0f6 0%, #e9f7f4 100%);
+  color: #d64580;
+  border: 1rpx solid rgba(255, 107, 157, 0.35);
+}
+
+.summary-meta-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.avatar-stack { display: flex; align-items: center; }
+.mini-avatar {
+  width: 36rpx;
+  height: 36rpx;
+  line-height: 36rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #e4f3f0;
+  color: #3a7577;
+  font-size: 20rpx;
+  font-weight: 700;
+  border: 2rpx solid #fff;
+  margin-left: -8rpx;
+}
+.mini-avatar:first-child { margin-left: 0; }
+
+.member-filter-scroll {
+  width: 100%;
+  margin-bottom: 18rpx;
+  white-space: nowrap;
+}
+.member-filter-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 4rpx;
+}
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4b6884;
+  font-size: 23rpx;
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+}
+.member-chip.active {
+  background: #4e8587;
+  color: #fff;
+  border-color: #4e8587;
+}
+.member-chip-avatar {
+  width: 32rpx;
+  height: 32rpx;
+  line-height: 32rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #e6f3f0;
+  color: #3f7678;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.member-chip.active .member-chip-avatar {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+.member-chip-name { font-weight: 600; }
+.member-chip-amt { font-size: 21rpx; opacity: 0.85; }
+
+.tag-recorder {
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e8f5f3;
+  color: #367275;
+  font-weight: 600;
+}
+
+.target-book-bar {
+  flex-shrink: 0;
+  margin: 14rpx 28rpx 0;
+  padding: 14rpx 20rpx;
+  border-radius: 18rpx;
+  background: #f2f7fb;
+  border: 1rpx solid #dde9f3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12rpx;
+}
+.target-book-bar.shared {
+  background: #eef8f6;
+  border-color: #bfe4dd;
+}
+.target-book-main {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  flex: 1;
+}
+.target-book-label { font-size: 23rpx; color: #64748b; flex-shrink: 0; }
+.target-book-name {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.target-book-tag {
+  font-size: 19rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(78, 133, 135, 0.14);
+  color: #3a7577;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.target-book-switch {
+  font-size: 23rpx;
+  color: #ff6b9d;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.target-book-options {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  padding: 12rpx 28rpx 0;
+}
+.target-book-chip {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f4f7fa;
+  border: 1rpx solid #dce7f0;
+  font-size: 23rpx;
+  color: #4b6884;
+}
+.target-book-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+
+.readonly-banner {
+  flex-shrink: 0;
+  margin: 14rpx 28rpx 0;
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: #f4f8fb;
+  color: #5a7c9a;
+  font-size: 23rpx;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.is-readonly { opacity: 0.85; }
+
+.book-option {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 22rpx;
+  border-radius: 22rpx;
+  background: #f8fafc;
+  border: 2rpx solid #e6eef5;
+  margin-bottom: 16rpx;
+}
+.book-option.active {
+  background: #fff4f8;
+  border-color: #ff85ae;
+}
+.book-option.create-trigger {
+  background: linear-gradient(135deg, #fff2f7 0%, #f1f9ff 100%);
+  border: 2rpx dashed #ff9ab8;
+}
+.book-opt-icon {
+  width: 76rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  text-align: center;
+  border-radius: 20rpx;
+  background: #fff;
+  font-size: 42rpx;
+  flex-shrink: 0;
+}
+.book-opt-info { flex: 1; min-width: 0; }
+.book-opt-top { display: flex; align-items: center; gap: 10rpx; }
+.book-opt-name { font-size: 29rpx; font-weight: 700; color: #334e68; }
+.book-cur-badge {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #ff6b9d;
+  color: #fff;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.default-calc-badge {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e6f5f2;
+  color: #2f7d76;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.book-opt-desc {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #7a93aa;
+}
+.book-manage-link {
+  padding: 10rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(78, 133, 135, 0.1);
+  color: #3f7678;
+  font-size: 23rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.account-entry-row {
+  margin-top: 12rpx;
+  padding: 22rpx 20rpx;
+  border-radius: 18rpx;
+  background: #f5f9fc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.account-entry-text { font-size: 26rpx; color: #4b6884; font-weight: 600; }
+.account-entry-arrow { font-size: 24rpx; color: #7a93aa; }
+
+.book-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-bottom: 22rpx;
+}
+.book-icon-chip {
+  width: 78rpx;
+  height: 78rpx;
+  line-height: 78rpx;
+  text-align: center;
+  border-radius: 20rpx;
+  background: #f5f8fb;
+  border: 2rpx solid transparent;
+  font-size: 38rpx;
+}
+.book-icon-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+}
+
+.settle-scope-tabs {
+  display: flex;
+  gap: 14rpx;
+  margin-bottom: 22rpx;
+}
+.settle-scope-tab {
+  flex: 1;
+  padding: 18rpx 16rpx;
+  border-radius: 20rpx;
+  background: #f5f8fb;
+  border: 2rpx solid #e4edf5;
+}
+.settle-scope-tab.active {
+  background: #fff2f7;
+  border-color: #ff6b9d;
+}
+.scope-title { display: block; font-size: 26rpx; font-weight: 700; color: #334e68; }
+.scope-sub { display: block; margin-top: 6rpx; font-size: 22rpx; color: #7a93aa; }
+.calc-option.is-picked {
+  background: #fff2f7;
+  border-color: #ff6b9d;
 }
 </style>

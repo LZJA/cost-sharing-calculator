@@ -11,20 +11,25 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 个人 AI 语音记账簿流水记录。按微信账号严格隔离。
+ * AI 语音记账簿流水记录。支持个人私密账本与多人共享账本；account_id 标识记账人/付款人。
  */
 @Data
 @NoArgsConstructor
 @Entity
 @Table(name = "ledger_entries", indexes = {
         @Index(name = "idx_ledger_account_month", columnList = "account_id,year,month"),
-        @Index(name = "idx_ledger_account_date", columnList = "account_id,entry_date")
+        @Index(name = "idx_ledger_account_date", columnList = "account_id,entry_date"),
+        @Index(name = "idx_ledger_book_month", columnList = "book_id,year,month"),
+        @Index(name = "idx_ledger_book_date", columnList = "book_id,entry_date")
 })
 public class LedgerEntry {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "book_id")
+    private Long bookId;
 
     @Column(name = "account_id", nullable = false)
     private Long accountId;
@@ -84,4 +89,10 @@ public class LedgerEntry {
     @UpdateTimestamp
     @Column(nullable = false)
     private LocalDateTime updatedAt;
+
+    @Transient
+    private String recorderName;
+
+    @Transient
+    private Boolean canEdit;
 }

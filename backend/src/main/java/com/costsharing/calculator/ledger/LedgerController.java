@@ -26,14 +26,17 @@ public class LedgerController {
 
     @GetMapping("/entries")
     public ApiResponse<LedgerDtos.MonthLedgerResponse> getEntries(
+            @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String categoryKey,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long memberId) {
         try {
-            return ApiResponse.success(ledgerService.getMonthLedger(year, month, date, type, categoryKey, keyword));
+            return ApiResponse.success(ledgerService.getMonthLedger(
+                    bookId, year, month, date, type, categoryKey, keyword, memberId));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -42,7 +45,7 @@ public class LedgerController {
     @PostMapping("/entries")
     public ApiResponse<List<LedgerEntry>> createEntries(@Valid @RequestBody LedgerDtos.BatchCreateRequest request) {
         try {
-            return ApiResponse.success(ledgerService.createBatch(request.getEntries()));
+            return ApiResponse.success(ledgerService.createBatch(request.getBookId(), request.getEntries()));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -76,10 +79,11 @@ public class LedgerController {
 
     @GetMapping("/statistics")
     public ApiResponse<LedgerDtos.StatisticsResponse> getStatistics(
+            @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         try {
-            return ApiResponse.success(ledgerService.getStatistics(year, month));
+            return ApiResponse.success(ledgerService.getStatistics(bookId, year, month));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

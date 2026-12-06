@@ -124,11 +124,47 @@ CREATE TABLE IF NOT EXISTS bills (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通用账单';
 
 -- ============================================
--- 个人 AI 语音记账簿流水表
+-- 记账本（默认个人账本 + 多人共享账本）
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_books (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    name VARCHAR(60) NOT NULL COMMENT '账本名称',
+    icon VARCHAR(16) NOT NULL DEFAULT '📒' COMMENT '账本图标',
+    owner_id BIGINT NOT NULL COMMENT '创建者账号ID',
+    is_personal BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否个人默认账本',
+    default_calculator_id BIGINT COMMENT '默认关联的分账计算器ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_ledger_book_owner_personal (owner_id, is_personal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记账本主表';
+
+CREATE TABLE IF NOT EXISTS ledger_book_members (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '账本ID',
+    account_id BIGINT NOT NULL COMMENT '成员账号ID',
+    role VARCHAR(16) NOT NULL DEFAULT 'MEMBER' COMMENT '角色：OWNER / MEMBER',
+    joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '加入时间',
+    UNIQUE KEY uk_ledger_book_member (book_id, account_id),
+    INDEX idx_ledger_member_account (account_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记账本成员关系表';
+
+CREATE TABLE IF NOT EXISTS ledger_book_invitations (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '账本ID',
+    token_hash VARCHAR(64) NOT NULL UNIQUE COMMENT '邀请令牌SHA-256摘要',
+    expires_at TIMESTAMP NOT NULL COMMENT '过期时间',
+    revoked BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已撤销',
+    accepted_by BIGINT COMMENT '接受邀请的账号ID',
+    INDEX idx_ledger_invite_book (book_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='共享账本微信邀请记录';
+
+-- ============================================
+-- AI 语音记账簿流水表（支持个人与共享账本）
 -- ============================================
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
-    account_id BIGINT NOT NULL COMMENT '所属账号ID',
+    book_id BIGINT COMMENT '所属账本ID',
+    account_id BIGINT NOT NULL COMMENT '记账人/付款人账号ID',
     type VARCHAR(16) NOT NULL DEFAULT 'EXPENSE' COMMENT '类型：EXPENSE 支出 / INCOME 收入',
     amount DECIMAL(10, 2) NOT NULL COMMENT '金额',
     category_key VARCHAR(40) NOT NULL COMMENT '分类标识',
@@ -148,8 +184,10 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_ledger_account_month (account_id, year, month),
-    INDEX idx_ledger_account_date (account_id, entry_date)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='个人AI语音记账簿流水';
+    INDEX idx_ledger_account_date (account_id, entry_date),
+    INDEX idx_ledger_book_month (book_id, year, month),
+    INDEX idx_ledger_book_date (book_id, entry_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI语音记账簿流水';
 
 -- ============================================
 -- 查询语句示例

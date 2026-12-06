@@ -1,6 +1,9 @@
 package com.costsharing.calculator.ledger;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.Collection;
@@ -8,6 +11,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
+
+    List<LedgerEntry> findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(Long bookId, Integer year, Integer month);
+
+    List<LedgerEntry> findByBookIdAndYearOrderByEntryDateDescIdDesc(Long bookId, Integer year);
 
     List<LedgerEntry> findByAccountIdAndYearAndMonthOrderByEntryDateDescIdDesc(Long accountId, Integer year, Integer month);
 
@@ -18,4 +25,12 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
     Optional<LedgerEntry> findByIdAndAccountId(Long id, Long accountId);
 
     List<LedgerEntry> findByIdInAndAccountId(Collection<Long> ids, Long accountId);
+
+    void deleteByBookId(Long bookId);
+
+    boolean existsByAccountIdAndBookIdIsNull(Long accountId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update LedgerEntry e set e.bookId = :bookId where e.accountId = :accountId and e.bookId is null")
+    int assignBookIdForLegacyEntries(@Param("accountId") Long accountId, @Param("bookId") Long bookId);
 }

@@ -23,6 +23,7 @@ public class LedgerService {
     public static final ZoneId CHINA_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final LedgerEntryRepository repository;
+    private final LedgerBookService bookService;
 
     public Map<String, Object> categories() {
         return LedgerCategoryCatalog.catalogPayload();
@@ -30,66 +31,127 @@ public class LedgerService {
 
     @Transactional
     public List<LedgerEntry> createBatch(List<LedgerDtos.EntryRequest> requests) {
+        return createBatch(null, requests);
+    }
+
+    @Transactional
+    public List<LedgerEntry> createBatch(Long bookId, List<LedgerDtos.EntryRequest> requests) {
         if (requests == null || requests.isEmpty()) {
             throw new IllegalArgumentException("请至少提供一条记账记录");
         }
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
         Long accountId = CurrentAccount.id();
         List<LedgerEntry> entries = new ArrayList<>();
         for (LedgerDtos.EntryRequest req : requests) {
             LedgerEntry entry = new LedgerEntry();
+            entry.setBookId(access.book().getId());
             entry.setAccountId(accountId);
             applyRequest(entry, req);
             entries.add(entry);
         }
         List<LedgerEntry> saved = repository.saveAll(entries);
-        log.info("记账簿批量入账成功: accountId={}, count={}", accountId, saved.size());
+        enrichEntries(saved, access, accountId);
+        log.info("记账簿批量入账成功: bookId={}, accountId={}, count={}", access.book().getId(), accountId, saved.size());
         return saved;
     }
 
     @Transactional
     public LedgerEntry update(Long id, LedgerDtos.EntryRequest request) {
-        LedgerEntry entry = repository.findByIdAndAccountId(id, CurrentAccount.id())
+        LedgerEntry entry = repository.findById(id)
                 .orElseThrow(() -> new AccessException(404, "记账记录不存在或无权访问"));
+        Long accountId = CurrentAccount.id();
+        LedgerBookService.AccessibleBook access = resolveEntryAccess(entry, accountId);
+        if (!access.isOwner() && !Objects.equals(entry.getAccountId(), accountId)) {
+            throw new AccessException(403, "仅记账人本人或账本创建者可修改此记录");
+        }
         applyRequest(entry, request);
-        return repository.save(entry);
+        LedgerEntry saved = repository.save(entry);
+        enrichEntries(List.of(saved), access, accountId);
+        return saved;
     }
 
     @Transactional
     public void delete(Long id) {
-        LedgerEntry entry = repository.findByIdAndAccountId(id, CurrentAccount.id())
+        LedgerEntry entry = repository.findById(id)
                 .orElseThrow(() -> new AccessException(404, "记账记录不存在或无权访问"));
+        Long accountId = CurrentAccount.id();
+        LedgerBookService.AccessibleBook access = resolveEntryAccess(entry, accountId);
+        if (!access.isOwner() && !Objects.equals(entry.getAccountId(), accountId)) {
+            throw new AccessException(403, "仅记账人本人或账本创建者可删除此记录");
+        }
         repository.delete(entry);
     }
 
     @Transactional
     public List<LedgerEntry> linkSplitBill(LedgerDtos.LinkBillRequest request) {
-        List<LedgerEntry> entries = repository.findByIdInAndAccountId(request.getEntryIds(), CurrentAccount.id());
-        if (entries.isEmpty()) {
+        Long accountId = CurrentAccount.id();
+        List<LedgerEntry> found = repository.findAllById(request.getEntryIds());
+        List<LedgerEntry> accessible = new ArrayList<>();
+        Map<Long, LedgerBookService.AccessibleBook> accessCache = new HashMap<>();
+
+        for (LedgerEntry entry : found) {
+            try {
+                LedgerBookService.AccessibleBook access = entry.getBookId() != null
+                        ? accessCache.computeIfAbsent(entry.getBookId(), bookService::resolveAccessibleBook)
+                        : resolveEntryAccess(entry, accountId);
+                entry.setLinkedBillId(request.getBillId());
+                entry.setLinkedCalculatorId(request.getCalculatorId());
+                entry.setLinkedCalculatorName(trimToMax(request.getCalculatorName(), 100));
+                accessible.add(entry);
+                accessCache.putIfAbsent(access.book().getId(), access);
+            } catch (AccessException ignored) {
+                // 跳过无权访问的记录
+            }
+        }
+        if (accessible.isEmpty()) {
             throw new AccessException(404, "未找到可关联的记账记录");
         }
-        for (LedgerEntry entry : entries) {
-            entry.setLinkedBillId(request.getBillId());
-            entry.setLinkedCalculatorId(request.getCalculatorId());
-            entry.setLinkedCalculatorName(trimToMax(request.getCalculatorName(), 100));
+        List<LedgerEntry> saved = repository.saveAll(accessible);
+        Map<Long, String> names = bookService.resolveAccountNames(
+                saved.stream().map(LedgerEntry::getAccountId).collect(Collectors.toSet()));
+        for (LedgerEntry entry : saved) {
+            LedgerBookService.AccessibleBook access = accessCache.get(entry.getBookId());
+            entry.setRecorderName(names.getOrDefault(entry.getAccountId(), "微信用户"));
+            entry.setCanEdit((access != null && access.isOwner()) || Objects.equals(entry.getAccountId(), accountId));
         }
-        return repository.saveAll(entries);
+        return saved;
     }
 
+    @Transactional
     public LedgerDtos.MonthLedgerResponse getMonthLedger(
             Integer year, Integer month, LocalDate date, String type, String categoryKey, String keyword) {
+        return getMonthLedger(null, year, month, date, type, categoryKey, keyword, null);
+    }
+
+    @Transactional
+    public LedgerDtos.MonthLedgerResponse getMonthLedger(
+            Long bookId, Integer year, Integer month, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId) {
         LocalDate today = LocalDate.now(CHINA_ZONE);
         int targetYear = year != null ? year : (date != null ? date.getYear() : today.getYear());
         int targetMonth = month != null ? month : (date != null ? date.getMonthValue() : today.getMonthValue());
         validateYearMonth(targetYear, targetMonth);
 
-        List<LedgerEntry> monthEntries = repository
-                .findByAccountIdAndYearAndMonthOrderByEntryDateDescIdDesc(CurrentAccount.id(), targetYear, targetMonth);
+        Long accountId = CurrentAccount.id();
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+
+        List<LedgerEntry> allMonthEntries = repository
+                .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, targetMonth);
+
+        List<LedgerDtos.MemberStat> memberStats = buildMemberStats(book, allMonthEntries);
+
+        List<LedgerEntry> scopedEntries = memberId == null
+                ? allMonthEntries
+                : allMonthEntries.stream()
+                .filter(e -> Objects.equals(e.getAccountId(), memberId))
+                .toList();
 
         BigDecimal totalExpense = BigDecimal.ZERO;
         BigDecimal totalIncome = BigDecimal.ZERO;
         Map<LocalDate, BigDecimal[]> dailyMap = new TreeMap<>();
 
-        for (LedgerEntry entry : monthEntries) {
+        for (LedgerEntry entry : scopedEntries) {
             BigDecimal[] bucket = dailyMap.computeIfAbsent(
                     entry.getEntryDate(),
                     k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO}
@@ -114,52 +176,74 @@ public class LedgerService {
                 ))
                 .toList();
 
-        List<LedgerEntry> filtered = monthEntries.stream()
+        List<LedgerEntry> filtered = scopedEntries.stream()
                 .filter(e -> date == null || date.equals(e.getEntryDate()))
                 .filter(e -> type == null || type.isBlank() || type.equalsIgnoreCase(e.getType()))
                 .filter(e -> categoryKey == null || categoryKey.isBlank() || categoryKey.equalsIgnoreCase(e.getCategoryKey()))
                 .filter(e -> matchesKeyword(e, keyword))
                 .toList();
 
+        enrichEntries(filtered, access, accountId);
+
+        String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
+        Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
+
         return new LedgerDtos.MonthLedgerResponse(
+                book.getId(),
+                book.getName(),
+                book.isPersonal(),
+                access.currentRole(),
+                defaultCalcId,
+                defaultCalcName,
                 targetYear,
                 targetMonth,
                 scale(totalExpense),
                 scale(totalIncome),
                 scale(totalIncome.subtract(totalExpense)),
-                monthEntries.size(),
+                scopedEntries.size(),
                 dailySummaries,
+                memberStats,
                 filtered
         );
     }
 
+    @Transactional
     public LedgerDtos.StatisticsResponse getStatistics(Integer year, Integer month) {
+        return getStatistics(null, year, month);
+    }
+
+    @Transactional
+    public LedgerDtos.StatisticsResponse getStatistics(Long bookId, Integer year, Integer month) {
         LocalDate today = LocalDate.now(CHINA_ZONE);
         int targetYear = year != null ? year : today.getYear();
         if (targetYear < 2000 || targetYear > 2100) {
             throw new IllegalArgumentException("年份无效");
         }
         Long accountId = CurrentAccount.id();
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
 
         if (month != null) {
             validateYearMonth(targetYear, month);
             List<LedgerEntry> entries = repository
-                    .findByAccountIdAndYearAndMonthOrderByEntryDateDescIdDesc(accountId, targetYear, month);
+                    .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, month);
             YearMonth prev = YearMonth.of(targetYear, month).minusMonths(1);
             List<LedgerEntry> prevEntries = repository
-                    .findByAccountIdAndYearAndMonthOrderByEntryDateDescIdDesc(accountId, prev.getYear(), prev.getMonthValue());
-            return buildMonthlyStatistics(targetYear, month, entries, prevEntries);
+                    .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), prev.getYear(), prev.getMonthValue());
+            return buildMonthlyStatistics(access, accountId, targetYear, month, entries, prevEntries);
         }
 
         List<LedgerEntry> entries = repository
-                .findByAccountIdAndYearOrderByEntryDateDescIdDesc(accountId, targetYear);
+                .findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear);
         List<LedgerEntry> prevEntries = repository
-                .findByAccountIdAndYearOrderByEntryDateDescIdDesc(accountId, targetYear - 1);
-        return buildYearlyStatistics(targetYear, entries, prevEntries);
+                .findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear - 1);
+        return buildYearlyStatistics(access, accountId, targetYear, entries, prevEntries);
     }
 
     private LedgerDtos.StatisticsResponse buildMonthlyStatistics(
+            LedgerBookService.AccessibleBook access, Long accountId,
             int year, int month, List<LedgerEntry> entries, List<LedgerEntry> prevEntries) {
+        LedgerBook book = access.book();
         BigDecimal totalExpense = sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
         BigDecimal totalIncome = sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME);
         BigDecimal prevExpense = sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE);
@@ -194,7 +278,18 @@ public class LedgerService {
             ));
         }
 
+        List<LedgerEntry> top = topExpenses(entries);
+        enrichEntries(top, access, accountId);
+
+        String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
+        Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
+
         return new LedgerDtos.StatisticsResponse(
+                book.getId(),
+                book.getName(),
+                book.isPersonal(),
+                defaultCalcId,
+                defaultCalcName,
                 "MONTH",
                 year,
                 month,
@@ -207,13 +302,16 @@ public class LedgerService {
                 changePercent(totalExpense, prevExpense),
                 buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense),
                 buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome),
+                buildMemberStats(book, entries),
                 trend,
-                topExpenses(entries)
+                top
         );
     }
 
     private LedgerDtos.StatisticsResponse buildYearlyStatistics(
+            LedgerBookService.AccessibleBook access, Long accountId,
             int year, List<LedgerEntry> entries, List<LedgerEntry> prevEntries) {
+        LedgerBook book = access.book();
         BigDecimal totalExpense = sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
         BigDecimal totalIncome = sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME);
         BigDecimal prevExpense = sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE);
@@ -244,7 +342,18 @@ public class LedgerService {
             ));
         }
 
+        List<LedgerEntry> top = topExpenses(entries);
+        enrichEntries(top, access, accountId);
+
+        String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
+        Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
+
         return new LedgerDtos.StatisticsResponse(
+                book.getId(),
+                book.getName(),
+                book.isPersonal(),
+                defaultCalcId,
+                defaultCalcName,
                 "YEAR",
                 year,
                 null,
@@ -257,9 +366,91 @@ public class LedgerService {
                 changePercent(totalExpense, prevExpense),
                 buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense),
                 buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome),
+                buildMemberStats(book, entries),
                 trend,
-                topExpenses(entries)
+                top
         );
+    }
+
+    private List<LedgerDtos.MemberStat> buildMemberStats(LedgerBook book, List<LedgerEntry> entries) {
+        List<LedgerBookMember> activeMembers = bookService.findBookMembers(book.getId());
+        Map<Long, String> roleMap = new LinkedHashMap<>();
+        roleMap.put(book.getOwnerId(), LedgerBookMember.ROLE_OWNER);
+        for (LedgerBookMember m : activeMembers) {
+            roleMap.put(m.getAccountId(), Objects.equals(book.getOwnerId(), m.getAccountId())
+                    ? LedgerBookMember.ROLE_OWNER : LedgerBookMember.ROLE_MEMBER);
+        }
+
+        Map<Long, BigDecimal[]> statsByAccount = new LinkedHashMap<>();
+        for (Long accId : roleMap.keySet()) {
+            statsByAccount.put(accId, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+        }
+
+        BigDecimal totalExpense = BigDecimal.ZERO;
+        for (LedgerEntry entry : entries) {
+            Long accId = entry.getAccountId();
+            roleMap.putIfAbsent(accId, "FORMER");
+            BigDecimal[] bucket = statsByAccount.computeIfAbsent(
+                    accId, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
+                bucket[1] = bucket[1].add(entry.getAmount());
+            } else {
+                bucket[0] = bucket[0].add(entry.getAmount());
+                totalExpense = totalExpense.add(entry.getAmount());
+            }
+            bucket[2] = bucket[2].add(BigDecimal.ONE);
+        }
+
+        Map<Long, String> names = bookService.resolveAccountNames(statsByAccount.keySet());
+        BigDecimal finalTotalExpense = totalExpense;
+
+        return statsByAccount.entrySet().stream()
+                .map(e -> {
+                    Long accId = e.getKey();
+                    BigDecimal expense = scale(e.getValue()[0]);
+                    BigDecimal income = scale(e.getValue()[1]);
+                    int count = e.getValue()[2].intValue();
+                    double pct = finalTotalExpense.signum() > 0
+                            ? expense.multiply(BigDecimal.valueOf(100))
+                            .divide(finalTotalExpense, 1, RoundingMode.HALF_UP)
+                            .doubleValue()
+                            : 0.0;
+                    return new LedgerDtos.MemberStat(
+                            accId,
+                            names.getOrDefault(accId, "微信用户"),
+                            roleMap.getOrDefault(accId, "MEMBER"),
+                            expense,
+                            income,
+                            count,
+                            pct
+                    );
+                })
+                .sorted(Comparator
+                        .comparing(LedgerDtos.MemberStat::expense).reversed()
+                        .thenComparing(m -> !LedgerBookMember.ROLE_OWNER.equals(m.role())))
+                .toList();
+    }
+
+    private LedgerBookService.AccessibleBook resolveEntryAccess(LedgerEntry entry, Long currentAccountId) {
+        if (entry.getBookId() == null) {
+            if (!Objects.equals(entry.getAccountId(), currentAccountId)) {
+                throw new AccessException(404, "记账记录不存在或无权访问");
+            }
+            LedgerBook personal = bookService.ensurePersonalBook(currentAccountId);
+            entry.setBookId(personal.getId());
+            return new LedgerBookService.AccessibleBook(personal, LedgerBookMember.ROLE_OWNER);
+        }
+        return bookService.resolveAccessibleBook(entry.getBookId());
+    }
+
+    private void enrichEntries(List<LedgerEntry> entries, LedgerBookService.AccessibleBook access, Long currentAccountId) {
+        if (entries == null || entries.isEmpty()) return;
+        Set<Long> accountIds = entries.stream().map(LedgerEntry::getAccountId).collect(Collectors.toSet());
+        Map<Long, String> names = bookService.resolveAccountNames(accountIds);
+        for (LedgerEntry entry : entries) {
+            entry.setRecorderName(names.getOrDefault(entry.getAccountId(), "微信用户"));
+            entry.setCanEdit(access.isOwner() || Objects.equals(entry.getAccountId(), currentAccountId));
+        }
     }
 
     private List<LedgerDtos.CategoryStat> buildCategoryStats(List<LedgerEntry> entries, String type, BigDecimal total) {
