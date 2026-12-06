@@ -5,6 +5,7 @@ import { ref, computed, watch, nextTick } from "vue";
 import dayjs from "dayjs";
 import {
   buildCalendarGrid,
+  buildLedgerSummary,
   buildSplitPrefill,
   budgetStatusColor,
   computeAaSettlement,
@@ -429,4 +430,91 @@ test("极简 AA 清算、预算色值、自定义分类图标、账本图标与�
   assert.equal(personalBookVis.icon, "book");
   assert.equal(VOICE_MAX_SECONDS, 60);
   assert.equal(VOICE_WARNING_SECONDS, 45);
+});
+
+test("纯规则账单小结能精准输出预算节奏预警、大额剔除日均、高频小额与共享对账建议", () => {
+  const empty = buildLedgerSummary({ periodType: "MONTH", year: 2026, month: 12, entryCount: 0 });
+  assert.equal(empty.isEmpty, true);
+  assert.equal(empty.badge.text, "待记账");
+
+  // 12月10日（进度32%），预算已花70%，含一笔大额购物和高频奶茶
+  const personalMonth = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 12,
+      personal: true,
+      totalExpense: 1400,
+      totalIncome: 5000,
+      balance: 3600,
+      avgExpense: 140,
+      entryCount: 11,
+      previousExpense: 1200,
+      expenseChangePercent: 16.7,
+      budget: {
+        monthlyBudget: 2000,
+        used: 1400,
+        remaining: 600,
+        usedPercent: 70,
+        dailyAvailable: 28.57,
+        status: "NORMAL",
+        categoryProgress: [],
+      },
+      expenseCategories: [
+        { categoryKey: "shopping", categoryName: "购物服饰", amount: 900, count: 1, percentage: 64.3 },
+        { categoryKey: "drink", categoryName: "奶茶零食", amount: 240, count: 8, percentage: 17.1 },
+        { categoryKey: "dining", categoryName: "餐饮", amount: 260, count: 2, percentage: 18.6 },
+      ],
+      topExpenses: [{ id: 1, title: "买羽绒服", amount: 900, categoryName: "购物服饰", entryDate: "2026-12-05" }],
+      trend: Array.from({ length: 31 }, (_, i) => ({
+        label: `${i + 1}日`,
+        expense: i === 4 ? 900 : i < 5 ? 125 : 0,
+        income: 0,
+        count: i < 5 ? 2 : 0,
+      })),
+    },
+    new Date("2026-12-10T12:00:00+08:00")
+  );
+  assert.equal(personalMonth.badge.text, "节奏偏快");
+  assert.match(personalMonth.headline, /预算已用 70%/);
+  assert.ok(personalMonth.highlights.some((h) => h.label === "支出重心" && h.text.includes("奶茶零食")));
+  assert.ok(personalMonth.highlights.some((h) => h.label === "大额拉升" && h.text.includes("买羽绒服")));
+  assert.ok(personalMonth.tips.some((t) => t.includes("日均花销控制")));
+  assert.ok(personalMonth.tips.some((t) => t.includes("奶茶零食")));
+
+  // 共享账本输出成员 AA 对账结论
+  const sharedMonth = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 11,
+      personal: false,
+      totalExpense: 1000,
+      totalIncome: 0,
+      balance: -1000,
+      avgExpense: 33.33,
+      entryCount: 6,
+      previousExpense: 1300,
+      expenseChangePercent: -23.1,
+      expenseCategories: [
+        { categoryKey: "dining", categoryName: "餐饮", amount: 600, count: 4, percentage: 60 },
+        { categoryKey: "grocery", categoryName: "瓜果蔬菜", amount: 400, count: 2, percentage: 40 },
+      ],
+      memberStats: [
+        { accountId: 1, displayName: "小李", role: "OWNER", expense: 700, income: 0, count: 4, expensePercentage: 70 },
+        { accountId: 2, displayName: "小红", role: "MEMBER", expense: 300, income: 0, count: 2, expensePercentage: 30 },
+      ],
+      topExpenses: [{ id: 2, title: "聚餐", amount: 220, categoryName: "餐饮", entryDate: "2026-11-12" }],
+      trend: Array.from({ length: 30 }, (_, i) => ({
+        label: `${i + 1}日`,
+        expense: i < 5 ? 200 : 0,
+        income: 0,
+        count: i < 5 ? 1 : 0,
+      })),
+    },
+    new Date("2026-12-06T12:00:00+08:00")
+  );
+  assert.equal(sharedMonth.badge.text, "节流有效");
+  assert.ok(sharedMonth.tags.some((t) => t.label.includes("零消费 25 天")));
+  assert.ok(sharedMonth.highlights.some((h) => h.label === "共享对账" && h.text.includes("小红 转给 小李 ¥200.00")));
 });

@@ -494,3 +494,355 @@ export function exportExcelFile(filename, base64Content) {
     resolve({ mode: "unsupported" });
   });
 }
+
+/**
+ * 纯本地确定性规则引擎：基于账单统计数据生成「账单小结」（零大模型调用，实时计算、数字精准）。
+ * 输出包含状态徽章、一句话总评、特征标签、深度数据发现与可执行建议。
+ */
+export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
+  const periodType = stats?.periodType === "YEAR" ? "YEAR" : "MONTH";
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+  const year = Number(stats?.year) || now.getFullYear();
+  const month = Number(stats?.month) || (now.getMonth() + 1);
+  const periodLabel = periodType === "MONTH" ? `${month}月` : `${year}年`;
+  const prevLabel = periodType === "MONTH" ? "上月" : "上年";
+
+  const totalExpense = Number(stats?.totalExpense || 0);
+  const totalIncome = Number(stats?.totalIncome || 0);
+  const balance = Number(stats?.balance ?? (totalIncome - totalExpense));
+  const avgExpense = Number(stats?.avgExpense || 0);
+  const entryCount = Number(stats?.entryCount || 0);
+  const previousExpense = Number(stats?.previousExpense || 0);
+  const changePct = Number(stats?.expenseChangePercent || 0);
+  const isPersonal = stats?.personal !== false;
+
+  const expenseCategories = Array.isArray(stats?.expenseCategories) ? stats.expenseCategories : [];
+  const memberStats = Array.isArray(stats?.memberStats) ? stats.memberStats : [];
+  const trend = Array.isArray(stats?.trend) ? stats.trend : [];
+  const topExpenses = Array.isArray(stats?.topExpenses) ? stats.topExpenses : [];
+  const budget = stats?.budget && Number(stats.budget.monthlyBudget) > 0 ? stats.budget : null;
+
+  // 1. 空状态
+  if (entryCount === 0 || (totalExpense <= 0 && totalIncome <= 0)) {
+    return {
+      isEmpty: true,
+      badge: { text: "待记账", tone: "neutral" },
+      headline: `${periodLabel}还没有记账记录`,
+      tags: [],
+      highlights: [
+        {
+          label: "快速开始",
+          text: "在记账簿按住底部麦克风说一句「买菜38，打车15」，即可自动拆分明细并生成统计小结。",
+          tone: "blue",
+        },
+      ],
+      tips: ["坚持每日记录，月底可自动汇总分类占比、零消费天数与成员对账差额。"],
+    };
+  }
+
+  // 2. 只有收入、无支出
+  if (totalExpense <= 0 && totalIncome > 0) {
+    return {
+      isEmpty: false,
+      badge: { text: "只进不出", tone: "good" },
+      headline: `${periodLabel}净入账 ¥${formatMoney(totalIncome)}，暂无支出记录`,
+      tags: [
+        { label: `共 ${entryCount} 笔收入`, tone: "good" },
+        { label: "零支出", tone: "good" },
+      ],
+      highlights: [
+        {
+          label: "结余状态",
+          text: `本期累计收入 ¥${formatMoney(totalIncome)}，尚未产生任何花销。`,
+          tone: "teal",
+        },
+      ],
+      tips: ["日常消费记入后，这里会自动为你拆解支出重心、消费节奏与预算余量。"],
+    };
+  }
+
+  // 3. 基础衍生指标计算
+  const totalDaysInMonth = periodType === "MONTH" ? new Date(year, month, 0).getDate() : 365;
+  const isCurrentMonth =
+    periodType === "MONTH" && now.getFullYear() === year && now.getMonth() + 1 === month;
+  const elapsedDays = isCurrentMonth ? Math.max(1, Math.min(totalDaysInMonth, now.getDate())) : totalDaysInMonth;
+  const remainingDays = Math.max(0, totalDaysInMonth - elapsedDays);
+  const monthProgressPct = periodType === "MONTH" ? Math.round((elapsedDays / totalDaysInMonth) * 100) : 100;
+
+  const expenseTxCount = expenseCategories.reduce((sum, c) => sum + Number(c.count || 0), 0);
+  const avgPerTx = expenseTxCount > 0 ? totalExpense / expenseTxCount : 0;
+  const topCat = expenseCategories[0] || null;
+  const secondCat = expenseCategories[1] || null;
+  const top2Share = Number(topCat?.percentage || 0) + Number(secondCat?.percentage || 0);
+
+  // 最高频分类（按笔数）
+  const mostFreqCat = expenseCategories.length
+    ? [...expenseCategories].sort((a, b) => Number(b.count || 0) - Number(a.count || 0))[0]
+    : null;
+
+  // 趋势分析：活跃天数/月数、零消费天数、峰值与最低点
+  const observedTrend =
+    periodType === "MONTH" && isCurrentMonth ? trend.slice(0, elapsedDays) : trend;
+  const activePoints = observedTrend.filter((p) => Number(p?.expense || 0) > 0);
+  const zeroExpenseDays =
+    periodType === "MONTH" ? Math.max(0, observedTrend.length - activePoints.length) : 0;
+  const peakPoint = activePoints.length
+    ? [...activePoints].sort((a, b) => Number(b.expense || 0) - Number(a.expense || 0))[0]
+    : null;
+  const lowPoint =
+    periodType === "YEAR" && activePoints.length >= 2
+      ? [...activePoints].sort((a, b) => Number(a.expense || 0) - Number(b.expense || 0))[0]
+      : null;
+
+  // 月末支出预测（当月进行中且已过至少 3 天）
+  const projectedMonthExpense =
+    isCurrentMonth && elapsedDays >= 3 && remainingDays > 0
+      ? Number((avgExpense * totalDaysInMonth).toFixed(2))
+      : null;
+
+  // 储蓄率（有收入时）
+  const savingsRate = totalIncome > 0 ? Math.round(((totalIncome - totalExpense) / totalIncome) * 100) : null;
+
+  // 共享账本 AA 差额分析
+  const aa = !isPersonal && memberStats.length >= 2 ? computeAaSettlement(memberStats) : null;
+
+  // 4. 状态徽章与一句话总评（优先级：预算超支/节奏 > 环比大涨/节流 > 储蓄率 > 平稳）
+  let badge = { text: "消费平稳", tone: "neutral" };
+  let headline = `${periodLabel}共支出 ¥${formatMoney(totalExpense)}，${topCat ? `「${topCat.categoryName}」为头号开销` : `累计 ${entryCount} 笔`}`;
+
+  const budgetUsedPct = budget ? Number(budget.usedPercent || 0) : 0;
+  const budgetGapPct = budget ? budgetUsedPct - monthProgressPct : 0;
+
+  if (periodType === "MONTH" && budget) {
+    if (budget.status === "EXCEEDED") {
+      badge = { text: "预算超支", tone: "danger" };
+      headline = `${periodLabel}已超预算 ¥${formatMoney(Math.abs(Number(budget.remaining || 0)))}（已用 ${budgetUsedPct}%），建议收紧非必要开销`;
+    } else if (isCurrentMonth && budgetGapPct >= 15 && elapsedDays >= 3) {
+      badge = { text: "节奏偏快", tone: "warn" };
+      headline = `本月进度 ${monthProgressPct}%，预算已用 ${budgetUsedPct}%${
+        projectedMonthExpense && projectedMonthExpense > Number(budget.monthlyBudget)
+          ? `，按当前日均预计月末超支 ¥${formatMoney(projectedMonthExpense - Number(budget.monthlyBudget))}`
+          : "，后半月需放缓花销"
+      }`;
+    } else if (budget.status === "WARNING") {
+      badge = { text: "接近上限", tone: "warn" };
+      headline = `月度预算已用 ${budgetUsedPct}%，还剩 ¥${formatMoney(budget.remaining)}（日均可用 ¥${formatMoney(budget.dailyAvailable)}）`;
+    } else {
+      badge = { text: "预算健康", tone: "good" };
+      headline = `预算控制稳健（已用 ${budgetUsedPct}%），剩余 ¥${formatMoney(budget.remaining)}${
+        remainingDays > 0 ? `，日均可用 ¥${formatMoney(budget.dailyAvailable)}` : ""
+      }`;
+    }
+  } else if (previousExpense > 0 && changePct >= 25) {
+    badge = { text: "开支走高", tone: "warn" };
+    headline = `较${prevLabel}多花 ¥${formatMoney(totalExpense - previousExpense)}（+${changePct}%）${
+      topCat ? `，主要拉升来自「${topCat.categoryName}」` : ""
+    }`;
+  } else if (previousExpense > 0 && changePct <= -15) {
+    badge = { text: "节流有效", tone: "good" };
+    headline = `较${prevLabel}少花 ¥${formatMoney(previousExpense - totalExpense)}（省下 ${Math.abs(changePct)}%），消费节奏控制得很好`;
+  } else if (savingsRate !== null) {
+    if (savingsRate >= 30) {
+      badge = { text: "结余充裕", tone: "good" };
+      headline = `${periodLabel}结余率 ${savingsRate}%（净结余 ¥${formatMoney(balance)}），收支结构健康`;
+    } else if (balance < 0) {
+      badge = { text: "收不抵支", tone: "danger" };
+      headline = `${periodLabel}支出高于收入 ¥${formatMoney(Math.abs(balance))}，建议留意主要大额开销`;
+    } else {
+      badge = { text: "收支有余", tone: "neutral" };
+      headline = `${periodLabel}净结余 ¥${formatMoney(balance)}（结余率 ${savingsRate}%），日均支出 ¥${formatMoney(avgExpense)}`;
+    }
+  }
+
+  // 5. 精炼特征标签（最多 4 个）
+  const tags = [];
+  if (avgPerTx > 0) {
+    tags.push({ label: `笔均 ¥${formatMoney(avgPerTx)}`, tone: "neutral" });
+  }
+  if (periodType === "MONTH" && observedTrend.length >= 2) {
+    tags.push({
+      label: `零消费 ${zeroExpenseDays} 天`,
+      tone: zeroExpenseDays >= Math.ceil(observedTrend.length * 0.4) ? "good" : "neutral",
+    });
+  }
+  if (expenseCategories.length >= 2) {
+    tags.push({
+      label: top2Share >= 70 ? "开销较集中" : "分布较均衡",
+      tone: top2Share >= 70 ? "warn" : "neutral",
+    });
+  }
+  if (savingsRate !== null) {
+    tags.push({
+      label: savingsRate >= 0 ? `结余率 ${savingsRate}%` : "收不抵支",
+      tone: savingsRate >= 25 ? "good" : savingsRate < 0 ? "danger" : "neutral",
+    });
+  } else if (aa && aa.transfers.length > 0) {
+    tags.push({ label: `待结差额 ¥${formatMoney(aa.transfers[0].amount)}`, tone: "warn" });
+  }
+
+  // 6. 深度数据发现（highlights：3~4 条高信息量结论）
+  const highlights = [];
+
+  // 发现 A：消费重心 vs 高频分类
+  if (topCat) {
+    if (mostFreqCat && mostFreqCat.categoryKey !== topCat.categoryKey && Number(mostFreqCat.count || 0) >= 3) {
+      const freqAvg = Number(mostFreqCat.amount || 0) / Number(mostFreqCat.count || 1);
+      highlights.push({
+        label: "支出重心",
+        text: `「${topCat.categoryName}」花得最多（¥${formatMoney(topCat.amount)}，占 ${topCat.percentage}%）；「${mostFreqCat.categoryName}」最频繁（${mostFreqCat.count} 笔，笔均 ¥${formatMoney(freqAvg)}）。`,
+        tone: "pink",
+      });
+    } else if (secondCat) {
+      highlights.push({
+        label: "支出重心",
+        text: `「${topCat.categoryName}」以 ¥${formatMoney(topCat.amount)}（${topCat.percentage}%）居首，与「${secondCat.categoryName}」合计占总支出的 ${top2Share.toFixed(1)}%。`,
+        tone: "pink",
+      });
+    } else {
+      highlights.push({
+        label: "支出重心",
+        text: `本期支出集中在「${topCat.categoryName}」，共 ${topCat.count} 笔合计 ¥${formatMoney(topCat.amount)}。`,
+        tone: "pink",
+      });
+    }
+  }
+
+  // 发现 B：大额单笔剔除后的「真实日常水平」 OR 消费节奏峰值
+  const biggestEntry = topExpenses[0] || null;
+  const biggestRatio = biggestEntry && totalExpense > 0
+    ? (Number(biggestEntry.amount || 0) / totalExpense) * 100
+    : 0;
+
+  if (biggestEntry && expenseTxCount >= 2 && biggestRatio >= 30) {
+    const routineExpense = Math.max(0, totalExpense - Number(biggestEntry.amount || 0));
+    const routineDaily = periodType === "MONTH" ? routineExpense / Math.max(1, elapsedDays) : routineExpense / 12;
+    highlights.push({
+      label: "大额拉升",
+      text: `单笔「${biggestEntry.title}」¥${formatMoney(biggestEntry.amount)} 占了 ${biggestRatio.toFixed(1)}% 支出；剔除后日常开支为 ¥${formatMoney(routineExpense)}（${periodType === "MONTH" ? "日均" : "月均"} ¥${formatMoney(routineDaily)}）。`,
+      tone: "amber",
+    });
+  } else if (peakPoint) {
+    const peakPct = totalExpense > 0 ? ((Number(peakPoint.expense || 0) / totalExpense) * 100).toFixed(1) : "0.0";
+    if (periodType === "MONTH") {
+      highlights.push({
+        label: "消费节奏",
+        text: `已过 ${observedTrend.length} 天中有 ${activePoints.length} 天消费、${zeroExpenseDays} 天零消费；${peakPoint.label}花费最高达 ¥${formatMoney(peakPoint.expense)}（占 ${peakPct}%）。`,
+        tone: "blue",
+      });
+    } else {
+      highlights.push({
+        label: "年度波动",
+        text: `全年有 ${activePoints.length} 个月产生支出，${peakPoint.label}最高（¥${formatMoney(peakPoint.expense)}）${
+          lowPoint && lowPoint.label !== peakPoint.label
+            ? `，${lowPoint.label}最省（¥${formatMoney(lowPoint.expense)}）`
+            : ""
+        }。`,
+        tone: "blue",
+      });
+    }
+  }
+
+  // 发现 C：共享账本成员垫付对账 OR 月末预测 / 分类预算预警
+  if (aa && aa.participantCount >= 2) {
+    const topPayer = [...aa.memberBalances].sort((a, b) => b.paid - a.paid)[0];
+    if (aa.transfers.length > 0) {
+      const firstT = aa.transfers[0];
+      highlights.push({
+        label: "共享对账",
+        text: `成员人均 ¥${formatMoney(aa.perPersonAmount)}，${topPayer.displayName} 垫付最多（¥${formatMoney(topPayer.paid)}）；按 AA 清算${
+          aa.transfers.length === 1
+            ? `由 ${firstT.fromName} 转给 ${firstT.toName} ¥${formatMoney(firstT.amount)} 即可结清。`
+            : `共需 ${aa.transfers.length} 笔转账即可结清。`
+        }`,
+        tone: "teal",
+      });
+    } else {
+      highlights.push({
+        label: "共享对账",
+        text: `成员人均 ¥${formatMoney(aa.perPersonAmount)}，当前各方垫付金额基本持平，暂无需互相补差。`,
+        tone: "teal",
+      });
+    }
+  } else {
+    const alertCats = (budget?.categoryProgress || []).filter(
+      (c) => c.status === "EXCEEDED" || c.status === "WARNING"
+    );
+    if (alertCats.length > 0) {
+      const summaryText = alertCats
+        .slice(0, 2)
+        .map((c) => `「${c.categoryName}」已用 ${c.usedPercent}%`)
+        .join("、");
+      highlights.push({
+        label: "分类预警",
+        text: `分类预算提示：${summaryText}，可点击下方分类行查看具体流水。`,
+        tone: "amber",
+      });
+    } else if (projectedMonthExpense !== null) {
+      highlights.push({
+        label: "月末推算",
+        text: `按当前日均 ¥${formatMoney(avgExpense)} 推算，本月预计总支出约 ¥${formatMoney(projectedMonthExpense)}${
+          previousExpense > 0
+            ? `（上月实际 ¥${formatMoney(previousExpense)}）`
+            : ""
+        }。`,
+        tone: "teal",
+      });
+    } else if (previousExpense > 0) {
+      const diff = totalExpense - previousExpense;
+      highlights.push({
+        label: "环比变化",
+        text: `相比${prevLabel}（¥${formatMoney(previousExpense)}）${
+          diff > 0 ? `增加 ¥${formatMoney(diff)}（+${changePct}%）` : diff < 0 ? `减少 ¥${formatMoney(Math.abs(diff))}（${changePct}%）` : "基本持平"
+        }。`,
+        tone: diff > 0 ? "amber" : "teal",
+      });
+    }
+  }
+
+  // 7. 针对性可执行建议（1~2 条，务实克制）
+  const tips = [];
+
+  if (periodType === "MONTH" && !budget) {
+    const baseRef = projectedMonthExpense || totalExpense;
+    const suggested = Math.max(500, Math.ceil(baseRef / 100) * 100);
+    tips.push(`当前未设月度预算，可参考近期水平先定 ¥${suggested}，消耗达 80% 时会自动提醒。`);
+  } else if (periodType === "MONTH" && budget) {
+    if (budget.status === "EXCEEDED") {
+      tips.push(
+        `本月已超预算 ¥${formatMoney(Math.abs(Number(budget.remaining || 0)))}，建议优先复盘「${topCat?.categoryName || "头号分类"}」等可弹性调整的支出。`
+      );
+    } else if (remainingDays > 0 && (budgetGapPct >= 10 || budget.status === "WARNING")) {
+      tips.push(`本月还剩 ${remainingDays} 天，将日均花销控制在 ¥${formatMoney(budget.dailyAvailable)} 以内即可稳稳达标。`);
+    }
+  }
+
+  // 识别高频小额拿铁因子（笔数 >= 5，笔均 <= 45，合计 >= 60）
+  const latteCat = expenseCategories.find((c) => {
+    const cnt = Number(c.count || 0);
+    const amt = Number(c.amount || 0);
+    return cnt >= 5 && amt >= 60 && amt / cnt <= 45;
+  });
+  if (latteCat && tips.length < 2) {
+    const saveEst = Math.round(Number(latteCat.amount) * 0.3);
+    tips.push(
+      `「${latteCat.categoryName}」高频累计 ${latteCat.count} 笔共 ¥${formatMoney(latteCat.amount)}，适当减少三分之一频次每月可多留约 ¥${saveEst}。`
+    );
+  } else if (aa && aa.transfers.length > 0 && tips.length < 2) {
+    tips.push(`月底点击上方「一键月度结算」或记账簿「月度结算」，即可直接生成转账对账单长图发给同伴。`);
+  } else if (topCat && Number(topCat.percentage || 0) >= 45 && expenseCategories.length >= 2 && tips.length < 2) {
+    tips.push(`「${topCat.categoryName}」占比达 ${topCat.percentage}%，点击下方分类行可下钻逐笔复盘。`);
+  }
+
+  if (!tips.length) {
+    tips.push("当前消费节奏平稳，坚持每日语音速记，月底可点右上角「月报图」或「Excel」一键留档。");
+  }
+
+  return {
+    isEmpty: false,
+    badge,
+    headline,
+    tags: tags.slice(0, 4),
+    highlights: highlights.slice(0, 3),
+    tips: tips.slice(0, 2),
+  };
+}

@@ -118,6 +118,47 @@
         </view>
       </view>
 
+      <!-- 账单小结卡片（纯本地统计规则计算，实时更新） -->
+      <view v-if="ledgerSummary" class="section-card summary-digest-card">
+        <view class="card-head">
+          <view class="card-title-row">
+            <AppIcon name="file-text" color="#ff6b9d" :size="30" />
+            <text class="card-title">{{ periodType === "MONTH" ? "月度账单小结" : "年度账单小结" }}</text>
+          </view>
+          <text class="digest-badge" :class="ledgerSummary.badge.tone">
+            {{ ledgerSummary.badge.text }}
+          </text>
+        </view>
+
+        <text class="digest-headline">{{ ledgerSummary.headline }}</text>
+
+        <view v-if="ledgerSummary.tags.length" class="digest-tags">
+          <text
+            v-for="(tag, idx) in ledgerSummary.tags"
+            :key="'t' + idx"
+            class="digest-tag"
+            :class="tag.tone"
+          >{{ tag.label }}</text>
+        </view>
+
+        <view class="digest-highlights">
+          <view v-for="(item, idx) in ledgerSummary.highlights" :key="'h' + idx" class="digest-row">
+            <text class="digest-pill" :class="item.tone">{{ item.label }}</text>
+            <text class="digest-text">{{ item.text }}</text>
+          </view>
+        </view>
+
+        <view v-if="ledgerSummary.tips.length" class="digest-tips">
+          <view class="tips-title-row">
+            <AppIcon name="lightbulb" color="#d64580" :size="26" />
+            <text class="tips-title">实用建议</text>
+          </view>
+          <text v-for="(tip, idx) in ledgerSummary.tips" :key="'s' + idx" class="tip-line">
+            {{ idx + 1 }}. {{ tip }}
+          </text>
+        </view>
+      </view>
+
       <!-- 共享账本：成员支出对比（二期核心对账卡片） -->
       <view v-if="!stats.personal && stats.memberStats?.length" class="section-card member-compare-card">
         <view class="card-head">
@@ -403,6 +444,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import {
   budgetStatusColor,
+  buildLedgerSummary,
   buildSplitPrefill,
   exportExcelFile,
   formatCompactMoney,
@@ -474,6 +516,14 @@ const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
 
 const hasBudget = computed(
   () => Boolean(stats.value?.budget?.monthlyBudget && Number(stats.value.budget.monthlyBudget) > 0)
+);
+const ledgerSummary = computed(() =>
+  buildLedgerSummary({
+    ...stats.value,
+    periodType: periodType.value,
+    year: year.value,
+    month: periodType.value === "MONTH" ? month.value : null,
+  })
 );
 const statsBudgetColor = computed(() => budgetStatusColor(stats.value?.budget?.status));
 const statsBudgetClass = computed(() => {
@@ -1323,5 +1373,83 @@ onShow(async () => {
   left: -9999px;
   top: -9999px;
   pointer-events: none;
+}
+
+/* 账单小结卡片 */
+.summary-digest-card {
+  border: 2rpx solid rgba(255, 154, 184, 0.3);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 250, 252, 0.9) 100%);
+}
+.digest-badge {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  background: #edf4fa;
+  color: #4b6884;
+}
+.digest-badge.good { background: #e8faf2; color: #168659; }
+.digest-badge.warn { background: #fff6e6; color: #b45309; }
+.digest-badge.danger { background: #fee2e2; color: #dc2626; }
+.digest-headline {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2c4359;
+  line-height: 1.5;
+  margin-bottom: 14rpx;
+}
+.digest-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-bottom: 18rpx;
+}
+.digest-tag {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  background: #f1f6fa;
+  color: #5a7c9a;
+}
+.digest-tag.good { background: #ebfbf4; color: #15803d; }
+.digest-tag.warn { background: #fff7e6; color: #b45309; }
+.digest-tag.danger { background: #fef2f2; color: #dc2626; }
+.digest-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.digest-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+.digest-pill {
+  flex-shrink: 0;
+  margin-top: 2rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 10rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  background: #edf4fa;
+  color: #4b6884;
+}
+.digest-pill.pink { background: #fff0f6; color: #d64580; }
+.digest-pill.teal { background: #e6f6f3; color: #2f7d76; }
+.digest-pill.amber { background: #fff6e6; color: #b45309; }
+.digest-pill.blue { background: #edf4ff; color: #2563eb; }
+.digest-text {
+  flex: 1;
+  font-size: 24rpx;
+  color: #4b6884;
+  line-height: 1.55;
+}
+.digest-tips {
+  margin-top: 18rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 16rpx;
+  background: #fff7fa;
 }
 </style>
