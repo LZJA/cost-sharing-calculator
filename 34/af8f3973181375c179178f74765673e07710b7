@@ -1,0 +1,84 @@
+backend/docker-compose.yml
+  h_a60795b5a4b055 7,50
+backend/src/main/java/com/costsharing/calculator/ai/AiController.java
+  h_a60795b5a4b055 27,36-37,51,53,56-57,67-68,73-74,76,79-80,91,109-110,132-134
+backend/src/main/java/com/costsharing/calculator/ai/AiDtos.java
+  h_a60795b5a4b055 27,82,88-94
+backend/src/main/java/com/costsharing/calculator/ai/AiLedgerParserService.java
+  h_a60795b5a4b055 4,19-20,30-33,37,40-44,46,50-54,60,62,66,70,74-78,84-85,89-109,121-127,145,156-161,164,202,208-209,225-226
+backend/src/main/java/com/costsharing/calculator/ai/AiRateLimiter.java
+  h_a60795b5a4b055 1-89
+backend/src/main/java/com/costsharing/calculator/controller/BillController.java
+  h_a60795b5a4b055 49-57
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBookService.java
+  h_a60795b5a4b055 38-41,223-226
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBudget.java
+  h_a60795b5a4b055 1-40
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBudgetRepository.java
+  h_a60795b5a4b055 1-17
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCategoryCatalog.java
+  h_a60795b5a4b055 63-67,69-74,77-82,90-95,101,117-120,126-132,137-143
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  h_a60795b5a4b055 23-157
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCustomCategory.java
+  h_a60795b5a4b055 1-49
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCustomCategoryRepository.java
+  h_a60795b5a4b055 1-16
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  h_a60795b5a4b055 156-338,354-356,395-396
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerExcelBuilder.java
+  h_a60795b5a4b055 1-370
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  h_a60795b5a4b055 5,14,17,27,31-35,38-469,484,490,508-509,632-633,650-652,732,754-755,819-820,957,963,986-1167
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerSettlement.java
+  h_a60795b5a4b055 1-55
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerSettlementRepository.java
+  h_a60795b5a4b055 1-14
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerTemplate.java
+  h_a60795b5a4b055 1-75
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerTemplateRepository.java
+  h_a60795b5a4b055 1-14
+backend/src/main/java/com/costsharing/calculator/service/BillService.java
+  h_a60795b5a4b055 78-85
+backend/src/main/resources/application.yml
+  h_a60795b5a4b055 7,48-51
+backend/src/main/resources/fix_mojibake.sql
+  h_a60795b5a4b055 1-19
+backend/src/main/resources/schema.sql
+  h_a60795b5a4b055 4,193-264
+backend/src/test/java/com/costsharing/calculator/ai/AiFeaturesTest.java
+  h_a60795b5a4b055 19,34-37,196-259
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  h_a60795b5a4b055 494-695
+src/api/costSharingApi.js
+  h_a60795b5a4b055 192,197-210,236-241
+src/pages/calculator/edit.vue
+  h_a60795b5a4b055 36,42-46,922,946,948,950,1556
+src/pages/ledger/index.vue
+  h_a60795b5a4b055 8-10,17,43-51,56,61,65,70-97,101,105,111-126,128,153,185-253,351-355,432-440,444,447-453,483-484,487-490,500-501,506,531,533-545,587-603,613,615,633-634,637-640,650-651,660,675,677-689,692-695,792-794,831,837-839,880,882,887,894-901,903-922,925-1009,1011-1012,1014-1027,1040-1042,1046-1047,1049,1051,1053-1097,1100-1109,1111-1118,1120-1122,1124-1239,1243-1522,1533-1536,1545-1547,1552-1557,1584-1585,1588-1602,1639-1643,1646-1709,1716-1718,1751-1753,1816-1827,1833-1837,1873,1906-1907,1918-1919,1960-1961,1965,2022-2093,2125-2139,2142,2145,2160,2163-2186,2191,2195-2208,2236,2266,2269-2280,2286,2375,2449-2488,2495,2504,2507,2513,2575,2579-2583,2587,2591,2603,2608-2941,2979,2981,2983,2986-2987,2990-2991,2996,3008,3010,3020-3021,3047-3050,3052,3054-3055,3057,3061,3067-3068,3071-3073,3075-3081,3083,3085,3088-3093,3095,3100,3102,3587-3592,3596-3604,3664-3672,3741,3931-3937,3945,3977-3982,3988,4207-4827
+src/pages/ledgerMembers/index.vue
+  h_a60795b5a4b055 8-10,22,28-30,139,141,144-145,470-483
+src/pages/statistics/index.vue
+  h_a60795b5a4b055 21,24-26,28,31-41,79-120,127,129,210-217,255-260,267,344-358,389-432,437,442,444,446,448,456-458,500-507,513-525,565-571,578,616,620,630-749,824,901-909,1251-1388
+src/utils/icons.js
+  h_a60795b5a4b055 35-48,121-174
+src/utils/ledger.js
+  h_a60795b5a4b055 301-495
+src/utils/ledgerPoster.js
+  h_a60795b5a4b055 1-262
+src/utils/voiceRecorder.js
+  h_a60795b5a4b055 48-50,77-79
+tests/ledger-ai.test.mjs
+  h_a60795b5a4b055 9-10,18-19,339,388-428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "34af8f3973181375c179178f74765673e07710b7",
+  "prompts": {},
+  "humans": {
+    "h_a60795b5a4b055": {
+      "author": "lizijian <lizijian@sdpjw.com>"
+    }
+  }
+}
