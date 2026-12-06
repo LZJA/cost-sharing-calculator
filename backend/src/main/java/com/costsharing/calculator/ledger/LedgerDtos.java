@@ -163,6 +163,9 @@ public final class LedgerDtos {
         @Size(max = 12, message = "分类名称不能超过 12 个字")
         private String name;
 
+        @Size(max = 48, message = "所属大类标识过长")
+        private String parentKey;
+
         @Size(max = 32, message = "图标名称过长")
         private String iconName;
 
@@ -182,7 +185,9 @@ public final class LedgerDtos {
             String iconName,
             String color,
             String bgColor,
-            boolean custom
+            boolean custom,
+            String parentKey,
+            String parentName
     ) {}
 
     @Data
@@ -362,7 +367,27 @@ public final class LedgerDtos {
             String categoryEmoji,
             BigDecimal amount,
             int count,
-            double percentage
+            double percentage,
+            String parentKey,
+            String parentName,
+            double groupPercentage
+    ) {
+        public CategoryStat(String categoryKey, String categoryName, String categoryEmoji, BigDecimal amount, int count, double percentage) {
+            this(categoryKey, categoryName, categoryEmoji, amount, count, percentage, null, null, 0.0);
+        }
+    }
+
+    public record CategoryGroupStat(
+            String groupKey,
+            String groupName,
+            String groupEmoji,
+            String iconName,
+            String color,
+            String bgColor,
+            BigDecimal amount,
+            int count,
+            double percentage,
+            List<CategoryStat> children
     ) {}
 
     public record TrendPoint(
@@ -390,9 +415,13 @@ public final class LedgerDtos {
             double expenseChangePercent,
             List<CategoryStat> expenseCategories,
             List<CategoryStat> incomeCategories,
+            List<CategoryGroupStat> expenseCategoryGroups,
+            List<CategoryGroupStat> incomeCategoryGroups,
             List<MemberStat> memberStats,
             List<TrendPoint> trend,
             List<LedgerEntry> topExpenses,
-            BudgetSummary budget
+            BudgetSummary budget,
+            Long selectedMemberId,
+            String selectedMemberName
     ) {}
 }

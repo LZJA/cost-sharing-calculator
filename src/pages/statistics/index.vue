@@ -54,10 +54,46 @@
         </view>
       </view>
 
+      <!-- 共享账本按成员查看统计 -->
+      <scroll-view
+        v-if="!isPersonalBook && stats.memberStats?.length"
+        class="member-filter-scroll"
+        scroll-x
+        :show-scrollbar="false"
+      >
+        <view class="member-filter-row">
+          <view
+            class="member-chip"
+            :class="{ active: selectedMemberId === null }"
+            @tap="selectMemberFilter(null)"
+          >
+            <text class="member-chip-name">全部成员</text>
+          </view>
+          <view
+            v-for="m in stats.memberStats"
+            :key="m.accountId"
+            class="member-chip"
+            :class="{ active: isMemberSelected(m.accountId) }"
+            @tap="selectMemberFilter(m.accountId)"
+          >
+            <view class="member-chip-avatar">{{ m.displayName ? [...m.displayName][0] : "友" }}</view>
+            <text class="member-chip-name">{{ isCurrentUser(m.accountId) ? `${m.displayName}(我)` : m.displayName }}</text>
+            <text class="member-chip-amt">¥{{ formatCompactMoney(m.expense) || "0" }}</text>
+          </view>
+        </view>
+      </scroll-view>
+
       <!-- 核心指标卡 -->
       <view class="kpi-grid">
         <view class="kpi-card primary">
-          <text class="kpi-label">{{ periodType === "MONTH" ? "本月总支出" : "本年总支出" }}</text>
+          <view class="kpi-head-row">
+            <text class="kpi-label">
+              {{ selectedMemberName ? `${selectedMemberName} · ` : "" }}{{ periodType === "MONTH" ? "本月总支出" : "本年总支出" }}
+            </text>
+            <text v-if="selectedMemberId !== null" class="kpi-reset-pill" @tap="selectMemberFilter(null)">
+              看全员 ›
+            </text>
+          </view>
           <text class="kpi-val">¥{{ formatMoney(stats.totalExpense) }}</text>
           <text class="kpi-sub" :class="{ up: stats.expenseChangePercent > 0, down: stats.expenseChangePercent < 0 }">
             较上期 {{ stats.expenseChangePercent > 0 ? "▲" : stats.expenseChangePercent < 0 ? "▼" : "─" }}
@@ -123,7 +159,7 @@
         <view class="card-head">
           <view class="card-title-row">
             <AppIcon name="file-text" color="#ff6b9d" :size="30" />
-            <text class="card-title">{{ periodType === "MONTH" ? "月度账单小结" : "年度账单小结" }}</text>
+            <text class="card-title">{{ selectedMemberName ? `${selectedMemberName}的` : "" }}{{ periodType === "MONTH" ? "月度账单小结" : "年度账单小结" }}</text>
           </view>
           <text class="digest-badge" :class="ledgerSummary.badge.tone">
             {{ ledgerSummary.badge.text }}
@@ -159,7 +195,7 @@
         </view>
       </view>
 
-      <!-- 共享账本：成员支出对比（二期核心对账卡片） -->
+      <!-- 共享账本：成员支出对比（二期核心对账卡片，点击任意成员可切至单人统计） -->
       <view v-if="!stats.personal && stats.memberStats?.length" class="section-card member-compare-card">
         <view class="card-head">
           <view class="card-title-row">
@@ -167,25 +203,33 @@
             <text class="card-title">成员支出对比</text>
           </view>
           <text
-            v-if="periodType === 'MONTH' && Number(stats.totalExpense) > 0"
+            v-if="periodType === 'MONTH' && bookTotalExpense > 0"
             class="settle-shortcut"
             @tap="openMonthlySettlementFromStats"
           >
             {{ stats.defaultCalculatorName ? `用「${stats.defaultCalculatorName}」结算 ›` : "一键月度结算 ›" }}
           </text>
+          <text v-else class="card-hint">点击查看单人统计</text>
         </view>
         <view class="rank-list">
-          <view v-for="(member, idx) in stats.memberStats" :key="member.accountId" class="rank-item">
+          <view
+            v-for="(member, idx) in stats.memberStats"
+            :key="member.accountId"
+            class="rank-item clickable-row member-stat-row"
+            :class="{ 'is-selected': isMemberSelected(member.accountId) }"
+            @tap="toggleMemberFilter(member.accountId)"
+          >
             <view class="member-stat-avatar" :style="{ background: memberAvatarBg(idx) }">
               <text>{{ member.displayName ? [...member.displayName][0] : "友" }}</text>
             </view>
             <view class="rank-main">
               <view class="rank-top">
                 <view class="member-name-line">
-                  <text class="rank-name">{{ member.displayName }}</text>
+                  <text class="rank-name">{{ isCurrentUser(member.accountId) ? `${member.displayName}(我)` : member.displayName }}</text>
                   <text class="member-role-tag" :class="{ former: member.role === 'FORMER' }">
                     {{ member.role === "OWNER" ? "创建者" : member.role === "FORMER" ? "已退出" : "同伴" }}
                   </text>
+                  <text v-if="isMemberSelected(member.accountId)" class="member-active-tag">查看中</text>
                   <text class="rank-count">({{ member.count }}笔)</text>
                 </view>
                 <text class="rank-amount">¥{{ formatMoney(member.expense) }} · {{ member.expensePercentage }}%</text>
@@ -245,7 +289,7 @@
         </scroll-view>
       </view>
 
-      <!-- 分类占比排行 -->
+      <!-- 一级大类占比排行（点击可展开二级细分类目与消费占比，再点看具体流水） -->
       <view class="section-card">
         <view class="card-head">
           <view class="card-title-row">
@@ -253,38 +297,90 @@
             <text class="card-title">分类占比排行</text>
           </view>
           <view class="mini-switch">
-            <text class="mini-btn" :class="{ active: rankType === 'EXPENSE' }" @tap="rankType = 'EXPENSE'">支出</text>
-            <text class="mini-btn" :class="{ active: rankType === 'INCOME' }" @tap="rankType = 'INCOME'">收入</text>
+            <text class="mini-btn" :class="{ active: rankType === 'EXPENSE' }" @tap="switchRankType('EXPENSE')">支出</text>
+            <text class="mini-btn" :class="{ active: rankType === 'INCOME' }" @tap="switchRankType('INCOME')">收入</text>
           </view>
         </view>
-        <view v-if="!activeCategories.length" class="empty-inline">暂无分类统计数据</view>
+        <view v-if="!activeCategoryGroups.length" class="empty-inline">暂无分类统计数据</view>
         <view v-else class="rank-list">
           <view
-            v-for="(cat, idx) in activeCategories"
-            :key="cat.categoryKey"
-            class="rank-item clickable-row"
-            @tap="openCategoryDrilldown(cat)"
+            v-for="(grp, idx) in activeCategoryGroups"
+            :key="grp.groupKey"
+            class="group-rank-block"
           >
-            <view class="rank-emoji" :style="{ background: catVisual(cat.categoryKey).bg }">
-              <AppIcon :name="catVisual(cat.categoryKey).icon" :color="catVisual(cat.categoryKey).color" :size="34" />
-            </view>
-            <view class="rank-main">
-              <view class="rank-top">
-                <text class="rank-name">{{ cat.categoryName }} <text class="rank-count">({{ cat.count }}笔)</text></text>
-                <text class="rank-amount">¥{{ formatMoney(cat.amount) }} · {{ cat.percentage }}% ›</text>
+            <view
+              class="rank-item clickable-row"
+              :class="{ 'is-expanded': isGroupExpanded(grp.groupKey) }"
+              @tap="onGroupRowTap(grp)"
+            >
+              <view class="rank-emoji" :style="{ background: catVisual(grp.groupKey).bg }">
+                <AppIcon :name="catVisual(grp.groupKey).icon" :color="catVisual(grp.groupKey).color" :size="34" />
               </view>
-              <view class="rank-track">
-                <view
-                  class="rank-bar"
-                  :style="{ width: Math.max(4, cat.percentage) + '%', background: barColor(idx) }"
-                ></view>
+              <view class="rank-main">
+                <view class="rank-top">
+                  <view class="rank-name-wrap">
+                    <text class="rank-name">{{ grp.groupName }} <text class="rank-count">({{ grp.count }}笔)</text></text>
+                    <view v-if="hasExpandableChildren(grp)" class="sub-expand-pill">
+                      <text>{{ isGroupExpanded(grp.groupKey) ? "收起" : `${grp.children.length}个子类` }}</text>
+                      <text
+                        class="iconfont sub-expand-caret"
+                        :class="isGroupExpanded(grp.groupKey) ? 'icon-icon-top' : 'icon-a-icon-down'"
+                      ></text>
+                    </view>
+                  </view>
+                  <text class="rank-amount">
+                    ¥{{ formatMoney(grp.amount) }} · {{ grp.percentage }}%{{ hasExpandableChildren(grp) ? "" : " ›" }}
+                  </text>
+                </view>
+                <view class="rank-track">
+                  <view
+                    class="rank-bar"
+                    :style="{ width: Math.max(4, grp.percentage) + '%', background: barColor(idx) }"
+                  ></view>
+                </view>
+              </view>
+            </view>
+
+            <!-- 展开后的二级细分类目消费明细 -->
+            <view v-if="isGroupExpanded(grp.groupKey) && grp.children?.length" class="sub-rank-box">
+              <view
+                v-for="sub in grp.children"
+                :key="sub.categoryKey"
+                class="sub-rank-row"
+                @tap="openCategoryDrilldown(sub)"
+              >
+                <view class="sub-rank-icon" :style="{ background: catVisual(sub.categoryKey).bg }">
+                  <AppIcon :name="catVisual(sub.categoryKey).icon" :color="catVisual(sub.categoryKey).color" :size="26" />
+                </view>
+                <view class="sub-rank-main">
+                  <view class="sub-rank-top">
+                    <text class="sub-rank-name">{{ sub.categoryName }} <text class="rank-count">({{ sub.count }}笔)</text></text>
+                    <view class="sub-rank-vals">
+                      <text class="sub-rank-amt">¥{{ formatMoney(sub.amount) }}</text>
+                      <text class="sub-rank-pct">占{{ grp.groupName }} {{ sub.groupPercentage }}% ›</text>
+                    </view>
+                  </view>
+                  <view class="sub-rank-track">
+                    <view
+                      class="sub-rank-bar"
+                      :style="{
+                        width: Math.max(4, Number(sub.groupPercentage || 0)) + '%',
+                        background: catVisual(sub.categoryKey).color,
+                      }"
+                    ></view>
+                  </view>
+                </view>
+              </view>
+
+              <view class="sub-rank-footer" @tap="openGroupDrilldown(grp)">
+                <text>查看「{{ grp.groupName }}」全部 {{ grp.count }} 笔账单明细 ›</text>
               </view>
             </view>
           </view>
         </view>
       </view>
 
-      <!-- 本期大额支出 Top 5 -->
+      <!-- 本期大额支出 Top 10 -->
       <view v-if="stats.topExpenses?.length" class="section-card">
         <view class="card-head">
           <view class="card-title-row">
@@ -444,6 +540,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import {
   budgetStatusColor,
+  buildCategoryGroupStatsFallback,
   buildLedgerSummary,
   buildSplitPrefill,
   exportExcelFile,
@@ -471,8 +568,29 @@ const selectedTrendIdx = ref(-1);
 const books = ref([]);
 const activeBookId = ref(null);
 const bookModalVisible = ref(false);
+const currentAccount = ref(null);
+const selectedMemberId = ref(null);
 const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value));
 const isPersonalBook = computed(() => !currentBook.value || currentBook.value.personal !== false);
+
+const isCurrentUser = (accountId) =>
+  currentAccount.value?.id != null && String(currentAccount.value.id) === String(accountId);
+const isMemberSelected = (accountId) =>
+  selectedMemberId.value !== null && String(selectedMemberId.value) === String(accountId);
+
+const selectedMemberName = computed(() => {
+  if (isPersonalBook.value || selectedMemberId.value === null) return "";
+  const found = (stats.value.memberStats || []).find((m) => String(m.accountId) === String(selectedMemberId.value));
+  return found?.displayName || stats.value.selectedMemberName || "";
+});
+
+const bookTotalExpense = computed(() => {
+  const members = stats.value.memberStats || [];
+  if (members.length) {
+    return members.reduce((sum, m) => sum + Number(m.expense || 0), 0);
+  }
+  return Number(stats.value.totalExpense || 0);
+});
 
 const stats = ref({
   bookId: null,
@@ -490,15 +608,21 @@ const stats = ref({
   expenseChangePercent: 0,
   expenseCategories: [],
   incomeCategories: [],
+  expenseCategoryGroups: [],
+  incomeCategoryGroups: [],
   memberStats: [],
   trend: [],
   topExpenses: [],
+  selectedMemberId: null,
+  selectedMemberName: null,
 });
 
 const calculators = ref([]);
 const splitModalVisible = ref(false);
 const targetEntries = ref([]);
 const customCategories = ref([]);
+const categoryGroups = ref({ expense: [], income: [] });
+const expandedGroupKeys = ref({});
 
 // 下钻明细弹窗
 const drilldownVisible = ref(false);
@@ -515,7 +639,9 @@ const catVisual = (key) => getCategoryVisual(key, customCategories.value);
 const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
 
 const hasBudget = computed(
-  () => Boolean(stats.value?.budget?.monthlyBudget && Number(stats.value.budget.monthlyBudget) > 0)
+  () =>
+    selectedMemberId.value === null &&
+    Boolean(stats.value?.budget?.monthlyBudget && Number(stats.value.budget.monthlyBudget) > 0)
 );
 const ledgerSummary = computed(() =>
   buildLedgerSummary({
@@ -523,6 +649,8 @@ const ledgerSummary = computed(() =>
     periodType: periodType.value,
     year: year.value,
     month: periodType.value === "MONTH" ? month.value : null,
+    selectedMemberId: isPersonalBook.value ? null : selectedMemberId.value,
+    selectedMemberName: selectedMemberName.value || null,
   })
 );
 const statsBudgetColor = computed(() => budgetStatusColor(stats.value?.budget?.status));
@@ -540,6 +668,43 @@ const sortedCalculators = computed(() =>
 const activeCategories = computed(() =>
   rankType.value === "INCOME" ? stats.value.incomeCategories || [] : stats.value.expenseCategories || []
 );
+
+const activeCategoryGroups = computed(() => {
+  const fromApi = rankType.value === "INCOME"
+    ? stats.value.incomeCategoryGroups
+    : stats.value.expenseCategoryGroups;
+  if (Array.isArray(fromApi) && fromApi.length) {
+    return fromApi;
+  }
+  const groups = rankType.value === "INCOME" ? categoryGroups.value.income : categoryGroups.value.expense;
+  return buildCategoryGroupStatsFallback(activeCategories.value, rankType.value, customCategories.value, groups);
+});
+
+const isGroupExpanded = (groupKey) => Boolean(expandedGroupKeys.value[groupKey]);
+const hasExpandableChildren = (grp) => {
+  const children = grp?.children || [];
+  if (children.length > 1) return true;
+  if (children.length === 1 && children[0].categoryName !== grp.groupName) return true;
+  return false;
+};
+
+const switchRankType = (nextType) => {
+  if (rankType.value === nextType) return;
+  rankType.value = nextType;
+  expandedGroupKeys.value = {};
+};
+
+const onGroupRowTap = (grp) => {
+  if (!grp?.groupKey) return;
+  if (!hasExpandableChildren(grp)) {
+    openGroupDrilldown(grp);
+    return;
+  }
+  expandedGroupKeys.value = {
+    ...expandedGroupKeys.value,
+    [grp.groupKey]: !expandedGroupKeys.value[grp.groupKey],
+  };
+};
 
 const maxTrendExpense = computed(() => {
   const values = (stats.value.trend || []).map((p) => Number(p.expense || 0));
@@ -559,14 +724,28 @@ const barHeightPercent = (amount) => {
   return Math.max(6, Math.round((Number(amount) / max) * 100));
 };
 
+const loadCurrentAccount = async () => {
+  if (currentAccount.value?.id != null) return;
+  try {
+    currentAccount.value = await api.auth.me();
+  } catch (_) {}
+};
+
 const loadBooks = async () => {
   try {
+    const prevBookId = activeBookId.value;
     const list = await api.ledger.books();
     books.value = Array.isArray(list) ? list : [];
     const resolved = resolveActiveLedgerBook(books.value);
     if (resolved) {
+      if (prevBookId !== null && String(prevBookId) !== String(resolved.id)) {
+        selectedMemberId.value = null;
+      }
       activeBookId.value = resolved.id;
       setActiveLedgerBookId(resolved.id);
+      if (resolved.personal !== false) {
+        selectedMemberId.value = null;
+      }
     }
   } catch (_) {}
 };
@@ -575,15 +754,37 @@ const loadCategories = async () => {
   try {
     const res = await api.ledger.categories(activeBookId.value);
     customCategories.value = [...(res?.expense || []), ...(res?.income || [])];
+    categoryGroups.value = {
+      expense: res?.expenseGroups || [],
+      income: res?.incomeGroups || [],
+    };
   } catch (_) {}
 };
 
 const switchStatsBook = async (book) => {
   if (!book) return;
   activeBookId.value = book.id;
+  selectedMemberId.value = null;
   setActiveLedgerBookId(book.id);
   bookModalVisible.value = false;
   await Promise.all([loadCategories(), loadStatistics()]);
+};
+
+const selectMemberFilter = (memberId) => {
+  const nextId = memberId == null ? null : memberId;
+  if (String(selectedMemberId.value) === String(nextId) && (selectedMemberId.value === null) === (nextId === null)) {
+    return;
+  }
+  selectedMemberId.value = nextId;
+  loadStatistics();
+};
+
+const toggleMemberFilter = (memberId) => {
+  if (isMemberSelected(memberId)) {
+    selectMemberFilter(null);
+  } else {
+    selectMemberFilter(memberId);
+  }
 };
 
 const openBookMembers = () => {
@@ -596,9 +797,13 @@ const loadStatistics = async () => {
     const params = { year: year.value };
     if (activeBookId.value != null) params.bookId = activeBookId.value;
     if (periodType.value === "MONTH") params.month = month.value;
+    if (!isPersonalBook.value && selectedMemberId.value !== null) {
+      params.memberId = selectedMemberId.value;
+    }
     const data = await api.ledger.statistics(params);
     stats.value = data || stats.value;
     selectedTrendIdx.value = -1;
+    expandedGroupKeys.value = {};
   } catch (_) {}
 };
 
@@ -619,11 +824,24 @@ const shiftPeriod = (delta) => {
   loadStatistics();
 };
 
-// 分类占比点击下钻
+// 一级大类全部流水下钻
+const openGroupDrilldown = async (grp) => {
+  if (!grp?.groupKey) return;
+  await openCategoryDrilldown({
+    categoryKey: grp.groupKey,
+    categoryName: grp.groupName,
+    count: grp.count,
+    amount: grp.amount,
+  });
+};
+
+// 分类占比点击下钻（支持一级大类 key 与二级细分类目 key）
 const openCategoryDrilldown = async (cat) => {
   if (!cat?.categoryKey) return;
+  const memberPrefix = selectedMemberName.value ? `${selectedMemberName.value} · ` : "";
+  const memberParam = !isPersonalBook.value && selectedMemberId.value !== null ? { memberId: selectedMemberId.value } : {};
   drilldownTitle.value = `${cat.categoryName} · 明细`;
-  drilldownSub.value = `${periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年`} · 共 ${cat.count} 笔 · ¥${formatMoney(cat.amount)}`;
+  drilldownSub.value = `${memberPrefix}${periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年`} · 共 ${cat.count} 笔 · ¥${formatMoney(cat.amount)}`;
   drilldownEntries.value = [];
   drilldownLoading.value = true;
   drilldownVisible.value = true;
@@ -635,6 +853,7 @@ const openCategoryDrilldown = async (cat) => {
         month: month.value,
         type: rankType.value,
         categoryKey: cat.categoryKey,
+        ...memberParam,
       });
       drilldownEntries.value = res?.entries || [];
     } else {
@@ -651,6 +870,7 @@ const openCategoryDrilldown = async (cat) => {
             month: m,
             type: rankType.value,
             categoryKey: cat.categoryKey,
+            ...memberParam,
           }).catch(() => ({ entries: [] }))
         )
       );
@@ -667,6 +887,8 @@ const openCategoryDrilldown = async (cat) => {
 // 趋势图某日/某月点击下钻
 const openTrendDrilldown = async (point, idx) => {
   if (!point || idx < 0) return;
+  const memberPrefix = selectedMemberName.value ? `${selectedMemberName.value} · ` : "";
+  const memberParam = !isPersonalBook.value && selectedMemberId.value !== null ? { memberId: selectedMemberId.value } : {};
   drilldownEntries.value = [];
   drilldownLoading.value = true;
   drilldownVisible.value = true;
@@ -674,22 +896,24 @@ const openTrendDrilldown = async (point, idx) => {
     if (periodType.value === "MONTH") {
       const dateStr = formatDateISO(year.value, month.value, idx + 1);
       drilldownTitle.value = `${year.value}年${month.value}月${idx + 1}日 · 明细`;
-      drilldownSub.value = `当日支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
+      drilldownSub.value = `${memberPrefix}当日支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
       const res = await api.ledger.getMonth({
         bookId: activeBookId.value,
         year: year.value,
         month: month.value,
         date: dateStr,
+        ...memberParam,
       });
       drilldownEntries.value = res?.entries || [];
     } else {
       const targetMonth = idx + 1;
       drilldownTitle.value = `${year.value}年${targetMonth}月 · 明细`;
-      drilldownSub.value = `当月支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
+      drilldownSub.value = `${memberPrefix}当月支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
       const res = await api.ledger.getMonth({
         bookId: activeBookId.value,
         year: year.value,
         month: targetMonth,
+        ...memberParam,
       });
       drilldownEntries.value = res?.entries || [];
     }
@@ -709,6 +933,9 @@ const handleExportStatsExcel = async () => {
   try {
     const params = { bookId: activeBookId.value, year: year.value };
     if (periodType.value === "MONTH") params.month = month.value;
+    if (!isPersonalBook.value && selectedMemberId.value !== null) {
+      params.memberId = selectedMemberId.value;
+    }
     const res = await api.ledger.exportExcel(params);
     if (!res?.count) {
       uni.showToast({ title: "本期暂无可导出的账单记录", icon: "none" });
@@ -729,7 +956,10 @@ const handleGenerateStatsPoster = async () => {
     await generateMonthlyReportPoster({
       canvasId: "statsPosterCanvas",
       instance: pageInstance?.proxy,
-      stats: stats.value,
+      stats: {
+        ...stats.value,
+        selectedMemberName: selectedMemberName.value || stats.value.selectedMemberName || null,
+      },
       periodLabel,
     });
   } catch (_) {
@@ -808,7 +1038,7 @@ onMounted(() => {
 });
 
 onShow(async () => {
-  await loadBooks();
+  await Promise.all([loadCurrentAccount(), loadBooks()]);
   await Promise.all([loadCategories(), loadStatistics()]);
   if (activeDomain.value === "split") loadCalculators();
 });
@@ -1022,7 +1252,7 @@ onShow(async () => {
   border-bottom: 1rpx solid #f1f5f9;
 }
 .top-row:last-child { border-bottom: none; }
-.top-index { width: 36rpx; text-align: center; font-size: 26rpx; font-weight: 800; color: #ff6b9d; }
+.top-index { width: 42rpx; flex-shrink: 0; text-align: center; font-size: 26rpx; font-weight: 800; color: #ff6b9d; }
 .top-emoji { font-size: 36rpx; }
 .top-info { flex: 1; min-width: 0; }
 .top-title { display: block; font-size: 28rpx; font-weight: 600; color: #334e68; }
@@ -1451,5 +1681,196 @@ onShow(async () => {
   padding: 16rpx 18rpx;
   border-radius: 16rpx;
   background: #fff7fa;
+}
+
+/* 二级分类占比展开样式 */
+.group-rank-block {
+  display: flex;
+  flex-direction: column;
+}
+.rank-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.sub-expand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: #f1f6fb;
+  color: #5a7c9a;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.rank-item.is-expanded .sub-expand-pill {
+  background: #fff0f6;
+  color: #d64580;
+}
+.sub-expand-caret {
+  font-size: 18rpx;
+  line-height: 1;
+}
+.sub-rank-box {
+  margin-top: 12rpx;
+  margin-left: 16rpx;
+  padding: 16rpx 18rpx 12rpx;
+  border-radius: 20rpx;
+  background: #f7fafd;
+  border-left: 6rpx solid #ffb3cf;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.sub-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.sub-rank-icon {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sub-rank-main {
+  flex: 1;
+  min-width: 0;
+}
+.sub-rank-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 8rpx;
+}
+.sub-rank-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.sub-rank-vals {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.sub-rank-amt {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: #243b53;
+}
+.sub-rank-pct {
+  font-size: 20rpx;
+  color: #7c95aa;
+  font-weight: 600;
+}
+.sub-rank-track {
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: #e6eef5;
+  overflow: hidden;
+}
+.sub-rank-bar {
+  height: 100%;
+  border-radius: 999rpx;
+}
+.sub-rank-footer {
+  padding-top: 12rpx;
+  border-top: 1rpx dashed #dce7f0;
+  text-align: center;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #d64580;
+}
+
+/* 共享账本按成员查看统计 */
+.member-filter-scroll {
+  width: 100%;
+  margin-bottom: 18rpx;
+  white-space: nowrap;
+}
+.member-filter-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 4rpx;
+}
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.78);
+  color: #4b6884;
+  font-size: 23rpx;
+  border: 1rpx solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.06);
+}
+.member-chip.active {
+  background: #4e8587;
+  color: #fff;
+  border-color: #4e8587;
+}
+.member-chip-avatar {
+  width: 34rpx;
+  height: 34rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border-radius: 50%;
+  background: #e6f3f0;
+  color: #3f7678;
+  font-size: 19rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.member-chip.active .member-chip-avatar {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+.member-chip-name { font-weight: 600; }
+.member-chip-amt { font-size: 21rpx; opacity: 0.85; }
+.kpi-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.kpi-reset-pill {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(78, 133, 135, 0.12);
+  color: #367275;
+  font-size: 21rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.member-stat-row {
+  padding: 12rpx 14rpx;
+  margin: -6rpx -14rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid transparent;
+}
+.member-stat-row.is-selected {
+  background: #eff8f7;
+  border-color: rgba(78, 133, 135, 0.35);
+}
+.member-active-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #4e8587;
+  color: #fff;
+  font-size: 19rpx;
+  font-weight: 700;
 }
 </style>

@@ -56,6 +56,7 @@ const ICON_PATHS = {
   transport: '<path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M5 17v2"/><path d="M19 17v2"/><circle cx="7.5" cy="14.5" r="1" fill="{color}" stroke="none"/><circle cx="16.5" cy="14.5" r="1" fill="{color}" stroke="none"/><line x1="5.5" y1="12" x2="18.5" y2="12"/>',
   housing: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>',
   shopping: '<path d="M6 7h12l1 13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/>',
+  digital: '<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/><line x1="9" y1="16" x2="9" y2="20"/><line x1="15" y1="16" x2="15" y2="20"/>',
   entertainment: '<rect x="2" y="7" width="20" height="11" rx="5"/><line x1="6.5" y1="12.5" x2="10.5" y2="12.5"/><line x1="8.5" y1="10.5" x2="8.5" y2="14.5"/><circle cx="15.5" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="17.5" cy="13.5" r="1" fill="{color}" stroke="none"/>',
   communication: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/>',
   medical: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><line x1="12" y1="8.5" x2="12" y2="14.5"/><line x1="9" y1="11.5" x2="15" y2="11.5"/>',
@@ -73,9 +74,34 @@ const ICON_PATHS = {
   investment: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   red_packet: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8l9 5 9-5"/><circle cx="12" cy="13" r="1.5"/>',
   other_income: '<circle cx="12" cy="12" r="9"/><path d="M9.5 8.5L12 12l2.5-3.5"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="16" x2="15" y2="16"/><line x1="12" y1="12" x2="12" y2="18"/>',
+
+  // 一级大类别名映射
+  utensils: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
+  home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>',
+  "shopping-bag": '<path d="M6 7h12l1 13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/>',
+  gamepad: '<rect x="2" y="7" width="20" height="11" rx="5"/><line x1="6.5" y1="12.5" x2="10.5" y2="12.5"/><line x1="8.5" y1="10.5" x2="8.5" y2="14.5"/><circle cx="15.5" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="17.5" cy="13.5" r="1" fill="{color}" stroke="none"/>',
+  "heart-pulse": '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><line x1="12" y1="8.5" x2="12" y2="14.5"/><line x1="9" y1="11.5" x2="15" y2="11.5"/>',
+  "book-open": '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2V4z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8V4z"/>',
+  "paw-print": '<circle cx="6.5" cy="9.5" r="2"/><circle cx="17.5" cy="9.5" r="2"/><circle cx="10" cy="5.5" r="2"/><circle cx="14" cy="5.5" r="2"/><path d="M12 11c-3 0-5.5 2.2-5.5 5 0 1.8 1.4 3 3.2 3 1 0 1.8-.4 2.3-.4s1.3.4 2.3.4c1.8 0 3.2-1.2 3.2-3 0-2.8-2.5-5-5.5-5z"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2.5"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="2" y1="13" x2="22" y2="13"/>',
 };
 
 const CATEGORY_THEME = {
+  // 一级大类视觉主题
+  cat_food: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
+  cat_life: { icon: "housing", color: "#0d9488", bg: "#e8faf7" },
+  cat_travel: { icon: "transport", color: "#2563eb", bg: "#edf4ff" },
+  cat_shopping: { icon: "shopping", color: "#db2777", bg: "#fdf0f7" },
+  cat_leisure: { icon: "entertainment", color: "#7c3aed", bg: "#f4f0ff" },
+  cat_medical: { icon: "medical", color: "#dc2626", bg: "#fef0f0" },
+  cat_education: { icon: "education", color: "#4f46e5", bg: "#f0f1ff" },
+  cat_pet: { icon: "pet", color: "#9333ea", bg: "#f8f0ff" },
+  cat_other_expense: { icon: "other_expense", color: "#64748b", bg: "#f2f5f9" },
+  cat_work_income: { icon: "salary", color: "#059669", bg: "#ebfbf4" },
+  cat_asset_income: { icon: "investment", color: "#0284c7", bg: "#ecf7fe" },
+  cat_other_income: { icon: "other_income", color: "#d97706", bg: "#fff9e8" },
+
+  // 二级细分类目视觉主题
   dining: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
   drink: { icon: "drink", color: "#d97706", bg: "#fef6e6" },
   fresh_produce: { icon: "fresh_produce", color: "#16a34a", bg: "#edf9f1" },
@@ -84,6 +110,7 @@ const CATEGORY_THEME = {
   transport: { icon: "transport", color: "#2563eb", bg: "#edf4ff" },
   housing: { icon: "housing", color: "#0891b2", bg: "#eaf9fb" },
   shopping: { icon: "shopping", color: "#db2777", bg: "#fdf0f7" },
+  digital: { icon: "digital", color: "#2563eb", bg: "#eef5ff" },
   entertainment: { icon: "entertainment", color: "#7c3aed", bg: "#f4f0ff" },
   communication: { icon: "communication", color: "#0284c7", bg: "#ecf7fe" },
   medical: { icon: "medical", color: "#dc2626", bg: "#fef0f0" },

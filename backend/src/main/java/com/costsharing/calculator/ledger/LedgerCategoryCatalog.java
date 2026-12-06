@@ -1,44 +1,98 @@
 package com.costsharing.calculator.ledger;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 成熟记账簿标准分类目录（支出 + 收入），兼顾日常高频场景与合租/聚餐分账联动。
+ * 成熟记账簿二级分类目录（一级大类 -> 二级细分类目，涵盖支出 + 收入），
+ * 兼顾日常细分记账、按大类月/年统计下钻、自定义二级分类归属及老数据 100% 兼容。
  */
 public final class LedgerCategoryCatalog {
 
-    public record Category(String key, String name, String emoji, String type) {}
+    public record ParentGroup(
+            String key,
+            String name,
+            String emoji,
+            String type,
+            String iconName,
+            String color,
+            String bgColor
+    ) {}
+
+    public record Category(
+            String key,
+            String name,
+            String emoji,
+            String type,
+            String parentKey,
+            String parentName
+    ) {
+        public Category(String key, String name, String emoji, String type) {
+            this(key, name, emoji, type,
+                    TYPE_INCOME.equals(type) ? DEFAULT_INCOME_GROUP_KEY : DEFAULT_EXPENSE_GROUP_KEY,
+                    TYPE_INCOME.equals(type) ? "其他收入" : "其他支出");
+        }
+    }
 
     public static final String TYPE_EXPENSE = "EXPENSE";
     public static final String TYPE_INCOME = "INCOME";
 
+    public static final String DEFAULT_EXPENSE_GROUP_KEY = "cat_other_expense";
+    public static final String DEFAULT_INCOME_GROUP_KEY = "cat_other_income";
+
+    public static final List<ParentGroup> EXPENSE_GROUPS = List.of(
+            new ParentGroup("cat_food", "餐饮", "🍜", TYPE_EXPENSE, "utensils", "#ea580c", "#fff3e8"),
+            new ParentGroup("cat_life", "居家生活", "🏠", TYPE_EXPENSE, "home", "#0d9488", "#e8faf7"),
+            new ParentGroup("cat_travel", "出行旅游", "🚇", TYPE_EXPENSE, "car", "#2563eb", "#edf4ff"),
+            new ParentGroup("cat_shopping", "购物消费", "🛍️", TYPE_EXPENSE, "shopping-bag", "#ec4899", "#fdf2f8"),
+            new ParentGroup("cat_leisure", "休闲社交", "🎮", TYPE_EXPENSE, "gamepad", "#7c3aed", "#f3efff"),
+            new ParentGroup("cat_medical", "医疗健康", "💊", TYPE_EXPENSE, "heart-pulse", "#ef4444", "#fff1f2"),
+            new ParentGroup("cat_education", "学习成长", "📚", TYPE_EXPENSE, "book-open", "#4f46e5", "#eef2ff"),
+            new ParentGroup("cat_pet", "宠物", "🐾", TYPE_EXPENSE, "paw-print", "#a855f7", "#faf5ff"),
+            new ParentGroup(DEFAULT_EXPENSE_GROUP_KEY, "其他支出", "📝", TYPE_EXPENSE, "file-text", "#64748b", "#f1f5f9")
+    );
+
+    public static final List<ParentGroup> INCOME_GROUPS = List.of(
+            new ParentGroup("cat_work_income", "工作收入", "💼", TYPE_INCOME, "briefcase", "#059669", "#ecfdf5"),
+            new ParentGroup("cat_asset_income", "理财回款", "📈", TYPE_INCOME, "trending-up", "#0284c7", "#f0f9ff"),
+            new ParentGroup(DEFAULT_INCOME_GROUP_KEY, "其他收入", "💰", TYPE_INCOME, "coins", "#d97706", "#fffbeb")
+    );
+
     public static final List<Category> EXPENSE_CATEGORIES = List.of(
-            new Category("dining", "餐饮", "🍜", TYPE_EXPENSE),
-            new Category("drink", "奶茶零食", "☕", TYPE_EXPENSE),
-            new Category("fresh_produce", "瓜果蔬菜", "🥬", TYPE_EXPENSE),
-            new Category("daily_goods", "生活用品", "🧴", TYPE_EXPENSE),
-            new Category("transport", "交通出行", "🚇", TYPE_EXPENSE),
-            new Category("housing", "居家水电", "🏠", TYPE_EXPENSE),
-            new Category("shopping", "购物服饰", "🛍️", TYPE_EXPENSE),
-            new Category("entertainment", "休闲娱乐", "🎮", TYPE_EXPENSE),
-            new Category("communication", "通讯网费", "📱", TYPE_EXPENSE),
-            new Category("medical", "医疗健康", "💊", TYPE_EXPENSE),
-            new Category("travel", "旅行出游", "✈️", TYPE_EXPENSE),
-            new Category("social", "人情往来", "🧧", TYPE_EXPENSE),
-            new Category("education", "学习成长", "📚", TYPE_EXPENSE),
-            new Category("pet", "宠物", "🐾", TYPE_EXPENSE),
-            new Category("other_expense", "其他支出", "📝", TYPE_EXPENSE)
+            // 餐饮大类
+            new Category("dining", "正餐外卖", "🍜", TYPE_EXPENSE, "cat_food", "餐饮"),
+            new Category("fresh_produce", "瓜果蔬菜", "🥬", TYPE_EXPENSE, "cat_food", "餐饮"),
+            new Category("drink", "奶茶零食", "☕", TYPE_EXPENSE, "cat_food", "餐饮"),
+            // 居家生活大类
+            new Category("daily_goods", "生活用品", "🧴", TYPE_EXPENSE, "cat_life", "居家生活"),
+            new Category("housing", "居家水电", "🏠", TYPE_EXPENSE, "cat_life", "居家生活"),
+            new Category("communication", "通讯网费", "📱", TYPE_EXPENSE, "cat_life", "居家生活"),
+            // 出行旅游大类
+            new Category("transport", "交通出行", "🚇", TYPE_EXPENSE, "cat_travel", "出行旅游"),
+            new Category("travel", "旅行出游", "✈️", TYPE_EXPENSE, "cat_travel", "出行旅游"),
+            // 购物消费大类
+            new Category("shopping", "购物服饰", "🛍️", TYPE_EXPENSE, "cat_shopping", "购物消费"),
+            new Category("digital", "数码家电", "💻", TYPE_EXPENSE, "cat_shopping", "购物消费"),
+            // 休闲社交大类
+            new Category("entertainment", "休闲娱乐", "🎮", TYPE_EXPENSE, "cat_leisure", "休闲社交"),
+            new Category("social", "人情往来", "🧧", TYPE_EXPENSE, "cat_leisure", "休闲社交"),
+            // 医疗 / 学习 / 宠物 / 其他
+            new Category("medical", "医疗健康", "💊", TYPE_EXPENSE, "cat_medical", "医疗健康"),
+            new Category("education", "学习成长", "📚", TYPE_EXPENSE, "cat_education", "学习成长"),
+            new Category("pet", "宠物", "🐾", TYPE_EXPENSE, "cat_pet", "宠物"),
+            new Category("other_expense", "其他支出", "📝", TYPE_EXPENSE, DEFAULT_EXPENSE_GROUP_KEY, "其他支出")
     );
 
     public static final List<Category> INCOME_CATEGORIES = List.of(
-            new Category("salary", "工资", "💼", TYPE_INCOME),
-            new Category("bonus", "奖金", "🎁", TYPE_INCOME),
-            new Category("reimburse", "报销回款", "💸", TYPE_INCOME),
-            new Category("side_income", "副业兼职", "💡", TYPE_INCOME),
-            new Category("investment", "理财收益", "📈", TYPE_INCOME),
-            new Category("red_packet", "红包转账", "🧧", TYPE_INCOME),
-            new Category("other_income", "其他收入", "💰", TYPE_INCOME)
+            new Category("salary", "工资", "💼", TYPE_INCOME, "cat_work_income", "工作收入"),
+            new Category("bonus", "奖金", "🎁", TYPE_INCOME, "cat_work_income", "工作收入"),
+            new Category("side_income", "副业兼职", "💡", TYPE_INCOME, "cat_work_income", "工作收入"),
+            new Category("investment", "理财收益", "📈", TYPE_INCOME, "cat_asset_income", "理财回款"),
+            new Category("reimburse", "报销回款", "💸", TYPE_INCOME, "cat_asset_income", "理财回款"),
+            new Category("red_packet", "红包转账", "🧧", TYPE_INCOME, DEFAULT_INCOME_GROUP_KEY, "其他收入"),
+            new Category("other_income", "其他收入", "💰", TYPE_INCOME, DEFAULT_INCOME_GROUP_KEY, "其他收入")
     );
 
     public static final List<String> PAYMENT_METHODS = List.of("微信支付", "支付宝", "银行卡", "现金", "其他");
@@ -49,6 +103,8 @@ public final class LedgerCategoryCatalog {
         return Map.of(
                 "expense", EXPENSE_CATEGORIES,
                 "income", INCOME_CATEGORIES,
+                "expenseGroups", EXPENSE_GROUPS,
+                "incomeGroups", INCOME_GROUPS,
                 "paymentMethods", PAYMENT_METHODS
         );
     }
@@ -60,6 +116,62 @@ public final class LedgerCategoryCatalog {
         return TYPE_EXPENSE;
     }
 
+    public static List<ParentGroup> groupsForType(String type) {
+        return TYPE_INCOME.equals(normalizeType(type)) ? INCOME_GROUPS : EXPENSE_GROUPS;
+    }
+
+    public static ParentGroup findParentGroup(String type, String groupKey) {
+        List<ParentGroup> pool = groupsForType(type);
+        if (groupKey != null && !groupKey.isBlank()) {
+            String key = groupKey.trim().toLowerCase();
+            for (ParentGroup g : pool) {
+                if (g.key().equals(key)) return g;
+            }
+        }
+        return pool.get(pool.size() - 1);
+    }
+
+    public static ParentGroup findParentGroupAny(String groupKey) {
+        if (groupKey == null || groupKey.isBlank()) return null;
+        String key = groupKey.trim().toLowerCase();
+        for (ParentGroup g : EXPENSE_GROUPS) {
+            if (g.key().equals(key)) return g;
+        }
+        for (ParentGroup g : INCOME_GROUPS) {
+            if (g.key().equals(key)) return g;
+        }
+        return null;
+    }
+
+    public static boolean isParentGroupKey(String key) {
+        return findParentGroupAny(key) != null;
+    }
+
+    public static String normalizeParentKey(String type, String rawParentKey) {
+        return findParentGroup(type, rawParentKey).key();
+    }
+
+    public static ParentGroup resolveParentGroup(
+            String type, String categoryKey, String categoryName, List<LedgerCustomCategory> customCategories) {
+        String normalizedType = normalizeType(type);
+        if (categoryKey != null && !categoryKey.isBlank()) {
+            String key = categoryKey.trim().toLowerCase();
+            ParentGroup direct = findParentGroupAny(key);
+            if (direct != null && direct.type().equals(normalizedType)) {
+                return direct;
+            }
+            if (customCategories != null) {
+                for (LedgerCustomCategory custom : customCategories) {
+                    if (custom.getCategoryKey() != null && custom.getCategoryKey().equalsIgnoreCase(key)) {
+                        return findParentGroup(normalizedType, custom.getParentKey());
+                    }
+                }
+            }
+        }
+        Category resolved = resolve(normalizedType, categoryKey, categoryName, customCategories);
+        return findParentGroup(normalizedType, resolved.parentKey());
+    }
+
     public static Category resolve(String type, String categoryKey, String categoryName) {
         return resolve(type, categoryKey, categoryName, List.of());
     }
@@ -69,7 +181,10 @@ public final class LedgerCategoryCatalog {
         String normalizedType = normalizeType(type);
         List<Category> customPool = customCategories == null ? List.of() : customCategories.stream()
                 .filter(c -> normalizedType.equals(normalizeType(c.getType())))
-                .map(c -> new Category(c.getCategoryKey(), c.getName(), "🏷️", normalizedType))
+                .map(c -> {
+                    ParentGroup parent = findParentGroup(normalizedType, c.getParentKey());
+                    return new Category(c.getCategoryKey(), c.getName(), "🏷️", normalizedType, parent.key(), parent.name());
+                })
                 .toList();
         List<Category> systemPool = TYPE_INCOME.equals(normalizedType) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
@@ -80,6 +195,12 @@ public final class LedgerCategoryCatalog {
                 key = (categoryName != null && (categoryName.contains("菜") || categoryName.contains("果") || categoryName.contains("生鲜")))
                         ? "fresh_produce"
                         : "daily_goods";
+            }
+            // 若误传入一级大类 key，则映射到该大类下默认首个二级类目
+            if (isParentGroupKey(key)) {
+                for (Category c : systemPool) {
+                    if (c.parentKey().equals(key)) return c;
+                }
             }
             for (Category category : customPool) {
                 if (category.key().equalsIgnoreCase(key)) {
@@ -104,12 +225,23 @@ public final class LedgerCategoryCatalog {
                     return category;
                 }
             }
+            // 若传入一级大类名称（如“餐饮”“居家生活”“出行旅游”），回落到该大类下默认首个二级类目
+            for (ParentGroup group : groupsForType(normalizedType)) {
+                if (group.name().equals(name) || name.contains(group.name())) {
+                    for (Category c : systemPool) {
+                        if (c.parentKey().equals(group.key())) return c;
+                    }
+                }
+            }
             if (TYPE_EXPENSE.equals(normalizedType)) {
                 if (name.contains("菜") || name.contains("果") || name.contains("生鲜")) {
                     return findSystemExpense("fresh_produce");
                 }
                 if (name.contains("日用") || name.contains("日化") || name.contains("生活")) {
                     return findSystemExpense("daily_goods");
+                }
+                if (name.contains("数码") || name.contains("家电") || name.contains("手机") || name.contains("电脑")) {
+                    return findSystemExpense("digital");
                 }
             }
         }
@@ -121,6 +253,16 @@ public final class LedgerCategoryCatalog {
             if (c.key().equals(key)) return c;
         }
         return EXPENSE_CATEGORIES.get(EXPENSE_CATEGORIES.size() - 1);
+    }
+
+    public static Category findSystemCategory(String type, String key) {
+        if (key == null || key.isBlank()) return null;
+        String k = key.trim().toLowerCase();
+        List<Category> pool = TYPE_INCOME.equals(normalizeType(type)) ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+        for (Category c : pool) {
+            if (c.key().equals(k)) return c;
+        }
+        return null;
     }
 
     public static String normalizePaymentMethod(String rawMethod) {
@@ -141,28 +283,40 @@ public final class LedgerCategoryCatalog {
 
     public static String promptCategorySpec(List<LedgerCustomCategory> customCategories) {
         StringBuilder sb = new StringBuilder();
-        sb.append("支出分类(EXPENSE)：");
-        for (Category c : EXPENSE_CATEGORIES) {
-            sb.append(c.key()).append("(").append(c.name()).append("), ");
-        }
-        if (customCategories != null) {
-            for (LedgerCustomCategory c : customCategories) {
-                if (TYPE_EXPENSE.equals(normalizeType(c.getType()))) {
-                    sb.append(c.getCategoryKey()).append("(").append(c.getName()).append("), ");
-                }
-            }
-        }
-        sb.append("\n收入分类(INCOME)：");
-        for (Category c : INCOME_CATEGORIES) {
-            sb.append(c.key()).append("(").append(c.name()).append("), ");
-        }
-        if (customCategories != null) {
-            for (LedgerCustomCategory c : customCategories) {
-                if (TYPE_INCOME.equals(normalizeType(c.getType()))) {
-                    sb.append(c.getCategoryKey()).append("(").append(c.getName()).append("), ");
-                }
-            }
-        }
+        sb.append("支出二级分类(EXPENSE，请输出具体的二级 categoryKey)：\n");
+        appendGroupedSpec(sb, EXPENSE_GROUPS, EXPENSE_CATEGORIES, customCategories, TYPE_EXPENSE);
+        sb.append("收入二级分类(INCOME，请输出具体的二级 categoryKey)：\n");
+        appendGroupedSpec(sb, INCOME_GROUPS, INCOME_CATEGORIES, customCategories, TYPE_INCOME);
         return sb.toString();
+    }
+
+    private static void appendGroupedSpec(
+            StringBuilder sb,
+            List<ParentGroup> groups,
+            List<Category> systemCats,
+            List<LedgerCustomCategory> customCategories,
+            String type) {
+        Map<String, List<String>> byGroup = new LinkedHashMap<>();
+        for (ParentGroup g : groups) {
+            byGroup.put(g.key(), new ArrayList<>());
+        }
+        for (Category c : systemCats) {
+            byGroup.computeIfAbsent(c.parentKey(), k -> new ArrayList<>())
+                    .add(c.key() + "(" + c.name() + ")");
+        }
+        if (customCategories != null) {
+            for (LedgerCustomCategory c : customCategories) {
+                if (type.equals(normalizeType(c.getType()))) {
+                    String pKey = normalizeParentKey(type, c.getParentKey());
+                    byGroup.computeIfAbsent(pKey, k -> new ArrayList<>())
+                            .add(c.getCategoryKey() + "(" + c.getName() + ")");
+                }
+            }
+        }
+        for (ParentGroup g : groups) {
+            List<String> items = byGroup.get(g.key());
+            if (items == null || items.isEmpty()) continue;
+            sb.append("  - 【").append(g.name()).append("】：").append(String.join(", ", items)).append("\n");
+        }
     }
 }

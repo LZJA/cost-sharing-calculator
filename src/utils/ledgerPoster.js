@@ -74,9 +74,10 @@ export async function generateMonthlyReportPoster({ canvasId, instance, stats, p
   ctx.fillRect(0, 0, width, height);
 
   // 头部标题
+  const memberSuffix = stats?.selectedMemberName ? ` · ${stats.selectedMemberName}` : "";
   ctx.setFillStyle("#2c3e50");
   ctx.setFontSize(20);
-  ctx.fillText(`${stats?.bookName || "个人账本"} · 账单报告`, 20, 40);
+  ctx.fillText(`${stats?.bookName || "个人账本"}${memberSuffix} · 账单报告`, 20, 40);
   ctx.setFillStyle("#5a7c9a");
   ctx.setFontSize(12);
   ctx.fillText(`${periodLabel} · 共 ${stats?.entryCount || 0} 笔记录`, 20, 62);

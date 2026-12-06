@@ -1,32 +1,156 @@
 import { getFeeDefinitions } from "./formula.js";
 
+export const DEFAULT_EXPENSE_GROUPS = [
+  { key: "cat_food", name: "餐饮", emoji: "🍜", type: "EXPENSE", iconName: "utensils", color: "#ea580c", bgColor: "#fff3e8" },
+  { key: "cat_life", name: "居家生活", emoji: "🏠", type: "EXPENSE", iconName: "home", color: "#0d9488", bgColor: "#e8faf7" },
+  { key: "cat_travel", name: "出行旅游", emoji: "🚇", type: "EXPENSE", iconName: "car", color: "#2563eb", bgColor: "#edf4ff" },
+  { key: "cat_shopping", name: "购物消费", emoji: "🛍️", type: "EXPENSE", iconName: "shopping-bag", color: "#ec4899", bgColor: "#fdf2f8" },
+  { key: "cat_leisure", name: "休闲社交", emoji: "🎮", type: "EXPENSE", iconName: "gamepad", color: "#7c3aed", bgColor: "#f3efff" },
+  { key: "cat_medical", name: "医疗健康", emoji: "💊", type: "EXPENSE", iconName: "heart-pulse", color: "#ef4444", bgColor: "#fff1f2" },
+  { key: "cat_education", name: "学习成长", emoji: "📚", type: "EXPENSE", iconName: "book-open", color: "#4f46e5", bgColor: "#eef2ff" },
+  { key: "cat_pet", name: "宠物", emoji: "🐾", type: "EXPENSE", iconName: "paw-print", color: "#a855f7", bgColor: "#faf5ff" },
+  { key: "cat_other_expense", name: "其他支出", emoji: "📝", type: "EXPENSE", iconName: "file-text", color: "#64748b", bgColor: "#f1f5f9" },
+];
+
+export const DEFAULT_INCOME_GROUPS = [
+  { key: "cat_work_income", name: "工作收入", emoji: "💼", type: "INCOME", iconName: "briefcase", color: "#059669", bgColor: "#ecfdf5" },
+  { key: "cat_asset_income", name: "理财回款", emoji: "📈", type: "INCOME", iconName: "trending-up", color: "#0284c7", bgColor: "#f0f9ff" },
+  { key: "cat_other_income", name: "其他收入", emoji: "💰", type: "INCOME", iconName: "coins", color: "#d97706", bgColor: "#fffbeb" },
+];
+
 export const DEFAULT_EXPENSE_CATEGORIES = [
-  { key: "dining", name: "餐饮", emoji: "🍜", type: "EXPENSE" },
-  { key: "drink", name: "奶茶零食", emoji: "☕", type: "EXPENSE" },
-  { key: "fresh_produce", name: "瓜果蔬菜", emoji: "🥬", type: "EXPENSE" },
-  { key: "daily_goods", name: "生活用品", emoji: "🧴", type: "EXPENSE" },
-  { key: "transport", name: "交通出行", emoji: "🚇", type: "EXPENSE" },
-  { key: "housing", name: "居家水电", emoji: "🏠", type: "EXPENSE" },
-  { key: "shopping", name: "购物服饰", emoji: "🛍️", type: "EXPENSE" },
-  { key: "entertainment", name: "休闲娱乐", emoji: "🎮", type: "EXPENSE" },
-  { key: "communication", name: "通讯网费", emoji: "📱", type: "EXPENSE" },
-  { key: "medical", name: "医疗健康", emoji: "💊", type: "EXPENSE" },
-  { key: "travel", name: "旅行出游", emoji: "✈️", type: "EXPENSE" },
-  { key: "social", name: "人情往来", emoji: "🧧", type: "EXPENSE" },
-  { key: "education", name: "学习成长", emoji: "📚", type: "EXPENSE" },
-  { key: "pet", name: "宠物", emoji: "🐾", type: "EXPENSE" },
-  { key: "other_expense", name: "其他支出", emoji: "📝", type: "EXPENSE" },
+  { key: "dining", name: "正餐外卖", emoji: "🍜", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "fresh_produce", name: "瓜果蔬菜", emoji: "🥬", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "drink", name: "奶茶零食", emoji: "☕", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "daily_goods", name: "生活用品", emoji: "🧴", type: "EXPENSE", parentKey: "cat_life", parentName: "居家生活" },
+  { key: "housing", name: "居家水电", emoji: "🏠", type: "EXPENSE", parentKey: "cat_life", parentName: "居家生活" },
+  { key: "communication", name: "通讯网费", emoji: "📱", type: "EXPENSE", parentKey: "cat_life", parentName: "居家生活" },
+  { key: "transport", name: "交通出行", emoji: "🚇", type: "EXPENSE", parentKey: "cat_travel", parentName: "出行旅游" },
+  { key: "travel", name: "旅行出游", emoji: "✈️", type: "EXPENSE", parentKey: "cat_travel", parentName: "出行旅游" },
+  { key: "shopping", name: "购物服饰", emoji: "🛍️", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物消费" },
+  { key: "digital", name: "数码家电", emoji: "💻", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物消费" },
+  { key: "entertainment", name: "休闲娱乐", emoji: "🎮", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲社交" },
+  { key: "social", name: "人情往来", emoji: "🧧", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲社交" },
+  { key: "medical", name: "医疗健康", emoji: "💊", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗健康" },
+  { key: "education", name: "学习成长", emoji: "📚", type: "EXPENSE", parentKey: "cat_education", parentName: "学习成长" },
+  { key: "pet", name: "宠物", emoji: "🐾", type: "EXPENSE", parentKey: "cat_pet", parentName: "宠物" },
+  { key: "other_expense", name: "其他支出", emoji: "📝", type: "EXPENSE", parentKey: "cat_other_expense", parentName: "其他支出" },
 ];
 
 export const DEFAULT_INCOME_CATEGORIES = [
-  { key: "salary", name: "工资", emoji: "💼", type: "INCOME" },
-  { key: "bonus", name: "奖金", emoji: "🎁", type: "INCOME" },
-  { key: "reimburse", name: "报销回款", emoji: "💸", type: "INCOME" },
-  { key: "side_income", name: "副业兼职", emoji: "💡", type: "INCOME" },
-  { key: "investment", name: "理财收益", emoji: "📈", type: "INCOME" },
-  { key: "red_packet", name: "红包转账", emoji: "🧧", type: "INCOME" },
-  { key: "other_income", name: "其他收入", emoji: "💰", type: "INCOME" },
+  { key: "salary", name: "工资", emoji: "💼", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "bonus", name: "奖金", emoji: "🎁", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "side_income", name: "副业兼职", emoji: "💡", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "investment", name: "理财收益", emoji: "📈", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财回款" },
+  { key: "reimburse", name: "报销回款", emoji: "💸", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财回款" },
+  { key: "red_packet", name: "红包转账", emoji: "🧧", type: "INCOME", parentKey: "cat_other_income", parentName: "其他收入" },
+  { key: "other_income", name: "其他收入", emoji: "💰", type: "INCOME", parentKey: "cat_other_income", parentName: "其他收入" },
 ];
+
+export function resolveCategoryParentKey(type, categoryKey, categories = []) {
+  const isIncome = String(type || "").toUpperCase() === "INCOME";
+  const fallback = isIncome ? "cat_other_income" : "cat_other_expense";
+  const groups = isIncome ? DEFAULT_INCOME_GROUPS : DEFAULT_EXPENSE_GROUPS;
+  const key = String(categoryKey || "").trim().toLowerCase();
+  if (!key) return fallback;
+  if (groups.some((g) => g.key === key)) return key;
+  const pool = [
+    ...(Array.isArray(categories) ? categories : []),
+    ...(isIncome ? DEFAULT_INCOME_CATEGORIES : DEFAULT_EXPENSE_CATEGORIES),
+  ];
+  const hit = pool.find((c) => c && String(c.key || "").toLowerCase() === key);
+  if (hit?.parentKey && groups.some((g) => g.key === hit.parentKey)) {
+    return hit.parentKey;
+  }
+  if (key === "grocery") return "cat_life";
+  return fallback;
+}
+
+export function buildCategoryTree(type, categories = [], groups = null) {
+  const isIncome = String(type || "").toUpperCase() === "INCOME";
+  const baseGroups = Array.isArray(groups) && groups.length
+    ? groups
+    : (isIncome ? DEFAULT_INCOME_GROUPS : DEFAULT_EXPENSE_GROUPS);
+  const items = Array.isArray(categories) && categories.length
+    ? categories
+    : (isIncome ? DEFAULT_INCOME_CATEGORIES : DEFAULT_EXPENSE_CATEGORIES);
+  const map = new Map();
+  for (const g of baseGroups) {
+    map.set(g.key, { ...g, children: [] });
+  }
+  const fallbackKey = isIncome ? "cat_other_income" : "cat_other_expense";
+  for (const cat of items) {
+    if (!cat || !cat.key) continue;
+    const pKey = cat.parentKey && map.has(cat.parentKey)
+      ? cat.parentKey
+      : resolveCategoryParentKey(type, cat.key, items);
+    const parent = map.get(pKey) || map.get(fallbackKey);
+    if (parent) {
+      parent.children.push({
+        ...cat,
+        parentKey: parent.key,
+        parentName: parent.name,
+      });
+    }
+  }
+  return Array.from(map.values()).filter((g) => g.children.length > 0);
+}
+
+export function buildCategoryGroupStatsFallback(leafStats = [], type = "EXPENSE", categories = [], groups = null) {
+  if (!Array.isArray(leafStats) || !leafStats.length) return [];
+  const isIncome = String(type || "").toUpperCase() === "INCOME";
+  const baseGroups = Array.isArray(groups) && groups.length
+    ? groups
+    : (isIncome ? DEFAULT_INCOME_GROUPS : DEFAULT_EXPENSE_GROUPS);
+  const groupMeta = new Map(baseGroups.map((g) => [g.key, g]));
+  const totalAmount = leafStats.reduce((s, item) => s + Number(item?.amount || 0), 0);
+  const buckets = new Map();
+
+  for (const item of leafStats) {
+    const pKey = item.parentKey && groupMeta.has(item.parentKey)
+      ? item.parentKey
+      : resolveCategoryParentKey(type, item.categoryKey, categories);
+    const meta = groupMeta.get(pKey) || baseGroups[baseGroups.length - 1];
+    if (!buckets.has(meta.key)) {
+      buckets.set(meta.key, {
+        groupKey: meta.key,
+        groupName: meta.name,
+        groupEmoji: meta.emoji || "📝",
+        iconName: meta.iconName || meta.key,
+        color: meta.color || "#64748b",
+        bgColor: meta.bgColor || "#f1f5f9",
+        amount: 0,
+        count: 0,
+        children: [],
+      });
+    }
+    const bucket = buckets.get(meta.key);
+    const amt = Number(item.amount || 0);
+    bucket.amount += amt;
+    bucket.count += Number(item.count || 0);
+    bucket.children.push({ ...item, amount: amt, parentKey: meta.key, parentName: meta.name });
+  }
+
+  return Array.from(buckets.values())
+    .map((bucket) => {
+      const groupAmt = Number(bucket.amount.toFixed(2));
+      const pct = totalAmount > 0 ? Number(((groupAmt / totalAmount) * 100).toFixed(1)) : 0;
+      const children = bucket.children
+        .map((c) => ({
+          ...c,
+          amount: Number(c.amount.toFixed(2)),
+          groupPercentage: groupAmt > 0 ? Number(((c.amount / groupAmt) * 100).toFixed(1)) : 0,
+        }))
+        .sort((a, b) => b.amount - a.amount);
+      return {
+        ...bucket,
+        amount: groupAmt,
+        percentage: pct,
+        children,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+}
 
 export const DEFAULT_PAYMENT_METHODS = ["微信支付", "支付宝", "银行卡", "现金", "其他"];
 
@@ -515,28 +639,37 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
   const previousExpense = Number(stats?.previousExpense || 0);
   const changePct = Number(stats?.expenseChangePercent || 0);
   const isPersonal = stats?.personal !== false;
+  const selectedMemberId = stats?.selectedMemberId ?? null;
+  const selectedMemberName = String(stats?.selectedMemberName || "").trim();
+  const subjectPrefix = selectedMemberName ? `${selectedMemberName}` : "";
 
   const expenseCategories = Array.isArray(stats?.expenseCategories) ? stats.expenseCategories : [];
   const memberStats = Array.isArray(stats?.memberStats) ? stats.memberStats : [];
   const trend = Array.isArray(stats?.trend) ? stats.trend : [];
   const topExpenses = Array.isArray(stats?.topExpenses) ? stats.topExpenses : [];
-  const budget = stats?.budget && Number(stats.budget.monthlyBudget) > 0 ? stats.budget : null;
+  const budget = !selectedMemberName && stats?.budget && Number(stats.budget.monthlyBudget) > 0 ? stats.budget : null;
 
   // 1. 空状态
   if (entryCount === 0 || (totalExpense <= 0 && totalIncome <= 0)) {
     return {
       isEmpty: true,
       badge: { text: "待记账", tone: "neutral" },
-      headline: `${periodLabel}还没有记账记录`,
+      headline: selectedMemberName ? `${selectedMemberName}在${periodLabel}还没有记账记录` : `${periodLabel}还没有记账记录`,
       tags: [],
       highlights: [
         {
-          label: "快速开始",
-          text: "在记账簿按住底部麦克风说一句「买菜38，打车15」，即可自动拆分明细并生成统计小结。",
+          label: selectedMemberName ? "筛选提示" : "快速开始",
+          text: selectedMemberName
+            ? `当前仅查看「${selectedMemberName}」的${periodLabel}统计，可点击上方「全部成员」查看整本账本汇总。`
+            : "在记账簿按住底部麦克风说一句「买菜38，打车15」，即可自动拆分明细并生成统计小结。",
           tone: "blue",
         },
       ],
-      tips: ["坚持每日记录，月底可自动汇总分类占比、零消费天数与成员对账差额。"],
+      tips: [
+        selectedMemberName
+          ? "切换到其他成员或「全部成员」即可对比整本共享账本的消费分布。"
+          : "坚持每日记录，月底可自动汇总分类占比、零消费天数与成员对账差额。",
+      ],
     };
   }
 
@@ -545,7 +678,7 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
     return {
       isEmpty: false,
       badge: { text: "只进不出", tone: "good" },
-      headline: `${periodLabel}净入账 ¥${formatMoney(totalIncome)}，暂无支出记录`,
+      headline: `${subjectPrefix}${periodLabel}净入账 ¥${formatMoney(totalIncome)}，暂无支出记录`,
       tags: [
         { label: `共 ${entryCount} 笔收入`, tone: "good" },
         { label: "零支出", tone: "good" },
@@ -603,12 +736,16 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
   // 储蓄率（有收入时）
   const savingsRate = totalIncome > 0 ? Math.round(((totalIncome - totalExpense) / totalIncome) * 100) : null;
 
-  // 共享账本 AA 差额分析
-  const aa = !isPersonal && memberStats.length >= 2 ? computeAaSettlement(memberStats) : null;
+  // 共享账本 AA 差额分析（仅全员视图展示；单人筛选时聚焦个人消费画像）
+  const aa = !isPersonal && !selectedMemberName && memberStats.length >= 2 ? computeAaSettlement(memberStats) : null;
+  const activeMemberStat = selectedMemberName
+    ? memberStats.find((m) => selectedMemberId != null && String(m.accountId) === String(selectedMemberId))
+      || memberStats.find((m) => m.displayName === selectedMemberName)
+    : null;
 
   // 4. 状态徽章与一句话总评（优先级：预算超支/节奏 > 环比大涨/节流 > 储蓄率 > 平稳）
   let badge = { text: "消费平稳", tone: "neutral" };
-  let headline = `${periodLabel}共支出 ¥${formatMoney(totalExpense)}，${topCat ? `「${topCat.categoryName}」为头号开销` : `累计 ${entryCount} 笔`}`;
+  let headline = `${subjectPrefix}${periodLabel}共支出 ¥${formatMoney(totalExpense)}，${topCat ? `「${topCat.categoryName}」为头号开销` : `累计 ${entryCount} 笔`}`;
 
   const budgetUsedPct = budget ? Number(budget.usedPercent || 0) : 0;
   const budgetGapPct = budget ? budgetUsedPct - monthProgressPct : 0;
@@ -656,6 +793,9 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
 
   // 5. 精炼特征标签（最多 4 个）
   const tags = [];
+  if (selectedMemberName && activeMemberStat && Number(activeMemberStat.expensePercentage || 0) > 0) {
+    tags.push({ label: `占账本 ${activeMemberStat.expensePercentage}%`, tone: "neutral" });
+  }
   if (avgPerTx > 0) {
     tags.push({ label: `笔均 ¥${formatMoney(avgPerTx)}`, tone: "neutral" });
   }
@@ -802,7 +942,7 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
   // 7. 针对性可执行建议（1~2 条，务实克制）
   const tips = [];
 
-  if (periodType === "MONTH" && !budget) {
+  if (periodType === "MONTH" && !budget && !selectedMemberName) {
     const baseRef = projectedMonthExpense || totalExpense;
     const suggested = Math.max(500, Math.ceil(baseRef / 100) * 100);
     tips.push(`当前未设月度预算，可参考近期水平先定 ¥${suggested}，消耗达 80% 时会自动提醒。`);

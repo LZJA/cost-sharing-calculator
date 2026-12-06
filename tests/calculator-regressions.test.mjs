@@ -285,6 +285,49 @@ test("费用改名同步更新规则选项，已引用的费用不能误删", ()
   assert.equal(page.form.value.config.fees.length, 1);
 });
 
+test("场景模板一键套用可直接通过校验，快捷费用替换默认占位并支持百分比均分、补足剩余与份数步进", () => {
+  const page = editor(
+    "form, applySceneTemplate, activeRuleStatus, validate, addQuickFee, stepShareWeight, changeScope, equalizeStepPercent, fillRowRemainingPercent, stepPercentTotal, addRuleAndFocus, activeRuleIndex"
+  );
+
+  // 套用「合租水电」模板（含天数比例和余款步），应直接通过完整校验
+  page.applySceneTemplate("roommate");
+  assert.equal(page.form.value.name, "合租水电");
+  assert.equal(page.form.value.config.fees.length, 3);
+  assert.equal(page.form.value.config.useStayDays, true);
+  assert.equal(page.activeRuleStatus.value.complete, true);
+  assert.equal(page.validate(), "");
+
+  // 切换到「聚餐 AA」并测试快捷费用追加、份数步进与百分比均分/补足
+  page.applySceneTemplate("dining");
+  page.addQuickFee({ name: "油费", emoji: "🚗" });
+  assert.ok(page.form.value.config.fees.some((f) => f.name === "油费"));
+  const beforeLen = page.form.value.config.fees.length;
+  page.addQuickFee({ name: "油费", emoji: "🚗" });
+  assert.equal(page.form.value.config.fees.length, beforeLen);
+
+  const step = page.form.value.config.rules[0].steps[0];
+  page.stepShareWeight(step.shares[0], 2);
+  assert.equal(step.shares[0].weight, 3);
+  page.stepShareWeight(step.shares[0], -10);
+  assert.equal(step.shares[0].weight, 0);
+
+  page.changeScope(step, true);
+  page.equalizeStepPercent(step);
+  assert.equal(page.stepPercentTotal(step), 100);
+  step.shares[0].weight = 0.25;
+  step.shares[1].weight = 0.35;
+  page.fillRowRemainingPercent(step, step.shares[2]);
+  assert.equal(step.shares[2].weight, 0.4);
+  assert.equal(page.stepPercentTotal(step), 100);
+
+  // 多套方案 Tab 新增并自动切换激活索引
+  page.addRuleAndFocus();
+  assert.equal(page.form.value.config.rules.length, 2);
+  assert.equal(page.activeRuleIndex.value, 1);
+  assert.equal(page.validate(), "");
+});
+
 test("费用统计和图表按自定义费用生成，兼容改名、删项及旧账", () => {
   const source = readFileSync(new URL("../src/subpackages/statistics/utils/statisticsHelper.js", import.meta.url), "utf8")
     .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "").replace(/^export /gm, "");

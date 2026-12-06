@@ -149,9 +149,10 @@ public class LedgerController {
     public ApiResponse<LedgerDtos.ExportExcelResponse> exportExcel(
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
-            @RequestParam(required = false) Integer month) {
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) Long memberId) {
         try {
-            return ApiResponse.success(ledgerService.exportExcel(bookId, year, month));
+            return ApiResponse.success(ledgerService.exportExcel(bookId, year, month, memberId));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -214,9 +215,10 @@ public class LedgerController {
     public ApiResponse<LedgerDtos.StatisticsResponse> getStatistics(
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
-            @RequestParam(required = false) Integer month) {
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) Long memberId) {
         try {
-            return ApiResponse.success(ledgerService.getStatistics(bookId, year, month));
+            return ApiResponse.success(ledgerService.getStatistics(bookId, year, month, memberId));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

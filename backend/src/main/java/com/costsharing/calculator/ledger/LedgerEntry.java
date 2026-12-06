@@ -95,4 +95,10 @@ public class LedgerEntry {
 
     @Transient
     private Boolean canEdit;
+
+    @Transient
+    private String parentCategoryKey;
+
+    @Transient
+    private String parentCategoryName;
 }

@@ -31,6 +31,9 @@ public class LedgerCustomCategory {
     @Column(name = "category_key", nullable = false, length = 48)
     private String categoryKey;
 
+    @Column(name = "parent_key", length = 48)
+    private String parentKey;
+
     @Column(nullable = false, length = 24)
     private String name;
 

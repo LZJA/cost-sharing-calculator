@@ -693,4 +693,301 @@ class LedgerServiceTest {
         org.junit.jupiter.api.Assertions.assertTrue(zipEntries.get("xl/worksheets/sheet1.xml").contains("皇家猫粮"));
         org.junit.jupiter.api.Assertions.assertTrue(zipEntries.get("xl/worksheets/sheet2.xml").contains("猫粮"));
     }
+
+    @Test
+    void twoLevelCategoryStatisticsFilteringAndBudget() throws Exception {
+        String token = userA;
+        String booksResp = mvc.perform(get("/ledger/books").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(booksResp).path("data").get(0).path("id").asLong();
+
+        // 1. 分类接口返回一级大类列表与二级归属信息
+        mvc.perform(get("/ledger/categories").param("bookId", String.valueOf(bookId)).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expenseGroups[0].key").value("cat_food"))
+                .andExpect(jsonPath("$.data.expenseGroups[0].name").value("餐饮"))
+                .andExpect(jsonPath("$.data.expense[0].key").value("dining"))
+                .andExpect(jsonPath("$.data.expense[0].parentKey").value("cat_food"));
+
+        // 2. 在「餐饮」大类下创建自定义二级分类「夜宵」
+        String customBody = mvc.perform(post("/ledger/categories/custom")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "type": "EXPENSE",
+                                  "name": "夜宵",
+                                  "parentKey": "cat_food",
+                                  "iconName": "flame",
+                                  "color": "#ea580c",
+                                  "bgColor": "#fff3e8"
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.parentKey").value("cat_food"))
+                .andExpect(jsonPath("$.data.parentName").value("餐饮"))
+                .andReturn().getResponse().getContentAsString();
+        String customKey = json.readTree(customBody).path("data").path("key").asText();
+
+        // 3. 批量记入 4 笔餐饮大类支出（正餐外卖 200 + 瓜果蔬菜 100 + 奶茶零食 50 + 夜宵 50 = 400）与 1 笔生活用品（100）
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type": "EXPENSE", "amount": 200, "categoryKey": "dining", "title": "聚餐火锅", "entryDate": "2026-12-02"},
+                                    {"type": "EXPENSE", "amount": 100, "categoryKey": "fresh_produce", "title": "买水果蔬菜", "entryDate": "2026-12-03"},
+                                    {"type": "EXPENSE", "amount": 50, "categoryKey": "drink", "title": "喝奶茶", "entryDate": "2026-12-04"},
+                                    {"type": "EXPENSE", "amount": 50, "categoryKey": "%s", "title": "烧烤夜宵", "entryDate": "2026-12-05"},
+                                    {"type": "EXPENSE", "amount": 100, "categoryKey": "daily_goods", "title": "买抽纸洗衣液", "entryDate": "2026-12-06"}
+                                  ]
+                                }
+                                """.formatted(bookId, customKey)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].parentCategoryKey").value("cat_food"))
+                .andExpect(jsonPath("$.data[0].parentCategoryName").value("餐饮"));
+
+        // 4. 给一级大类「餐饮(cat_food)」设预算 350，应按整个餐饮大类汇总 400 并触发 EXCEEDED
+        mvc.perform(put("/ledger/budgets")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "monthlyBudget": 1000,
+                                  "categoryBudgets": [{"categoryKey": "cat_food", "amount": 350}]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.categoryProgress[0].categoryKey").value("cat_food"))
+                .andExpect(jsonPath("$.data.categoryProgress[0].categoryName").value("餐饮"))
+                .andExpect(jsonPath("$.data.categoryProgress[0].used").value(400.0))
+                .andExpect(jsonPath("$.data.categoryProgress[0].status").value("EXCEEDED"));
+
+        // 5. 按一级大类 cat_food 筛选流水应返回全部 4 笔餐饮账单；按二级 fresh_produce 仅返回 1 笔
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("categoryKey", "cat_food")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(4));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("categoryKey", "fresh_produce")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(1));
+
+        // 6. 月度与年度统计均返回按一级大类汇总的 expenseCategoryGroups 及二级 children 占比
+        for (String monthParam : new String[]{"12", ""}) {
+            var req = get("/ledger/statistics")
+                    .param("bookId", String.valueOf(bookId))
+                    .param("year", "2026")
+                    .header("Authorization", token);
+            if (!monthParam.isEmpty()) req = req.param("month", monthParam);
+            mvc.perform(req)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupKey").value("cat_food"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupName").value("餐饮"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].amount").value(400.0))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].count").value(4))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].percentage").value(80.0))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].children.length()").value(4))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].children[0].categoryKey").value("dining"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].children[0].groupPercentage").value(50.0))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].children[1].categoryKey").value("fresh_produce"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].children[1].groupPercentage").value(25.0))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[1].groupKey").value("cat_life"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[1].amount").value(100.0))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[1].percentage").value(20.0));
+        }
+    }
+
+    @Test
+    void statisticsTopExpensesReturnsUpToTenSortedByAmountDesc() throws Exception {
+        StringBuilder entriesJson = new StringBuilder();
+        for (int i = 1; i <= 12; i++) {
+            if (i > 1) entriesJson.append(",");
+            entriesJson.append("""
+                    {
+                      "type": "EXPENSE",
+                      "amount": %d.00,
+                      "categoryKey": "dining",
+                      "title": "消费%d",
+                      "entryDate": "2026-12-%02d",
+                      "sourceType": "MANUAL"
+                    }
+                    """.formatted(i * 10, i, i));
+        }
+        entriesJson.append("""
+                ,{
+                  "type": "INCOME",
+                  "amount": 9999.00,
+                  "categoryKey": "salary",
+                  "title": "大额工资",
+                  "entryDate": "2026-12-15",
+                  "sourceType": "MANUAL"
+                }
+                """);
+
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"entries\":[" + entriesJson + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(13));
+
+        for (String monthParam : new String[]{"12", ""}) {
+            var req = get("/ledger/statistics")
+                    .param("year", "2026")
+                    .header("Authorization", userA);
+            if (!monthParam.isEmpty()) req = req.param("month", monthParam);
+            mvc.perform(req)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.topExpenses.length()").value(10))
+                    .andExpect(jsonPath("$.data.topExpenses[0].title").value("消费12"))
+                    .andExpect(jsonPath("$.data.topExpenses[0].amount").value(120.0))
+                    .andExpect(jsonPath("$.data.topExpenses[9].title").value("消费3"))
+                    .andExpect(jsonPath("$.data.topExpenses[9].amount").value(30.0));
+        }
+    }
+
+    @Test
+    void sharedBookStatisticsSupportsFilteringBySingleMemberForMonthYearAndExcel() throws Exception {
+        // 创建共享账本并邀请 userB 加入
+        String bookBody = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "name": "两人生活账本",
+                                  "icon": "home"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(bookBody).path("data").path("id").asLong();
+
+        String inviteBody = mvc.perform(post("/ledger/books/" + bookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(inviteBody).path("data").path("token").asText();
+
+        mvc.perform(post("/ledger/invitations/" + token + "/accept")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // 设置整本账本的月度预算
+        mvc.perform(put("/ledger/budgets")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "monthlyBudget": 2000
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        // userA(小李) 上月支出 200，本月支出 600
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":200.00,"categoryKey":"dining","title":"小李上月聚餐","entryDate":"2026-11-10","sourceType":"MANUAL"},
+                                    {"type":"EXPENSE","amount":600.00,"categoryKey":"dining","title":"小李买菜聚餐","entryDate":"2026-12-03","sourceType":"MANUAL"}
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        // userB(小红) 上月支出 100，本月支出 150 + 50 收入 500
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":100.00,"categoryKey":"transport","title":"小红上月打车","entryDate":"2026-11-12","sourceType":"MANUAL"},
+                                    {"type":"EXPENSE","amount":150.00,"categoryKey":"shopping","title":"小红买日用品","entryDate":"2026-12-04","sourceType":"MANUAL"},
+                                    {"type":"EXPENSE","amount":50.00,"categoryKey":"transport","title":"小红打车","entryDate":"2026-12-05","sourceType":"MANUAL"},
+                                    {"type":"INCOME","amount":500.00,"categoryKey":"reimburse","title":"小红报销","entryDate":"2026-12-06","sourceType":"MANUAL"}
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        // 1. 不传 memberId 时：返回整本账本汇总与月度预算
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.selectedMemberId").value(nullValue()))
+                .andExpect(jsonPath("$.data.totalExpense").value(800.0))
+                .andExpect(jsonPath("$.data.memberStats.length()").value(2))
+                .andExpect(jsonPath("$.data.budget.monthlyBudget").value(2000.0));
+
+        // 2. 按月筛选小红 (accountB)：仅统计小红本人，同时保留全部 memberStats，且不误挂整本预算
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("memberId", String.valueOf(accountB))
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.selectedMemberId").value(accountB))
+                .andExpect(jsonPath("$.data.selectedMemberName").value("小红"))
+                .andExpect(jsonPath("$.data.totalExpense").value(200.0))
+                .andExpect(jsonPath("$.data.totalIncome").value(500.0))
+                .andExpect(jsonPath("$.data.balance").value(300.0))
+                .andExpect(jsonPath("$.data.entryCount").value(3))
+                .andExpect(jsonPath("$.data.previousExpense").value(100.0))
+                .andExpect(jsonPath("$.data.expenseChangePercent").value(100.0))
+                .andExpect(jsonPath("$.data.topExpenses.length()").value(2))
+                .andExpect(jsonPath("$.data.topExpenses[0].title").value("小红买日用品"))
+                .andExpect(jsonPath("$.data.memberStats.length()").value(2))
+                .andExpect(jsonPath("$.data.budget").value(nullValue()));
+
+        // 3. 按年筛选小红 (accountB)：11月+12月合计支出 300，memberStats 保留全员
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("memberId", String.valueOf(accountB))
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.periodType").value("YEAR"))
+                .andExpect(jsonPath("$.data.selectedMemberId").value(accountB))
+                .andExpect(jsonPath("$.data.selectedMemberName").value("小红"))
+                .andExpect(jsonPath("$.data.totalExpense").value(300.0))
+                .andExpect(jsonPath("$.data.totalIncome").value(500.0))
+                .andExpect(jsonPath("$.data.entryCount").value(4))
+                .andExpect(jsonPath("$.data.memberStats.length()").value(2));
+
+        // 4. 导出小红单人月度 Excel
+        mvc.perform(get("/ledger/entries/export-excel")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("memberId", String.valueOf(accountB))
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.count").value(3))
+                .andExpect(jsonPath("$.data.filename").value(containsString("小红")));
+    }
 }

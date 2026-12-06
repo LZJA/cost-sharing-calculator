@@ -211,6 +211,7 @@ CREATE TABLE IF NOT EXISTS ledger_custom_categories (
     book_id BIGINT NOT NULL COMMENT '所属账本ID',
     type VARCHAR(16) NOT NULL DEFAULT 'EXPENSE' COMMENT '类型：EXPENSE / INCOME',
     category_key VARCHAR(48) NOT NULL COMMENT '唯一分类标识',
+    parent_key VARCHAR(48) DEFAULT NULL COMMENT '所属一级大类标识（如 cat_food / cat_life）',
     name VARCHAR(24) NOT NULL COMMENT '分类名称',
     icon_name VARCHAR(32) NOT NULL DEFAULT 'tag' COMMENT '线性图标名称',
     color VARCHAR(16) NOT NULL DEFAULT '#ff6b9d' COMMENT '图标主色',

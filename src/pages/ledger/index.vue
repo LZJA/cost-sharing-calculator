@@ -234,21 +234,39 @@
             id="cat-filter-all"
             class="cat-filter-chip"
             :class="{ active: !filterCategoryKey }"
-            @tap="selectFilterCategory('', -1)"
+            @tap="selectFilterGroup('', -1)"
           >全部分类</view>
           <view
-            v-for="(cat, idx) in filterCategoryOptions"
-            :key="cat.key"
+            v-for="(grp, idx) in filterGroupOptions"
+            :key="grp.key"
             :id="'cat-filter-idx-' + idx"
             class="cat-filter-chip"
-            :class="{ active: filterCategoryKey === cat.key }"
-            @tap="selectFilterCategory(cat.key, idx)"
+            :class="{ active: activeFilterParentKey === grp.key }"
+            @tap="selectFilterGroup(grp.key, idx)"
           >
-            <AppIcon :name="catVisual(cat.key).icon" :color="filterCategoryKey === cat.key ? '#ff6b9d' : catVisual(cat.key).color" :size="22" />
-            <text>{{ cat.name }}</text>
+            <AppIcon :name="catVisual(grp.key).icon" :color="activeFilterParentKey === grp.key ? '#ff6b9d' : catVisual(grp.key).color" :size="22" />
+            <text>{{ grp.name }}</text>
           </view>
         </view>
       </scroll-view>
+      <!-- 选中多子类一级大类后展开二级细分类目筛选 -->
+      <view v-if="activeFilterGroupChildren.length > 1" class="sub-filter-row">
+        <view
+          class="sub-filter-chip"
+          :class="{ active: filterCategoryKey === activeFilterParentKey }"
+          @tap="selectFilterSubCategory(activeFilterParentKey)"
+        >全部{{ activeFilterGroupName }}</view>
+        <view
+          v-for="sub in activeFilterGroupChildren"
+          :key="sub.key"
+          class="sub-filter-chip"
+          :class="{ active: filterCategoryKey === sub.key }"
+          @tap="selectFilterSubCategory(sub.key)"
+        >
+          <AppIcon :name="catVisual(sub.key).icon" :color="filterCategoryKey === sub.key ? '#ff6b9d' : catVisual(sub.key).color" :size="20" />
+          <text>{{ sub.name }}</text>
+        </view>
+      </view>
     </view>
 
     <!-- 日历视图 -->
@@ -791,21 +809,48 @@
           </view>
 
           <view class="section-label-row">
-            <text class="section-label">选择分类</text>
-            <text v-if="!editingReadOnly" class="section-action-link" @tap="openCustomCategoryModal">+ 自定义分类</text>
+            <view class="section-label-left">
+              <text class="section-label">选择分类</text>
+              <text class="selected-cat-crumb">{{ manualCategoryBreadcrumb }}</text>
+            </view>
+            <text v-if="!editingReadOnly" class="section-action-link" @tap="openCustomCategoryModal(manualParentKey)">+ 自定义分类</text>
           </view>
+          <!-- 一级大类网格 -->
           <view class="cat-grid">
             <view
-              v-for="cat in categoriesForType(manualForm.type)"
-              :key="cat.key"
+              v-for="grp in manualCategoryTree"
+              :key="grp.key"
               class="cat-tile"
-              :class="{ active: manualForm.categoryKey === cat.key }"
-              @tap="!editingReadOnly && selectManualCategory(cat)"
+              :class="{ active: manualParentKey === grp.key }"
+              @tap="!editingReadOnly && selectManualGroup(grp)"
             >
-              <view class="cat-icon-badge" :style="{ background: catVisual(cat.key).bg }">
-                <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="36" />
+              <view class="cat-icon-badge" :style="{ background: catVisual(grp.key).bg }">
+                <AppIcon :name="catVisual(grp.key).icon" :color="catVisual(grp.key).color" :size="36" />
               </view>
-              <text class="cat-tile-name">{{ cat.name }}</text>
+              <text class="cat-tile-name">{{ grp.name }}</text>
+            </view>
+          </view>
+          <!-- 二级细分类目胶囊区 -->
+          <view v-if="manualActiveGroup" class="sub-cat-panel">
+            <view class="sub-cat-panel-head">
+              <text class="sub-cat-panel-title">「{{ manualActiveGroup.name }}」二级细分类目</text>
+              <text v-if="!editingReadOnly" class="sub-cat-add-link" @tap="openCustomCategoryModal(manualActiveGroup.key)">+ 新增子类</text>
+            </view>
+            <view class="sub-cat-chips">
+              <view
+                v-for="sub in manualActiveGroup.children"
+                :key="sub.key"
+                class="sub-cat-chip"
+                :class="{ active: manualForm.categoryKey === sub.key }"
+                @tap="!editingReadOnly && selectManualCategory(sub)"
+              >
+                <AppIcon
+                  :name="catVisual(sub.key).icon"
+                  :color="manualForm.categoryKey === sub.key ? '#d64580' : catVisual(sub.key).color"
+                  :size="24"
+                />
+                <text>{{ sub.name }}</text>
+              </view>
             </view>
           </view>
 
@@ -1200,18 +1245,18 @@
                   </text>
                 </view>
               </view>
-              <text class="section-label">分类预算（可选，按需填写）</text>
+              <text class="section-label">大类预算（可选，自动汇总该大类下全部二级支出）</text>
               <view class="cat-budget-list">
-                <view v-for="cat in expenseCategories" :key="cat.key" class="cat-budget-row" @tap="editingBudgetKey = cat.key">
+                <view v-for="grp in expenseGroups" :key="grp.key" class="cat-budget-row" @tap="editingBudgetKey = grp.key">
                   <view class="cat-budget-left">
-                    <view class="cat-mini-badge" :style="{ background: catVisual(cat.key).bg }">
-                      <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="26" />
+                    <view class="cat-mini-badge" :style="{ background: catVisual(grp.key).bg }">
+                      <AppIcon :name="catVisual(grp.key).icon" :color="catVisual(grp.key).color" :size="26" />
                     </view>
-                    <text class="cat-budget-name">{{ cat.name }}</text>
+                    <text class="cat-budget-name">{{ grp.name }}</text>
                   </view>
                   <input
-                    v-if="editingBudgetKey === cat.key"
-                    v-model="budgetForm.categories[cat.key]"
+                    v-if="editingBudgetKey === grp.key"
+                    v-model="budgetForm.categories[grp.key]"
                     type="digit"
                     :focus="true"
                     class="cat-budget-input"
@@ -1219,8 +1264,8 @@
                     @blur="editingBudgetKey = ''"
                     @confirm="editingBudgetKey = ''"
                   />
-                  <text v-else class="cat-budget-display" :class="{ empty: !budgetForm.categories[cat.key] }">
-                    {{ budgetForm.categories[cat.key] || "不限" }}
+                  <text v-else class="cat-budget-display" :class="{ empty: !budgetForm.categories[grp.key] }">
+                    {{ budgetForm.categories[grp.key] || "不限" }}
                   </text>
                 </view>
               </view>
@@ -1385,13 +1430,27 @@
           <scroll-view class="sheet-body-scroll" scroll-y>
             <view class="sheet-body-inner">
               <view class="manual-type-tabs">
-                <view class="manual-type-tab" :class="{ active: customCatForm.type === 'EXPENSE' }" @tap="customCatForm.type = 'EXPENSE'">支出分类</view>
-                <view class="manual-type-tab income" :class="{ active: customCatForm.type === 'INCOME' }" @tap="customCatForm.type = 'INCOME'">收入分类</view>
+                <view class="manual-type-tab" :class="{ active: customCatForm.type === 'EXPENSE' }" @tap="switchCustomCatType('EXPENSE')">支出分类</view>
+                <view class="manual-type-tab income" :class="{ active: customCatForm.type === 'INCOME' }" @tap="switchCustomCatType('INCOME')">收入分类</view>
               </view>
 
               <view class="form-row">
-                <text class="form-row-label">新分类名称（如：养车、猫粮、母婴）</text>
-                <input v-model="customCatForm.name" maxlength="12" class="form-row-input" placeholder="输入 1-12 字分类名称" />
+                <text class="form-row-label">新分类名称（如：夜宵、早餐、护肤、养车）</text>
+                <input v-model="customCatForm.name" maxlength="12" class="form-row-input" placeholder="输入 1-12 字二级分类名称" />
+              </view>
+
+              <text class="section-label">所属一级大类（统计时自动汇总至该大类）</text>
+              <view class="custom-parent-chips">
+                <view
+                  v-for="grp in groupsForType(customCatForm.type)"
+                  :key="grp.key"
+                  class="custom-parent-chip"
+                  :class="{ active: customCatForm.parentKey === grp.key }"
+                  @tap="customCatForm.parentKey = grp.key"
+                >
+                  <AppIcon :name="catVisual(grp.key).icon" :color="customCatForm.parentKey === grp.key ? '#d64580' : catVisual(grp.key).color" :size="22" />
+                  <text>{{ grp.name }}</text>
+                </view>
               </view>
 
               <text class="section-label">选择图标</text>
@@ -1429,7 +1488,10 @@
                     <view class="cat-mini-badge" :style="{ background: c.bgColor || '#fff0f6' }">
                       <AppIcon :name="c.iconName || 'tag'" :color="c.color || '#ff6b9d'" :size="28" />
                     </view>
-                    <text class="custom-cat-name">{{ c.name }}</text>
+                    <view class="custom-cat-copy">
+                      <text class="custom-cat-name">{{ c.name }}</text>
+                      <text class="custom-cat-parent">归属：{{ c.parentName || "其他" }}</text>
+                    </view>
                   </view>
                   <view class="tpl-del-btn" @tap="removeCustomCategory(c)">
                     <AppIcon name="trash" color="#a0b0c0" :size="26" />
@@ -1661,11 +1723,14 @@ import {
 import { navigationLayout } from "@/utils/navigation.js";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_EXPENSE_GROUPS,
   DEFAULT_INCOME_CATEGORIES,
+  DEFAULT_INCOME_GROUPS,
   DEFAULT_PAYMENT_METHODS,
   LEDGER_BOOK_ICONS,
   budgetStatusColor,
   buildCalendarGrid,
+  buildCategoryTree,
   buildSplitPrefill,
   exportExcelFile,
   formatCompactMoney,
@@ -1674,6 +1739,7 @@ import {
   groupEntriesByDate,
   pad2,
   resolveActiveLedgerBook,
+  resolveCategoryParentKey,
   savePendingSplitTransfer,
   selectMonthlySettlementEntries,
   setActiveLedgerBookId,
@@ -1759,7 +1825,10 @@ const selectedMemberLabel = computed(() => {
 
 const expenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES]);
 const incomeCategories = ref([...DEFAULT_INCOME_CATEGORIES]);
+const expenseGroups = ref([...DEFAULT_EXPENSE_GROUPS]);
+const incomeGroups = ref([...DEFAULT_INCOME_GROUPS]);
 const paymentMethods = ref([...DEFAULT_PAYMENT_METHODS]);
+const manualParentKey = ref("cat_food");
 
 const weekdayLabels = ["一", "二", "三", "四", "五", "六", "日"];
 const typeFilterOptions = [
@@ -1839,6 +1908,7 @@ const customIconOptions = CUSTOM_CATEGORY_ICON_OPTIONS;
 const customColorOptions = CUSTOM_CATEGORY_COLOR_OPTIONS;
 const customCatForm = ref({
   type: "EXPENSE",
+  parentKey: "cat_food",
   name: "",
   iconName: "tag",
   color: "#ff6b9d",
@@ -1985,11 +2055,54 @@ function emptyManualForm(dateStr = todayISO) {
 }
 
 const allCategories = computed(() => [...expenseCategories.value, ...incomeCategories.value]);
+const allGroups = computed(() => [...expenseGroups.value, ...incomeGroups.value]);
 
-const filterCategoryOptions = computed(() => {
-  if (filterType.value === "INCOME") return incomeCategories.value;
-  if (filterType.value === "EXPENSE") return expenseCategories.value;
-  return allCategories.value;
+function groupsForType(type) {
+  return type === "INCOME" ? incomeGroups.value : expenseGroups.value;
+}
+
+const filterGroupOptions = computed(() => {
+  if (filterType.value === "INCOME") return incomeGroups.value;
+  if (filterType.value === "EXPENSE") return expenseGroups.value;
+  return allGroups.value;
+});
+
+const activeFilterParentKey = computed(() => {
+  if (!filterCategoryKey.value) return "";
+  if (allGroups.value.some((g) => g.key === filterCategoryKey.value)) {
+    return filterCategoryKey.value;
+  }
+  const hit = allCategories.value.find((c) => c.key === filterCategoryKey.value);
+  return hit?.parentKey || resolveCategoryParentKey(hit?.type || "EXPENSE", filterCategoryKey.value, allCategories.value);
+});
+
+const activeFilterGroupName = computed(() => {
+  const hit = allGroups.value.find((g) => g.key === activeFilterParentKey.value);
+  return hit?.name || "";
+});
+
+const activeFilterGroupChildren = computed(() => {
+  if (!activeFilterParentKey.value) return [];
+  const grp = allGroups.value.find((g) => g.key === activeFilterParentKey.value);
+  if (!grp) return [];
+  const tree = buildCategoryTree(grp.type, categoriesForType(grp.type), groupsForType(grp.type));
+  return tree.find((node) => node.key === grp.key)?.children || [];
+});
+
+const manualCategoryTree = computed(() =>
+  buildCategoryTree(manualForm.value.type, categoriesForType(manualForm.value.type), groupsForType(manualForm.value.type))
+);
+
+const manualActiveGroup = computed(() => {
+  const tree = manualCategoryTree.value;
+  return tree.find((g) => g.key === manualParentKey.value) || tree[0] || null;
+});
+
+const manualCategoryBreadcrumb = computed(() => {
+  const gName = manualActiveGroup.value?.name || "";
+  const cName = manualForm.value.categoryName || "";
+  if (!gName || !cName || gName === cName) return cName || gName;
+  return `${gName} · ${cName}`;
 });
 
 const currentTypeCustomCats = computed(() =>
@@ -2044,6 +2157,8 @@ const loadCategories = async () => {
     const res = await api.ledger.categories(activeBookId.value);
     if (res?.expense?.length) expenseCategories.value = res.expense;
     if (res?.income?.length) incomeCategories.value = res.income;
+    if (res?.expenseGroups?.length) expenseGroups.value = res.expenseGroups;
+    if (res?.incomeGroups?.length) incomeGroups.value = res.incomeGroups;
     if (res?.paymentMethods?.length) paymentMethods.value = res.paymentMethods;
   } catch (_) {
     // 使用内置标准分类兜底
@@ -2241,17 +2356,28 @@ const scrollCatFilterToCenter = (selectorId) => {
   });
 };
 
-const selectFilterCategory = (key, idx = -1) => {
-  const nextKey = filterCategoryKey.value === key ? "" : key;
+const selectFilterGroup = (groupKey, idx = -1) => {
+  if (!groupKey) {
+    filterCategoryKey.value = "";
+    scrollCatFilterToCenter("cat-filter-all");
+    loadMonthData();
+    return;
+  }
+  const nextKey = activeFilterParentKey.value === groupKey && filterCategoryKey.value === groupKey ? "" : groupKey;
   filterCategoryKey.value = nextKey;
   if (!nextKey) {
     scrollCatFilterToCenter("cat-filter-all");
   } else {
     const targetIdx = idx >= 0
       ? idx
-      : filterCategoryOptions.value.findIndex((c) => c.key === nextKey);
+      : filterGroupOptions.value.findIndex((g) => g.key === nextKey);
     scrollCatFilterToCenter(targetIdx >= 0 ? `cat-filter-idx-${targetIdx}` : "cat-filter-all");
   }
+  loadMonthData();
+};
+
+const selectFilterSubCategory = (key) => {
+  filterCategoryKey.value = key;
   loadMonthData();
 };
 
@@ -2688,6 +2814,11 @@ const openManualModal = (entry = null) => {
     );
     manualForm.value = emptyManualForm(defaultDate);
   }
+  manualParentKey.value = resolveCategoryParentKey(
+    manualForm.value.type,
+    manualForm.value.categoryKey,
+    categoriesForType(manualForm.value.type),
+  );
   manualModalVisible.value = true;
 };
 
@@ -2703,13 +2834,28 @@ const switchManualType = (nextType) => {
   if (manualForm.value.type === nextType) return;
   manualForm.value.type = nextType;
   const first = categoriesForType(nextType)[0];
-  if (first) selectManualCategory(first);
+  if (first) {
+    selectManualCategory(first);
+    manualParentKey.value = resolveCategoryParentKey(nextType, first.key, categoriesForType(nextType));
+  }
+};
+
+const selectManualGroup = (group) => {
+  if (!group) return;
+  manualParentKey.value = group.key;
+  const children = group.children || [];
+  if (children.length && !children.some((c) => c.key === manualForm.value.categoryKey)) {
+    selectManualCategory(children[0]);
+  }
 };
 
 const selectManualCategory = (cat) => {
   manualForm.value.categoryKey = cat.key;
   manualForm.value.categoryName = cat.name;
   manualForm.value.categoryEmoji = cat.emoji;
+  if (cat.parentKey) {
+    manualParentKey.value = cat.parentKey;
+  }
 };
 
 const saveManualEntry = async () => {
@@ -3153,15 +3299,27 @@ const applySelectedTemplates = async () => {
 };
 
 // 自定义分类管理
-const openCustomCategoryModal = () => {
+const openCustomCategoryModal = (presetParentKey = "") => {
+  const defaultType = manualModalVisible.value ? manualForm.value.type : "EXPENSE";
+  const defaultGroups = groupsForType(defaultType);
+  const validPreset = typeof presetParentKey === "string" && defaultGroups.some((g) => g.key === presetParentKey)
+    ? presetParentKey
+    : (defaultGroups[0]?.key || "cat_food");
   customCatForm.value = {
-    type: "EXPENSE",
+    type: defaultType,
+    parentKey: validPreset,
     name: "",
     iconName: "tag",
     color: "#ff6b9d",
     bgColor: "#fff0f6",
   };
   customCatModalVisible.value = true;
+};
+
+const switchCustomCatType = (nextType) => {
+  if (customCatForm.value.type === nextType) return;
+  customCatForm.value.type = nextType;
+  customCatForm.value.parentKey = groupsForType(nextType)[0]?.key || (nextType === "INCOME" ? "cat_work_income" : "cat_food");
 };
 
 const pickCustomColor = (item) => {
@@ -3181,6 +3339,7 @@ const submitCreateCustomCategory = async () => {
     await api.ledger.createCustomCategory({
       bookId: activeBookId.value,
       type: customCatForm.value.type,
+      parentKey: customCatForm.value.parentKey,
       name,
       iconName: customCatForm.value.iconName,
       color: customCatForm.value.color,
@@ -5325,5 +5484,132 @@ onUnmounted(() => {
   color: #3a7577;
   font-weight: 700;
   flex-shrink: 0;
+}
+
+/* 二级分类选择器 & 筛选条样式 */
+.sub-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx dashed #e4edf5;
+}
+.sub-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  border: 1.5rpx solid transparent;
+  color: #55708a;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.sub-filter-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+.section-label-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.section-label-left .section-label {
+  margin-bottom: 0;
+}
+.selected-cat-crumb {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.sub-cat-panel {
+  margin-top: -10rpx;
+  margin-bottom: 24rpx;
+  padding: 18rpx 18rpx 16rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #fff7fa 0%, #f5f9fd 100%);
+  border: 1.5rpx solid #ffd8e6;
+}
+.sub-cat-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+.sub-cat-panel-title {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #4b6884;
+}
+.sub-cat-add-link {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #d64580;
+}
+.sub-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.sub-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1.5rpx solid #e3ecf4;
+  color: #334e68;
+  font-size: 24rpx;
+  font-weight: 600;
+  transition: all 0.14s ease;
+}
+.sub-cat-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.16);
+}
+.custom-parent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-bottom: 22rpx;
+}
+.custom-parent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  border: 1.5rpx solid #e2ebf2;
+  color: #4b6884;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+.custom-parent-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+.custom-cat-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.custom-cat-parent {
+  font-size: 20rpx;
+  color: #7c95aa;
+  font-weight: 500;
 }
 </style>

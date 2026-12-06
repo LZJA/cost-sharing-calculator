@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { ref, computed, watch, nextTick } from "vue";
 import dayjs from "dayjs";
 import {
+  DEFAULT_EXPENSE_CATEGORIES,
   buildCalendarGrid,
+  buildCategoryGroupStatsFallback,
+  buildCategoryTree,
   buildLedgerSummary,
   buildSplitPrefill,
   budgetStatusColor,
@@ -12,6 +15,7 @@ import {
   groupEntriesByDate,
   formatCompactMoney,
   resolveActiveLedgerBook,
+  resolveCategoryParentKey,
   selectMonthlySettlementEntries,
   sortCalculatorsForBook,
   LEDGER_BOOK_ICONS,
@@ -517,4 +521,86 @@ test("纯规则账单小结能精准输出预算节奏预警、大额剔除日�
   assert.equal(sharedMonth.badge.text, "节流有效");
   assert.ok(sharedMonth.tags.some((t) => t.label.includes("零消费 25 天")));
   assert.ok(sharedMonth.highlights.some((h) => h.label === "共享对账" && h.text.includes("小红 转给 小李 ¥200.00")));
+
+  // 共享账本按单人筛选时：展示该成员占账本比例，不展示全员 AA 转账建议或误提示未设预算
+  const memberScoped = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 11,
+      personal: false,
+      selectedMemberId: 2,
+      selectedMemberName: "小红",
+      totalExpense: 300,
+      totalIncome: 0,
+      balance: -300,
+      avgExpense: 10,
+      entryCount: 2,
+      previousExpense: 0,
+      expenseChangePercent: 0,
+      expenseCategories: [
+        { categoryKey: "grocery", categoryName: "瓜果蔬菜", amount: 300, count: 2, percentage: 100 },
+      ],
+      memberStats: [
+        { accountId: 1, displayName: "小李", role: "OWNER", expense: 700, income: 0, count: 4, expensePercentage: 70 },
+        { accountId: 2, displayName: "小红", role: "MEMBER", expense: 300, income: 0, count: 2, expensePercentage: 30 },
+      ],
+      topExpenses: [{ id: 3, title: "买水果", amount: 180, categoryName: "瓜果蔬菜", entryDate: "2026-11-10" }],
+      trend: Array.from({ length: 30 }, (_, i) => ({
+        label: `${i + 1}日`,
+        expense: i < 2 ? 150 : 0,
+        income: 0,
+        count: i < 2 ? 1 : 0,
+      })),
+    },
+    new Date("2026-12-06T12:00:00+08:00")
+  );
+  assert.match(memberScoped.headline, /^小红11月共支出/);
+  assert.ok(memberScoped.tags.some((t) => t.label === "占账本 30%"));
+  assert.ok(!memberScoped.highlights.some((h) => h.label === "共享对账"));
+  assert.ok(!memberScoped.tips.some((t) => t.includes("未设月度预算")));
+});
+
+test("二级分类树构建、自定义分类归属与大类统计聚合正确计算占比", () => {
+  const customCats = [
+    ...DEFAULT_EXPENSE_CATEGORIES,
+    { key: "custom_night", name: "夜宵", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮", custom: true },
+  ];
+  assert.equal(resolveCategoryParentKey("EXPENSE", "fresh_produce", customCats), "cat_food");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "drink", customCats), "cat_food");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "custom_night", customCats), "cat_food");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "daily_goods", customCats), "cat_life");
+
+  const tree = buildCategoryTree("EXPENSE", customCats);
+  const foodGroup = tree.find((g) => g.key === "cat_food");
+  assert.ok(foodGroup);
+  assert.equal(foodGroup.name, "餐饮");
+  assert.deepEqual(
+    foodGroup.children.map((c) => c.key),
+    ["dining", "fresh_produce", "drink", "custom_night"],
+  );
+
+  const grouped = buildCategoryGroupStatsFallback(
+    [
+      { categoryKey: "dining", categoryName: "正餐外卖", amount: 200, count: 4, percentage: 40 },
+      { categoryKey: "fresh_produce", categoryName: "瓜果蔬菜", amount: 100, count: 3, percentage: 20 },
+      { categoryKey: "drink", categoryName: "奶茶零食", amount: 50, count: 2, percentage: 10 },
+      { categoryKey: "custom_night", categoryName: "夜宵", amount: 50, count: 1, percentage: 10 },
+      { categoryKey: "daily_goods", categoryName: "生活用品", amount: 100, count: 2, percentage: 20 },
+    ],
+    "EXPENSE",
+    customCats,
+  );
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].groupKey, "cat_food");
+  assert.equal(grouped[0].amount, 400);
+  assert.equal(grouped[0].count, 10);
+  assert.equal(grouped[0].percentage, 80);
+  assert.equal(grouped[0].children.length, 4);
+  assert.equal(grouped[0].children[0].categoryKey, "dining");
+  assert.equal(grouped[0].children[0].groupPercentage, 50);
+  assert.equal(grouped[0].children[1].categoryKey, "fresh_produce");
+  assert.equal(grouped[0].children[1].groupPercentage, 25);
+  assert.equal(grouped[1].groupKey, "cat_life");
+  assert.equal(grouped[1].percentage, 20);
 });

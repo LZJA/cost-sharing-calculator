@@ -126,3 +126,208 @@ export function stepSourceOptions(rule, index, fees) {
 export function nextFeeSource(rule, fees) {
   return stepSourceOptions(rule, rule.steps.length, fees).find((source) => !source.optional)?.value || null;
 }
+
+export const CALCULATOR_AVATARS = ["📒", "🏠", "💧", "🍲", "✈️", "🚗", "💑", "🎉", "🛒", "⚡"];
+export const MEMBER_EMOJIS = ["👤", "🍐", "🕊️", "🌸", "🐻", "🐱", "🦊", "🐼", "🍀", "⭐"];
+export const FEE_EMOJIS = ["💰", "💧", "⚡", "🔥", "🏠", "🌐", "🍲", "🍺", "🚗", "🏨", "🛒", "🎫"];
+
+export const QUICK_FEE_PRESETS = [
+  { name: "水费", emoji: "💧" },
+  { name: "电费", emoji: "⚡" },
+  { name: "燃气费", emoji: "🔥" },
+  { name: "房租", emoji: "🏠" },
+  { name: "网费", emoji: "🌐" },
+  { name: "餐费", emoji: "🍲" },
+  { name: "酒水", emoji: "🍺" },
+  { name: "油费", emoji: "🚗" },
+  { name: "住宿费", emoji: "🏨" },
+  { name: "日用品", emoji: "🛒" },
+];
+
+export const CALCULATOR_TEMPLATES = [
+  {
+    id: "roommate",
+    name: "合租水电",
+    description: "水电燃气按入住天数或人数分摊",
+    avatar: "🏠",
+    badge: "最常用",
+    members: [
+      { name: "成员1", emoji: "🍐" },
+      { name: "成员2", emoji: "🌸" },
+      { name: "成员3", emoji: "🐻" },
+    ],
+    fees: [
+      { name: "水费", emoji: "💧" },
+      { name: "电费", emoji: "⚡" },
+      { name: "燃气费", emoji: "🔥" },
+    ],
+    useStayDays: true,
+    dayLabels: { total: "月份总天数", counted: "入住天数" },
+    preset: "days",
+  },
+  {
+    id: "dining",
+    name: "聚餐 AA",
+    description: "聚餐、火锅、下午茶按人数均摊",
+    avatar: "🍲",
+    badge: "极简",
+    members: [
+      { name: "我", emoji: "👤" },
+      { name: "朋友A", emoji: "🐱" },
+      { name: "朋友B", emoji: "🦊" },
+    ],
+    fees: [
+      { name: "餐费", emoji: "🍲" },
+      { name: "酒水", emoji: "🍺" },
+    ],
+    useStayDays: false,
+    dayLabels: { total: "周期总天数", counted: "参与天数" },
+    preset: "equal",
+  },
+  {
+    id: "travel",
+    name: "旅行出游",
+    description: "自驾油费、住宿、门票统一结算",
+    avatar: "✈️",
+    badge: "多费用",
+    members: [
+      { name: "我", emoji: "👤" },
+      { name: "同伴A", emoji: "🕊️" },
+      { name: "同伴B", emoji: "🐼" },
+    ],
+    fees: [
+      { name: "住宿费", emoji: "🏨" },
+      { name: "油费过路", emoji: "🚗" },
+      { name: "餐饮门票", emoji: "🎫" },
+    ],
+    useStayDays: false,
+    dayLabels: { total: "出行总天数", counted: "同行天数" },
+    preset: "equal",
+  },
+  {
+    id: "couple",
+    name: "两人小家",
+    description: "日常开销按比例或均摊共同承担",
+    avatar: "💑",
+    badge: "按比例",
+    members: [
+      { name: "我", emoji: "🍀" },
+      { name: "TA", emoji: "⭐" },
+    ],
+    fees: [
+      { name: "买菜日用", emoji: "🛒" },
+      { name: "水电物业", emoji: "🏠" },
+      { name: "外出聚餐", emoji: "🍲" },
+    ],
+    useStayDays: false,
+    dayLabels: { total: "周期总天数", counted: "参与天数" },
+    preset: "ratio",
+  },
+];
+
+/**
+ * 基于预设场景模板生成一份完整的计算器表单草稿（含唯一成员/费用 key 与合法规则）。
+ */
+export function buildTemplateDraft(templateId, createMemberKeyFn, createFeeKeyFn) {
+  const tpl = CALCULATOR_TEMPLATES.find((item) => item.id === templateId);
+  if (!tpl) return null;
+  const members = tpl.members.map((m) => ({
+    key: createMemberKeyFn(),
+    name: m.name,
+    emoji: m.emoji,
+  }));
+  const fees = tpl.fees.map((f) => ({
+    key: createFeeKeyFn(),
+    name: f.name,
+    emoji: f.emoji,
+  }));
+  let steps;
+  if (tpl.preset === "days" && members.length >= 2) {
+    steps = [
+      {
+        type: "share",
+        source: "total",
+        partial: true,
+        allocationMode: "days",
+        shares: [{ member: members[0].key, weight: 1, basis: DAY_PER_MEMBER }],
+      },
+      {
+        type: "share",
+        source: "remainder:total",
+        partial: false,
+        allocationMode: "equal",
+        shares: members.slice(1).map((m) => ({ member: m.key, weight: 1, basis: "" })),
+      },
+    ];
+  } else {
+    steps = [
+      {
+        type: "share",
+        source: "total",
+        partial: false,
+        allocationMode: tpl.preset === "ratio" ? "ratio" : "equal",
+        shares: members.map((m) => ({ member: m.key, weight: 1, basis: "" })),
+      },
+    ];
+  }
+  return {
+    name: tpl.name,
+    description: tpl.description,
+    avatar: tpl.avatar,
+    config: {
+      members,
+      fees,
+      useStayDays: tpl.useStayDays,
+      dayLabels: { ...tpl.dayLabels },
+      rules: [{ name: "默认分账", steps }],
+    },
+  };
+}
+
+/**
+ * 按百分比模式将当前参与人平均分配为精确合计 100%。
+ */
+export function equalizePercentShares(step) {
+  const rows = allocationRows(step);
+  if (!rows.length) return [];
+  const base = Math.floor(10000 / rows.length);
+  const left = 10000 - base * rows.length;
+  rows.forEach((row, index) => {
+    row.weight = (base + (index < left ? 1 : 0)) / 10000;
+  });
+  return rows;
+}
+
+/**
+ * 计算按百分比模式下除目标行外的剩余比例（0 ~ 1），一键补齐到 100%。
+ */
+export function fillRemainingPercent(step, targetRow) {
+  const rows = allocationRows(step);
+  const others = rows
+    .filter((row) => row !== targetRow)
+    .reduce((sum, row) => sum + Math.max(0, Number(row.weight) || 0), 0);
+  const remaining = Math.max(0, Math.min(1, Number((1 - others).toFixed(6))));
+  targetRow.weight = remaining;
+  return remaining;
+}
+
+/**
+ * 返回百分比模式当前已分配的百分数总和（例如 65 或 100）。
+ */
+export function stepAllocationPercentTotal(step) {
+  const sum = allocationRows(step).reduce((total, row) => total + Math.max(0, Number(row.weight) || 0), 0);
+  return Number((sum * 100).toFixed(2));
+}
+
+/**
+ * 汇总一套方案中各项费用的分配完整度，便于在界面底部实时提示还差哪些费用未分完。
+ */
+export function ruleFeeAllocationStatus(rule, fees = []) {
+  const options = stepSourceOptions(rule, (rule?.steps || []).length, fees);
+  const pending = options.filter((opt) => !opt.optional);
+  return {
+    complete: pending.length === 0,
+    pendingOptions: pending,
+    pendingLabels: pending.map((opt) => opt.label),
+  };
+}

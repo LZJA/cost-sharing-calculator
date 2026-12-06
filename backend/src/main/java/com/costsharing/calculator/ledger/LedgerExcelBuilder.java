@@ -52,7 +52,7 @@ public final class LedgerExcelBuilder {
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
         sb.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
         sb.append("<cols>");
-        double[] widths = {14, 8, 12, 22, 13, 12, 12, 12, 20, 26};
+        double[] widths = {14, 8, 12, 12, 22, 13, 12, 12, 12, 20, 26};
         for (int i = 0; i < widths.length; i++) {
             sb.append("<col min=\"").append(i + 1).append("\" max=\"").append(i + 1)
                     .append("\" width=\"").append(widths[i]).append("\" customWidth=\"1\"/>");
@@ -68,7 +68,7 @@ public final class LedgerExcelBuilder {
         row++;
 
         // 表头行
-        String[] headers = {"日期", "类型", "分类", "事项", "金额(元)", "支付方式", "记账人", "录入方式", "分账状态", "备注"};
+        String[] headers = {"日期", "类型", "一级大类", "二级分类", "事项", "金额(元)", "支付方式", "记账人", "录入方式", "分账状态", "备注"};
         sb.append("<row r=\"").append(row).append("\" ht=\"22\" customHeight=\"1\">");
         for (int c = 0; c < headers.length; c++) {
             appendTextCell(sb, c + 1, row, headers[c], 1);
@@ -91,14 +91,15 @@ public final class LedgerExcelBuilder {
             sb.append("<row r=\"").append(row).append("\">");
             appendTextCell(sb, 1, row, e.getEntryDate() != null ? e.getEntryDate().toString() : "", 2);
             appendTextCell(sb, 2, row, isIncome ? "收入" : "支出", 2);
-            appendTextCell(sb, 3, row, safe(e.getCategoryName()), 2);
-            appendTextCell(sb, 4, row, safe(e.getTitle()), 2);
-            appendNumberCell(sb, 5, row, isIncome ? amt : amt.negate(), isIncome ? 5 : 4);
-            appendTextCell(sb, 6, row, safe(e.getPaymentMethod()), 2);
-            appendTextCell(sb, 7, row, safe(e.getRecorderName()), 2);
-            appendTextCell(sb, 8, row, sourceLabel(e.getSourceType()), 2);
-            appendTextCell(sb, 9, row, splitStatus, 2);
-            appendTextCell(sb, 10, row, safe(e.getNote()), 2);
+            appendTextCell(sb, 3, row, safe(e.getParentCategoryName()), 2);
+            appendTextCell(sb, 4, row, safe(e.getCategoryName()), 2);
+            appendTextCell(sb, 5, row, safe(e.getTitle()), 2);
+            appendNumberCell(sb, 6, row, isIncome ? amt : amt.negate(), isIncome ? 5 : 4);
+            appendTextCell(sb, 7, row, safe(e.getPaymentMethod()), 2);
+            appendTextCell(sb, 8, row, safe(e.getRecorderName()), 2);
+            appendTextCell(sb, 9, row, sourceLabel(e.getSourceType()), 2);
+            appendTextCell(sb, 10, row, splitStatus, 2);
+            appendTextCell(sb, 11, row, safe(e.getNote()), 2);
             sb.append("</row>");
             row++;
         }
@@ -117,7 +118,7 @@ public final class LedgerExcelBuilder {
         sb.append("</row>");
 
         sb.append("</sheetData>");
-        sb.append("<mergeCells count=\"1\"><mergeCell ref=\"A1:J1\"/></mergeCells>");
+        sb.append("<mergeCells count=\"1\"><mergeCell ref=\"A1:K1\"/></mergeCells>");
         sb.append("</worksheet>");
         return sb.toString();
     }
