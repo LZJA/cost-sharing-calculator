@@ -1,0 +1,58 @@
+src/pages/statistics/index.vue
+  s_e982a31016bb88::t_0e8f97370569be 638-642
+  s_6e1ded1c661951::t_dfeae1cbfda27a 388,392
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_e982a31016bb88::t_7b214fd3ca0e0e 1019-1118
+  s_6e1ded1c661951::t_3d9b3dda23c233 633-658
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_e982a31016bb88::t_8789a3ffa2409f 57-59,61,65,76-77,144-177,180-185,188,203,211-226,748,1294,1304-1305
+src/pages/calculator/index.vue
+  s_6e1ded1c661951::t_0d06dcc8983043 29-45,122-127,133-136,246,279-280,282-310,443-451,454,457-471,473-488,600-601,605-663
+src/utils/ledger.js
+  s_6e1ded1c661951::t_34ad90c89b7a78 284-396,399-529,539,541-543,546,548-549,551-569,571,574-586,609-624,630-649
+  s_e982a31016bb88::t_474b8af16485c1 50,53-60,63-71,73-80,95,103,113-114,130
+tests/ledger-ai.test.mjs
+  s_6e1ded1c661951::t_c38691d1ef2f51 21,641-791
+  s_e982a31016bb88::t_a2bee454c1c4ab 607-640
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_e982a31016bb88::t_f286f5f63a4af9 162-167,196-205
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCategoryCatalog.java
+  s_e982a31016bb88::t_b37c60a5441cad 127-133,138-171,173-177,181,188-191,194-195,197-198,204-208,212-216,224,230-233,239,249,251,254,268-274,276,302-303,305-307,309-313,368,370,390-391,399-404
+  s_e982a31016bb88::t_a3cbb561284cdb 15,22-28,50-51
+src/pages/ledger/index.vue
+  s_e982a31016bb88::t_844830a8544198 816,837,839,855-869,1485,1487-1489,1491-1500,1504-1531,1557-1559,1562,1568-1576,1590,2011,2177,2213-2232,2238,2281-2282,2942,2961-2966,2974-2984,3521-3522,3530,3554,3556,3561,3564-3565,3573-3589,3597,3599-3602,5543,5880-5938
+  s_6e1ded1c661951::t_2b5b6a0cb9434f 1306,1309-1311,1350-1356,1374-1380,1382-1386,1388-1410,1456,1458,1971-1972,1989-2002,3331,3346-3353,3355-3358,3363-3364,3371-3395,3399-3403,3405,3407-3424,3431-3433,3455-3468,3470-3477,5528-5542
+  s_6e1ded1c661951::t_b2cdaa91cbf7fc 1752,3175-3190,5873-5879
+src/utils/icons.js
+  s_e982a31016bb88::t_b2a499c3afdbc2 202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "115566754cc267171ad014e263c59065508d660e",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
