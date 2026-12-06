@@ -1,0 +1,28 @@
+backend/src/main/java/com/costsharing/calculator/ai/AiController.java
+  h_a60795b5a4b055 53-59,74-77,85
+backend/src/main/java/com/costsharing/calculator/ai/AiDtos.java
+  h_a60795b5a4b055 28-30,47-54,58-65
+backend/src/main/java/com/costsharing/calculator/ai/AiLedgerParserService.java
+  h_a60795b5a4b055 6,19,22,43,48-53,55,59,64-69,76,78,80,82,180-213,215-216,218,222-223,239,241,244-251,253-254,264-271,273,275-282,291-295,303-305,308-309,312-320,359,367,376-535
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  h_a60795b5a4b055 17-18
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  h_a60795b5a4b055 78-124
+backend/src/test/java/com/costsharing/calculator/ai/AiFeaturesTest.java
+  h_a60795b5a4b055 291-355
+src/api/costSharingApi.js
+  h_a60795b5a4b055 236,240-243
+src/pages/ledger/index.vue
+  h_a60795b5a4b055 419,423,448,453-454,622-737,776-787,1773,1776-1784,2265,2280,2294-2310,2319,2345-2390,2392,2419-2503,2517,2526-2527,3278,3280,3283-3288,3294,5126-5179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "00d959c6553061451a7b798d9a77a44146ca2d9e",
+  "prompts": {},
+  "humans": {
+    "h_a60795b5a4b055": {
+      "author": "lizijian <lizijian@sdpjw.com>"
+    }
+  }
+}
