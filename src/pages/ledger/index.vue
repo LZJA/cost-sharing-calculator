@@ -433,28 +433,7 @@
       </view>
     </view>
 
-    <!-- 录音中悬浮指示层 -->
-    <view v-if="isRecording" class="recording-overlay">
-      <view class="recording-box">
-        <view class="recording-mic-circle" :class="{ warning: isRecordCountdownWarning }">
-          <AppIcon name="mic" color="#ffffff" :size="56" />
-        </view>
-        <text class="recording-title">
-          {{ manualVoiceEditing ? "正在语音改此条 " : (draftVoiceAppending ? "正在语音补充 " : "正在聆听 ") }}{{ recordSeconds }}s
-        </text>
-        <text v-if="isRecordCountdownWarning" class="recording-countdown">
-          即将达到 60s 上限，剩余 {{ recordRemaining }}s
-        </text>
-        <text v-else-if="manualVoiceEditing" class="recording-hint">例如：「日期改成今天，金额改成15，标签改成生活用品」</text>
-        <text v-else class="recording-hint">记账：「买苹果25，买抽纸18」 · 改账：「第一条日期改今天」</text>
-        <view class="recording-actions">
-          <view class="rec-cancel" @tap="handleVoiceCancel">取消</view>
-          <view class="rec-done" @tap="handleVoiceEnd">说完了</view>
-        </view>
-      </view>
-    </view>
-
-    <!-- AI 草稿确认弹窗（成熟先草稿后确认机制） -->
+    <!-- 速记草稿确认弹窗（成熟先草稿后确认机制） -->
     <view v-if="draftModalVisible" class="modal-mask" @tap="closeDraftModal">
       <view class="modal-sheet tall-sheet" @tap.stop>
         <view class="sheet-header">
@@ -1616,6 +1595,27 @@
           </view>
           </view>
         </scroll-view>
+      </view>
+    </view>
+
+    <!-- 录音中悬浮指示层（置于全部弹窗之后且 z-index 最高，避免在草稿/编辑弹窗内按住语音时被遮挡） -->
+    <view v-if="isRecording" class="recording-overlay">
+      <view class="recording-box">
+        <view class="recording-mic-circle" :class="{ warning: isRecordCountdownWarning }">
+          <AppIcon name="mic" color="#ffffff" :size="56" />
+        </view>
+        <text class="recording-title">
+          {{ manualVoiceEditing ? "正在语音改此条 " : (draftVoiceAppending ? "正在语音补充 " : "正在聆听 ") }}{{ recordSeconds }}s
+        </text>
+        <text v-if="isRecordCountdownWarning" class="recording-countdown">
+          即将达到 60s 上限，剩余 {{ recordRemaining }}s
+        </text>
+        <text v-else-if="manualVoiceEditing" class="recording-hint">例如：「日期改成今天，金额改成15，标签改成生活用品」</text>
+        <text v-else class="recording-hint">记账：「买苹果25，买抽纸18」 · 改账：「第一条日期改今天」</text>
+        <view class="recording-actions">
+          <view class="rec-cancel" @tap="handleVoiceCancel">取消</view>
+          <view class="rec-done" @tap="handleVoiceEnd">说完了</view>
+        </view>
       </view>
     </view>
   </view>
@@ -3749,7 +3749,7 @@ onUnmounted(() => {
 .recording-overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 300;
   background: rgba(24, 39, 58, 0.55);
   display: flex;
   align-items: center;
