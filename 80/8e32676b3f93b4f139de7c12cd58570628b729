@@ -1,0 +1,27 @@
+src/utils/ledger.js
+  s_e982a31016bb88::t_131c56d9be015b 497-848
+src/pages/statistics/index.vue
+  s_e982a31016bb88::t_d7c93bae9360f9 121-161,447,520-527,1377-1454
+tests/ledger-ai.test.mjs
+  s_e982a31016bb88::t_74c1632e2db84f 8,434-519
+  s_e982a31016bb88::t_540592a4a5b981 520
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "808e32676b3f93b4f139de7c12cd58570628b729",
+  "prompts": {},
+  "sessions": {
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
