@@ -3,25 +3,48 @@
     <!-- 头部 -->
     <CustomHeader title="统计分析" :showBack="true" :showGlass="true" />
 
-    <!-- 账单类型切换 -->
-    <view class="type-tabs">
-      <view
-        v-for="calculator in calculators"
-        :key="calculator.id"
-        class="tab"
-        :class="{ active: calculatorId === calculator.id }"
-        @tap="switchCalculator(calculator.id)"
-      >
-        {{ calculator.avatar || "📒" }} {{ calculator.name }}
+    <!-- 计算器横向胶囊切换（单行不折行，点击自动滚动居中） -->
+    <scroll-view
+      v-if="calculators.length"
+      class="type-tabs-scroll"
+      scroll-x
+      scroll-with-animation
+      :scroll-left="calcTabScrollLeft"
+      :show-scrollbar="false"
+      @scroll="onCalcTabScroll"
+    >
+      <view class="type-tabs">
+        <view
+          v-for="(calculator, idx) in calculators"
+          :key="calculator.id"
+          :id="'calc-tab-' + idx"
+          class="tab"
+          :class="{ active: calculatorId === calculator.id }"
+          @tap="switchCalculator(calculator.id, idx)"
+        >
+          <text v-if="calculator.avatar && calculator.avatar !== '📒'" class="tab-emoji">{{ calculator.avatar }}</text>
+          <AppIcon
+            v-else
+            name="calculator"
+            :color="calculatorId === calculator.id ? '#ff6b9d' : '#5a7c9a'"
+            :size="26"
+          />
+          <text class="tab-name">{{ calculator.name }}</text>
+        </view>
       </view>
-    </view>
+    </scroll-view>
 
-    <!-- 筛选面板 -->
-    <view class="filter-panel" @tap="showDatePickerModal = true">
+    <!-- 日期区间筛选条 -->
+    <view class="filter-panel" @tap="openDatePicker">
       <view class="filter-content">
-        <AppIcon name="calendar" color="#5a7c9a" :size="30" />
-        <text class="filter-text">{{ dateRangeText }}</text>
-        <text class="iconfont icon-a-icon-down filter-arrow"></text>
+        <view class="filter-left">
+          <AppIcon name="calendar" color="#ff6b9d" :size="28" />
+          <text class="filter-text">{{ dateRangeText }}</text>
+        </view>
+        <view class="filter-right">
+          <text class="filter-hint">切换区间</text>
+          <text class="iconfont icon-a-icon-down filter-arrow"></text>
+        </view>
       </view>
     </view>
 
@@ -33,78 +56,63 @@
     <!-- 空状态 -->
     <view v-else-if="!loading && !hasData" class="empty-state">
       <view class="empty-icon-circle">
-        <AppIcon name="chart-bar" color="#ff6b9d" :size="60" />
+        <AppIcon name="chart-bar" color="#ff6b9d" :size="56" />
       </view>
-      <text class="empty-text">暂无数据</text>
-      <text class="empty-hint">请先添加账单记录</text>
+      <text class="empty-text">暂无统计数据</text>
+      <text class="empty-hint">请先在对应分账计算器中保存账单记录</text>
     </view>
 
-    <!-- 统计内容 -->
-    <scroll-view v-else class="content" scroll-y>
-      <!-- 核心指标卡片 -->
-      <view class="metrics-container">
-        <view class="metric-card primary">
-          <text class="metric-label">总支出</text>
-          <text class="metric-value"
-            >¥{{ formatAmount(metrics.totalExpense) }}</text
-          >
-        </view>
-        <view class="metric-card secondary">
-          <text class="metric-label">月均支出</text>
-          <text class="metric-value"
-            >¥{{ formatAmount(metrics.avgMonthly) }}</text
-          >
-        </view>
-      </view>
-
-      <view class="metrics-container">
-        <view class="metric-card">
-          <view class="metric-label-row">
-            <AppIcon name="trending-up" color="#ff6b9d" :size="26" />
-            <text class="metric-label">最高月份</text>
+    <!-- 统计内容（自然页面滚动，告别双滚动条与裁切） -->
+    <view v-else class="content">
+      <!-- 核心指标总览卡（高对比白卡 + 同比徽章 + 3 列子指标） -->
+      <view class="overview-card">
+        <view class="overview-top">
+          <view class="overview-main">
+            <text class="overview-label">区间总支出</text>
+            <text class="overview-total">¥{{ formatAmount(metrics.totalExpense) }}</text>
           </view>
-          <text class="metric-value-small">{{ metrics.maxMonth.month }}</text>
-          <text class="metric-sub"
-            >¥{{ formatAmount(metrics.maxMonth.amount) }}</text
+          <view
+            class="yoy-badge"
+            :class="{
+              up: comparison.yearOverYear > 0,
+              down: comparison.yearOverYear < 0,
+              neutral: comparison.yearOverYear === 0,
+            }"
           >
-        </view>
-        <view class="metric-card">
-          <view class="metric-label-row">
-            <AppIcon name="trending-down" color="#4cc9a0" :size="26" />
-            <text class="metric-label">最低月份</text>
-          </view>
-          <text class="metric-value-small">{{ metrics.minMonth.month }}</text>
-          <text class="metric-sub"
-            >¥{{ formatAmount(metrics.minMonth.amount) }}</text
-          >
-        </view>
-      </view>
-
-      <!-- 同比分析 -->
-      <view class="comparison-container">
-        <view class="comparison-card-new">
-          <view class="comparison-icon">
-            <AppIcon name="calendar" color="#5a7c9a" :size="36" />
-          </view>
-          <view class="comparison-content">
-            <text class="comparison-label-new">同比去年</text>
-            <text
-              class="comparison-value-new"
-              :class="{
-                up: comparison.yearOverYear > 0,
-                down: comparison.yearOverYear < 0,
-                neutral: comparison.yearOverYear === 0,
-              }"
-            >
-              <text class="comparison-arrow">{{
+            <text class="yoy-label">同比去年</text>
+            <text class="yoy-val">
+              {{
                 comparison.yearOverYear > 0
-                  ? "▲"
+                  ? `▲ ${Math.abs(comparison.yearOverYear)}%`
                   : comparison.yearOverYear < 0
-                    ? "▼"
-                    : "─"
-              }}</text>
-              {{ Math.abs(comparison.yearOverYear) }}%
+                    ? `▼ ${Math.abs(comparison.yearOverYear)}%`
+                    : "持平 0%"
+              }}
             </text>
+          </view>
+        </view>
+
+        <view class="overview-grid">
+          <view class="overview-cell">
+            <text class="cell-label">月均支出</text>
+            <text class="cell-val">¥{{ formatAmount(metrics.avgMonthly) }}</text>
+            <text class="cell-sub">按有账月份统计</text>
+          </view>
+          <view class="overview-cell divider">
+            <view class="cell-label-row">
+              <AppIcon name="trending-up" color="#ff6b9d" :size="22" />
+              <text class="cell-label">最高月份</text>
+            </view>
+            <text class="cell-val rose">¥{{ formatAmount(metrics.maxMonth.amount) }}</text>
+            <text class="cell-sub">{{ metrics.maxMonth.month || "-" }}</text>
+          </view>
+          <view class="overview-cell divider">
+            <view class="cell-label-row">
+              <AppIcon name="trending-down" color="#1f9d6b" :size="22" />
+              <text class="cell-label">最低月份</text>
+            </view>
+            <text class="cell-val teal">¥{{ formatAmount(metrics.minMonth.amount) }}</text>
+            <text class="cell-sub">{{ metrics.minMonth.month || "-" }}</text>
           </view>
         </view>
       </view>
@@ -112,7 +120,7 @@
       <!-- 分摊费用统计 -->
       <view class="split-container">
         <view class="section-title-row">
-          <AppIcon name="coins" color="#5a7c9a" :size="30" />
+          <AppIcon name="coins" color="#ff6b9d" :size="28" />
           <text class="section-title">分摊费用统计</text>
         </view>
         <view class="split-list">
@@ -123,15 +131,17 @@
           >
             <view class="split-info">
               <text class="split-name">{{ item.name }}</text>
-              <text class="split-amount">¥{{ formatAmount(item.amount) }}</text>
+              <view class="split-val-group">
+                <text class="split-amount">¥{{ formatAmount(item.amount) }}</text>
+                <text class="pct-pill pink">{{ item.percentage }}%</text>
+              </view>
             </view>
             <view class="split-progress">
               <view
                 class="split-progress-bar"
-                :style="{ width: item.percentage + '%' }"
+                :style="{ width: Math.min(100, Number(item.percentage || 0)) + '%' }"
               ></view>
             </view>
-            <text class="split-percentage">{{ item.percentage }}%</text>
           </view>
         </view>
       </view>
@@ -139,7 +149,7 @@
       <!-- 费用类型占比 -->
       <view class="distribution-container">
         <view class="section-title-row">
-          <AppIcon name="pie-chart" color="#5a7c9a" :size="30" />
+          <AppIcon name="pie-chart" color="#4e8587" :size="28" />
           <text class="section-title">费用类型占比</text>
         </view>
         <view class="distribution-list">
@@ -149,65 +159,72 @@
             class="distribution-item"
           >
             <view class="distribution-info">
-              <text class="distribution-name">{{ item.name }}</text>
-              <text class="distribution-amount"
-                >¥{{ formatAmount(item.value) }}</text
-              >
+              <view class="dist-name-row">
+                <view class="dist-dot" :style="{ backgroundColor: item.color || '#ff6b9d' }"></view>
+                <text class="distribution-name">{{ item.name }}</text>
+              </view>
+              <view class="split-val-group">
+                <text class="distribution-amount">¥{{ formatAmount(item.value) }}</text>
+                <text class="pct-pill">{{ item.percentage }}%</text>
+              </view>
             </view>
             <view class="distribution-progress">
               <view
                 class="distribution-progress-bar"
                 :style="{
-                  width: item.percentage + '%',
+                  width: Math.min(100, Number(item.percentage || 0)) + '%',
                   backgroundColor: item.color,
                 }"
               ></view>
             </view>
-            <text class="distribution-percentage">{{ item.percentage }}%</text>
           </view>
         </view>
       </view>
 
       <!-- 图表区域 -->
-      <view class="chart-tabs">
-        <view
-          v-for="(tab, index) in chartTabs"
-          :key="index"
-          class="chart-tab"
-          :class="{ active: activeChartTab === index }"
-          @tap="switchChartTab(index)"
-        >
-          {{ tab.name }}
+      <view class="chart-card-shell">
+        <view class="chart-tabs">
+          <view
+            v-for="(tab, index) in chartTabs"
+            :key="index"
+            class="chart-tab"
+            :class="{ active: activeChartTab === index }"
+            @tap="switchChartTab(index)"
+          >
+            {{ tab.name }}
+          </view>
+        </view>
+
+        <view class="chart-container">
+          <!-- 折线图 -->
+          <view v-if="activeChartTab === 0" class="chart-wrapper">
+            <EChartsLine :data="lineChartData" />
+          </view>
+
+          <!-- 柱状图 -->
+          <view v-if="activeChartTab === 1" class="chart-wrapper">
+            <EChartsBar :data="barChartData" />
+          </view>
+
+          <!-- 饼图 -->
+          <view v-if="activeChartTab === 2" class="chart-wrapper">
+            <EChartsPie :data="pieChartData" />
+          </view>
+
+          <!-- 组合图 -->
+          <view v-if="activeChartTab === 3" class="chart-wrapper">
+            <EChartsCombo :data="comboChartData" />
+          </view>
         </view>
       </view>
+    </view>
 
-      <view class="chart-container">
-        <!-- 折线图 -->
-        <view v-if="activeChartTab === 0" class="chart-wrapper">
-          <EChartsLine :data="lineChartData" />
-        </view>
-
-        <!-- 柱状图 -->
-        <view v-if="activeChartTab === 1" class="chart-wrapper">
-          <EChartsBar :data="barChartData" />
-        </view>
-
-        <!-- 饼图 -->
-        <view v-if="activeChartTab === 2" class="chart-wrapper">
-          <EChartsPie :data="pieChartData" />
-        </view>
-
-        <!-- 组合图 -->
-        <view v-if="activeChartTab === 3" class="chart-wrapper">
-          <EChartsCombo :data="comboChartData" />
-        </view>
+    <!-- 底部分享按钮（居中对称全宽胶囊） -->
+    <view class="bottom-share-bar">
+      <view class="share-cta-btn" @click="showShareMenu">
+        <AppIcon name="image" color="#ffffff" :size="30" />
+        <text class="share-btn-text">生成统计报告</text>
       </view>
-    </scroll-view>
-
-    <!-- 底部分享按钮 -->
-    <view class="bottom-share-btn" @click="showShareMenu">
-      <AppIcon name="chart-bar" color="#ffffff" :size="30" />
-      <text class="share-btn-text">生成统计报告</text>
     </view>
 
     <!-- 统计报告分享弹窗 -->
@@ -217,86 +234,90 @@
       @close="sharePosterVisible = false"
     />
 
-    <!-- 日期选择弹窗 -->
+    <!-- 日期区间筛选底部抽屉（快捷预设 + 一体化年月双选 + 跨度预览） -->
     <view
       v-if="showDatePickerModal"
       class="modal-overlay"
       @tap="closeDatePicker"
     >
-      <view class="modal-content" @tap.stop>
-        <view class="modal-header">
-          <text class="modal-title">选择日期区间</text>
+      <view class="date-sheet" @tap.stop>
+        <view class="sheet-header">
+          <view>
+            <text class="modal-title">选择统计区间</text>
+            <text class="sheet-sub">{{ draftRangeSummary }}</text>
+          </view>
           <view class="modal-close" @tap="closeDatePicker">
             <text>✕</text>
           </view>
         </view>
-        <view class="modal-body">
-          <view class="date-picker-group">
-            <text class="date-label">开始日期</text>
-            <view class="date-row">
-              <picker
-                mode="selector"
-                :range="yearOptions"
-                :value="startYearIndex"
-                @change="onStartYearChange"
+
+        <view class="sheet-body">
+          <!-- 快捷区间置顶，高频一键选 -->
+          <view class="sheet-section">
+            <text class="section-caption">快捷区间</text>
+            <view class="quick-grid">
+              <view
+                v-for="preset in quickPresets"
+                :key="preset.key"
+                class="quick-chip"
+                :class="{ active: activeQuickKey === preset.key }"
+                @tap="applyQuickPreset(preset.key)"
               >
-                <view class="picker-btn">
-                  {{ filterParams.startYear || "年份" }}
-                </view>
-              </picker>
-              <text class="separator">-</text>
-              <picker
-                mode="selector"
-                :range="monthOptions"
-                :value="startMonthIndex"
-                @change="onStartMonthChange"
-              >
-                <view class="picker-btn">
-                  {{ filterParams.startMonth || "月份" }}
-                </view>
-              </picker>
+                {{ preset.label }}
+              </view>
             </view>
           </view>
 
-          <view class="date-picker-group">
-            <text class="date-label">结束日期</text>
-            <view class="date-row">
+          <!-- 自定义起止年月（一体化原生年月滚轮） -->
+          <view class="sheet-section">
+            <text class="section-caption">自定义起止月份</text>
+            <view class="range-pickers">
               <picker
-                mode="selector"
-                :range="yearOptions"
-                :value="endYearIndex"
-                @change="onEndYearChange"
+                class="range-picker-col"
+                mode="date"
+                fields="month"
+                :value="draftStartMonthValue"
+                :start="pickerMinMonth"
+                :end="pickerMaxMonth"
+                @change="onDraftStartChange"
               >
-                <view class="picker-btn">
-                  {{ filterParams.endYear || "年份" }}
+                <view class="range-box">
+                  <text class="range-box-label">开始月份</text>
+                  <view class="range-box-val-row">
+                    <text class="range-box-val">{{ formatDraftMonth(draftRange.startYear, draftRange.startMonth) }}</text>
+                    <text class="iconfont icon-a-icon-down range-caret"></text>
+                  </view>
                 </view>
               </picker>
-              <text class="separator">-</text>
-              <picker
-                mode="selector"
-                :range="monthOptions"
-                :value="endMonthIndex"
-                @change="onEndMonthChange"
-              >
-                <view class="picker-btn">
-                  {{ filterParams.endMonth || "月份" }}
-                </view>
-              </picker>
-            </view>
-          </view>
 
-          <view class="quick-select">
-            <text class="quick-label">快速选择：</text>
-            <view class="quick-options">
-              <view class="quick-btn" @tap="setLast3Months">最近3个月</view>
-              <view class="quick-btn" @tap="setLast6Months">最近6个月</view>
-              <view class="quick-btn" @tap="setLast12Months">最近12个月</view>
+              <view class="range-arrow-sep">
+                <text class="range-sep-text">至</text>
+              </view>
+
+              <picker
+                class="range-picker-col"
+                mode="date"
+                fields="month"
+                :value="draftEndMonthValue"
+                :start="pickerMinMonth"
+                :end="pickerMaxMonth"
+                @change="onDraftEndChange"
+              >
+                <view class="range-box">
+                  <text class="range-box-label">结束月份</text>
+                  <view class="range-box-val-row">
+                    <text class="range-box-val">{{ formatDraftMonth(draftRange.endYear, draftRange.endMonth) }}</text>
+                    <text class="iconfont icon-a-icon-down range-caret"></text>
+                  </view>
+                </view>
+              </picker>
             </view>
           </view>
         </view>
-        <view class="modal-footer">
+
+        <view class="sheet-footer">
           <button class="btn btn-secondary" @tap="closeDatePicker">取消</button>
-          <button class="btn btn-primary" @tap="applyDateFilter">确定</button>
+          <button class="btn btn-primary" @tap="applyDateFilter">应用筛选</button>
         </view>
       </view>
     </view>
@@ -304,7 +325,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, getCurrentInstance } from "vue";
+import { ref, computed, nextTick, onMounted, getCurrentInstance } from "vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import EChartsLine from "./components/EChartsLine.vue";
@@ -350,27 +371,113 @@ const filterParams = ref({
   endMonth: null,
 });
 
-// 日期选择器
+// 顶部计算器横向 tab 自动居中滚动
+const calcTabScrollLeft = ref(0);
+let calcTabCurrentScrollLeft = 0;
+const onCalcTabScroll = (e) => {
+  calcTabCurrentScrollLeft = Number(e?.detail?.scrollLeft || 0);
+};
+const centerCalcTab = (idx) => {
+  if (idx == null || idx < 0) return;
+  nextTick(() => {
+    try {
+      const query = uni.createSelectorQuery().in(instance?.proxy);
+      query.select(".type-tabs-scroll").boundingClientRect();
+      query.select(`#calc-tab-${idx}`).boundingClientRect();
+      query.exec((res) => {
+        const containerRect = res?.[0];
+        const itemRect = res?.[1];
+        if (!containerRect || !itemRect) return;
+        const target = Math.max(
+          0,
+          Math.round(
+            calcTabCurrentScrollLeft
+              + itemRect.left
+              - containerRect.left
+              - (containerRect.width - itemRect.width) / 2,
+          ),
+        );
+        calcTabScrollLeft.value = target === calcTabScrollLeft.value ? target + 0.1 : target;
+      });
+    } catch (_) {}
+  });
+};
+
+// 日期选择器（底部抽屉 + 草稿态隔离 + 快捷预设高亮）
 const showDatePickerModal = ref(false);
-const yearOptions = ref([]);
-const monthOptions = ref([
-  "1月",
-  "2月",
-  "3月",
-  "4月",
-  "5月",
-  "6月",
-  "7月",
-  "8月",
-  "9月",
-  "10月",
-  "11月",
-  "12月",
-]);
-const startYearIndex = ref(-1);
-const startMonthIndex = ref(-1);
-const endYearIndex = ref(-1);
-const endMonthIndex = ref(-1);
+const draftRange = ref({
+  startYear: dayjs().year(),
+  startMonth: 1,
+  endYear: dayjs().year(),
+  endMonth: dayjs().month() + 1,
+});
+const pickerMinMonth = computed(() => `${dayjs().year() - 9}-01`);
+const pickerMaxMonth = computed(() => `${dayjs().year() + 1}-12`);
+
+const quickPresets = [
+  { key: "3m", label: "近3个月" },
+  { key: "6m", label: "近6个月" },
+  { key: "12m", label: "近12个月" },
+  { key: "thisYear", label: "今年全年" },
+  { key: "lastYear", label: "去年全年" },
+];
+
+const computePresetRange = (key) => {
+  const now = dayjs();
+  const y = now.year();
+  const m = now.month() + 1;
+  if (key === "3m") {
+    const start = now.subtract(2, "month");
+    return { startYear: start.year(), startMonth: start.month() + 1, endYear: y, endMonth: m };
+  }
+  if (key === "6m") {
+    const start = now.subtract(5, "month");
+    return { startYear: start.year(), startMonth: start.month() + 1, endYear: y, endMonth: m };
+  }
+  if (key === "12m") {
+    const start = now.subtract(11, "month");
+    return { startYear: start.year(), startMonth: start.month() + 1, endYear: y, endMonth: m };
+  }
+  if (key === "thisYear") {
+    return { startYear: y, startMonth: 1, endYear: y, endMonth: 12 };
+  }
+  if (key === "lastYear") {
+    return { startYear: y - 1, startMonth: 1, endYear: y - 1, endMonth: 12 };
+  }
+  return null;
+};
+
+const activeQuickKey = computed(() => {
+  const cur = draftRange.value;
+  for (const preset of quickPresets) {
+    const r = computePresetRange(preset.key);
+    if (
+      r
+      && r.startYear === cur.startYear
+      && r.startMonth === cur.startMonth
+      && r.endYear === cur.endYear
+      && r.endMonth === cur.endMonth
+    ) {
+      return preset.key;
+    }
+  }
+  return "";
+});
+
+const pad2 = (n) => String(n || 1).padStart(2, "0");
+const formatDraftMonth = (y, m) => (y && m ? `${y}年${pad2(m)}月` : "请选择");
+const draftStartMonthValue = computed(
+  () => `${draftRange.value.startYear || dayjs().year()}-${pad2(draftRange.value.startMonth)}`,
+);
+const draftEndMonthValue = computed(
+  () => `${draftRange.value.endYear || dayjs().year()}-${pad2(draftRange.value.endMonth)}`,
+);
+const draftRangeSummary = computed(() => {
+  const { startYear, startMonth, endYear, endMonth } = draftRange.value;
+  if (!startYear || !startMonth || !endYear || !endMonth) return "请选择统计时间范围";
+  const months = (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+  return `已选 ${Math.max(1, months)} 个月 · ${startYear}年${startMonth}月 至 ${endYear}年${endMonth}月`;
+});
 
 // 统计数据
 const metrics = ref({
@@ -410,33 +517,6 @@ const sharePosterRef = ref(null);
 
 // 日期区间文本
 const dateRangeText = computed(() => formatDateRangeText(filterParams.value));
-
-// 初始化年份选项
-const initYearOptions = () => {
-  const currentYear = dayjs().year();
-  const years = [];
-  for (let i = 0; i < 10; i++) {
-    years.push(`${currentYear - i}年`);
-  }
-  yearOptions.value = years;
-};
-
-// 更新选择器索引
-const updatePickerIndices = () => {
-  const currentYear = dayjs().year();
-  if (filterParams.value.startYear) {
-    startYearIndex.value = currentYear - filterParams.value.startYear;
-  }
-  if (filterParams.value.startMonth) {
-    startMonthIndex.value = filterParams.value.startMonth - 1;
-  }
-  if (filterParams.value.endYear) {
-    endYearIndex.value = currentYear - filterParams.value.endYear;
-  }
-  if (filterParams.value.endMonth) {
-    endMonthIndex.value = filterParams.value.endMonth - 1;
-  }
-};
 
 // 加载数据
 const loadData = async () => {
@@ -511,7 +591,11 @@ const loadData = async () => {
   }
 };
 
-const switchCalculator = (id) => {
+const switchCalculator = (id, idx) => {
+  const targetIdx = typeof idx === "number"
+    ? idx
+    : calculators.value.findIndex((item) => item.id === id);
+  centerCalcTab(targetIdx);
   if (calculatorId.value === id) return;
   calculatorId.value = id;
   loadData();
@@ -523,74 +607,63 @@ const switchChartTab = (index) => {
   chartKey.value++;
 };
 
-// 日期选择器变更
-const onStartYearChange = (e) => {
-  startYearIndex.value = e.detail.value;
-  filterParams.value.startYear = parseInt(yearOptions.value[e.detail.value]);
+// 打开日期区间筛选抽屉
+const openDatePicker = () => {
+  draftRange.value = { ...filterParams.value };
+  showDatePickerModal.value = true;
 };
 
-const onStartMonthChange = (e) => {
-  startMonthIndex.value = e.detail.value;
-  filterParams.value.startMonth = Number(e.detail.value) + 1;
+// 快捷预设点击
+const applyQuickPreset = (key) => {
+  const next = computePresetRange(key);
+  if (next) draftRange.value = next;
 };
 
-const onEndYearChange = (e) => {
-  endYearIndex.value = e.detail.value;
-  filterParams.value.endYear = parseInt(yearOptions.value[e.detail.value]);
+const monthNum = (y, m) => Number(y) * 12 + Number(m);
+
+// 起止年月变更（自动保持 start <= end）
+const onDraftStartChange = (e) => {
+  const [yStr, mStr] = String(e?.detail?.value || "").split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!y || !m) return;
+  draftRange.value.startYear = y;
+  draftRange.value.startMonth = m;
+  if (monthNum(y, m) > monthNum(draftRange.value.endYear, draftRange.value.endMonth)) {
+    draftRange.value.endYear = y;
+    draftRange.value.endMonth = m;
+  }
 };
 
-const onEndMonthChange = (e) => {
-  endMonthIndex.value = e.detail.value;
-  filterParams.value.endMonth = Number(e.detail.value) + 1;
-};
-
-// 快速选择
-const setLast3Months = () => {
-  const now = dayjs();
-  const endYear = now.year();
-  const endMonth = now.month() + 1;
-
-  const startDate = now.subtract(2, "month");
-  const startYear = startDate.year();
-  const startMonth = startDate.month() + 1;
-
-  filterParams.value = { startYear, startMonth, endYear, endMonth };
-  updatePickerIndices();
-};
-
-const setLast6Months = () => {
-  const now = dayjs();
-  const endYear = now.year();
-  const endMonth = now.month() + 1;
-
-  const startDate = now.subtract(5, "month");
-  const startYear = startDate.year();
-  const startMonth = startDate.month() + 1;
-
-  filterParams.value = { startYear, startMonth, endYear, endMonth };
-  updatePickerIndices();
+const onDraftEndChange = (e) => {
+  const [yStr, mStr] = String(e?.detail?.value || "").split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!y || !m) return;
+  draftRange.value.endYear = y;
+  draftRange.value.endMonth = m;
+  if (monthNum(y, m) < monthNum(draftRange.value.startYear, draftRange.value.startMonth)) {
+    draftRange.value.startYear = y;
+    draftRange.value.startMonth = m;
+  }
 };
 
 const setLast12Months = () => {
-  const now = dayjs();
-  const endYear = now.year();
-  const endMonth = now.month() + 1;
-
-  const startDate = now.subtract(11, "month");
-  const startYear = startDate.year();
-  const startMonth = startDate.month() + 1;
-
-  filterParams.value = { startYear, startMonth, endYear, endMonth };
-  updatePickerIndices();
+  const range = computePresetRange("12m");
+  if (range) {
+    filterParams.value = { ...range };
+    draftRange.value = { ...range };
+  }
 };
 
-// 关闭日期选择器
+// 关闭日期选择器（取消不污染已生效筛选）
 const closeDatePicker = () => {
   showDatePickerModal.value = false;
 };
 
 // 应用日期筛选
 const applyDateFilter = () => {
+  filterParams.value = { ...draftRange.value };
   closeDatePicker();
   loadData();
 };
@@ -616,7 +689,9 @@ onMounted(async () => {
     calculators.value[0]?.id ||
     null;
 
-  initYearOptions();
+  const activeIdx = calculators.value.findIndex((item) => item.id === calculatorId.value);
+  if (activeIdx > 0) centerCalcTab(activeIdx);
+
   // 设置默认为最近12个月
   setLast12Months();
   // 加载数据
@@ -631,70 +706,96 @@ defineExpose({
 <style lang="scss" scoped>
 .container {
   min-height: 100vh;
+  padding-bottom: calc(164rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
 
+.type-tabs-scroll {
+  width: 100%;
+  white-space: nowrap;
+  padding: 18rpx 0 14rpx;
+  box-sizing: border-box;
+}
 .type-tabs {
-  display: flex;
-  gap: 24rpx;
-  padding: 24rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 0 24rpx;
 }
-
 .tab {
-  flex: 1;
-  padding: 24rpx;
-  text-align: center;
-  background: rgba(255, 255, 255, 0.3);
-  border-radius: 24rpx;
-  font-size: 30rpx;
-  color: #5a7c9a;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  border: 2rpx solid transparent;
-}
-
-.tab.active {
-  background: rgba(255, 255, 255, 0.8);
-  color: #ff6b9d;
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+  height: 70rpx;
+  padding: 0 24rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5rpx solid rgba(255, 255, 255, 0.9);
+  color: #4b6884;
+  font-size: 26rpx;
   font-weight: 600;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.tab.active {
+  background: #ffffff;
+  color: #d64580;
+  font-weight: 700;
   border-color: #ff6b9d;
-  box-shadow: 0 8rpx 24rpx rgba(255, 107, 157, 0.2);
+  box-shadow: 0 6rpx 18rpx rgba(255, 107, 157, 0.22);
+}
+.tab-emoji {
+  font-size: 28rpx;
+  line-height: 1;
+}
+.tab-name {
+  white-space: nowrap;
 }
 
 .filter-panel {
-  padding: 0 24rpx 24rpx;
+  padding: 4rpx 24rpx 20rpx;
 }
-
 .filter-content {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16rpx;
-  padding: 24rpx 32rpx;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(90, 124, 154, 0.1);
+  padding: 20rpx 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 22rpx;
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.07);
 }
-
-.filter-icon {
-  font-size: 32rpx;
+.filter-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
 }
-
 .filter-text {
-  flex: 1;
-  font-size: 28rpx;
-  color: #5a7c9a;
-  font-weight: 500;
+  font-size: 27rpx;
+  color: #243b53;
+  font-weight: 700;
 }
-
+.filter-right {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+}
+.filter-hint {
+  font-size: 22rpx;
+  color: #7c95aa;
+  font-weight: 600;
+}
 .filter-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40rpx;
-  height: 40rpx;
-  font-size: 32rpx;
+  width: 32rpx;
+  height: 32rpx;
+  font-size: 28rpx;
   line-height: 1;
-  color: #6b8aa6;
+  color: #7c95aa;
 }
 
 .loading-container,
@@ -703,278 +804,280 @@ defineExpose({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 0;
-  gap: 24rpx;
+  margin: 0 24rpx;
+  padding: 96rpx 36rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
+  gap: 14rpx;
 }
-
 .loading-text,
 .empty-text {
-  font-size: 28rpx;
-  color: #6b8aa6;
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #334e68;
 }
-
-.empty-icon {
-  font-size: 120rpx;
-  opacity: 0.3;
-}
-
 .empty-hint {
   font-size: 24rpx;
   color: #7c95aa;
 }
+.empty-icon-circle {
+  width: 108rpx;
+  height: 108rpx;
+  margin-bottom: 8rpx;
+  border-radius: 50%;
+  background: #fff0f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .content {
-  height: calc(
-    100vh - 320rpx - var(--status-bar-height) -
-      210rpx - env(safe-area-inset-bottom)
-  );
   padding: 0 24rpx 24rpx;
   box-sizing: border-box;
 }
 
-.metrics-container {
+/* 核心指标总览白卡 */
+.overview-card {
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 28rpx;
+  padding: 28rpx 26rpx 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 12rpx 30rpx rgba(90, 124, 154, 0.09);
+}
+.overview-top {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 16rpx;
-  margin-bottom: 24rpx;
+  padding-bottom: 22rpx;
+  border-bottom: 1rpx solid #eef3f7;
 }
-
-.metric-card {
+.overview-main {
   flex: 1;
-  padding: 32rpx 24rpx;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.1);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12rpx;
+  min-width: 0;
 }
-
-.metric-card.primary {
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
-}
-
-.metric-card.secondary {
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-}
-
-.metric-label {
-  font-size: 26rpx;
-  color: #6b7c93;
-  font-weight: 500;
-}
-
-.metric-card.primary .metric-label,
-.metric-card.secondary .metric-label {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.metric-value {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: #ff6b9d;
-}
-
-.metric-card.primary .metric-value,
-.metric-card.secondary .metric-value {
-  color: #fff;
-}
-
-.metric-value-small {
-  font-size: 32rpx;
+.overview-label {
+  display: block;
+  font-size: 23rpx;
+  color: #7a93aa;
   font-weight: 600;
-  color: #5a7c9a;
+  margin-bottom: 8rpx;
 }
-
-.metric-sub {
-  font-size: 24rpx;
-  color: #7c95aa;
+.overview-total {
+  display: block;
+  font-size: 48rpx;
+  font-weight: 900;
+  color: #243b53;
+  line-height: 1.1;
+  letter-spacing: -0.5rpx;
 }
-
-.comparison-container {
-  margin-bottom: 24rpx;
-}
-
-.comparison-card-new {
-  padding: 28rpx 32rpx;
-  background: linear-gradient(
-    135deg,
-    rgba(168, 237, 234, 0.3) 0%,
-    rgba(254, 214, 227, 0.3) 100%
-  );
-  backdrop-filter: blur(10px);
-  border-radius: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.08);
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  border: 2rpx solid rgba(255, 255, 255, 0.3);
-}
-
-.comparison-icon {
-  font-size: 40rpx;
-  width: 72rpx;
-  height: 72rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.6);
-  border-radius: 20rpx;
-}
-
-.comparison-content {
-  flex: 1;
+.yoy-badge {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  align-items: flex-end;
+  gap: 4rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 18rpx;
 }
-
-.comparison-label-new {
+.yoy-badge.up {
+  background: #fff0f6;
+  color: #d64580;
+}
+.yoy-badge.down {
+  background: #e8faf2;
+  color: #168659;
+}
+.yoy-badge.neutral {
+  background: #f1f5f9;
+  color: #64748b;
+}
+.yoy-label {
+  font-size: 20rpx;
+  opacity: 0.8;
+  font-weight: 600;
+}
+.yoy-val {
   font-size: 24rpx;
-  color: #7c95aa;
-  font-weight: 500;
+  font-weight: 800;
 }
 
-.comparison-value-new {
-  font-size: 32rpx;
-  font-weight: 700;
-  color: #5a7c9a;
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 20rpx;
+}
+.overview-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  padding: 0 8rpx;
+}
+.overview-cell.divider {
+  border-left: 1rpx solid #eef3f7;
+}
+.cell-label-row {
   display: flex;
   align-items: center;
-  gap: 8rpx;
+  gap: 4rpx;
 }
-
-.comparison-arrow {
-  font-size: 24rpx;
+.cell-label {
+  font-size: 21rpx;
+  color: #7a93aa;
+  font-weight: 600;
 }
-
-.comparison-value-new.up {
-  color: #ff6b9d;
+.cell-val {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: #243b53;
 }
-
-.comparison-value-new.down {
-  color: #6bcf7f;
+.cell-val.rose {
+  color: #d64580;
 }
-
-.comparison-value-new.neutral {
-  color: #7c95aa;
+.cell-val.teal {
+  color: #1f9d6b;
+}
+.cell-sub {
+  font-size: 20rpx;
+  color: #8fa4b8;
 }
 
 .split-container,
 .distribution-container {
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 24rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.1);
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 28rpx;
+  padding: 26rpx 26rpx 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
 }
-
+.section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 22rpx;
+}
 .section-title {
-  display: block;
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #5a7c9a;
-  margin-bottom: 24rpx;
+  font-size: 29rpx;
+  font-weight: 800;
+  color: #243b53;
 }
 
 .split-list,
 .distribution-list {
   display: flex;
   flex-direction: column;
-  gap: 24rpx;
+  gap: 22rpx;
 }
-
 .split-item,
 .distribution-item {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 10rpx;
 }
-
 .split-info,
 .distribution-info {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12rpx;
 }
-
+.dist-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.dist-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
 .split-name,
 .distribution-name {
-  font-size: 28rpx;
-  color: #5a7c9a;
-  font-weight: 500;
+  font-size: 27rpx;
+  color: #334e68;
+  font-weight: 700;
 }
-
+.split-val-group {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
 .split-amount,
 .distribution-amount {
   font-size: 28rpx;
+  color: #243b53;
+  font-weight: 800;
+}
+.pct-pill {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #f1f5f9;
   color: #5a7c9a;
-  font-weight: 600;
-  margin-right: 16rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.pct-pill.pink {
+  background: #fff0f6;
+  color: #d64580;
 }
 
 .split-progress,
 .distribution-progress {
-  height: 12rpx;
-  background: #f0f0f0;
-  border-radius: 12rpx;
+  height: 14rpx;
+  background: #eef3f7;
+  border-radius: 999rpx;
   overflow: hidden;
 }
-
 .split-progress-bar {
   height: 100%;
-  background: linear-gradient(135deg, #ff9ab8 0%, #ffb3d9 100%);
-  border-radius: 12rpx;
-  transition: width 0.5s ease;
+  background: linear-gradient(90deg, #ff7eb3 0%, #ff9a9e 100%);
+  border-radius: 999rpx;
+  transition: width 0.4s ease;
 }
-
 .distribution-progress-bar {
   height: 100%;
-  border-radius: 12rpx;
-  transition: width 0.5s ease;
+  border-radius: 999rpx;
+  transition: width 0.4s ease;
 }
 
-.split-percentage,
-.distribution-percentage {
-  font-size: 24rpx;
-  color: #7c95aa;
-  text-align: right;
-  padding-top: 4rpx;
+.chart-card-shell {
+  margin-bottom: 20rpx;
 }
-
 .chart-tabs {
   display: flex;
-  gap: 16rpx;
-  margin-bottom: 24rpx;
+  gap: 8rpx;
+  padding: 8rpx;
+  margin-bottom: 16rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.72);
 }
-
 .chart-tab {
   flex: 1;
-  padding: 20rpx;
+  padding: 16rpx 8rpx;
   text-align: center;
-  background: rgba(255, 255, 255, 0.5);
-  border-radius: 20rpx;
-  font-size: 26rpx;
-  color: #6b8aa6;
-  font-weight: 500;
-  transition: all 0.3s ease;
-}
-
-.chart-tab.active {
-  background: rgba(255, 255, 255, 0.9);
-  color: #ff6b9d;
+  border-radius: 16rpx;
+  font-size: 25rpx;
+  color: #5a7c9a;
   font-weight: 600;
-  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.15);
+  transition: all 0.2s ease;
 }
-
+.chart-tab.active {
+  background: #ffffff;
+  color: #d64580;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.1);
+}
 .chart-container {
-  background: #fff;
-  border-radius: 24rpx;
-  padding: 32rpx;
-  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.1);
-  margin-bottom: 24rpx;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 28rpx;
+  padding: 24rpx;
+  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
 }
-
 .chart-wrapper {
   min-height: 400rpx;
   display: flex;
@@ -982,229 +1085,213 @@ defineExpose({
   align-items: center;
 }
 
-/* 日期选择弹窗 */
+/* 日期区间筛选底部抽屉 */
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
   z-index: 1000;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding: 40rpx 20rpx;
 }
-
-.modal-content {
-  background: #fff;
-  border-radius: 24rpx;
+.date-sheet {
   width: 100%;
-  max-width: 600rpx;
-  max-height: 80vh;
+  background: #ffffff;
+  border-radius: 32rpx 32rpx 0 0;
   overflow: hidden;
-  box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.2);
+  box-shadow: 0 -16rpx 48rpx rgba(15, 23, 42, 0.16);
 }
-
-.modal-header {
+.sheet-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 40rpx;
-  border-bottom: 1rpx solid #e8f0f5;
+  align-items: flex-start;
+  padding: 28rpx 32rpx 22rpx;
+  border-bottom: 1rpx solid #eef3f7;
 }
-
 .modal-title {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #5a7c9a;
+  display: block;
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #243b53;
 }
-
+.sheet-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: #7c95aa;
+  font-weight: 500;
+}
 .modal-close {
-  width: 60rpx;
-  height: 60rpx;
+  width: 54rpx;
+  height: 54rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #f5f5f5;
-  color: #666;
-  font-size: 32rpx;
-}
-
-.modal-body {
-  padding: 40rpx;
-  max-height: calc(80vh - 200rpx);
-  overflow-y: auto;
-}
-
-.date-picker-group {
-  margin-bottom: 32rpx;
-}
-
-.date-label {
-  display: block;
-  margin-bottom: 16rpx;
-  color: #5a7c9a;
-  font-weight: 600;
+  background: #f3f6fa;
+  color: #64748b;
   font-size: 28rpx;
+  flex-shrink: 0;
+}
+.sheet-body {
+  padding: 26rpx 32rpx 16rpx;
+}
+.sheet-section {
+  margin-bottom: 28rpx;
+}
+.sheet-section:last-child {
+  margin-bottom: 10rpx;
+}
+.section-caption {
+  display: block;
+  margin-bottom: 14rpx;
+  color: #4b6884;
+  font-weight: 700;
+  font-size: 25rpx;
+}
+.quick-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.quick-chip {
+  padding: 14rpx 24rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  border: 1.5rpx solid #e3ecf4;
+  color: #4b6884;
+  font-size: 24rpx;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+.quick-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+.quick-chip:active {
+  transform: scale(0.97);
 }
 
-.date-row {
+.range-pickers {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 14rpx;
 }
-
-.picker-btn {
+.range-picker-col {
   flex: 1;
-  padding: 24rpx;
-  background: #fafbfc;
-  border: 2rpx solid #e8f0f5;
-  border-radius: 12rpx;
-  text-align: center;
-  color: #5a7c9a;
-  font-size: 28rpx;
+  min-width: 0;
 }
-
-.separator {
-  color: #6b8aa6;
-  font-size: 28rpx;
+.range-box {
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: #f7fafd;
+  border: 1.5rpx solid #e1ebf3;
 }
-
-.quick-select {
-  margin-top: 32rpx;
-  padding-top: 32rpx;
-  border-top: 1rpx solid #e8f0f5;
-}
-
-.quick-label {
+.range-box-label {
   display: block;
-  margin-bottom: 16rpx;
-  color: #5a7c9a;
+  font-size: 21rpx;
+  color: #7c95aa;
+  font-weight: 600;
+  margin-bottom: 8rpx;
+}
+.range-box-val-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+.range-box-val {
   font-size: 28rpx;
+  font-weight: 800;
+  color: #243b53;
+  white-space: nowrap;
+}
+.range-caret {
+  font-size: 26rpx;
+  color: #8ba1af;
+  line-height: 1;
+}
+.range-arrow-sep {
+  flex-shrink: 0;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: #fff0f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.range-sep-text {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #d64580;
 }
 
-.quick-options {
+.sheet-footer {
+  padding: 20rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid #eef3f7;
   display: flex;
   gap: 16rpx;
 }
-
-.quick-btn {
-  flex: 1;
-  padding: 20rpx;
-  background: linear-gradient(135deg, #ff9ab8 0%, #ffb3d9 100%);
-  border-radius: 12rpx;
-  text-align: center;
-  color: #fff;
-  font-size: 24rpx;
-  font-weight: 500;
-}
-
-.quick-btn:active {
-  opacity: 0.8;
-}
-
-.modal-footer {
-  padding: 40rpx;
-  border-top: 1rpx solid #e8f0f5;
-  display: flex;
-  gap: 24rpx;
-}
-
 .btn {
   flex: 1;
-  height: 88rpx;
-  border-radius: 44rpx;
-  font-size: 32rpx;
-  font-weight: 600;
+  height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
   border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-
   &::after {
     border: none;
   }
 }
-
 .btn-primary {
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%);
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
   color: #fff;
-  box-shadow: 0 8rpx 30rpx rgba(255, 154, 158, 0.3);
+  box-shadow: 0 8rpx 20rpx rgba(255, 126, 179, 0.28);
 }
-
 .btn-secondary {
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-  color: #fff;
-  box-shadow: 0 8rpx 30rpx rgba(168, 237, 234, 0.3);
+  background: #edf3f8;
+  color: #5a7c9a;
 }
 
-/* 底部分享按钮 */
-.bottom-share-btn {
+/* 底部分享按钮（对称居中全宽胶囊） */
+.bottom-share-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 24rpx;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.1);
-  z-index: 10;
-  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
+  padding: 18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  border-top: 1rpx solid rgba(90, 124, 154, 0.12);
+  box-shadow: 0 -8rpx 24rpx rgba(90, 124, 154, 0.08);
+  z-index: 20;
+  box-sizing: border-box;
 }
-
-.share-btn-text {
-  display: block;
+.share-cta-btn {
   width: 100%;
-  padding: 28rpx;
-  text-align: center;
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
-  color: #fff;
-  font-size: 32rpx;
-  font-weight: 600;
-  border-radius: 44rpx;
-  box-shadow: 0 8rpx 24rpx rgba(255, 154, 158, 0.3);
-}
-
-.share-btn-text:active {
-  opacity: 0.8;
-}
-.empty-icon-circle {
-  width: 120rpx;
-  height: 120rpx;
-  margin-bottom: 24rpx;
-  border-radius: 32rpx;
-  background: rgba(255, 255, 255, 0.78);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.1);
-}
-.metric-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rpx;
-  margin-bottom: 12rpx;
-}
-.metric-label-row .metric-label {
-  margin-bottom: 0;
-}
-.section-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
-  margin-bottom: 24rpx;
-}
-.section-title-row .section-title {
-  margin-bottom: 0;
-}
-.bottom-share-btn {
+  height: 88rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  box-shadow: 0 10rpx 24rpx rgba(255, 126, 179, 0.3);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10rpx;
+  transition: transform 0.12s ease;
+}
+.share-cta-btn:active {
+  transform: scale(0.98);
+}
+.share-btn-text {
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 700;
 }
 </style>

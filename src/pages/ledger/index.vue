@@ -26,16 +26,16 @@
         </picker>
         <view class="month-arrow" @tap="shiftMonth(1)">›</view>
       </view>
-      <view class="top-actions">
+      <view v-if="selectMode || !isPersonalBook" class="top-actions">
+        <view v-if="selectMode" class="pill-btn active" @tap="toggleSelectMode">
+          退出多选
+        </view>
         <view
-          v-if="!isPersonalBook && !selectMode"
+          v-else
           class="pill-btn settle-pill"
           @tap="openMonthlySettlement"
         >
           月度结算
-        </view>
-        <view class="pill-btn" :class="{ active: selectMode }" @tap="toggleSelectMode">
-          {{ selectMode ? "完成" : "多选分账" }}
         </view>
       </view>
     </view>
@@ -284,7 +284,12 @@
 
     <!-- 多选提示 -->
     <view v-if="selectMode" class="select-banner">
-      <text class="select-banner-text">勾选要共同分摊的支出条目，点击底部「合并去分账」</text>
+      <text class="select-banner-text">勾选要共同分摊的支出条目（共 {{ selectableExpenseIds.length }} 笔可选）</text>
+      <text
+        v-if="selectableExpenseIds.length > 0"
+        class="select-banner-all"
+        @tap="toggleSelectAll"
+      >{{ isAllSelected ? "取消全选" : "全选" }}</text>
     </view>
 
     <!-- 错误与空状态 -->
@@ -354,13 +359,6 @@
                           @tap.stop="openLinkedBillDetail(entry)"
                         >已分账{{ entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : "" }} ›</text>
                       </view>
-                      <view
-                        v-if="!selectMode && entry.type === 'EXPENSE'"
-                        class="quick-split-btn"
-                        @tap.stop="openSplitPicker([entry])"
-                      >
-                        去分账
-                      </view>
                     </view>
                     <text v-if="entry.note" class="entry-note">{{ entry.note }}</text>
                   </view>
@@ -374,9 +372,21 @@
 
     <!-- 多选模式底部操作条 -->
     <view v-if="selectMode" class="bottom-dock select-dock">
-      <view class="select-summary">
-        <text class="select-count">已选 {{ selectedIds.length }} 笔</text>
-        <text class="select-total">共 ¥{{ formatMoney(selectedTotalAmount) }}</text>
+      <view class="select-dock-left">
+        <view
+          class="select-all-trigger"
+          :class="{ disabled: !selectableExpenseIds.length }"
+          @tap="toggleSelectAll"
+        >
+          <view class="check-box select-all-box" :class="{ on: isAllSelected }">
+            {{ isAllSelected ? "✓" : "" }}
+          </view>
+          <text class="select-all-label">全选</text>
+        </view>
+        <view class="select-summary">
+          <text class="select-count">已选 {{ selectedIds.length }}/{{ selectableExpenseIds.length }} 笔</text>
+          <text class="select-total">共 ¥{{ formatMoney(selectedTotalAmount) }}</text>
+        </view>
       </view>
       <button
         class="dock-primary-btn"
@@ -747,18 +757,6 @@
           <text>该笔记录由「{{ editingEntryObj?.recorderName || "同伴" }}」记入，仅记账人本人或账本创建者可修改或删除</text>
         </view>
 
-        <view v-if="editingEntryId && !editingReadOnly" class="manual-voice-edit-bar">
-          <view
-            class="manual-voice-edit-btn"
-            @touchstart.prevent="startManualVoiceEdit"
-            @touchend.prevent="handleVoiceEnd"
-            @touchcancel.prevent="handleVoiceCancel"
-          >
-            <AppIcon name="mic" color="#d64580" :size="26" />
-            <text>按住语音修改此条（如：日期改今天、金额改15、分类改生活用品）</text>
-          </view>
-        </view>
-
         <view class="sheet-body-wrap">
           <scroll-view class="sheet-body-scroll" scroll-y @scroll="editingManualAmount = false">
             <view class="sheet-body-inner" :class="{ 'is-readonly': editingReadOnly }">
@@ -844,13 +842,33 @@
           </scroll-view>
         </view>
 
-        <view class="sheet-footer">
-          <button v-if="editingEntryId && !editingReadOnly" class="sheet-btn danger" @tap="deleteEditingEntry">删除</button>
-          <button
-            v-if="editingEntryId && manualForm.type === 'EXPENSE'"
-            class="sheet-btn secondary"
-            @tap="splitFromEditModal"
-          >去分账</button>
+        <view v-if="editingEntryId && !editingReadOnly" class="manual-edit-footer-wrap">
+          <text class="manual-voice-edit-hint">按住语音改此条：可说“日期改今天”“金额改15”“分类改生活用品”</text>
+          <view class="sheet-footer manual-edit-footer">
+            <view class="sheet-btn-delete" @tap="deleteEditingEntry">删除</view>
+            <view
+              class="manual-voice-edit-btn"
+              :class="{ recording: isRecording && manualVoiceEditing }"
+              @touchstart.prevent="startManualVoiceEdit"
+              @touchend.prevent="handleVoiceEnd"
+              @touchcancel.prevent="handleVoiceCancel"
+            >
+              <AppIcon name="mic" color="#ffffff" :size="28" />
+              <text class="manual-voice-edit-label">
+                {{ isRecording && manualVoiceEditing ? `听你说 ${recordSeconds}s…` : "按住语音改" }}
+              </text>
+            </view>
+            <button
+              class="sheet-btn primary manual-save-btn"
+              :loading="savingManual"
+              :disabled="savingManual"
+              @tap="saveManualEntry"
+            >
+              保存修改
+            </button>
+          </view>
+        </view>
+        <view v-else class="sheet-footer">
           <button
             v-if="!editingReadOnly"
             class="sheet-btn primary"
@@ -858,7 +876,7 @@
             :disabled="savingManual"
             @tap="saveManualEntry"
           >
-            {{ editingEntryId ? "保存修改" : "确认记账" }}
+            确认记账
           </button>
           <button v-else class="sheet-btn primary" @tap="closeManualModal">关闭</button>
         </view>
@@ -1075,6 +1093,13 @@
                     <text class="scope-title">本月全部支出</text>
                     <text class="scope-sub">{{ settlementPreviewAll.totalExpenseCount }}笔 · ¥{{ formatMoney(settlementPreviewAll.totalAmount) }}</text>
                   </view>
+                </view>
+                <view class="settle-pick-entries-row" @tap="enterSelectModeFromSettlement">
+                  <view class="settle-pick-left">
+                    <AppIcon name="list" color="#4e8587" :size="26" />
+                    <text class="settle-pick-text">只分其中几笔？返回列表手动勾选明细</text>
+                  </view>
+                  <text class="settle-pick-go">去勾选 ›</text>
                 </view>
 
                 <text class="section-label">目标分账计算器</text>
@@ -1918,6 +1943,18 @@ const settlementPreviewAll = computed(() =>
 );
 const activeSettlement = computed(() =>
   settlementOnlyUnlinked.value ? settlementPreviewUnlinked.value : settlementPreviewAll.value
+);
+
+const selectableExpenseIds = computed(() =>
+  (ledger.value.entries || [])
+    .filter((e) => e.type === "EXPENSE")
+    .map((e) => e.id)
+);
+
+const isAllSelected = computed(
+  () =>
+    selectableExpenseIds.value.length > 0
+    && selectableExpenseIds.value.every((id) => selectedIds.value.includes(id))
 );
 
 const selectedTotalAmount = computed(() => {
@@ -2815,6 +2852,15 @@ const toggleSelectMode = () => {
   selectedIds.value = [];
 };
 
+const toggleSelectAll = () => {
+  if (!selectableExpenseIds.value.length) return;
+  if (isAllSelected.value) {
+    selectedIds.value = [];
+  } else {
+    selectedIds.value = [...selectableExpenseIds.value];
+  }
+};
+
 const isSelected = (id) => selectedIds.value.includes(id);
 
 const onEntryTap = (entry) => {
@@ -2889,6 +2935,12 @@ const openMonthlySettlement = async () => {
     settlementTab.value = "aa";
     settlementModalVisible.value = true;
   } catch (_) {}
+};
+
+const enterSelectModeFromSettlement = () => {
+  settlementModalVisible.value = false;
+  selectMode.value = true;
+  selectedIds.value = [];
 };
 
 const toggleMarkAaSettled = async () => {
@@ -3522,13 +3574,26 @@ onUnmounted(() => {
 .clear-date-btn { font-size: 24rpx; color: #ff6b9d; font-weight: 600; }
 
 .select-banner {
-  background: rgba(255, 255, 255, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  background: rgba(255, 255, 255, 0.86);
   border-left: 8rpx solid #ff6b9d;
   border-radius: 16rpx;
   padding: 16rpx 20rpx;
   margin-bottom: 18rpx;
 }
-.select-banner-text { font-size: 24rpx; color: #5a7c9a; }
+.select-banner-text { flex: 1; min-width: 0; font-size: 24rpx; color: #5a7c9a; }
+.select-banner-all {
+  flex-shrink: 0;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 23rpx;
+  font-weight: 700;
+}
 
 .state-card {
   background: rgba(255, 255, 255, 0.78);
@@ -3667,9 +3732,20 @@ onUnmounted(() => {
   box-shadow: 0 -8rpx 28rpx rgba(90, 124, 154, 0.1);
 }
 .select-dock { justify-content: space-between; }
-.select-summary { display: flex; flex-direction: column; }
-.select-count { font-size: 24rpx; color: #7a93aa; }
-.select-total { font-size: 34rpx; font-weight: 800; color: #334e68; }
+.select-dock-left { display: flex; align-items: center; gap: 20rpx; min-width: 0; }
+.select-all-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 8rpx;
+  flex-shrink: 0;
+}
+.select-all-trigger.disabled { opacity: 0.45; }
+.select-all-box { margin-right: 0; }
+.select-all-label { font-size: 26rpx; font-weight: 700; color: #334e68; }
+.select-summary { display: flex; flex-direction: column; min-width: 0; }
+.select-count { font-size: 22rpx; color: #7a93aa; }
+.select-total { font-size: 32rpx; font-weight: 800; color: #334e68; }
 .dock-primary-btn {
   margin: 0;
   padding: 0 38rpx;
@@ -5155,21 +5231,99 @@ onUnmounted(() => {
   border: 1rpx solid #ff9eb5;
   color: #c2255c;
 }
-.manual-voice-edit-bar {
-  padding: 0 28rpx 14rpx;
+.manual-edit-footer-wrap {
   flex-shrink: 0;
+  background: #ffffff;
+  border-top: 1rpx solid #eef2f6;
+  padding-top: 12rpx;
+}
+.manual-edit-footer {
+  border-top: none;
+  padding: 10rpx 24rpx 22rpx;
+  gap: 12rpx;
+  align-items: center;
+}
+.sheet-btn-delete {
+  flex: 0 0 116rpx;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 27rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease;
+}
+.sheet-btn-delete:active {
+  transform: scale(0.96);
 }
 .manual-voice-edit-btn {
+  flex: 1.18;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  padding: 14rpx 18rpx;
-  border-radius: 18rpx;
-  background: #fff2f7;
-  border: 1rpx dashed #ff9eb5;
-  color: #d64580;
-  font-size: 23rpx;
+  height: 84rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #4b8fb0 0%, #64b0bd 100%);
+  box-shadow: 0 8rpx 18rpx rgba(75, 143, 176, 0.26);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.manual-voice-edit-btn.recording {
+  background: linear-gradient(135deg, #e04877 0%, #ff6b9d 100%);
+  transform: scale(0.97);
+  box-shadow: 0 4rpx 12rpx rgba(224, 72, 119, 0.34);
+}
+.manual-voice-edit-label {
+  color: #ffffff;
+  font-size: 26rpx;
   font-weight: 700;
+  white-space: nowrap;
+}
+.manual-save-btn {
+  flex: 1;
+  margin: 0;
+  box-shadow: 0 8rpx 18rpx rgba(255, 126, 179, 0.28);
+}
+.manual-voice-edit-hint {
+  display: block;
+  padding: 0 24rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #8fa4b8;
+  line-height: 1.4;
+}
+.settle-pick-entries-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: -6rpx;
+  margin-bottom: 22rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 18rpx;
+  background: #f2f8f8;
+  border: 1rpx solid #d4e8e7;
+}
+.settle-pick-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+.settle-pick-text {
+  font-size: 23rpx;
+  color: #3f6f73;
+  font-weight: 600;
+}
+.settle-pick-go {
+  font-size: 23rpx;
+  color: #3a7577;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 </style>

@@ -1,11 +1,22 @@
 <template>
   <view class="container">
     <CustomHeader :title="calculator.name || '分账计算'" />
+
     <view v-if="calculator.id" class="calculator-toolbar">
-      <text class="access-label">{{ calculator.currentRole === 'OWNER' ? '我创建的' : '同伴共享' }}</text>
+      <text
+        class="access-pill"
+        :class="calculator.currentRole === 'OWNER' ? 'owner' : 'shared'"
+      >{{ calculator.currentRole === 'OWNER' ? '我创建的' : '同伴共享' }}</text>
       <view class="toolbar-actions">
-        <button class="toolbar-button" @tap="viewCompanions">同伴</button>
-        <button class="toolbar-button bills-button" @tap="viewBillList">查看账单 →</button>
+        <view class="toolbar-pill" @tap="viewCompanions">
+          <AppIcon name="users" color="#4b6884" :size="24" />
+          <text>同伴</text>
+        </view>
+        <view class="toolbar-pill bills-pill" @tap="viewBillList">
+          <AppIcon name="file-text" color="#2f7a78" :size="24" />
+          <text>历史账单</text>
+          <text class="iconfont icon-a-icon-right pill-arrow"></text>
+        </view>
       </view>
     </view>
 
@@ -17,74 +28,180 @@
         </view>
         <text v-if="ledgerMappingHint" class="ledger-banner-sub">{{ ledgerMappingHint }}</text>
       </view>
-      <view class="bill-guide"><text class="bill-guide-title">填金额 → 看结果 → 确认保存</text><text>查看结果不会记账，保存后才会出现在账单列表中。</text></view>
-      <view class="form-group">
-        <text class="label">年份</text>
-        <picker mode="selector" :range="yearOptions" :value="yearIndex" @change="onYearChange">
-          <view class="picker"><text class="picker-label">{{ form.year ? `${form.year}年` : "请选择年份" }}</text><text class="iconfont icon-a-icon-down picker-arrow"></text></view>
-        </picker>
-      </view>
-      <view class="form-group">
-        <text class="label">月份</text>
-        <picker mode="selector" :range="monthOptions" :value="monthIndex" @change="onMonthChange">
-          <view class="picker"><text class="picker-label">{{ form.month ? `${form.month}月` : "请选择月份" }}</text><text class="iconfont icon-a-icon-down picker-arrow"></text></view>
-        </picker>
-      </view>
 
-      <view v-if="config.useStayDays" class="form-group">
-        <text class="label">{{ dayLabels.total }}</text>
-        <input v-model.number="form.totalDays" type="number" class="input" placeholder="例如：30" />
-      </view>
-      <view v-if="config.useStayDays" class="form-group">
-        <text class="label">{{ dayLabels.counted }}</text>
-        <input v-model.number="form.ownerDays" type="number" class="input" placeholder="0" />
-      </view>
-
-      <view v-for="fee in feeDefinitions" :key="fee.key" class="form-group">
-        <view class="label-row">
-          <text v-if="fee.emoji" class="fee-logo">{{ fee.emoji }}</text>
-          <AppIcon v-else name="coins" color="#5a7c9a" :size="26" />
-          <text class="label">{{ fee.name }}（元）</text>
+      <!-- 三步流程轻提示 -->
+      <view class="bill-steps-bar">
+        <view class="step-pill active">
+          <text class="step-dot">1</text>
+          <text>填金额</text>
         </view>
-        <input v-model="form.fees[fee.key]" type="digit" class="input" placeholder="0.00" />
+        <text class="step-sep">›</text>
+        <view class="step-pill" :class="{ active: showResult }">
+          <text class="step-dot">2</text>
+          <text>看试算</text>
+        </view>
+        <text class="step-sep">›</text>
+        <view class="step-pill" :class="{ active: hasSaved }">
+          <text class="step-dot">3</text>
+          <text>确认保存</text>
+        </view>
       </view>
 
-      <view v-if="config.rules.length > 1" class="form-group">
-        <text class="label">这次使用哪套分配方案？</text>
-        <picker mode="selector" :range="ruleNames" :value="ruleIndex" @change="onRuleChange">
-          <view class="picker"><text class="picker-label">{{ ruleNames[ruleIndex] || "请选择规则" }}</text><text class="iconfont icon-a-icon-down picker-arrow"></text></view>
+      <!-- 账单周期（年月并排双列） -->
+      <view class="section-head">
+        <text class="section-label">账单周期</text>
+      </view>
+      <view class="period-grid">
+        <picker mode="selector" :range="yearOptions" :value="yearIndex" @change="onYearChange">
+          <view class="picker-card">
+            <text class="picker-caption">年份</text>
+            <view class="picker-val-row">
+              <text class="picker-label">{{ form.year ? `${form.year}年` : "请选择" }}</text>
+              <text class="iconfont icon-a-icon-down picker-arrow"></text>
+            </view>
+          </view>
         </picker>
+        <picker mode="selector" :range="monthOptions" :value="monthIndex" @change="onMonthChange">
+          <view class="picker-card">
+            <text class="picker-caption">月份</text>
+            <view class="picker-val-row">
+              <text class="picker-label">{{ form.month ? `${form.month}月` : "请选择" }}</text>
+              <text class="iconfont icon-a-icon-down picker-arrow"></text>
+            </view>
+          </view>
+        </picker>
+      </view>
+
+      <!-- 天数比例输入区 -->
+      <view v-if="config.useStayDays" class="days-card">
+        <view class="days-card-head">
+          <AppIcon name="calendar" color="#2f7a78" :size="24" />
+          <text class="days-card-title">天数比例参数</text>
+        </view>
+        <view class="days-grid">
+          <view class="day-field">
+            <text class="day-label">{{ dayLabels.total }}</text>
+            <view class="day-input-box">
+              <input v-model.number="form.totalDays" type="number" class="day-input" placeholder="如 30" />
+              <text class="day-unit">天</text>
+            </view>
+          </view>
+          <view class="day-field">
+            <text class="day-label">{{ dayLabels.counted }}</text>
+            <view class="day-input-box">
+              <input v-model.number="form.ownerDays" type="number" class="day-input" placeholder="0" />
+              <text class="day-unit">天</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 费用项输入区 -->
+      <view class="section-head">
+        <text class="section-label">费用明细</text>
+        <text class="section-total">已填合计 ¥{{ enteredFeeTotal.toFixed(2) }}</text>
+      </view>
+      <view class="fee-list">
+        <view v-for="fee in feeDefinitions" :key="fee.key" class="fee-row">
+          <view class="fee-left">
+            <view class="fee-icon-badge">
+              <text v-if="fee.emoji" class="fee-logo">{{ fee.emoji }}</text>
+              <AppIcon v-else name="coins" color="#5a7c9a" :size="28" />
+            </view>
+            <text class="fee-name">{{ fee.name }}</text>
+          </view>
+          <view class="fee-input-box">
+            <text class="currency-prefix">¥</text>
+            <input
+              v-model="form.fees[fee.key]"
+              type="digit"
+              class="fee-input"
+              placeholder="0.00"
+              placeholder-class="fee-placeholder"
+            />
+          </view>
+        </view>
+      </view>
+
+      <!-- 分配方案切换 -->
+      <view v-if="config.rules.length > 1" class="rule-section">
+        <view class="section-head">
+          <text class="section-label">分配方案</text>
+        </view>
+        <view class="rule-chips">
+          <view
+            v-for="(name, idx) in ruleNames"
+            :key="idx"
+            class="rule-chip"
+            :class="{ active: ruleIndex === idx }"
+            @tap="ruleIndex = idx"
+          >
+            {{ name }}
+          </view>
+        </view>
       </view>
 
       <view class="button-group">
-        <button class="btn btn-primary" :loading="calculating" :disabled="calculating || saving || !calculator.id || (showResult && hasSaved)" @tap="calculateBill">{{ showResult && hasSaved ? '修改金额后可重新计算' : '查看分摊结果' }}</button>
+        <button
+          class="btn btn-primary"
+          :loading="calculating"
+          :disabled="calculating || saving || !calculator.id || (showResult && hasSaved)"
+          @tap="calculateBill"
+        >
+          {{ showResult && hasSaved ? '修改金额后可重新试算' : '查看分摊结果' }}
+        </button>
       </view>
 
       <text v-if="errorMessage" class="error">{{ errorMessage }}</text>
 
+      <!-- 现代票据式分摊结果卡片 -->
       <view v-if="showResult" class="result">
-        <view class="result-header">
-          <view class="result-title-row">
-            <AppIcon name="coins" color="#ff6b9d" :size="36" />
-            <text class="result-title">费用分摊结果</text>
+        <view class="result-top">
+          <view class="result-header">
+            <view class="result-title-row">
+              <AppIcon name="coins" color="#ff6b9d" :size="32" />
+              <text class="result-title">费用分摊结果</text>
+            </view>
+            <text class="save-badge" :class="{ saved: hasSaved }">
+              {{ hasSaved ? '✓ 已保存' : '试算预览 · 未保存' }}
+            </text>
           </view>
-          <text class="save-status" :class="{ saved: hasSaved }">{{ hasSaved ? '✓ 账单已保存' : '预览结果 · 尚未保存' }}</text>
-        </view>
-        <view class="result-item">
-          <view class="result-label-row">
-            <AppIcon name="wallet" color="#5a7c9a" :size="28" />
-            <text class="result-label">总费用</text>
+          <view class="result-total-block">
+            <text class="result-total-label">{{ form.year }}年{{ form.month }}月 总费用</text>
+            <text class="result-total-val">¥{{ totalAmount.toFixed(2) }}</text>
           </view>
-          <text class="result-value">{{ totalAmount.toFixed(2) }} 元</text>
         </view>
-        <view v-for="share in shares" :key="share.key" class="result-item">
-          <text class="result-label">{{ share.emoji }} {{ share.name }}应承担</text>
-          <text class="result-value">{{ share.amount.toFixed(2) }} 元</text>
+
+        <view class="share-cards">
+          <view v-for="share in shares" :key="share.key" class="share-row">
+            <view class="share-left">
+              <view class="share-avatar">
+                <text v-if="share.emoji">{{ share.emoji }}</text>
+                <text v-else>{{ share.name ? [...share.name][0] : '友' }}</text>
+              </view>
+              <view class="share-info">
+                <text class="share-name">{{ share.name }}</text>
+                <text class="share-pct">占总费用 {{ sharePercent(share.amount) }}%</text>
+              </view>
+            </view>
+            <text class="share-amount">¥{{ share.amount.toFixed(2) }}</text>
+          </view>
         </view>
-        <view class="button-group">
-          <button class="btn btn-primary" :loading="saving" :disabled="saving || hasSaved" @tap="saveBill">{{ hasSaved ? '已保存' : '确认保存账单' }}</button>
+
+        <view class="result-actions">
+          <button
+            class="btn btn-primary"
+            :loading="saving"
+            :disabled="saving || hasSaved"
+            @tap="saveBill"
+          >
+            {{ hasSaved ? '✓ 已保存至账单列表' : '确认保存账单' }}
+          </button>
+          <view class="poster-button" @tap="generatePoster">
+            <AppIcon name="image" color="#4b6884" :size="28" />
+            <text>生成分享海报</text>
+          </view>
         </view>
-        <button class="poster-button" @tap="generatePoster">生成分享海报</button>
       </view>
     </view>
 
@@ -138,6 +255,17 @@ const linkedLedgerEntryIds = ref([]);
 
 const ruleNames = computed(() => config.value.rules.map((rule) => rule.name));
 const totalAmount = computed(() => Number(resultBill.value?.totalAmount || 0));
+const enteredFeeTotal = computed(() =>
+  feeDefinitions.value.reduce((sum, fee) => {
+    const val = Number(form.value.fees?.[fee.key]);
+    return sum + (Number.isFinite(val) && val > 0 ? val : 0);
+  }, 0),
+);
+const sharePercent = (amount) => {
+  if (!totalAmount.value) return "0.0";
+  return ((Number(amount || 0) / totalAmount.value) * 100).toFixed(1);
+};
+
 let inputVersion = 0;
 watch([form, ruleIndex], () => {
   inputVersion += 1;
@@ -299,144 +427,519 @@ onShow(() => { refreshCalculator(); });
 <style lang="scss" scoped>
 .container {
   min-height: 100vh;
-  padding: 24rpx 24rpx 80rpx;
+  padding: 16rpx 24rpx 80rpx;
+  box-sizing: border-box;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
-.header-action {
-  padding: 8rpx 12rpx;
-  background: rgba(255, 255, 255, 0.6);
-  border-radius: 24rpx;
-}
-.action-text {
-  color: #5a7c9a;
-  font-size: 26rpx;
-}
-.form-container {
-  background: rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(10px);
-  border-radius: 30rpx;
-  padding: 40rpx;
-}
-.form-group {
-  margin-bottom: 36rpx;
-}
-.label {
-  display: block;
-  margin-bottom: 16rpx;
-  color: #6b7c93;
-  font-weight: 600;
-}
-.input,
-.picker {
+
+.calculator-toolbar {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   gap: 16rpx;
-  background: #fafbfc;
-  border: 1rpx solid #e8f0f5;
+  margin-bottom: 20rpx;
+  padding: 16rpx 20rpx;
   border-radius: 24rpx;
-  padding: 20rpx 24rpx;
-  color: #5a7c9a;
-  font-size: 30rpx;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.07);
 }
-.picker-label { flex: 1; min-width: 0; line-height: 46rpx; }
-.picker-arrow { display: flex; align-items: center; justify-content: center; flex: 0 0 40rpx; width: 40rpx; height: 40rpx; color: #8ba1af; font-size: 32rpx; line-height: 1; }
-.input {
-  height: 88rpx;
-  line-height: 88rpx;
-  padding: 0 24rpx;
-}
-.button-group {
-  display: flex;
-  gap: 24rpx;
-  margin-top: 32rpx;
-}
-.btn {
-  flex: 1;
-  border-radius: 40rpx;
-  font-size: 32rpx;
-  font-weight: 600;
-  border: none;
-  &::after {
-    border: none;
-  }
-}
-.btn-primary {
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
-  color: #fff;
-}
-.error {
-  display: block;
-  color: #ff6b6b;
-  margin-top: 20rpx;
-}
-.result {
-  margin-top: 48rpx;
-  background: linear-gradient(135deg, #f5f7fa 0%, #fef5e7 100%);
-  border-radius: 36rpx;
-  padding: 32rpx;
-  border: 2rpx dashed #ffb3d9;
-}
-.result-title {
-  display: block;
-  text-align: center;
-  font-size: 40rpx;
+.access-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
   font-weight: 700;
-  color: #5a7c9a;
-  margin-bottom: 24rpx;
+  line-height: 1.25;
 }
-.result-item {
-  display: flex;
-  justify-content: space-between;
-  padding: 16rpx 0;
-  color: #5a7c9a;
+.access-pill.owner {
+  background: #eaf6f5;
+  color: #2f7a78;
 }
-.bill-guide { color: #7894a4; font-size: 24rpx; line-height: 1.6; margin-bottom: 32rpx; padding: 22rpx; background: rgba(255,255,255,.6); border-radius: 20rpx; }
-.ledger-banner { margin-bottom: 24rpx; padding: 20rpx 22rpx; border-radius: 20rpx; background: linear-gradient(135deg, rgba(255, 240, 246, 0.92) 0%, rgba(236, 250, 255, 0.92) 100%); border: 1rpx solid rgba(255, 154, 184, 0.45); }
-.ledger-banner-title { display: block; font-size: 26rpx; font-weight: 700; color: #d64580; }
-.ledger-banner-sub { display: block; margin-top: 6rpx; font-size: 22rpx; color: #5a7c9a; line-height: 1.45; }
-.bill-guide-title { display: block; color: #4b7488; font-size: 28rpx; font-weight: 600; margin-bottom: 8rpx; }
-.save-status { display: block; text-align: center; color: #ab8c64; font-size: 24rpx; margin: -12rpx 0 20rpx; }
-.save-status.saved { color: #568e80; }
-.poster-button { margin-top: 20rpx; background: transparent; color: #6a8c9c; border: 1rpx solid #c8dbe0; border-radius: 40rpx; font-size: 28rpx; line-height: 76rpx; }
-.poster-button::after { border: none; }
-.calculator-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; margin: -26rpx 16rpx 28rpx; padding: 20rpx 24rpx; border-radius: 24rpx; background: rgba(255,255,255,.65); }
-.access-label { color: #708c99; font-size: 24rpx; }
-.toolbar-actions { display: flex; gap: 16rpx; }
-.toolbar-button { margin: 0; padding: 0 22rpx; line-height: 64rpx; border-radius: 16rpx; background: #f5f9fa; color: #4a7485; font-size: 25rpx; }
-.toolbar-button::after { border: none; }
-.label-row {
+.access-pill.shared {
+  background: #fff0f6;
+  color: #d64580;
+}
+.toolbar-actions {
   display: flex;
   align-items: center;
-  gap: 10rpx;
-  margin-bottom: 16rpx;
+  gap: 12rpx;
 }
-.label-row .label {
-  margin-bottom: 0;
+.toolbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  height: 58rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  background: #f3f7fb;
+  color: #4b6884;
+  font-size: 24rpx;
+  font-weight: 600;
 }
-.fee-logo {
-  font-size: 28rpx;
+.toolbar-pill.bills-pill {
+  background: #e8f5f4;
+  color: #2f7a78;
+  font-weight: 700;
+}
+.pill-arrow {
+  font-size: 24rpx;
   line-height: 1;
+}
+
+.form-container {
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 30rpx;
+  padding: 28rpx 26rpx 32rpx;
+  box-shadow: 0 12rpx 32rpx rgba(90, 124, 154, 0.1);
+}
+
+.ledger-banner {
+  margin-bottom: 20rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #fff3f8 0%, #f0f9ff 100%);
+  border: 1rpx solid rgba(255, 154, 184, 0.42);
 }
 .ledger-banner-row {
   display: flex;
   align-items: center;
   gap: 8rpx;
 }
-.result-title-row {
+.ledger-banner-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #d64580;
+}
+.ledger-banner-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #5a7c9a;
+  line-height: 1.45;
+}
+
+.bill-steps-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 24rpx;
+  border-radius: 20rpx;
+  background: #f6f9fc;
+}
+.step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #8ba0b4;
+}
+.step-pill.active {
+  color: #334e68;
+  font-weight: 700;
+}
+.step-dot {
+  width: 32rpx;
+  height: 32rpx;
+  line-height: 32rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #e2ebf2;
+  color: #6b849c;
+  font-size: 20rpx;
+  font-weight: 800;
+}
+.step-pill.active .step-dot {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #ffffff;
+}
+.step-sep {
+  color: #c2d1de;
+  font-size: 26rpx;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14rpx;
+}
+.section-label {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #334e68;
+}
+.section-total {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #d64580;
+  background: #fff0f6;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.period-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14rpx;
+  margin-bottom: 24rpx;
+}
+.picker-card {
+  padding: 16rpx 20rpx;
+  border-radius: 20rpx;
+  background: #f7fafd;
+  border: 1rpx solid #e4edf5;
+}
+.picker-caption {
+  display: block;
+  font-size: 21rpx;
+  color: #7e96ac;
+  margin-bottom: 6rpx;
+}
+.picker-val-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.picker-label {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #243b53;
+}
+.picker-arrow {
+  color: #8ba1af;
+  font-size: 28rpx;
+  line-height: 1;
+}
+
+.days-card {
+  margin-bottom: 24rpx;
+  padding: 20rpx;
+  border-radius: 22rpx;
+  background: #f2f9f8;
+  border: 1rpx solid #d6ebe9;
+}
+.days-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-bottom: 14rpx;
+}
+.days-card-title {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #2f7a78;
+}
+.days-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14rpx;
+}
+.day-label {
+  display: block;
+  font-size: 22rpx;
+  color: #537b7a;
+  font-weight: 600;
+  margin-bottom: 8rpx;
+}
+.day-input-box {
+  display: flex;
+  align-items: center;
+  height: 76rpx;
+  padding: 0 18rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  border: 1rpx solid #cde2e0;
+}
+.day-input {
+  flex: 1;
+  min-width: 0;
+  height: 76rpx;
+  line-height: 76rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #243b53;
+}
+.day-unit {
+  font-size: 23rpx;
+  color: #7c9a99;
+  margin-left: 6rpx;
+}
+
+.fee-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  margin-bottom: 24rpx;
+}
+.fee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 22rpx;
+  background: #f8fafc;
+  border: 1rpx solid #e6eef5;
+}
+.fee-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex: 1;
+  min-width: 0;
+}
+.fee-icon-badge {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  border: 1rpx solid #e8f0f6;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10rpx;
+  flex-shrink: 0;
+}
+.fee-logo {
+  font-size: 30rpx;
+  line-height: 1;
+}
+.fee-name {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #334e68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fee-input-box {
+  display: flex;
+  align-items: center;
+  width: 240rpx;
+  height: 74rpx;
+  padding: 0 18rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  border: 1rpx solid #dce7f0;
+  flex-shrink: 0;
+}
+.currency-prefix {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: #ff6b9d;
+  margin-right: 6rpx;
+}
+.fee-input {
+  flex: 1;
+  min-width: 0;
+  height: 74rpx;
+  line-height: 74rpx;
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #243b53;
+  text-align: right;
+}
+.fee-placeholder {
+  color: #b7c6d4;
+  font-weight: 600;
+}
+
+.rule-section {
   margin-bottom: 24rpx;
 }
-.result-title-row .result-title {
-  margin-bottom: 0;
+.rule-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
 }
-.result-label-row {
+.rule-chip {
+  padding: 14rpx 24rpx;
+  border-radius: 999rpx;
+  background: #f3f7fb;
+  border: 1.5rpx solid #e1eaf2;
+  color: #55708a;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+.rule-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+
+.button-group {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 12rpx;
+}
+.btn {
+  flex: 1;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  border: none;
+  margin: 0;
+  &::after {
+    border: none;
+  }
+}
+.btn-primary {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #ffffff;
+  box-shadow: 0 10rpx 24rpx rgba(255, 126, 179, 0.3);
+}
+.btn-primary[disabled] {
+  opacity: 0.6;
+  box-shadow: none;
+}
+
+.error {
+  display: block;
+  margin-top: 18rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 16rpx;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.result {
+  margin-top: 32rpx;
+  border-radius: 26rpx;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1.5rpx solid #ffd4e3;
+  box-shadow: 0 12rpx 28rpx rgba(255, 107, 157, 0.12);
+}
+.result-top {
+  padding: 24rpx 24rpx 22rpx;
+  background: linear-gradient(135deg, #fff5f9 0%, #f2faff 100%);
+  border-bottom: 1rpx dashed #f7bfd3;
+}
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.result-title-row {
   display: flex;
   align-items: center;
   gap: 8rpx;
 }
-.bills-button { background: #e4f2f0; color: #386d6c; font-weight: 600; }
+.result-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #243b53;
+}
+.save-badge {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.save-badge.saved {
+  background: #dcfce7;
+  color: #15803d;
+}
+.result-total-block {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.result-total-label {
+  font-size: 24rpx;
+  color: #6b849c;
+  font-weight: 600;
+}
+.result-total-val {
+  font-size: 46rpx;
+  font-weight: 900;
+  color: #243b53;
+  letter-spacing: -0.5rpx;
+}
+
+.share-cards {
+  padding: 18rpx 22rpx 8rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 18rpx;
+  background: #f8fafc;
+}
+.share-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  min-width: 0;
+}
+.share-avatar {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffe4ef 0%, #e4f4f8 100%);
+  color: #334e68;
+  font-size: 26rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.share-info {
+  min-width: 0;
+}
+.share-name {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #243b53;
+}
+.share-pct {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 21rpx;
+  color: #7e96ac;
+}
+.share-amount {
+  font-size: 34rpx;
+  font-weight: 900;
+  color: #e64980;
+  flex-shrink: 0;
+}
+
+.result-actions {
+  padding: 18rpx 22rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.poster-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 80rpx;
+  border-radius: 999rpx;
+  background: #f3f7fb;
+  border: 1rpx solid #dbe6f0;
+  color: #4b6884;
+  font-size: 27rpx;
+  font-weight: 700;
+}
 </style>
