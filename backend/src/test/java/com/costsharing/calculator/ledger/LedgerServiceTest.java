@@ -630,6 +630,32 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pendingRecurringCount").value(0));
 
+        // 5b. 编辑固定周期模板：修改名称、金额、分类、每月入账日与备注
+        mvc.perform(put("/ledger/templates/" + tplId)
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "name": "每月房租与物业",
+                                  "type": "EXPENSE",
+                                  "amount": 2250.5,
+                                  "categoryKey": "communication",
+                                  "title": "每月房租与物业",
+                                  "note": "含宽带与物业",
+                                  "paymentMethod": "支付宝",
+                                  "recurring": true,
+                                  "dayOfMonth": 15
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("每月房租与物业"))
+                .andExpect(jsonPath("$.data.amount").value(2250.5))
+                .andExpect(jsonPath("$.data.categoryKey").value("communication"))
+                .andExpect(jsonPath("$.data.dayOfMonth").value(15))
+                .andExpect(jsonPath("$.data.paymentMethod").value("支付宝"))
+                .andExpect(jsonPath("$.data.note").value("含宽带与物业"));
+
         // 6. 极简 AA 清算：总支出 3000（A=2620, B=380），人均 1500 -> B 转 A 1120 元；标记结清后持久化
         mvc.perform(get("/ledger/settlement")
                         .param("bookId", String.valueOf(bookId))
@@ -989,5 +1015,105 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.count").value(3))
                 .andExpect(jsonPath("$.data.filename").value(containsString("小红")));
+    }
+
+    @Test
+    void customLevel1GroupAndLevel2SubcategoryWorkEndToEndAcrossCategoriesEntriesStatsAndDelete() throws Exception {
+        // 1. 新增自定义一级大类「养车」
+        String groupResp = mvc.perform(post("/ledger/categories/custom")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "type": "EXPENSE",
+                                  "level": "GROUP",
+                                  "name": "养车",
+                                  "iconName": "car",
+                                  "color": "#2563eb",
+                                  "bgColor": "#edf4ff"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.level").value("GROUP"))
+                .andExpect(jsonPath("$.data.key").value(startsWith("cat_custom_")))
+                .andReturn().getResponse().getContentAsString();
+        long groupId = json.readTree(groupResp).path("data").path("id").asLong();
+        String groupKey = json.readTree(groupResp).path("data").path("key").asText();
+
+        // 2. 在自定义一级大类「养车」下新增二级分类「洗车」
+        String subResp = mvc.perform(post("/ledger/categories/custom")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "type": "EXPENSE",
+                                  "level": "CATEGORY",
+                                  "parentKey": "%s",
+                                  "name": "洗车",
+                                  "iconName": "car",
+                                  "color": "#0891b2",
+                                  "bgColor": "#eaf9fb"
+                                }
+                                """.formatted(groupKey)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.level").value("CATEGORY"))
+                .andExpect(jsonPath("$.data.parentKey").value(groupKey))
+                .andExpect(jsonPath("$.data.parentName").value("养车"))
+                .andReturn().getResponse().getContentAsString();
+        String subKey = json.readTree(subResp).path("data").path("key").asText();
+
+        // 3. 分类列表返回自定义大类在 expenseGroups 中（且在「其他支出」之前），自定义子类在 expense 中
+        mvc.perform(get("/ledger/categories").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expenseGroups[?(@.key=='" + groupKey + "')].name").value(contains("养车")))
+                .andExpect(jsonPath("$.data.expenseGroups[?(@.key=='" + groupKey + "')].custom").value(contains(true)))
+                .andExpect(jsonPath("$.data.expense[?(@.key=='" + subKey + "')].parentKey").value(contains(groupKey)))
+                .andExpect(jsonPath("$.data.expense[?(@.key=='" + groupKey + "')]").isEmpty());
+
+        // 4. 分别直接按自定义一级大类和自定义二级子类各记一笔账
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":300.00,"categoryKey":"%s","title":"年度保养","entryDate":"2026-12-03","sourceType":"MANUAL"},
+                                    {"type":"EXPENSE","amount":50.00,"categoryKey":"%s","title":"精洗车辆","entryDate":"2026-12-04","sourceType":"MANUAL"}
+                                  ]
+                                }
+                                """.formatted(groupKey, subKey)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].categoryKey").value(groupKey))
+                .andExpect(jsonPath("$.data[0].parentCategoryKey").value(groupKey))
+                .andExpect(jsonPath("$.data[1].categoryKey").value(subKey))
+                .andExpect(jsonPath("$.data[1].parentCategoryKey").value(groupKey));
+
+        // 5. 按自定义大类筛选流水 & 月度统计汇总均应归入「养车」合计 350
+        mvc.perform(get("/ledger/entries")
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("categoryKey", groupKey)
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(2));
+
+        mvc.perform(get("/ledger/statistics")
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupKey").value(groupKey))
+                .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupName").value("养车"))
+                .andExpect(jsonPath("$.data.expenseCategoryGroups[0].amount").value(350.0))
+                .andExpect(jsonPath("$.data.expenseCategoryGroups[0].count").value(2));
+
+        // 6. 删除自定义一级大类后，其下自定义子类自动安全归入「其他支出」
+        mvc.perform(delete("/ledger/categories/custom/" + groupId).header("Authorization", userA))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/ledger/categories").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expenseGroups[?(@.key=='" + groupKey + "')]").isEmpty())
+                .andExpect(jsonPath("$.data.expense[?(@.key=='" + subKey + "')].parentKey").value(contains("cat_other_expense")));
     }
 }

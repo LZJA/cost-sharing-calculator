@@ -47,21 +47,37 @@ export const DEFAULT_INCOME_CATEGORIES = [
   { key: "other_income", name: "其他收入", emoji: "💰", type: "INCOME", parentKey: "cat_other_income", parentName: "其他收入" },
 ];
 
-export function resolveCategoryParentKey(type, categoryKey, categories = []) {
+export function resolveCategoryParentKey(type, categoryKey, categories = [], groups = null) {
   const isIncome = String(type || "").toUpperCase() === "INCOME";
   const fallback = isIncome ? "cat_other_income" : "cat_other_expense";
-  const groups = isIncome ? DEFAULT_INCOME_GROUPS : DEFAULT_EXPENSE_GROUPS;
+  const baseGroups = Array.isArray(groups) && groups.length
+    ? groups
+    : (isIncome ? DEFAULT_INCOME_GROUPS : DEFAULT_EXPENSE_GROUPS);
+  const defaultGroups = isIncome ? DEFAULT_INCOME_GROUPS : DEFAULT_EXPENSE_GROUPS;
+  const validGroupKeys = new Set([
+    ...baseGroups.map((g) => g?.key).filter(Boolean),
+    ...defaultGroups.map((g) => g?.key).filter(Boolean),
+  ]);
   const key = String(categoryKey || "").trim().toLowerCase();
   if (!key) return fallback;
-  if (groups.some((g) => g.key === key)) return key;
-  const pool = [
-    ...(Array.isArray(categories) ? categories : []),
-    ...(isIncome ? DEFAULT_INCOME_CATEGORIES : DEFAULT_EXPENSE_CATEGORIES),
-  ];
-  const hit = pool.find((c) => c && String(c.key || "").toLowerCase() === key);
-  if (hit?.parentKey && groups.some((g) => g.key === hit.parentKey)) {
-    return hit.parentKey;
+  if (validGroupKeys.has(key)) return key;
+
+  // 1. 优先查服务端/自定义列表中有合法 parentKey 的项（避免旧后端无 parentKey 字段时遮蔽本地内置映射）
+  const dynamicList = Array.isArray(categories) ? categories : [];
+  const dynamicHit = dynamicList.find(
+    (c) => c && String(c.key || "").toLowerCase() === key && c.parentKey && validGroupKeys.has(c.parentKey)
+  );
+  if (dynamicHit) {
+    return dynamicHit.parentKey;
   }
+
+  // 2. 回退查内置标准分类的默认归属大类
+  const defaultCats = isIncome ? DEFAULT_INCOME_CATEGORIES : DEFAULT_EXPENSE_CATEGORIES;
+  const defaultHit = defaultCats.find((c) => c && String(c.key || "").toLowerCase() === key);
+  if (defaultHit?.parentKey && validGroupKeys.has(defaultHit.parentKey)) {
+    return defaultHit.parentKey;
+  }
+
   if (key === "grocery") return "cat_life";
   return fallback;
 }
@@ -76,6 +92,7 @@ export function buildCategoryTree(type, categories = [], groups = null) {
     : (isIncome ? DEFAULT_INCOME_CATEGORIES : DEFAULT_EXPENSE_CATEGORIES);
   const map = new Map();
   for (const g of baseGroups) {
+    if (!g?.key) continue;
     map.set(g.key, { ...g, children: [] });
   }
   const fallbackKey = isIncome ? "cat_other_income" : "cat_other_expense";
@@ -83,7 +100,7 @@ export function buildCategoryTree(type, categories = [], groups = null) {
     if (!cat || !cat.key) continue;
     const pKey = cat.parentKey && map.has(cat.parentKey)
       ? cat.parentKey
-      : resolveCategoryParentKey(type, cat.key, items);
+      : resolveCategoryParentKey(type, cat.key, items, baseGroups);
     const parent = map.get(pKey) || map.get(fallbackKey);
     if (parent) {
       parent.children.push({
@@ -93,7 +110,8 @@ export function buildCategoryTree(type, categories = [], groups = null) {
       });
     }
   }
-  return Array.from(map.values()).filter((g) => g.children.length > 0);
+  // 自定义一级大类即使暂未添加子类也要展示，方便立即记账或继续新增子类
+  return Array.from(map.values()).filter((g) => g.children.length > 0 || Boolean(g.custom));
 }
 
 export function buildCategoryGroupStatsFallback(leafStats = [], type = "EXPENSE", categories = [], groups = null) {
@@ -109,7 +127,7 @@ export function buildCategoryGroupStatsFallback(leafStats = [], type = "EXPENSE"
   for (const item of leafStats) {
     const pKey = item.parentKey && groupMeta.has(item.parentKey)
       ? item.parentKey
-      : resolveCategoryParentKey(type, item.categoryKey, categories);
+      : resolveCategoryParentKey(type, item.categoryKey, categories, baseGroups);
     const meta = groupMeta.get(pKey) || baseGroups[baseGroups.length - 1];
     if (!buckets.has(meta.key)) {
       buckets.set(meta.key, {
@@ -263,15 +281,251 @@ function formatGroupDateLabel(dateStr, todayISO) {
   return base;
 }
 
-const FEE_KEYWORDS = [
-  { match: ["水费", "自来水", "水"], target: ["水"] },
-  { match: ["电费", "充电", "电"], target: ["电"] },
-  { match: ["燃气", "煤气", "天然气", "气费"], target: ["燃气", "煤气", "气"] },
-  { match: ["房租", "租金", "物业", "宽带", "网费"], target: ["房租", "租", "物业", "宽带", "网"] },
-  { match: ["油费", "加油", "过路", "停车", "打车", "交通"], target: ["油", "过路", "车", "交通"] },
-  { match: ["火锅", "聚餐", "吃饭", "餐饮", "饭", "外卖", "烧烤"], target: ["餐", "饭", "吃", "聚餐", "食"] },
-  { match: ["酒店", "住宿", "民宿", "门票"], target: ["住", "酒店", "宿", "门票"] },
+const FEE_BUCKETS = [
+  {
+    id: "water",
+    keyHints: ["water"],
+    strongMatch: ["水费", "自来水", "生活用水", "用水", "水表", "交水", "补水费", "公摊水"],
+    weakMatch: ["水"],
+    falsePositives: ["水果", "矿泉水", "饮用水", "纯净水", "苏打水", "气泡水", "洗发水", "爽肤水", "化妆水", "香水", "口水", "水杯", "水壶", "水饺", "酒水", "糖水", "茶水", "海水", "热水器", "水电"],
+    target: ["水"],
+  },
+  {
+    id: "electric",
+    keyHints: ["electric", "electricity", "power"],
+    strongMatch: ["电费", "用电", "电网", "供电", "电表", "交电", "买电", "峰电", "谷电", "公摊电", "度电"],
+    weakMatch: ["电"],
+    falsePositives: ["电影", "电脑", "手机", "电池", "充电宝", "家电", "电器", "电动", "电商", "电话", "电视", "电竞", "电饭煲", "吹风机", "水电"],
+    target: ["电"],
+  },
+  {
+    id: "gas",
+    keyHints: ["gas"],
+    strongMatch: ["燃气费", "燃气", "燃费", "天然气", "天燃气", "煤气费", "煤气", "液化气", "管道气", "暖气费", "暖气", "气费", "气表", "买气", "交气"],
+    weakMatch: ["燃", "气"],
+    falsePositives: ["气球", "空气", "天气", "脾气", "客气", "人气", "元气", "气泡", "充气", "燃油", "燃料"],
+    target: ["燃气", "燃费", "天然气", "天燃气", "煤气", "暖气", "燃", "气"],
+  },
+  {
+    id: "rent",
+    keyHints: ["rent"],
+    strongMatch: ["房租", "租金", "月租", "押金"],
+    weakMatch: ["租"],
+    falsePositives: ["出租车", "租车", "租借", "租衣"],
+    target: ["房租", "租金", "租"],
+  },
+  {
+    id: "property",
+    keyHints: ["property", "management"],
+    strongMatch: ["物业费", "物业", "管理费", "卫生费", "垃圾费"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["物业", "管理费", "卫生"],
+  },
+  {
+    id: "internet",
+    keyHints: ["network", "internet", "broadband", "wifi"],
+    strongMatch: ["宽带费", "宽带", "网费", "网络费", "wifi", "光猫"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["宽带", "网费", "网络", "wifi", "网"],
+  },
+  {
+    id: "parking",
+    keyHints: ["parking"],
+    strongMatch: ["停车费", "停车", "车位费", "车位"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["停车", "车位"],
+  },
+  {
+    id: "fuel",
+    keyHints: ["fuel", "oil", "toll"],
+    strongMatch: ["油费", "加油", "汽油", "柴油", "过路费", "过路", "高速费", "高速"],
+    weakMatch: ["油"],
+    falsePositives: ["食用油", "酱油", "花生油", "蚝油", "黄油", "奶油", "油条", "油麦菜"],
+    target: ["油费", "油", "过路", "高速"],
+  },
+  {
+    id: "transport",
+    keyHints: ["transport", "traffic"],
+    strongMatch: ["打车", "网约车", "滴滴", "地铁", "公交", "高铁", "火车票", "机票", "交通费", "交通", "车费"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["交通", "打车", "车费", "出行", "车"],
+  },
+  {
+    id: "drink",
+    keyHints: ["drink", "alcohol"],
+    strongMatch: ["酒水", "啤酒", "白酒", "红酒", "奶茶", "咖啡", "饮料", "饮品"],
+    weakMatch: ["酒"],
+    falsePositives: ["酒店", "料酒"],
+    target: ["酒水", "酒", "饮", "奶"],
+  },
+  {
+    id: "grocery",
+    keyHints: ["grocery", "fresh_produce", "daily_goods"],
+    strongMatch: ["买菜", "瓜果", "蔬菜", "生鲜", "菜市场", "超市", "生活用品", "日用"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["买菜", "菜", "日用", "生活", "生鲜", "超市"],
+  },
+  {
+    id: "dining",
+    keyHints: ["dining", "food", "meal"],
+    strongMatch: ["餐费", "聚餐", "火锅", "烧烤", "吃饭", "正餐", "外卖", "早餐", "午餐", "晚餐", "夜宵", "餐饮"],
+    weakMatch: ["饭", "餐"],
+    falsePositives: [],
+    target: ["餐", "饭", "聚餐", "吃", "食"],
+  },
+  {
+    id: "hotel",
+    keyHints: ["hotel", "stay"],
+    strongMatch: ["住宿费", "住宿", "酒店", "民宿", "房费", "宾馆"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["住宿", "酒店", "民宿", "宿"],
+  },
+  {
+    id: "ticket",
+    keyHints: ["ticket"],
+    strongMatch: ["门票", "景区", "景点", "电影票", "演出票"],
+    weakMatch: [],
+    falsePositives: [],
+    target: ["门票", "票", "景", "娱乐"],
+  },
 ];
+
+const UTILITY_BUCKET_IDS = new Set(["water", "electric", "gas"]);
+const FEE_SUFFIX_RE = /(费用|费|账单|缴费|充值|支出|消费)+$/g;
+
+function stripFeeSuffix(text) {
+  return String(text || "").trim().toLowerCase().replace(FEE_SUFFIX_RE, "").trim();
+}
+
+function maskPhrases(text, phrases = []) {
+  let out = String(text || "");
+  for (const phrase of phrases) {
+    if (!phrase) continue;
+    out = out.split(phrase).join(" ");
+  }
+  return out;
+}
+
+function getBucketMatches(text) {
+  const clean = String(text || "").trim().toLowerCase();
+  if (!clean) return [];
+  const hits = [];
+  for (const bucket of FEE_BUCKETS) {
+    const strongKw = bucket.strongMatch.find((kw) => clean.includes(kw));
+    if (strongKw) {
+      hits.push({ bucket, strength: 70 + strongKw.length, strong: true });
+      continue;
+    }
+    if (bucket.weakMatch.length) {
+      const masked = maskPhrases(clean, bucket.falsePositives);
+      const weakKw = bucket.weakMatch.find((kw) => masked.includes(kw));
+      if (weakKw) {
+        hits.push({ bucket, strength: 55, strong: false });
+      }
+    }
+  }
+  return hits;
+}
+
+function feeMatchesBucket(fee, bucket) {
+  const fname = String(fee?.name || "").trim().toLowerCase();
+  const fkey = String(fee?.key || "").trim().toLowerCase();
+  if (fkey && bucket.keyHints.includes(fkey)) return true;
+  if (!fname) return false;
+  return bucket.target.some((t) => fname.includes(t));
+}
+
+function countFeeUtilityBuckets(fee) {
+  let count = 0;
+  for (const bucket of FEE_BUCKETS) {
+    if (UTILITY_BUCKET_IDS.has(bucket.id) && feeMatchesBucket(fee, bucket)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function isMultiUtilityUmbrellaText(text) {
+  const clean = String(text || "").trim().toLowerCase();
+  if (!clean) return false;
+  const hitCount = ["水", "电", "燃气", "煤气", "天然气", "燃"].reduce((acc, kw) => {
+    if (kw === "燃") return acc;
+    return acc + (clean.includes(kw) ? 1 : 0);
+  }, 0);
+  return hitCount >= 2;
+}
+
+function findBestFeeInText(text, feeDefs) {
+  const clean = String(text || "").trim().toLowerCase();
+  if (!clean || !feeDefs.length) return null;
+  const cleanCore = stripFeeSuffix(clean);
+  const bucketHits = getBucketMatches(clean);
+
+  let bestFee = null;
+  let bestScore = 0;
+
+  for (const fee of feeDefs) {
+    const fname = String(fee?.name || "").trim().toLowerCase();
+    const fcore = stripFeeSuffix(fname);
+    let score = 0;
+
+    if (fname && (clean === fname || (cleanCore && fcore && cleanCore === fcore))) {
+      score = Math.max(score, 100 + fname.length);
+    }
+    if (fname) {
+      const targetText = fname.length === 1
+        ? maskPhrases(
+            clean,
+            FEE_BUCKETS.filter((b) => b.weakMatch.includes(fname)).flatMap((b) => b.falsePositives)
+          )
+        : clean;
+      if (targetText.includes(fname)) {
+        score = Math.max(score, 90 + fname.length);
+      }
+    }
+    if (fcore) {
+      const targetText = fcore.length === 1
+        ? maskPhrases(
+            clean,
+            FEE_BUCKETS.filter((b) => b.weakMatch.includes(fcore)).flatMap((b) => b.falsePositives)
+          )
+        : clean;
+      if (targetText.includes(fcore)) {
+        score = Math.max(score, 80 + fcore.length);
+      }
+    }
+
+    let bucketScore = 0;
+    let matchedBuckets = 0;
+    for (const hit of bucketHits) {
+      if (feeMatchesBucket(fee, hit.bucket)) {
+        matchedBuckets += 1;
+        bucketScore = Math.max(bucketScore, hit.strength);
+      }
+    }
+    if (matchedBuckets > 0) {
+      // 若文本命中多个水电燃概念（如“水电费”），优先匹配复合费用项；若只命中单一概念（如“电费”），优先专属单一项
+      const utilityCount = countFeeUtilityBuckets(fee);
+      const specificityBonus = matchedBuckets > 1
+        ? matchedBuckets * 8
+        : (utilityCount === 1 ? 6 : 0);
+      score = Math.max(score, bucketScore + specificityBonus);
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestFee = fee;
+    }
+  }
+
+  return bestScore > 0 ? bestFee : null;
+}
 
 /**
  * 将选中的记账流水智能映射到目标分账计算器的费用项与年月。
@@ -282,36 +536,54 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
   const fees = {};
   feeDefs.forEach((f) => { fees[f.key] = 0; });
 
+  const hasCombinedUtilityFee = feeDefs.some((f) => countFeeUtilityBuckets(f) >= 2);
   const matchedDetails = [];
-  const findFeeInText = (text) => {
-    const clean = String(text || "").trim().toLowerCase();
-    if (!clean) return null;
-    const direct = feeDefs.find((f) => {
-      const fname = String(f.name || "").trim().toLowerCase();
-      return fname && clean.includes(fname);
-    });
-    if (direct) return direct;
-    for (const rule of FEE_KEYWORDS) {
-      if (rule.match.some((kw) => clean.includes(kw))) {
-        const candidate = feeDefs.find((f) => rule.target.some((t) => String(f.name || "").includes(t)));
-        if (candidate) return candidate;
-      }
-    }
-    return null;
-  };
+  const allocations = [];
+  let matchedCount = 0;
+  let unmatchedCount = 0;
 
   for (const entry of list) {
-    const amount = Number(entry.amount || 0);
+    const amount = Number(Number(entry.amount || 0).toFixed(2));
     let targetFee = feeDefs.length === 1 ? feeDefs[0] : null;
+    let matched = feeDefs.length === 1;
+
     if (!targetFee && feeDefs.length > 1) {
-      // 优先匹配标题和备注（更精确），未命中再按分类名称兜底
-      targetFee = findFeeInText(`${entry.title || ""} ${entry.note || ""}`)
-        || findFeeInText(entry.categoryName || "")
-        || feeDefs[0];
+      const titleText = String(entry.title || "").trim();
+      const noteText = String(entry.note || "").trim();
+      const catText = String(entry.categoryName || "").trim();
+      const parentCatText = String(entry.parentCategoryName || "").trim();
+      const skipUmbrellaCat = isMultiUtilityUmbrellaText(catText) && !hasCombinedUtilityFee;
+
+      // 严格按优先级单独匹配：标题 > 具体分类名 > 备注 > 兜底分类名/大类名，避免备注中的“水电燃气”误伤标题
+      targetFee = findBestFeeInText(titleText, feeDefs)
+        || (!skipUmbrellaCat ? findBestFeeInText(catText, feeDefs) : null)
+        || findBestFeeInText(noteText, feeDefs)
+        || (skipUmbrellaCat ? findBestFeeInText(catText, feeDefs) : null)
+        || findBestFeeInText(parentCatText, feeDefs);
+
+      if (targetFee) {
+        matched = true;
+      } else {
+        targetFee = feeDefs[0];
+        matched = false;
+      }
     }
+
     if (targetFee) {
       fees[targetFee.key] = Number((fees[targetFee.key] + amount).toFixed(2));
-      matchedDetails.push(`${entry.title || entry.categoryName} → ${targetFee.name}`);
+      if (matched) matchedCount += 1;
+      else unmatchedCount += 1;
+      const label = entry.title || entry.categoryName || "记账消费";
+      matchedDetails.push(`${label} → ${targetFee.name}`);
+      allocations.push({
+        entryId: entry.id ?? null,
+        title: label,
+        categoryName: entry.categoryName || "",
+        amount,
+        feeKey: targetFee.key,
+        feeName: targetFee.name,
+        matched,
+      });
     }
   }
 
@@ -334,11 +606,47 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
     fees: formattedFees,
     totalAmount,
     entryIds: list.map((e) => e.id).filter(Boolean),
+    entries: list.map((e) => ({
+      id: e.id ?? null,
+      title: e.title || "",
+      note: e.note || "",
+      categoryKey: e.categoryKey || "",
+      categoryName: e.categoryName || "",
+      parentCategoryKey: e.parentCategoryKey || "",
+      parentCategoryName: e.parentCategoryName || "",
+      amount: Number(e.amount || 0),
+      entryDate: e.entryDate || "",
+      year: e.year,
+      month: e.month,
+    })),
+    allocations,
+    matchedCount,
+    unmatchedCount,
     summary: list.length === 1
       ? `来自记账簿「${latest.title || latest.categoryName}」¥${totalAmount.toFixed(2)}`
       : `来自记账簿 ${list.length} 笔消费，共 ¥${totalAmount.toFixed(2)}`,
     matchedDetails,
   };
+}
+
+/**
+ * 按当前分配列表重新汇总每个费用项输入框的金额（支持用户在分账页手动调整某笔账单归属的费用框）。
+ */
+export function summarizeFeeAllocations(allocations = [], feeDefs = []) {
+  const totals = {};
+  (Array.isArray(feeDefs) ? feeDefs : []).forEach((f) => {
+    if (f?.key) totals[f.key] = 0;
+  });
+  (Array.isArray(allocations) ? allocations : []).forEach((item) => {
+    if (!item?.feeKey) return;
+    if (!(item.feeKey in totals)) totals[item.feeKey] = 0;
+    totals[item.feeKey] = Number((totals[item.feeKey] + Number(item.amount || 0)).toFixed(2));
+  });
+  const formatted = {};
+  Object.entries(totals).forEach(([k, v]) => {
+    formatted[k] = v > 0 ? v.toFixed(2) : "";
+  });
+  return formatted;
 }
 
 export function savePendingSplitTransfer(payload) {

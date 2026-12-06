@@ -813,7 +813,7 @@
               <text class="section-label">选择分类</text>
               <text class="selected-cat-crumb">{{ manualCategoryBreadcrumb }}</text>
             </view>
-            <text v-if="!editingReadOnly" class="section-action-link" @tap="openCustomCategoryModal(manualParentKey)">+ 自定义分类</text>
+            <text v-if="!editingReadOnly" class="section-action-link" @tap="openCustomCategoryModal('', 'GROUP')">+ 新增大类</text>
           </view>
           <!-- 一级大类网格 -->
           <view class="cat-grid">
@@ -834,9 +834,9 @@
           <view v-if="manualActiveGroup" class="sub-cat-panel">
             <view class="sub-cat-panel-head">
               <text class="sub-cat-panel-title">「{{ manualActiveGroup.name }}」二级细分类目</text>
-              <text v-if="!editingReadOnly" class="sub-cat-add-link" @tap="openCustomCategoryModal(manualActiveGroup.key)">+ 新增子类</text>
+              <text v-if="!editingReadOnly" class="sub-cat-add-link" @tap="openCustomCategoryModal(manualActiveGroup.key, 'CATEGORY')">+ 新增子类</text>
             </view>
-            <view class="sub-cat-chips">
+            <view v-if="manualActiveGroup.children?.length" class="sub-cat-chips">
               <view
                 v-for="sub in manualActiveGroup.children"
                 :key="sub.key"
@@ -851,6 +851,21 @@
                 />
                 <text>{{ sub.name }}</text>
               </view>
+            </view>
+            <view v-else class="sub-cat-empty-wrap">
+              <view
+                class="sub-cat-chip"
+                :class="{ active: manualForm.categoryKey === manualActiveGroup.key }"
+                @tap="!editingReadOnly && selectManualCategory({ key: manualActiveGroup.key, name: manualActiveGroup.name, emoji: manualActiveGroup.emoji || '🏷️', parentKey: manualActiveGroup.key })"
+              >
+                <AppIcon
+                  :name="catVisual(manualActiveGroup.key).icon"
+                  :color="manualForm.categoryKey === manualActiveGroup.key ? '#d64580' : catVisual(manualActiveGroup.key).color"
+                  :size="24"
+                />
+                <text>{{ manualActiveGroup.name }}（直接记入）</text>
+              </view>
+              <text class="sub-cat-empty-tip">可点右上角「+ 新增子类」继续细分</text>
             </view>
           </view>
 
@@ -1288,10 +1303,12 @@
           <view>
             <view class="sheet-title-row">
               <AppIcon name="repeat" color="#ff6b9d" :size="34" />
-              <text class="sheet-title">{{ templateCreateMode ? "新增快捷/固定模板" : "快捷模板与固定账单" }}</text>
+              <text class="sheet-title">{{ templateCreateMode ? (editingTemplateId ? "编辑固定/快捷模板" : "新增快捷/固定模板") : "快捷模板与固定账单" }}</text>
             </view>
             <text class="sheet-sub">
-              {{ templateCreateMode ? "支持房租、宽带、地铁卡、会员等每月固定账单" : `${year}年${month}月 · 勾选模板一键批量入账` }}
+              {{ templateCreateMode
+                ? (editingTemplateId ? "修改名称、金额、分类或每月入账日后保存" : "支持房租、宽带、地铁卡、会员等每月固定账单")
+                : `${year}年${month}月 · 勾选模板一键批量入账，可随时编辑修改` }}
             </text>
           </view>
           <text class="sheet-close" @tap="templateModalVisible = false">✕</text>
@@ -1330,8 +1347,13 @@
                       <text v-if="tpl.appliedThisMonth" class="tag-applied">本月已入账</text>
                     </view>
                   </view>
-                  <view class="tpl-del-btn" @tap.stop="removeTemplate(tpl)">
-                    <AppIcon name="trash" color="#a0b0c0" :size="26" />
+                  <view class="tpl-actions">
+                    <view class="tpl-action-btn edit" @tap.stop="openEditTemplateForm(tpl)">
+                      <AppIcon name="edit" color="#5a7c9a" :size="26" />
+                    </view>
+                    <view class="tpl-action-btn" @tap.stop="removeTemplate(tpl)">
+                      <AppIcon name="trash" color="#a0b0c0" :size="26" />
+                    </view>
                   </view>
                 </view>
               </template>
@@ -1349,17 +1371,43 @@
                   <text class="form-row-label">默认金额（元）</text>
                   <input v-model="templateForm.amount" type="digit" class="form-row-input" placeholder="0.00" />
                 </view>
-                <text class="section-label">选择分类</text>
-                <view class="inline-cat-grid">
+                <view class="section-label-row">
+                  <view class="section-label-left">
+                    <text class="section-label">选择分类</text>
+                    <text class="selected-cat-crumb">{{ templateCategoryBreadcrumb }}</text>
+                  </view>
+                </view>
+                <view class="custom-parent-chips">
                   <view
-                    v-for="cat in categoriesForType(templateForm.type)"
-                    :key="cat.key"
-                    class="cat-chip"
-                    :class="{ active: templateForm.categoryKey === cat.key }"
-                    @tap="pickTemplateCategory(cat)"
+                    v-for="grp in templateCategoryTree"
+                    :key="grp.key"
+                    class="custom-parent-chip"
+                    :class="{ active: templateParentKey === grp.key }"
+                    @tap="selectTemplateGroup(grp)"
                   >
-                    <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="24" />
-                    <text>{{ cat.name }}</text>
+                    <AppIcon :name="catVisual(grp.key).icon" :color="templateParentKey === grp.key ? '#d64580' : catVisual(grp.key).color" :size="22" />
+                    <text>{{ grp.name }}</text>
+                  </view>
+                </view>
+                <view v-if="templateActiveGroup" class="sub-cat-panel">
+                  <view class="sub-cat-panel-head">
+                    <text class="sub-cat-panel-title">「{{ templateActiveGroup.name }}」二级细分类目</text>
+                  </view>
+                  <view class="sub-cat-chips">
+                    <view
+                      v-for="sub in templateActiveGroup.children"
+                      :key="sub.key"
+                      class="sub-cat-chip"
+                      :class="{ active: templateForm.categoryKey === sub.key }"
+                      @tap="pickTemplateCategory(sub)"
+                    >
+                      <AppIcon
+                        :name="catVisual(sub.key).icon"
+                        :color="templateForm.categoryKey === sub.key ? '#d64580' : catVisual(sub.key).color"
+                        :size="24"
+                      />
+                      <text>{{ sub.name }}</text>
+                    </view>
                   </view>
                 </view>
                 <view class="form-row recurring-switch-row">
@@ -1405,9 +1453,9 @@
           </button>
         </view>
         <view v-else class="sheet-footer">
-          <button class="sheet-btn secondary" @tap="templateCreateMode = false">返回列表</button>
+          <button class="sheet-btn secondary" @tap="cancelTemplateForm">返回列表</button>
           <button class="sheet-btn primary" :loading="savingTemplate" :disabled="savingTemplate" @tap="submitCreateTemplate">
-            保存模板
+            {{ editingTemplateId ? "保存修改" : "保存模板" }}
           </button>
         </view>
       </view>
@@ -1434,24 +1482,52 @@
                 <view class="manual-type-tab income" :class="{ active: customCatForm.type === 'INCOME' }" @tap="switchCustomCatType('INCOME')">收入分类</view>
               </view>
 
-              <view class="form-row">
-                <text class="form-row-label">新分类名称（如：夜宵、早餐、护肤、养车）</text>
-                <input v-model="customCatForm.name" maxlength="12" class="form-row-input" placeholder="输入 1-12 字二级分类名称" />
-              </view>
-
-              <text class="section-label">所属一级大类（统计时自动汇总至该大类）</text>
-              <view class="custom-parent-chips">
+              <view class="custom-level-tabs">
                 <view
-                  v-for="grp in groupsForType(customCatForm.type)"
-                  :key="grp.key"
-                  class="custom-parent-chip"
-                  :class="{ active: customCatForm.parentKey === grp.key }"
-                  @tap="customCatForm.parentKey = grp.key"
+                  class="custom-level-tab"
+                  :class="{ active: customCatForm.level === 'GROUP' }"
+                  @tap="customCatForm.level = 'GROUP'"
                 >
-                  <AppIcon :name="catVisual(grp.key).icon" :color="customCatForm.parentKey === grp.key ? '#d64580' : catVisual(grp.key).color" :size="22" />
-                  <text>{{ grp.name }}</text>
+                  <text class="custom-level-title">一级大类</text>
+                  <text class="custom-level-desc">如：养车、育儿、美妆</text>
+                </view>
+                <view
+                  class="custom-level-tab"
+                  :class="{ active: customCatForm.level === 'CATEGORY' }"
+                  @tap="customCatForm.level = 'CATEGORY'"
+                >
+                  <text class="custom-level-title">二级子类</text>
+                  <text class="custom-level-desc">如：夜宵、洗车、护肤</text>
                 </view>
               </view>
+
+              <view class="form-row">
+                <text class="form-row-label">
+                  {{ customCatForm.level === "GROUP" ? "新一级大类名称（如：养车、育儿、美妆）" : "新二级分类名称（如：夜宵、早餐、洗车、护肤）" }}
+                </text>
+                <input
+                  v-model="customCatForm.name"
+                  maxlength="12"
+                  class="form-row-input"
+                  :placeholder="customCatForm.level === 'GROUP' ? '输入 1-12 字一级大类名称' : '输入 1-12 字二级分类名称'"
+                />
+              </view>
+
+              <template v-if="customCatForm.level !== 'GROUP'">
+                <text class="section-label">所属一级大类（统计时自动汇总至该大类）</text>
+                <view class="custom-parent-chips">
+                  <view
+                    v-for="grp in groupsForType(customCatForm.type)"
+                    :key="grp.key"
+                    class="custom-parent-chip"
+                    :class="{ active: customCatForm.parentKey === grp.key }"
+                    @tap="customCatForm.parentKey = grp.key"
+                  >
+                    <AppIcon :name="catVisual(grp.key).icon" :color="customCatForm.parentKey === grp.key ? '#d64580' : catVisual(grp.key).color" :size="22" />
+                    <text>{{ grp.name }}</text>
+                  </view>
+                </view>
+              </template>
 
               <text class="section-label">选择图标</text>
               <view class="custom-icon-grid">
@@ -1478,19 +1554,26 @@
                 ></view>
               </view>
 
-              <text class="section-label">已创建的自定义分类（{{ currentTypeCustomCats.length }}）</text>
-              <view v-if="!currentTypeCustomCats.length" class="empty-inline-card compact">
-                <text class="empty-inline-desc">暂无自定义分类，填写名称点击下方「添加分类」即可</text>
+              <text class="section-label">已创建的自定义分类（{{ currentTypeCustomItems.length }}）</text>
+              <view v-if="!currentTypeCustomItems.length" class="empty-inline-card compact">
+                <text class="empty-inline-desc">暂无自定义分类，选择一级大类或二级子类后点击下方按钮即可添加</text>
               </view>
               <view v-else class="custom-cat-list">
-                <view v-for="c in currentTypeCustomCats" :key="c.id" class="custom-cat-row">
+                <view v-for="c in currentTypeCustomItems" :key="`${c.level}-${c.id}`" class="custom-cat-row">
                   <view class="custom-cat-left">
                     <view class="cat-mini-badge" :style="{ background: c.bgColor || '#fff0f6' }">
                       <AppIcon :name="c.iconName || 'tag'" :color="c.color || '#ff6b9d'" :size="28" />
                     </view>
                     <view class="custom-cat-copy">
-                      <text class="custom-cat-name">{{ c.name }}</text>
-                      <text class="custom-cat-parent">归属：{{ c.parentName || "其他" }}</text>
+                      <view class="custom-cat-title-line">
+                        <text class="custom-cat-name">{{ c.name }}</text>
+                        <text class="custom-level-badge" :class="{ group: c.level === 'GROUP' }">
+                          {{ c.level === "GROUP" ? "一级大类" : "二级子类" }}
+                        </text>
+                      </view>
+                      <text class="custom-cat-parent">
+                        {{ c.level === "GROUP" ? "支持直接记账，也可在其下继续新增二级子类" : `归属：${c.parentName || "其他"}` }}
+                      </text>
                     </view>
                   </view>
                   <view class="tpl-del-btn" @tap="removeCustomCategory(c)">
@@ -1504,7 +1587,7 @@
         <view class="sheet-footer">
           <button class="sheet-btn secondary" @tap="customCatModalVisible = false">关闭</button>
           <button class="sheet-btn primary" :loading="savingCustomCat" :disabled="savingCustomCat" @tap="submitCreateCustomCategory">
-            添加分类
+            {{ customCatForm.level === "GROUP" ? "添加一级大类" : "添加二级分类" }}
           </button>
         </view>
       </view>
@@ -1666,6 +1749,7 @@
                 <text v-if="isDefaultCalculator(calc.id)" class="default-calc-badge">账本默认</text>
               </view>
               <text class="calc-desc">{{ calc.description || "点击自动填入金额并试算分摊" }}</text>
+              <text v-if="splitPreviewText(calc)" class="calc-prefill-preview">{{ splitPreviewText(calc) }}</text>
             </view>
             <text class="calc-go">分账 ›</text>
           </view>
@@ -1884,6 +1968,8 @@ const budgetForm = ref({ monthlyBudget: "", categories: {} });
 // 快捷模板 / 每月固定账单弹窗
 const templateModalVisible = ref(false);
 const templateCreateMode = ref(false);
+const editingTemplateId = ref(null);
+const templateParentKey = ref("cat_life");
 const templates = ref([]);
 const selectedTemplateIds = ref([]);
 const savingTemplate = ref(false);
@@ -1900,6 +1986,20 @@ const templateForm = ref({
   recurring: true,
   dayOfMonth: "1",
 });
+const templateCategoryTree = computed(() =>
+  buildCategoryTree(templateForm.value.type, categoriesForType(templateForm.value.type), groupsForType(templateForm.value.type))
+);
+const templateActiveGroup = computed(() => {
+  const tree = templateCategoryTree.value;
+  if (!tree.length) return null;
+  return tree.find((g) => g.key === templateParentKey.value) || tree[0];
+});
+const templateCategoryBreadcrumb = computed(() => {
+  const grpName = templateActiveGroup.value?.name || "";
+  const catName = templateForm.value.categoryName || "";
+  if (grpName && catName && grpName !== catName) return `${grpName} / ${catName}`;
+  return catName || grpName || "未选择";
+});
 
 // 自定义分类管理弹窗
 const customCatModalVisible = ref(false);
@@ -1908,6 +2008,7 @@ const customIconOptions = CUSTOM_CATEGORY_ICON_OPTIONS;
 const customColorOptions = CUSTOM_CATEGORY_COLOR_OPTIONS;
 const customCatForm = ref({
   type: "EXPENSE",
+  level: "CATEGORY",
   parentKey: "cat_food",
   name: "",
   iconName: "tag",
@@ -2073,7 +2174,7 @@ const activeFilterParentKey = computed(() => {
     return filterCategoryKey.value;
   }
   const hit = allCategories.value.find((c) => c.key === filterCategoryKey.value);
-  return hit?.parentKey || resolveCategoryParentKey(hit?.type || "EXPENSE", filterCategoryKey.value, allCategories.value);
+  return hit?.parentKey || resolveCategoryParentKey(hit?.type || "EXPENSE", filterCategoryKey.value, allCategories.value, allGroups.value);
 });
 
 const activeFilterGroupName = computed(() => {
@@ -2109,12 +2210,32 @@ const currentTypeCustomCats = computed(() =>
   categoriesForType(customCatForm.value.type).filter((c) => c && c.custom)
 );
 
+const currentTypeCustomItems = computed(() => {
+  const customGroups = groupsForType(customCatForm.value.type)
+    .filter((g) => g && g.custom)
+    .map((g) => ({
+      id: g.id,
+      key: g.key,
+      name: g.name,
+      iconName: g.iconName,
+      color: g.color,
+      bgColor: g.bgColor,
+      level: "GROUP",
+      parentName: "",
+    }));
+  const customSubs = currentTypeCustomCats.value.map((c) => ({
+    ...c,
+    level: "CATEGORY",
+  }));
+  return [...customGroups, ...customSubs];
+});
+
 function categoriesForType(type) {
   return type === "INCOME" ? incomeCategories.value : expenseCategories.value;
 }
 
 function catVisual(categoryKey) {
-  return getCategoryVisual(categoryKey, allCategories.value);
+  return getCategoryVisual(categoryKey, [...allCategories.value, ...allGroups.value]);
 }
 
 function bookVisual(book) {
@@ -2157,8 +2278,8 @@ const loadCategories = async () => {
     const res = await api.ledger.categories(activeBookId.value);
     if (res?.expense?.length) expenseCategories.value = res.expense;
     if (res?.income?.length) incomeCategories.value = res.income;
-    if (res?.expenseGroups?.length) expenseGroups.value = res.expenseGroups;
-    if (res?.incomeGroups?.length) incomeGroups.value = res.incomeGroups;
+    expenseGroups.value = res?.expenseGroups?.length ? res.expenseGroups : [...DEFAULT_EXPENSE_GROUPS];
+    incomeGroups.value = res?.incomeGroups?.length ? res.incomeGroups : [...DEFAULT_INCOME_GROUPS];
     if (res?.paymentMethods?.length) paymentMethods.value = res.paymentMethods;
   } catch (_) {
     // 使用内置标准分类兜底
@@ -2818,6 +2939,7 @@ const openManualModal = (entry = null) => {
     manualForm.value.type,
     manualForm.value.categoryKey,
     categoriesForType(manualForm.value.type),
+    groupsForType(manualForm.value.type),
   );
   manualModalVisible.value = true;
 };
@@ -2836,7 +2958,12 @@ const switchManualType = (nextType) => {
   const first = categoriesForType(nextType)[0];
   if (first) {
     selectManualCategory(first);
-    manualParentKey.value = resolveCategoryParentKey(nextType, first.key, categoriesForType(nextType));
+    manualParentKey.value = resolveCategoryParentKey(
+      nextType,
+      first.key,
+      categoriesForType(nextType),
+      groupsForType(nextType),
+    );
   }
 };
 
@@ -2844,8 +2971,17 @@ const selectManualGroup = (group) => {
   if (!group) return;
   manualParentKey.value = group.key;
   const children = group.children || [];
-  if (children.length && !children.some((c) => c.key === manualForm.value.categoryKey)) {
-    selectManualCategory(children[0]);
+  if (children.length) {
+    if (!children.some((c) => c.key === manualForm.value.categoryKey)) {
+      selectManualCategory(children[0]);
+    }
+  } else {
+    selectManualCategory({
+      key: group.key,
+      name: group.name,
+      emoji: group.emoji || "🏷️",
+      parentKey: group.key,
+    });
   }
 };
 
@@ -3036,6 +3172,22 @@ const openSplitPicker = async (entries) => {
   splitModalVisible.value = true;
 };
 
+const splitPreviewText = (calc) => {
+  if (!pendingSplitEntries.value.length || !calc) return "";
+  const prefill = buildSplitPrefill(pendingSplitEntries.value, calc);
+  const byFee = new Map();
+  (prefill.allocations || []).forEach((item) => {
+    if (!item?.feeKey) return;
+    const prev = byFee.get(item.feeKey) || { name: item.feeName, amount: 0 };
+    prev.amount = Number((prev.amount + Number(item.amount || 0)).toFixed(2));
+    byFee.set(item.feeKey, prev);
+  });
+  const parts = Array.from(byFee.values())
+    .filter((x) => x.amount > 0)
+    .map((x) => `${x.name} ¥${formatMoney(x.amount)}`);
+  return parts.length ? `自动填入：${parts.join(" · ")}` : "";
+};
+
 const goSplitWithCalculator = (calc) => {
   const prefill = buildSplitPrefill(pendingSplitEntries.value, calc);
   savePendingSplitTransfer(prefill);
@@ -3176,6 +3328,7 @@ const saveBudgetSettings = async () => {
 // 快捷模板 & 固定周期账单
 const openTemplateModal = async (preselectPending = false) => {
   templateCreateMode.value = false;
+  editingTemplateId.value = null;
   try {
     const res = await api.ledger.templates({
       bookId: activeBookId.value,
@@ -3190,35 +3343,94 @@ const openTemplateModal = async (preselectPending = false) => {
   } catch (_) {}
 };
 
+const syncTemplateParentByCategory = (type, categoryKey) => {
+  const resolved = resolveCategoryParentKey(type, categoryKey, categoriesForType(type));
+  const groups = groupsForType(type);
+  templateParentKey.value = groups.some((g) => g.key === resolved)
+    ? resolved
+    : (groups[0]?.key || (type === "INCOME" ? "cat_work_income" : "cat_food"));
+};
+
 const openCreateTemplateForm = () => {
-  const first = expenseCategories.value[0] || DEFAULT_EXPENSE_CATEGORIES[0];
+  editingTemplateId.value = null;
+  const preferred = expenseCategories.value.find((c) => c.key === "housing")
+    || expenseCategories.value[0]
+    || DEFAULT_EXPENSE_CATEGORIES[0];
   templateForm.value = {
     name: "",
     type: "EXPENSE",
     amount: "",
-    categoryKey: first.key,
-    categoryName: first.name,
+    categoryKey: preferred.key,
+    categoryName: preferred.name,
     title: "",
     note: "",
     paymentMethod: "微信支付",
     recurring: true,
     dayOfMonth: "1",
   };
+  syncTemplateParentByCategory("EXPENSE", preferred.key);
   templateCreateMode.value = true;
 };
 
+const openEditTemplateForm = (tpl) => {
+  if (!tpl?.id) return;
+  const type = tpl.type === "INCOME" ? "INCOME" : "EXPENSE";
+  const pool = categoriesForType(type);
+  const matchedCat = pool.find((c) => c.key === tpl.categoryKey) || pool[0];
+  const categoryKey = tpl.categoryKey || matchedCat?.key || (type === "INCOME" ? "salary" : "housing");
+  const categoryName = tpl.categoryName || matchedCat?.name || (type === "INCOME" ? "工资" : "居家水电");
+  editingTemplateId.value = tpl.id;
+  templateForm.value = {
+    name: tpl.name || "",
+    type,
+    amount: tpl.amount != null ? String(Number(tpl.amount)) : "",
+    categoryKey,
+    categoryName,
+    title: tpl.title || tpl.name || "",
+    note: tpl.note || "",
+    paymentMethod: tpl.paymentMethod || "微信支付",
+    recurring: Boolean(tpl.recurring),
+    dayOfMonth: tpl.dayOfMonth ? String(tpl.dayOfMonth) : "1",
+  };
+  syncTemplateParentByCategory(type, categoryKey);
+  templateCreateMode.value = true;
+};
+
+const cancelTemplateForm = () => {
+  templateCreateMode.value = false;
+  editingTemplateId.value = null;
+};
+
 const switchTemplateType = (nextType) => {
+  if (templateForm.value.type === nextType) return;
   templateForm.value.type = nextType;
-  const first = categoriesForType(nextType)[0];
-  if (first) {
-    templateForm.value.categoryKey = first.key;
-    templateForm.value.categoryName = first.name;
+  const tree = buildCategoryTree(nextType, categoriesForType(nextType), groupsForType(nextType));
+  const firstGroup = tree[0];
+  if (firstGroup) {
+    templateParentKey.value = firstGroup.key;
+    const firstSub = firstGroup.children?.[0];
+    if (firstSub) {
+      templateForm.value.categoryKey = firstSub.key;
+      templateForm.value.categoryName = firstSub.name;
+    }
+  }
+};
+
+const selectTemplateGroup = (group) => {
+  if (!group) return;
+  templateParentKey.value = group.key;
+  const children = group.children || [];
+  if (children.length && !children.some((c) => c.key === templateForm.value.categoryKey)) {
+    pickTemplateCategory(children[0]);
   }
 };
 
 const pickTemplateCategory = (cat) => {
   templateForm.value.categoryKey = cat.key;
   templateForm.value.categoryName = cat.name;
+  if (cat.parentKey) {
+    templateParentKey.value = cat.parentKey;
+  }
 };
 
 const toggleSelectTemplate = (id) => {
@@ -3240,21 +3452,29 @@ const submitCreateTemplate = async () => {
     return;
   }
   savingTemplate.value = true;
+  const isEditing = Boolean(editingTemplateId.value);
+  const payload = {
+    bookId: activeBookId.value,
+    name,
+    type: templateForm.value.type,
+    amount: Number(amount.toFixed(2)),
+    categoryKey: templateForm.value.categoryKey,
+    categoryName: templateForm.value.categoryName,
+    title: name,
+    note: (templateForm.value.note || "").trim(),
+    paymentMethod: templateForm.value.paymentMethod,
+    recurring: templateForm.value.recurring,
+    dayOfMonth: templateForm.value.recurring ? Math.max(1, Math.min(31, Number(templateForm.value.dayOfMonth) || 1)) : null,
+  };
   try {
-    await api.ledger.createTemplate({
-      bookId: activeBookId.value,
-      name,
-      type: templateForm.value.type,
-      amount: Number(amount.toFixed(2)),
-      categoryKey: templateForm.value.categoryKey,
-      categoryName: templateForm.value.categoryName,
-      title: name,
-      note: (templateForm.value.note || "").trim(),
-      paymentMethod: templateForm.value.paymentMethod,
-      recurring: templateForm.value.recurring,
-      dayOfMonth: templateForm.value.recurring ? Math.max(1, Math.min(31, Number(templateForm.value.dayOfMonth) || 1)) : null,
-    });
-    uni.showToast({ title: "模板已保存", icon: "success" });
+    if (isEditing) {
+      await api.ledger.updateTemplate(editingTemplateId.value, payload);
+      uni.showToast({ title: "模板已更新", icon: "success" });
+    } else {
+      await api.ledger.createTemplate(payload);
+      uni.showToast({ title: "模板已保存", icon: "success" });
+    }
+    editingTemplateId.value = null;
     await openTemplateModal(false);
     await loadMonthData();
   } catch (_) {
@@ -3298,8 +3518,8 @@ const applySelectedTemplates = async () => {
   }
 };
 
-// 自定义分类管理
-const openCustomCategoryModal = (presetParentKey = "") => {
+// 自定义分类管理（支持一级大类与二级分类）
+const openCustomCategoryModal = (presetParentKey = "", presetLevel = "CATEGORY") => {
   const defaultType = manualModalVisible.value ? manualForm.value.type : "EXPENSE";
   const defaultGroups = groupsForType(defaultType);
   const validPreset = typeof presetParentKey === "string" && defaultGroups.some((g) => g.key === presetParentKey)
@@ -3307,6 +3527,7 @@ const openCustomCategoryModal = (presetParentKey = "") => {
     : (defaultGroups[0]?.key || "cat_food");
   customCatForm.value = {
     type: defaultType,
+    level: presetLevel === "GROUP" ? "GROUP" : "CATEGORY",
     parentKey: validPreset,
     name: "",
     iconName: "tag",
@@ -3330,16 +3551,18 @@ const pickCustomColor = (item) => {
 const submitCreateCustomCategory = async () => {
   if (savingCustomCat.value) return;
   const name = customCatForm.value.name.trim();
+  const isGroup = customCatForm.value.level === "GROUP";
   if (!name) {
-    uni.showToast({ title: "请输入分类名称", icon: "none" });
+    uni.showToast({ title: isGroup ? "请输入一级大类名称" : "请输入二级分类名称", icon: "none" });
     return;
   }
   savingCustomCat.value = true;
   try {
-    await api.ledger.createCustomCategory({
+    const created = await api.ledger.createCustomCategory({
       bookId: activeBookId.value,
       type: customCatForm.value.type,
-      parentKey: customCatForm.value.parentKey,
+      level: customCatForm.value.level,
+      parentKey: isGroup ? undefined : customCatForm.value.parentKey,
       name,
       iconName: customCatForm.value.iconName,
       color: customCatForm.value.color,
@@ -3347,7 +3570,23 @@ const submitCreateCustomCategory = async () => {
     });
     customCatForm.value.name = "";
     await loadCategories();
-    uni.showToast({ title: `已添加「${name}」`, icon: "success" });
+    if (isGroup && created?.key) {
+      customCatForm.value.parentKey = created.key;
+    }
+    if (manualModalVisible.value && manualForm.value.type === customCatForm.value.type && created?.key) {
+      if (isGroup) {
+        manualParentKey.value = created.key;
+        selectManualCategory({
+          key: created.key,
+          name: created.name || name,
+          emoji: created.emoji || "🏷️",
+          parentKey: created.key,
+        });
+      } else {
+        selectManualCategory(created);
+      }
+    }
+    uni.showToast({ title: `已添加${isGroup ? "大类" : ""}「${name}」`, icon: "success" });
   } catch (_) {
   } finally {
     savingCustomCat.value = false;
@@ -3355,9 +3594,12 @@ const submitCreateCustomCategory = async () => {
 };
 
 const removeCustomCategory = (cat) => {
+  const isGroup = cat?.level === "GROUP";
   uni.showModal({
-    title: "删除自定义分类",
-    content: `确定删除「${cat.name}」吗？（已记入的旧账单仍会保留）`,
+    title: isGroup ? "删除自定义一级大类" : "删除自定义分类",
+    content: isGroup
+      ? `确定删除一级大类「${cat.name}」吗？其下自定义子类将自动归入「其他」，历史账单不受影响。`
+      : `确定删除「${cat.name}」吗？（已记入的旧账单仍会保留）`,
     confirmColor: "#ff6b9d",
     success: async (res) => {
       if (!res.confirm) return;
@@ -5283,6 +5525,22 @@ onUnmounted(() => {
   color: #15803d;
   font-weight: 600;
 }
+.tpl-actions {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+.tpl-action-btn {
+  padding: 10rpx;
+  border-radius: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tpl-action-btn.edit {
+  background: #edf4fb;
+}
 .tpl-del-btn {
   padding: 10rpx;
   flex-shrink: 0;
@@ -5611,5 +5869,71 @@ onUnmounted(() => {
   font-size: 20rpx;
   color: #7c95aa;
   font-weight: 500;
+}
+.calc-prefill-preview {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #d64580;
+  line-height: 1.4;
+}
+.sub-cat-empty-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.sub-cat-empty-tip {
+  font-size: 21rpx;
+  color: #7c95aa;
+}
+.custom-level-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+}
+.custom-level-tab {
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: #f5f8fc;
+  border: 2rpx solid #e4edf5;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.custom-level-tab.active {
+  background: #fff1f6;
+  border-color: #ff6b9d;
+}
+.custom-level-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.custom-level-tab.active .custom-level-title {
+  color: #d64580;
+}
+.custom-level-desc {
+  font-size: 20rpx;
+  color: #7c95aa;
+}
+.custom-cat-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.custom-level-badge {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #eef4fa;
+  color: #4b6884;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.custom-level-badge.group {
+  background: #fff0f6;
+  color: #d64580;
 }
 </style>

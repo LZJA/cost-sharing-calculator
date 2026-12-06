@@ -199,7 +199,7 @@ export function getCategoryVisual(categoryKey, customCategories = []) {
       };
     }
   }
-  if (String(categoryKey || "").startsWith("custom_")) {
+  if (String(categoryKey || "").startsWith("custom_") || String(categoryKey || "").startsWith("cat_custom_")) {
     return { icon: "tag", color: "#ff6b9d", bg: "#fff0f6" };
   }
   return CATEGORY_THEME.other_expense;

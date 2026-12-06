@@ -18,6 +18,7 @@ import {
   resolveCategoryParentKey,
   selectMonthlySettlementEntries,
   sortCalculatorsForBook,
+  summarizeFeeAllocations,
   LEDGER_BOOK_ICONS,
 } from "../src/utils/ledger.js";
 import { getSvgIconDataUri, getCategoryVisual, getBookVisual } from "../src/utils/icons.js";
@@ -603,4 +604,189 @@ test("二级分类树构建、自定义分类归属与大类统计聚合正确�
   assert.equal(grouped[0].children[1].groupPercentage, 25);
   assert.equal(grouped[1].groupKey, "cat_life");
   assert.equal(grouped[1].percentage, 20);
+
+  // 回归：旧版/未携带 parentKey 的扁平分类列表不能全部落入「其他支出」，必须正确映射到预设一级大类
+  const legacyFlatFromServer = [
+    { key: "dining", name: "餐饮", type: "EXPENSE" },
+    { key: "drink", name: "奶茶零食", type: "EXPENSE" },
+    { key: "fresh_produce", name: "瓜果蔬菜", type: "EXPENSE" },
+    { key: "transport", name: "交通出行", type: "EXPENSE" },
+    { key: "housing", name: "居家水电", type: "EXPENSE" },
+    { key: "custom_yx", name: "夜宵", type: "EXPENSE", custom: true },
+  ];
+  const legacyTree = buildCategoryTree("EXPENSE", legacyFlatFromServer);
+  assert.ok(legacyTree.length >= 4, "应正确拆分出多个预设一级大类，而不是只有其他支出");
+  assert.deepEqual(
+    legacyTree.find((g) => g.key === "cat_food")?.children.map((c) => c.key),
+    ["dining", "drink", "fresh_produce"],
+  );
+  assert.equal(legacyTree.find((g) => g.key === "cat_travel")?.children[0]?.key, "transport");
+  assert.equal(legacyTree.find((g) => g.key === "cat_life")?.children[0]?.key, "housing");
+
+  // 支持自定义一级大类（即使暂未建子类也要展示）及其下挂载自定义二级子类
+  const groupsWithCustom = [
+    { key: "cat_food", name: "餐饮", type: "EXPENSE" },
+    { key: "cat_custom_car", name: "养车", type: "EXPENSE", custom: true, iconName: "car", color: "#2563eb", bgColor: "#edf4ff" },
+    { key: "cat_custom_empty", name: "育儿", type: "EXPENSE", custom: true },
+    { key: "cat_other_expense", name: "其他支出", type: "EXPENSE" },
+  ];
+  const catsWithCustomGroup = [
+    { key: "dining", name: "正餐外卖", type: "EXPENSE", parentKey: "cat_food" },
+    { key: "custom_wash", name: "洗车", type: "EXPENSE", parentKey: "cat_custom_car", custom: true },
+  ];
+  const customTree = buildCategoryTree("EXPENSE", catsWithCustomGroup, groupsWithCustom);
+  assert.equal(resolveCategoryParentKey("EXPENSE", "custom_wash", catsWithCustomGroup, groupsWithCustom), "cat_custom_car");
+  assert.equal(customTree.find((g) => g.key === "cat_custom_car")?.children[0]?.key, "custom_wash");
+  assert.ok(customTree.some((g) => g.key === "cat_custom_empty"), "新建但尚无子类的自定义一级大类必须可见");
+});
+
+test("水电燃气多笔勾选跳转分账时精准匹配各自输入框，不受备注和泛化分类名干扰", () => {
+  const customKeyCalc = {
+    id: 19,
+    name: "合租水电燃",
+    config: {
+      fees: [
+        { key: "f_w", name: "水费", emoji: "💧" },
+        { key: "f_e", name: "电费", emoji: "⚡" },
+        { key: "f_g", name: "燃费", emoji: "🔥" },
+      ],
+    },
+  };
+
+  const prefill = buildSplitPrefill(
+    [
+      { id: 101, title: "水", note: "12月水电燃气", categoryName: "居家水电", amount: 52.5, entryDate: "2026-12-06" },
+      { id: 102, title: "交电", note: "12月水电燃气", categoryName: "居家水电", amount: 188, entryDate: "2026-12-06" },
+      { id: 103, title: "天燃气", note: "12月水电燃气", categoryName: "居家水电", amount: 39.5, entryDate: "2026-12-06" },
+      { id: 104, title: "12月缴费", note: "天然气补缴", categoryName: "居家水电", amount: 10.5, entryDate: "2026-12-06" },
+    ],
+    customKeyCalc
+  );
+
+  assert.equal(prefill.fees.f_w, "52.50");
+  assert.equal(prefill.fees.f_e, "188.00");
+  assert.equal(prefill.fees.f_g, "50.00");
+  assert.equal(prefill.matchedCount, 4);
+  assert.equal(prefill.unmatchedCount, 0);
+  assert.equal(prefill.entries.length, 4);
+
+  // 房租与宽带各自独立归位，不会串项
+  const rentNetCalc = {
+    id: 20,
+    name: "房租宽带",
+    config: {
+      fees: [
+        { key: "f_rent", name: "房租" },
+        { key: "f_net", name: "宽带费" },
+        { key: "f_prop", name: "物业费" },
+      ],
+    },
+  };
+  const rnPrefill = buildSplitPrefill(
+    [
+      { id: 201, title: "12月宽带", categoryName: "通讯网费", amount: 99, entryDate: "2026-12-01" },
+      { id: 202, title: "小区物业", categoryName: "居家水电", amount: 150, entryDate: "2026-12-01" },
+      { id: 203, title: "交房租", categoryName: "居家水电", amount: 3200, entryDate: "2026-12-01" },
+    ],
+    rentNetCalc
+  );
+  assert.equal(rnPrefill.fees.f_rent, "3200.00");
+  assert.equal(rnPrefill.fees.f_net, "99.00");
+  assert.equal(rnPrefill.fees.f_prop, "150.00");
+
+  // 手动切换某笔归属后，各输入框金额即时重新汇总
+  const adjusted = summarizeFeeAllocations(
+    [
+      { feeKey: "f_w", amount: 52.5 },
+      { feeKey: "f_g", amount: 188 },
+      { feeKey: "f_g", amount: 50 },
+    ],
+    customKeyCalc.config.fees
+  );
+  assert.equal(adjusted.f_w, "52.50");
+  assert.equal(adjusted.f_e, "");
+  assert.equal(adjusted.f_g, "238.00");
+});
+
+test("分账计算页接收记账簿跳转后按服务端最新费用项重算并将水电燃气填入对应输入框", async () => {
+  const formulaHelpers = await import(`data:text/javascript;base64,${Buffer.from(
+    readFileSync(new URL("../src/utils/formula.js", import.meta.url), "utf8")
+  ).toString("base64")}`);
+  const source = readFileSync(new URL("../src/pages/calculator/index.vue", import.meta.url), "utf8")
+    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
+    .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "");
+
+  const pendingPayload = {
+    calculatorId: 9,
+    year: 2026,
+    month: 12,
+    fees: { stale_key: "290.00" },
+    entryIds: [31, 32, 33],
+    entries: [
+      { id: 31, title: "水费", categoryName: "居家水电", amount: 60, entryDate: "2026-12-06" },
+      { id: 32, title: "电费", categoryName: "居家水电", amount: 185, entryDate: "2026-12-06" },
+      { id: 33, title: "燃气", categoryName: "居家水电", amount: 45, entryDate: "2026-12-06" },
+    ],
+  };
+
+  let onLoadCb = null;
+  const api = {
+    calculator: {
+      async getById() {
+        return {
+          id: 9,
+          name: "三人合租水电燃",
+          config: {
+            fees: [
+              { key: "k_water", name: "水费", emoji: "💧" },
+              { key: "k_electric", name: "电费", emoji: "⚡" },
+              { key: "k_gas", name: "燃气费", emoji: "🔥" },
+            ],
+            members: [],
+            rules: [{ name: "默认分账" }],
+          },
+        };
+      },
+    },
+    bill: { preview: async () => [], save: async () => ({}) },
+    ledger: { linkBill: async () => ({}) },
+  };
+
+  const deps = {
+    ref,
+    computed,
+    watch,
+    nextTick,
+    dayjs,
+    api,
+    ...formulaHelpers,
+    buildSplitPrefill,
+    summarizeFeeAllocations,
+    consumePendingSplitTransfer: (id) => (String(id) === "9" ? pendingPayload : null),
+    onLoad: (cb) => { onLoadCb = cb; },
+    onShow() {},
+    uni: { showToast() {}, navigateTo() {} },
+    console: { error() {} },
+  };
+
+  const page = new Function(
+    ...Object.keys(deps),
+    `${source}\nreturn { form, ledgerAllocations, onAllocationFeeChange, isPrefilledFee };`
+  )(...Object.values(deps));
+
+  onLoadCb({ id: "9", fromLedger: "1" });
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(page.form.value.fees.k_water, "60.00");
+  assert.equal(page.form.value.fees.k_electric, "185.00");
+  assert.equal(page.form.value.fees.k_gas, "45.00");
+  assert.equal(page.isPrefilledFee("k_water"), true);
+  assert.equal(page.isPrefilledFee("k_electric"), true);
+  assert.equal(page.isPrefilledFee("k_gas"), true);
+
+  // 模拟用户把第3笔（燃气 ¥45）改派到电费输入框
+  page.onAllocationFeeChange(2, { detail: { value: 1 } });
+  assert.equal(page.form.value.fees.k_water, "60.00");
+  assert.equal(page.form.value.fees.k_electric, "230.00");
+  assert.equal(page.form.value.fees.k_gas, "");
 });

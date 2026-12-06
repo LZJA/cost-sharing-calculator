@@ -26,6 +26,23 @@
           <AppIcon name="sparkles" color="#d64580" :size="26" />
           <text class="ledger-banner-title">{{ ledgerBanner }}</text>
         </view>
+        <view v-if="ledgerAllocations.length && feeDefinitions.length > 1" class="ledger-alloc-list">
+          <picker
+            v-for="(item, idx) in ledgerAllocations"
+            :key="`${item.entryId || idx}-${idx}`"
+            mode="selector"
+            :range="feeOptionNames"
+            :value="feeOptionIndex(item.feeKey)"
+            @change="onAllocationFeeChange(idx, $event)"
+          >
+            <view class="ledger-alloc-chip" :class="{ fallback: !item.matched }">
+              <text class="alloc-src">{{ item.title }} ¥{{ Number(item.amount || 0).toFixed(2) }}</text>
+              <text class="alloc-arrow">→</text>
+              <text class="alloc-dst">{{ item.feeName }}</text>
+              <text class="iconfont icon-a-icon-down alloc-caret"></text>
+            </view>
+          </picker>
+        </view>
         <text v-if="ledgerMappingHint" class="ledger-banner-sub">{{ ledgerMappingHint }}</text>
       </view>
 
@@ -102,13 +119,21 @@
         <text class="section-total">已填合计 ¥{{ enteredFeeTotal.toFixed(2) }}</text>
       </view>
       <view class="fee-list">
-        <view v-for="fee in feeDefinitions" :key="fee.key" class="fee-row">
+        <view
+          v-for="fee in feeDefinitions"
+          :key="fee.key"
+          class="fee-row"
+          :class="{ prefilled: isPrefilledFee(fee.key) }"
+        >
           <view class="fee-left">
             <view class="fee-icon-badge">
               <text v-if="fee.emoji" class="fee-logo">{{ fee.emoji }}</text>
               <AppIcon v-else name="coins" color="#5a7c9a" :size="28" />
             </view>
-            <text class="fee-name">{{ fee.name }}</text>
+            <view class="fee-name-col">
+              <text class="fee-name">{{ fee.name }}</text>
+              <text v-if="isPrefilledFee(fee.key)" class="fee-prefill-tag">已带入</text>
+            </view>
           </view>
           <view class="fee-input-box">
             <text class="currency-prefix">¥</text>
@@ -218,7 +243,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import api from "@/api/costSharingApi.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels } from "@/utils/formula.js";
-import { consumePendingSplitTransfer } from "@/utils/ledger.js";
+import { buildSplitPrefill, consumePendingSplitTransfer, summarizeFeeAllocations } from "@/utils/ledger.js";
 
 const calculator = ref({});
 const config = computed(() => calculator.value.config || { fees: [], members: [], rules: [], useStayDays: false });
@@ -251,7 +276,38 @@ const errorMessage = ref("");
 const sharePosterRef = ref(null);
 const ledgerBanner = ref("");
 const ledgerMappingHint = ref("");
+const ledgerAllocations = ref([]);
+const prefilledFeeKeys = ref({});
 const linkedLedgerEntryIds = ref([]);
+const feeOptionNames = computed(() => feeDefinitions.value.map((f) => f.name || "未命名费用"));
+const feeOptionIndex = (feeKey) => {
+  const idx = feeDefinitions.value.findIndex((f) => f.key === feeKey);
+  return idx >= 0 ? idx : 0;
+};
+const isPrefilledFee = (feeKey) => Boolean(prefilledFeeKeys.value[feeKey] && Number(form.value.fees?.[feeKey] || 0) > 0);
+const refreshPrefilledMarkers = (feeMap) => {
+  const next = {};
+  Object.entries(feeMap || {}).forEach(([k, v]) => {
+    if (Number(v || 0) > 0) next[k] = true;
+  });
+  prefilledFeeKeys.value = next;
+};
+const onAllocationFeeChange = (idx, event) => {
+  const targetFee = feeDefinitions.value[Number(event?.detail?.value)];
+  if (!targetFee || !ledgerAllocations.value[idx]) return;
+  const nextAllocations = ledgerAllocations.value.map((item, i) => (
+    i === idx
+      ? { ...item, feeKey: targetFee.key, feeName: targetFee.name, matched: true }
+      : item
+  ));
+  ledgerAllocations.value = nextAllocations;
+  if (typeof summarizeFeeAllocations === "function") {
+    const nextFees = summarizeFeeAllocations(nextAllocations, feeDefinitions.value);
+    form.value.fees = { ...form.value.fees, ...nextFees };
+    refreshPrefilledMarkers(nextFees);
+  }
+  ledgerMappingHint.value = "点击上方标签可调整账单归属，金额也可在下方输入框微调";
+};
 
 const ruleNames = computed(() => config.value.rules.map((rule) => rule.name));
 const totalAmount = computed(() => Number(resultBill.value?.totalAmount || 0));
@@ -384,23 +440,53 @@ const applyLedgerTransfer = () => {
   const payload = consumePendingSplitTransfer(requestedId.value);
   if (!payload) return;
   ledgerPrefillApplied.value = true;
-  if (payload.year) {
-    const yIdx = currentYear - Number(payload.year);
+
+  // 基于当前最新加载的计算器配置重新执行一次精准映射，确保费用项 key 与输入框 100% 对齐
+  const resolved = (Array.isArray(payload.entries) && payload.entries.length && typeof buildSplitPrefill === "function")
+    ? buildSplitPrefill(payload.entries, calculator.value)
+    : payload;
+
+  const targetYear = resolved.year || payload.year;
+  if (targetYear) {
+    const yIdx = currentYear - Number(targetYear);
     if (yIdx >= 0 && yIdx < yearOptions.length) {
       yearIndex.value = yIdx;
-      form.value.year = Number(payload.year);
+      form.value.year = Number(targetYear);
     }
   }
-  if (payload.month && payload.month >= 1 && payload.month <= 12) {
-    monthIndex.value = Number(payload.month) - 1;
-    form.value.month = Number(payload.month);
+  const targetMonth = resolved.month || payload.month;
+  if (targetMonth && targetMonth >= 1 && targetMonth <= 12) {
+    monthIndex.value = Number(targetMonth) - 1;
+    form.value.month = Number(targetMonth);
   }
-  if (payload.fees && typeof payload.fees === "object") {
-    form.value.fees = { ...form.value.fees, ...payload.fees };
+
+  const nextFees = {};
+  feeDefinitions.value.forEach((f) => {
+    nextFees[f.key] = "";
+  });
+  const sourceFees = resolved.fees || payload.fees;
+  if (sourceFees && typeof sourceFees === "object") {
+    Object.entries(sourceFees).forEach(([k, v]) => {
+      nextFees[k] = v == null ? "" : String(v);
+    });
   }
-  linkedLedgerEntryIds.value = Array.isArray(payload.entryIds) ? payload.entryIds : [];
-  ledgerBanner.value = payload.summary || "已从记账簿自动带入金额";
-  ledgerMappingHint.value = payload.matchedDetails?.length ? `自动匹配：${payload.matchedDetails.join("；")}（可手动微调）` : "";
+  form.value.fees = nextFees;
+  refreshPrefilledMarkers(nextFees);
+
+  ledgerAllocations.value = Array.isArray(resolved.allocations) ? resolved.allocations : [];
+  linkedLedgerEntryIds.value = Array.isArray(resolved.entryIds) && resolved.entryIds.length
+    ? resolved.entryIds
+    : (Array.isArray(payload.entryIds) ? payload.entryIds : []);
+  ledgerBanner.value = resolved.summary || payload.summary || "已从记账簿自动带入金额";
+  if (ledgerAllocations.value.length && feeDefinitions.value.length > 1) {
+    ledgerMappingHint.value = resolved.unmatchedCount > 0
+      ? "部分账单暂归入默认费用项，点击上方标签可切换归属输入框"
+      : "已自动对应填入各费用输入框，点击上方标签可调整归属";
+  } else {
+    ledgerMappingHint.value = resolved.matchedDetails?.length
+      ? `自动匹配：${resolved.matchedDetails.join("；")}（可手动微调）`
+      : "";
+  }
 };
 const refreshCalculator = async () => {
   if (!requestedId.value || refreshing.value) return;
@@ -511,10 +597,69 @@ onShow(() => { refreshCalculator(); });
 }
 .ledger-banner-sub {
   display: block;
-  margin-top: 6rpx;
-  font-size: 22rpx;
+  margin-top: 8rpx;
+  font-size: 21rpx;
   color: #5a7c9a;
   line-height: 1.45;
+}
+.ledger-alloc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+.ledger-alloc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5rpx solid rgba(255, 107, 157, 0.35);
+  font-size: 21rpx;
+  line-height: 1.3;
+}
+.ledger-alloc-chip.fallback {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.alloc-src {
+  color: #334e68;
+  font-weight: 600;
+}
+.alloc-arrow {
+  color: #9cb0c2;
+  font-weight: 700;
+}
+.alloc-dst {
+  color: #d64580;
+  font-weight: 700;
+}
+.ledger-alloc-chip.fallback .alloc-dst {
+  color: #b45309;
+}
+.alloc-caret {
+  font-size: 18rpx;
+  color: #d64580;
+}
+.fee-row.prefilled {
+  border-color: rgba(255, 107, 157, 0.45);
+  background: #fff9fc;
+}
+.fee-name-col {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+.fee-prefill-tag {
+  flex-shrink: 0;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 19rpx;
+  font-weight: 700;
 }
 
 .bill-steps-bar {

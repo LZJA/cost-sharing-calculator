@@ -385,11 +385,11 @@
         <view class="card-head">
           <view class="card-title-row">
             <AppIcon name="flame" color="#ff6b9d" :size="30" />
-            <text class="card-title">单笔支出排行</text>
+            <text class="card-title">单笔支出排行 Top 10</text>
           </view>
           <text class="card-hint">可一键去分账</text>
         </view>
-        <view v-for="(entry, idx) in stats.topExpenses" :key="entry.id" class="top-row">
+        <view v-for="(entry, idx) in stats.topExpenses.slice(0, 10)" :key="entry.id" class="top-row">
           <text class="top-index">{{ idx + 1 }}</text>
           <view class="top-icon-badge" :style="{ background: catVisual(entry.categoryKey).bg }">
             <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="30" />
@@ -635,7 +635,11 @@ const palette = ["#ff6b9d", "#5b9bd5", "#4cc9a0", "#f6ad55", "#9f7aea", "#f56565
 const memberBgPalette = ["#e8f6f3", "#fff0f6", "#eef5ff", "#fff6e8", "#f3efff"];
 const barColor = (idx) => palette[idx % palette.length];
 const memberAvatarBg = (idx) => memberBgPalette[idx % memberBgPalette.length];
-const catVisual = (key) => getCategoryVisual(key, customCategories.value);
+const catVisual = (key) => getCategoryVisual(key, [
+  ...customCategories.value,
+  ...(categoryGroups.value.expense || []),
+  ...(categoryGroups.value.income || []),
+]);
 const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
 
 const hasBudget = computed(

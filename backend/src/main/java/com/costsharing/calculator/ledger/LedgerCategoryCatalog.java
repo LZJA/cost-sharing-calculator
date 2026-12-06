@@ -12,14 +12,20 @@ import java.util.Map;
 public final class LedgerCategoryCatalog {
 
     public record ParentGroup(
+            Long id,
             String key,
             String name,
             String emoji,
             String type,
             String iconName,
             String color,
-            String bgColor
-    ) {}
+            String bgColor,
+            boolean custom
+    ) {
+        public ParentGroup(String key, String name, String emoji, String type, String iconName, String color, String bgColor) {
+            this(null, key, name, emoji, type, iconName, color, bgColor, false);
+        }
+    }
 
     public record Category(
             String key,
@@ -41,6 +47,8 @@ public final class LedgerCategoryCatalog {
 
     public static final String DEFAULT_EXPENSE_GROUP_KEY = "cat_other_expense";
     public static final String DEFAULT_INCOME_GROUP_KEY = "cat_other_income";
+    public static final String CUSTOM_GROUP_KEY_PREFIX = "cat_custom_";
+    public static final String CUSTOM_GROUP_PARENT_SENTINEL = "__GROUP__";
 
     public static final List<ParentGroup> EXPENSE_GROUPS = List.of(
             new ParentGroup("cat_food", "餐饮", "🍜", TYPE_EXPENSE, "utensils", "#ea580c", "#fff3e8"),
@@ -116,39 +124,96 @@ public final class LedgerCategoryCatalog {
         return TYPE_EXPENSE;
     }
 
+    public static boolean isCustomGroup(LedgerCustomCategory custom) {
+        if (custom == null) return false;
+        if (CUSTOM_GROUP_PARENT_SENTINEL.equals(custom.getParentKey())) return true;
+        String key = custom.getCategoryKey();
+        return key != null && key.trim().toLowerCase().startsWith(CUSTOM_GROUP_KEY_PREFIX);
+    }
+
     public static List<ParentGroup> groupsForType(String type) {
         return TYPE_INCOME.equals(normalizeType(type)) ? INCOME_GROUPS : EXPENSE_GROUPS;
     }
 
+    public static List<ParentGroup> groupsForType(String type, List<LedgerCustomCategory> customCategories) {
+        String normalizedType = normalizeType(type);
+        List<ParentGroup> builtIn = groupsForType(normalizedType);
+        if (customCategories == null || customCategories.isEmpty()) {
+            return builtIn;
+        }
+        List<ParentGroup> customGroups = customCategories.stream()
+                .filter(LedgerCategoryCatalog::isCustomGroup)
+                .filter(c -> normalizedType.equals(normalizeType(c.getType())))
+                .map(c -> new ParentGroup(
+                        c.getId(),
+                        c.getCategoryKey(),
+                        c.getName(),
+                        "🏷️",
+                        normalizedType,
+                        c.getIconName() != null && !c.getIconName().isBlank() ? c.getIconName() : "tag",
+                        c.getColor() != null && !c.getColor().isBlank() ? c.getColor() : "#ff6b9d",
+                        c.getBgColor() != null && !c.getBgColor().isBlank() ? c.getBgColor() : "#fff0f6",
+                        true
+                ))
+                .toList();
+        if (customGroups.isEmpty()) {
+            return builtIn;
+        }
+        // 将自定义一级大类插在「其他支出/其他收入」之前，保证「其他」始终排在末尾
+        List<ParentGroup> merged = new ArrayList<>(builtIn.size() + customGroups.size());
+        for (int i = 0; i < builtIn.size() - 1; i++) {
+            merged.add(builtIn.get(i));
+        }
+        merged.addAll(customGroups);
+        merged.add(builtIn.get(builtIn.size() - 1));
+        return merged;
+    }
+
     public static ParentGroup findParentGroup(String type, String groupKey) {
-        List<ParentGroup> pool = groupsForType(type);
+        return findParentGroup(type, groupKey, List.of());
+    }
+
+    public static ParentGroup findParentGroup(String type, String groupKey, List<LedgerCustomCategory> customCategories) {
+        List<ParentGroup> pool = groupsForType(type, customCategories);
         if (groupKey != null && !groupKey.isBlank()) {
             String key = groupKey.trim().toLowerCase();
             for (ParentGroup g : pool) {
-                if (g.key().equals(key)) return g;
+                if (g.key().equalsIgnoreCase(key)) return g;
             }
         }
         return pool.get(pool.size() - 1);
     }
 
     public static ParentGroup findParentGroupAny(String groupKey) {
+        return findParentGroupAny(groupKey, List.of());
+    }
+
+    public static ParentGroup findParentGroupAny(String groupKey, List<LedgerCustomCategory> customCategories) {
         if (groupKey == null || groupKey.isBlank()) return null;
         String key = groupKey.trim().toLowerCase();
-        for (ParentGroup g : EXPENSE_GROUPS) {
-            if (g.key().equals(key)) return g;
+        for (ParentGroup g : groupsForType(TYPE_EXPENSE, customCategories)) {
+            if (g.key().equalsIgnoreCase(key)) return g;
         }
-        for (ParentGroup g : INCOME_GROUPS) {
-            if (g.key().equals(key)) return g;
+        for (ParentGroup g : groupsForType(TYPE_INCOME, customCategories)) {
+            if (g.key().equalsIgnoreCase(key)) return g;
         }
         return null;
     }
 
     public static boolean isParentGroupKey(String key) {
-        return findParentGroupAny(key) != null;
+        return isParentGroupKey(key, List.of());
+    }
+
+    public static boolean isParentGroupKey(String key, List<LedgerCustomCategory> customCategories) {
+        return findParentGroupAny(key, customCategories) != null;
     }
 
     public static String normalizeParentKey(String type, String rawParentKey) {
-        return findParentGroup(type, rawParentKey).key();
+        return normalizeParentKey(type, rawParentKey, List.of());
+    }
+
+    public static String normalizeParentKey(String type, String rawParentKey, List<LedgerCustomCategory> customCategories) {
+        return findParentGroup(type, rawParentKey, customCategories).key();
     }
 
     public static ParentGroup resolveParentGroup(
@@ -156,20 +221,22 @@ public final class LedgerCategoryCatalog {
         String normalizedType = normalizeType(type);
         if (categoryKey != null && !categoryKey.isBlank()) {
             String key = categoryKey.trim().toLowerCase();
-            ParentGroup direct = findParentGroupAny(key);
+            ParentGroup direct = findParentGroupAny(key, customCategories);
             if (direct != null && direct.type().equals(normalizedType)) {
                 return direct;
             }
             if (customCategories != null) {
                 for (LedgerCustomCategory custom : customCategories) {
-                    if (custom.getCategoryKey() != null && custom.getCategoryKey().equalsIgnoreCase(key)) {
-                        return findParentGroup(normalizedType, custom.getParentKey());
+                    if (!isCustomGroup(custom)
+                            && custom.getCategoryKey() != null
+                            && custom.getCategoryKey().equalsIgnoreCase(key)) {
+                        return findParentGroup(normalizedType, custom.getParentKey(), customCategories);
                     }
                 }
             }
         }
         Category resolved = resolve(normalizedType, categoryKey, categoryName, customCategories);
-        return findParentGroup(normalizedType, resolved.parentKey());
+        return findParentGroup(normalizedType, resolved.parentKey(), customCategories);
     }
 
     public static Category resolve(String type, String categoryKey, String categoryName) {
@@ -179,10 +246,12 @@ public final class LedgerCategoryCatalog {
     public static Category resolve(
             String type, String categoryKey, String categoryName, List<LedgerCustomCategory> customCategories) {
         String normalizedType = normalizeType(type);
+        List<ParentGroup> allGroups = groupsForType(normalizedType, customCategories);
         List<Category> customPool = customCategories == null ? List.of() : customCategories.stream()
+                .filter(c -> !isCustomGroup(c))
                 .filter(c -> normalizedType.equals(normalizeType(c.getType())))
                 .map(c -> {
-                    ParentGroup parent = findParentGroup(normalizedType, c.getParentKey());
+                    ParentGroup parent = findParentGroup(normalizedType, c.getParentKey(), customCategories);
                     return new Category(c.getCategoryKey(), c.getName(), "🏷️", normalizedType, parent.key(), parent.name());
                 })
                 .toList();
@@ -196,10 +265,15 @@ public final class LedgerCategoryCatalog {
                         ? "fresh_produce"
                         : "daily_goods";
             }
-            // 若误传入一级大类 key，则映射到该大类下默认首个二级类目
-            if (isParentGroupKey(key)) {
+            // 若传入自定义一级大类 key，可直接按该大类入账；若为内置一级大类 key，则映射到该大类下默认首个二级类目
+            ParentGroup directGroup = findParentGroupAny(key, customCategories);
+            if (directGroup != null && directGroup.type().equals(normalizedType)) {
+                if (directGroup.custom()) {
+                    return new Category(directGroup.key(), directGroup.name(), directGroup.emoji(),
+                            normalizedType, directGroup.key(), directGroup.name());
+                }
                 for (Category c : systemPool) {
-                    if (c.parentKey().equals(key)) return c;
+                    if (c.parentKey().equals(directGroup.key())) return c;
                 }
             }
             for (Category category : customPool) {
@@ -225,11 +299,18 @@ public final class LedgerCategoryCatalog {
                     return category;
                 }
             }
-            // 若传入一级大类名称（如“餐饮”“居家生活”“出行旅游”），回落到该大类下默认首个二级类目
-            for (ParentGroup group : groupsForType(normalizedType)) {
+            // 若传入一级大类名称（内置或自定义），优先回落到该大类下首个子类，自定义大类无子类则直接用大类本身
+            for (ParentGroup group : allGroups) {
                 if (group.name().equals(name) || name.contains(group.name())) {
+                    for (Category c : customPool) {
+                        if (c.parentKey().equalsIgnoreCase(group.key())) return c;
+                    }
                     for (Category c : systemPool) {
-                        if (c.parentKey().equals(group.key())) return c;
+                        if (c.parentKey().equalsIgnoreCase(group.key())) return c;
+                    }
+                    if (group.custom()) {
+                        return new Category(group.key(), group.name(), group.emoji(),
+                                normalizedType, group.key(), group.name());
                     }
                 }
             }
@@ -284,9 +365,9 @@ public final class LedgerCategoryCatalog {
     public static String promptCategorySpec(List<LedgerCustomCategory> customCategories) {
         StringBuilder sb = new StringBuilder();
         sb.append("支出二级分类(EXPENSE，请输出具体的二级 categoryKey)：\n");
-        appendGroupedSpec(sb, EXPENSE_GROUPS, EXPENSE_CATEGORIES, customCategories, TYPE_EXPENSE);
+        appendGroupedSpec(sb, groupsForType(TYPE_EXPENSE, customCategories), EXPENSE_CATEGORIES, customCategories, TYPE_EXPENSE);
         sb.append("收入二级分类(INCOME，请输出具体的二级 categoryKey)：\n");
-        appendGroupedSpec(sb, INCOME_GROUPS, INCOME_CATEGORIES, customCategories, TYPE_INCOME);
+        appendGroupedSpec(sb, groupsForType(TYPE_INCOME, customCategories), INCOME_CATEGORIES, customCategories, TYPE_INCOME);
         return sb.toString();
     }
 
@@ -306,8 +387,8 @@ public final class LedgerCategoryCatalog {
         }
         if (customCategories != null) {
             for (LedgerCustomCategory c : customCategories) {
-                if (type.equals(normalizeType(c.getType()))) {
-                    String pKey = normalizeParentKey(type, c.getParentKey());
+                if (!isCustomGroup(c) && type.equals(normalizeType(c.getType()))) {
+                    String pKey = normalizeParentKey(type, c.getParentKey(), customCategories);
                     byGroup.computeIfAbsent(pKey, k -> new ArrayList<>())
                             .add(c.getCategoryKey() + "(" + c.getName() + ")");
                 }
@@ -315,7 +396,12 @@ public final class LedgerCategoryCatalog {
         }
         for (ParentGroup g : groups) {
             List<String> items = byGroup.get(g.key());
-            if (items == null || items.isEmpty()) continue;
+            if (items == null || items.isEmpty()) {
+                if (g.custom()) {
+                    sb.append("  - 【").append(g.name()).append("】：").append(g.key()).append("(").append(g.name()).append(")\n");
+                }
+                continue;
+            }
             sb.append("  - 【").append(g.name()).append("】：").append(String.join(", ", items)).append("\n");
         }
     }

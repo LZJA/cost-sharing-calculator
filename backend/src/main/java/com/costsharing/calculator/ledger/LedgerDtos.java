@@ -159,6 +159,12 @@ public final class LedgerDtos {
 
         private String type = LedgerCategoryCatalog.TYPE_EXPENSE;
 
+        /**
+         * GROUP = 自定义一级大类；CATEGORY(默认/为空) = 自定义二级细分类目
+         */
+        @Size(max = 16, message = "分类层级参数过长")
+        private String level;
+
         @NotBlank(message = "请填写分类名称")
         @Size(max = 12, message = "分类名称不能超过 12 个字")
         private String name;
@@ -187,8 +193,16 @@ public final class LedgerDtos {
             String bgColor,
             boolean custom,
             String parentKey,
-            String parentName
-    ) {}
+            String parentName,
+            String level
+    ) {
+        public CategoryItem(
+                Long id, String key, String name, String emoji, String type,
+                String iconName, String color, String bgColor, boolean custom,
+                String parentKey, String parentName) {
+            this(id, key, name, emoji, type, iconName, color, bgColor, custom, parentKey, parentName, "CATEGORY");
+        }
+    }
 
     @Data
     public static class CategoryBudgetInput {
