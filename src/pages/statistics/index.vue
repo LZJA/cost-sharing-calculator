@@ -48,9 +48,13 @@
           <view class="gran-tab" :class="{ active: periodType === 'YEAR' }" @tap="setPeriodType('YEAR')">按年</view>
         </view>
         <view class="period-nav">
-          <view class="nav-arrow" @tap="shiftPeriod(-1)">‹</view>
+          <view class="nav-arrow" @tap="shiftPeriod(-1)">
+            <AppIcon name="chevron-left" color="#5a7c9a" :size="28" :stroke-width="2.4" />
+          </view>
           <text class="period-label">{{ periodType === "MONTH" ? `${year}年${month}月` : `${year}年` }}</text>
-          <view class="nav-arrow" @tap="shiftPeriod(1)">›</view>
+          <view class="nav-arrow" @tap="shiftPeriod(1)">
+            <AppIcon name="chevron-right" color="#5a7c9a" :size="28" :stroke-width="2.4" />
+          </view>
         </view>
       </view>
 

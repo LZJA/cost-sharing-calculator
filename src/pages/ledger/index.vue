@@ -17,14 +17,18 @@
     <!-- 年月切换与多选分账栏（固定年月宽度防左右抖动，且预留边界绝不溢出） -->
     <view class="top-bar">
       <view class="month-nav">
-        <view class="month-arrow" @tap="shiftMonth(-1)">‹</view>
+        <view class="month-arrow" @tap="shiftMonth(-1)">
+          <AppIcon name="chevron-left" color="#5a7c9a" :size="28" :stroke-width="2.4" />
+        </view>
         <picker mode="date" fields="month" :value="pickerMonthValue" @change="onMonthPick">
           <view class="month-title">
             <text class="month-text">{{ year }}年{{ month }}月</text>
-            <text class="iconfont icon-a-icon-down month-caret"></text>
+            <AppIcon name="chevron-down" color="#5a7c9a" :size="22" :stroke-width="2.2" />
           </view>
         </picker>
-        <view class="month-arrow" @tap="shiftMonth(1)">›</view>
+        <view class="month-arrow" @tap="shiftMonth(1)">
+          <AppIcon name="chevron-right" color="#5a7c9a" :size="28" :stroke-width="2.4" />
+        </view>
       </view>
       <view v-if="selectMode || !isPersonalBook" class="top-actions">
         <view v-if="selectMode" class="pill-btn active" @tap="toggleSelectMode">
