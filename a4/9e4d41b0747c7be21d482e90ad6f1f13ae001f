@@ -1,0 +1,55 @@
+src/api/costSharingApi.js
+  s_e982a31016bb88::t_59afebbd063ed8 231
+src/pages/ledger/index.vue
+  s_6e1ded1c661951::t_1b6616d1bef42a 1619-1626,1629,1632,1637,1640,2131-2166,3803-3804,5832,5838
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_e982a31016bb88::t_82dc63fa3569ed 696-842
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_e982a31016bb88::t_1942ce65a30d1a 1286-1457
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_e982a31016bb88::t_15576e984ef926 65-117
+src/utils/ledger.js
+  s_e982a31016bb88::t_8fe0c933af9ac8 645,653-654,661,713-964
+  s_e982a31016bb88::t_a40aceea0fa12f 965
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_e982a31016bb88::t_9db1b5ca72af65 214-223
+src/pages/calculator/index.vue
+  s_e982a31016bb88::t_ab07a39095893f 225-233,242-434,448-465,501-526,656-660,671-943,1004-1008,1619-2011
+  s_e982a31016bb88::t_54285e7277dd6b 575
+tests/ledger-ai.test.mjs
+  s_e982a31016bb88::t_78701f64c428a2 8,12,15,20,818-846,855-917
+  s_e982a31016bb88::t_90e810c8bf584e 847-854
+  s_e982a31016bb88::t_a2ef6d59b90307 918
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_e982a31016bb88::t_964a6fe3e64672 31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "a49e4d41b0747c7be21d482e90ad6f1f13ae001f",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
