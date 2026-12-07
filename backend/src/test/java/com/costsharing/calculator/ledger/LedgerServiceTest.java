@@ -1116,4 +1116,170 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.expenseGroups[?(@.key=='" + groupKey + "')]").isEmpty())
                 .andExpect(jsonPath("$.data.expense[?(@.key=='" + subKey + "')].parentKey").value(contains("cat_other_expense")));
     }
+
+    @Test
+    void sharedBookTemplatesAndRecurringRemindersAreIsolatedPerMember() throws Exception {
+        // 创建共享账本并让 userB 加入
+        String bookBody = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "name": "合租共享账本",
+                                  "icon": "home"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(bookBody).path("data").path("id").asLong();
+
+        String inviteBody = mvc.perform(post("/ledger/books/" + bookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(inviteBody).path("data").path("token").asText();
+
+        mvc.perform(post("/ledger/invitations/" + token + "/accept")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // 1. userA 创建每月固定房租模板
+        String tplABody = mvc.perform(post("/ledger/templates")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "name": "小李房租",
+                                  "type": "EXPENSE",
+                                  "amount": 3000.00,
+                                  "categoryKey": "housing",
+                                  "recurring": true,
+                                  "dayOfMonth": 1
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long tplAId = json.readTree(tplABody).path("data").path("id").asLong();
+
+        // userA 看到 1 条待入账固定模板；userB 完全隔离看不到且 pendingRecurringCount=0
+        mvc.perform(get("/ledger/templates")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(1))
+                .andExpect(jsonPath("$.data.templates.length()").value(1));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(1));
+
+        mvc.perform(get("/ledger/templates")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(0))
+                .andExpect(jsonPath("$.data.templates.length()").value(0));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(0));
+
+        // 2. userB 无权修改、删除或误导入 userA 的模板
+        mvc.perform(put("/ledger/templates/" + tplAId)
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "name": "篡改房租",
+                                  "type": "EXPENSE",
+                                  "amount": 1.00,
+                                  "categoryKey": "housing",
+                                  "recurring": true,
+                                  "dayOfMonth": 1
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(delete("/ledger/templates/" + tplAId)
+                        .header("Authorization", userB))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/ledger/templates/apply")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "templateIds": [%d],
+                                  "entryDate": "2026-12-05"
+                                }
+                                """.formatted(bookId, tplAId)))
+                .andExpect(status().isNotFound());
+
+        // 3. userB 创建并一键入账自己的固定模板，记账人归属 accountB，不影响 userA 的待入账状态
+        String tplBBody = mvc.perform(post("/ledger/templates")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "name": "小红地铁月卡",
+                                  "type": "EXPENSE",
+                                  "amount": 200.00,
+                                  "categoryKey": "transport",
+                                  "recurring": true,
+                                  "dayOfMonth": 2
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long tplBId = json.readTree(tplBBody).path("data").path("id").asLong();
+
+        mvc.perform(post("/ledger/templates/apply")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "templateIds": [%d],
+                                  "entryDate": "2026-12-05"
+                                }
+                                """.formatted(bookId, tplBId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].accountId").value(accountB))
+                .andExpect(jsonPath("$.data[0].title").value("小红地铁月卡"));
+
+        // userB 已入账 pendingRecurringCount=0；userA 仍为 1
+        mvc.perform(get("/ledger/templates")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(0));
+
+        mvc.perform(get("/ledger/templates")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingRecurringCount").value(1))
+                .andExpect(jsonPath("$.data.templates.length()").value(1));
+    }
 }

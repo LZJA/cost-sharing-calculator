@@ -16,7 +16,10 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @Entity
 @Table(name = "ledger_templates",
-        indexes = @Index(name = "idx_ledger_template_book", columnList = "book_id"))
+        indexes = {
+                @Index(name = "idx_ledger_template_book", columnList = "book_id"),
+                @Index(name = "idx_ledger_template_book_account", columnList = "book_id,account_id")
+        })
 public class LedgerTemplate {
 
     @Id

@@ -10,5 +10,7 @@ public interface LedgerTemplateRepository extends JpaRepository<LedgerTemplate, 
 
     List<LedgerTemplate> findByBookIdOrderByRecurringDescIdDesc(Long bookId);
 
+    List<LedgerTemplate> findByBookIdAndAccountIdOrderByRecurringDescIdDesc(Long bookId, Long accountId);
+
     void deleteByBookId(Long bookId);
 }

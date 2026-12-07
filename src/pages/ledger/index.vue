@@ -123,7 +123,9 @@
     <view v-if="ledger.pendingRecurringCount > 0 && !selectMode" class="recurring-banner" @tap="openTemplateModal(true)">
       <view class="recurring-banner-left">
         <AppIcon name="repeat" color="#d64580" :size="28" />
-        <text class="recurring-banner-text">本月有 {{ ledger.pendingRecurringCount }} 笔固定周期账单待入账</text>
+        <text class="recurring-banner-text">
+          本月有 {{ ledger.pendingRecurringCount }} 笔{{ isPersonalBook ? "固定周期账单" : "我的固定账单" }}待入账
+        </text>
       </view>
       <text class="recurring-banner-action">一键入账 ›</text>
     </view>
@@ -1307,8 +1309,12 @@
             </view>
             <text class="sheet-sub">
               {{ templateCreateMode
-                ? (editingTemplateId ? "修改名称、金额、分类或每月入账日后保存" : "支持房租、宽带、地铁卡、会员等每月固定账单")
-                : `${year}年${month}月 · 勾选模板一键批量入账，可随时编辑修改` }}
+                ? (editingTemplateId
+                  ? (isPersonalBook ? "修改名称、金额、分类或每月入账日后保存" : "仅自己可见与导入，修改后不影响账本同伴")
+                  : (isPersonalBook ? "支持房租、宽带、地铁卡、会员等每月固定账单" : "仅本人维护与一键入账，入账自动记在自己名下"))
+                : (isPersonalBook
+                  ? `${year}年${month}月 · 勾选模板一键批量入账，可随时编辑修改`
+                  : `${year}年${month}月 · 仅自己可见与导入，入账自动记在自己名下`) }}
             </text>
           </view>
           <text class="sheet-close" @tap="templateModalVisible = false">✕</text>
@@ -1393,7 +1399,7 @@
                   <view class="sub-cat-panel-head">
                     <text class="sub-cat-panel-title">「{{ templateActiveGroup.name }}」二级细分类目</text>
                   </view>
-                  <view class="sub-cat-chips">
+                  <view v-if="templateActiveGroup.children?.length" class="sub-cat-chips">
                     <view
                       v-for="sub in templateActiveGroup.children"
                       :key="sub.key"
@@ -1407,6 +1413,20 @@
                         :size="24"
                       />
                       <text>{{ sub.name }}</text>
+                    </view>
+                  </view>
+                  <view v-else class="sub-cat-chips">
+                    <view
+                      class="sub-cat-chip"
+                      :class="{ active: templateForm.categoryKey === templateActiveGroup.key }"
+                      @tap="pickTemplateCategory({ key: templateActiveGroup.key, name: templateActiveGroup.name, parentKey: templateActiveGroup.key })"
+                    >
+                      <AppIcon
+                        :name="catVisual(templateActiveGroup.key).icon"
+                        :color="templateForm.categoryKey === templateActiveGroup.key ? '#d64580' : catVisual(templateActiveGroup.key).color"
+                        :size="24"
+                      />
+                      <text>{{ templateActiveGroup.name }}（直接记入）</text>
                     </view>
                   </view>
                 </view>
@@ -3420,8 +3440,16 @@ const selectTemplateGroup = (group) => {
   if (!group) return;
   templateParentKey.value = group.key;
   const children = group.children || [];
-  if (children.length && !children.some((c) => c.key === templateForm.value.categoryKey)) {
-    pickTemplateCategory(children[0]);
+  if (children.length) {
+    if (!children.some((c) => c.key === templateForm.value.categoryKey)) {
+      pickTemplateCategory(children[0]);
+    }
+  } else {
+    pickTemplateCategory({
+      key: group.key,
+      name: group.name,
+      parentKey: group.key,
+    });
   }
 };
 

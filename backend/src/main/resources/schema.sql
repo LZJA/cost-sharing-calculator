@@ -242,7 +242,8 @@ CREATE TABLE IF NOT EXISTS ledger_templates (
     last_applied_month VARCHAR(7) COMMENT '最近一次一键入账年月 YYYY-MM',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    INDEX idx_ledger_template_book (book_id)
+    INDEX idx_ledger_template_book (book_id),
+    INDEX idx_ledger_template_book_account (book_id, account_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='快捷记账模板与固定周期账单';
 
 -- ============================================

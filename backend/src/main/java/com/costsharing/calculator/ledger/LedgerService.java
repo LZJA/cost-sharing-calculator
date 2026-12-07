@@ -298,8 +298,11 @@ public class LedgerService {
         int m = month != null ? month : today.getMonthValue();
         validateYearMonth(y, m);
         String ym = formatYearMonth(y, m);
+        Long accountId = CurrentAccount.id();
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
-        List<LedgerTemplate> list = templateRepository.findByBookIdOrderByRecurringDescIdDesc(access.book().getId());
+        // 按「账本 + 个人」隔离：共享账本中每人仅维护和一键导入自己的快捷/固定模板，避免误导入与付款人错位
+        List<LedgerTemplate> list = templateRepository
+                .findByBookIdAndAccountIdOrderByRecurringDescIdDesc(access.book().getId(), accountId);
 
         int pending = 0;
         List<LedgerDtos.TemplateView> views = new ArrayList<>();
@@ -330,6 +333,9 @@ public class LedgerService {
         LedgerTemplate t = templateRepository.findById(id)
                 .orElseThrow(() -> new AccessException(404, "记账模板不存在"));
         bookService.resolveAccessibleBook(t.getBookId());
+        if (!Objects.equals(t.getAccountId(), CurrentAccount.id())) {
+            throw new AccessException(403, "仅模板创建人本人可修改此模板");
+        }
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(t.getBookId());
         applyTemplateRequest(t, request, customs);
         t = templateRepository.save(t);
@@ -342,6 +348,9 @@ public class LedgerService {
         LedgerTemplate t = templateRepository.findById(id)
                 .orElseThrow(() -> new AccessException(404, "记账模板不存在"));
         bookService.resolveAccessibleBook(t.getBookId());
+        if (!Objects.equals(t.getAccountId(), CurrentAccount.id())) {
+            throw new AccessException(403, "仅模板创建人本人可删除此模板");
+        }
         templateRepository.delete(t);
     }
 
@@ -355,7 +364,7 @@ public class LedgerService {
         String ymStr = formatYearMonth(ym.getYear(), ym.getMonthValue());
 
         List<LedgerTemplate> found = templateRepository.findAllById(request.getTemplateIds()).stream()
-                .filter(t -> Objects.equals(t.getBookId(), bookId))
+                .filter(t -> Objects.equals(t.getBookId(), bookId) && Objects.equals(t.getAccountId(), accountId))
                 .toList();
         if (found.isEmpty()) {
             throw new AccessException(404, "未找到可用的记账模板");
@@ -767,7 +776,7 @@ public class LedgerService {
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
         LedgerDtos.BudgetSummary budget = buildBudgetSummary(book.getId(), targetYear, targetMonth, allMonthEntries);
-        int pendingRecurring = countPendingRecurring(book.getId(), targetYear, targetMonth);
+        int pendingRecurring = countPendingRecurring(book.getId(), accountId, targetYear, targetMonth);
 
         return new LedgerDtos.MonthLedgerResponse(
                 book.getId(),
@@ -1347,9 +1356,9 @@ public class LedgerService {
         return "NORMAL";
     }
 
-    private int countPendingRecurring(Long bookId, int year, int month) {
+    private int countPendingRecurring(Long bookId, Long accountId, int year, int month) {
         String ym = formatYearMonth(year, month);
-        List<LedgerTemplate> list = templateRepository.findByBookIdOrderByRecurringDescIdDesc(bookId);
+        List<LedgerTemplate> list = templateRepository.findByBookIdAndAccountIdOrderByRecurringDescIdDesc(bookId, accountId);
         int count = 0;
         for (LedgerTemplate t : list) {
             if (t.isRecurring() && !ym.equals(t.getLastAppliedMonth())) {
