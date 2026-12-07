@@ -1,0 +1,30 @@
+src/utils/ledger.js
+  s_e982a31016bb88::t_7f162326e328a8 36,754-755,757
+tests/ledger-ai.test.mjs
+  s_e982a31016bb88::t_ef8f98876b5f35 840-847,850
+backend/src/main/java/com/costsharing/calculator/ai/AiLedgerParserService.java
+  s_e982a31016bb88::t_dd79b03f1923e1 233
+backend/src/test/java/com/costsharing/calculator/ai/AiFeaturesTest.java
+  s_e982a31016bb88::t_4650a586ee7ffd 318,329-330,351-352
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCategoryCatalog.java
+  s_e982a31016bb88::t_641ad466e57e5d 86,359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "2c90f1c8c1aeaee5628cc54652df151956c43a6d",
+  "prompts": {},
+  "sessions": {
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
