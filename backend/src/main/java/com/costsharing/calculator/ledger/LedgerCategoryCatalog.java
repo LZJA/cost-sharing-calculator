@@ -51,55 +51,90 @@ public final class LedgerCategoryCatalog {
     public static final String CUSTOM_GROUP_PARENT_SENTINEL = "__GROUP__";
 
     public static final List<ParentGroup> EXPENSE_GROUPS = List.of(
-            new ParentGroup("cat_food", "餐饮", "🍜", TYPE_EXPENSE, "utensils", "#ea580c", "#fff3e8"),
-            new ParentGroup("cat_life", "居家生活", "🏠", TYPE_EXPENSE, "home", "#0d9488", "#e8faf7"),
-            new ParentGroup("cat_travel", "出行旅游", "🚇", TYPE_EXPENSE, "car", "#2563eb", "#edf4ff"),
-            new ParentGroup("cat_shopping", "购物消费", "🛍️", TYPE_EXPENSE, "shopping-bag", "#ec4899", "#fdf2f8"),
-            new ParentGroup("cat_leisure", "休闲社交", "🎮", TYPE_EXPENSE, "gamepad", "#7c3aed", "#f3efff"),
-            new ParentGroup("cat_medical", "医疗健康", "💊", TYPE_EXPENSE, "heart-pulse", "#ef4444", "#fff1f2"),
-            new ParentGroup("cat_education", "学习成长", "📚", TYPE_EXPENSE, "book-open", "#4f46e5", "#eef2ff"),
-            new ParentGroup("cat_pet", "宠物", "🐾", TYPE_EXPENSE, "paw-print", "#a855f7", "#faf5ff"),
+            new ParentGroup("cat_food", "餐饮美食", "🍜", TYPE_EXPENSE, "utensils", "#ea580c", "#fff3e8"),
+            new ParentGroup("cat_travel", "交通出行", "🚇", TYPE_EXPENSE, "subway", "#2563eb", "#edf4ff"),
+            new ParentGroup("cat_life", "日用百货", "🛒", TYPE_EXPENSE, "grocery", "#0d9488", "#e8faf7"),
+            new ParentGroup("cat_housing", "住房缴费", "🏠", TYPE_EXPENSE, "home", "#0891b2", "#eaf9fb"),
+            new ParentGroup("cat_shopping", "服饰美容", "🛍️", TYPE_EXPENSE, "shopping-bag", "#db2777", "#fdf2f8"),
+            new ParentGroup("cat_leisure", "休闲运动", "🎮", TYPE_EXPENSE, "gamepad", "#7c3aed", "#f3efff"),
+            new ParentGroup("cat_medical", "医疗健康", "💊", TYPE_EXPENSE, "heart-pulse", "#dc2626", "#fff1f2"),
+            new ParentGroup("cat_education", "文化教育", "📚", TYPE_EXPENSE, "book-open", "#4f46e5", "#eef2ff"),
+            new ParentGroup("cat_social", "人情社交", "🎁", TYPE_EXPENSE, "gift", "#e11d48", "#fff0f4"),
+            new ParentGroup("cat_pet", "母婴宠物", "🐾", TYPE_EXPENSE, "paw-print", "#9333ea", "#faf5ff"),
+            new ParentGroup("cat_finance", "金融保险", "🏦", TYPE_EXPENSE, "landmark", "#0284c7", "#ecf7fe"),
             new ParentGroup(DEFAULT_EXPENSE_GROUP_KEY, "其他支出", "📝", TYPE_EXPENSE, "file-text", "#64748b", "#f1f5f9")
     );
 
     public static final List<ParentGroup> INCOME_GROUPS = List.of(
-            new ParentGroup("cat_work_income", "工作收入", "💼", TYPE_INCOME, "briefcase", "#059669", "#ecfdf5"),
-            new ParentGroup("cat_asset_income", "理财回款", "📈", TYPE_INCOME, "trending-up", "#0284c7", "#f0f9ff"),
+            new ParentGroup("cat_work_income", "职业收入", "💼", TYPE_INCOME, "briefcase", "#059669", "#ecfdf5"),
+            new ParentGroup("cat_asset_income", "理财投资", "📈", TYPE_INCOME, "trending-up", "#0284c7", "#f0f9ff"),
+            new ParentGroup("cat_social_income", "人情退款", "🧧", TYPE_INCOME, "red_packet", "#dc2626", "#fef1f1"),
             new ParentGroup(DEFAULT_INCOME_GROUP_KEY, "其他收入", "💰", TYPE_INCOME, "coins", "#d97706", "#fffbeb")
     );
 
     public static final List<Category> EXPENSE_CATEGORIES = List.of(
-            // 餐饮大类
-            new Category("dining", "正餐外卖", "🍜", TYPE_EXPENSE, "cat_food", "餐饮"),
-            new Category("fresh_produce", "瓜果蔬菜", "🥬", TYPE_EXPENSE, "cat_food", "餐饮"),
-            new Category("drink", "奶茶零食", "☕", TYPE_EXPENSE, "cat_food", "餐饮"),
-            // 居家生活大类
-            new Category("daily_goods", "生活用品", "🧴", TYPE_EXPENSE, "cat_life", "居家生活"),
-            new Category("housing", "居家水电", "🏠", TYPE_EXPENSE, "cat_life", "居家生活"),
-            new Category("communication", "通讯网费", "📱", TYPE_EXPENSE, "cat_life", "居家生活"),
-            // 出行旅游大类
-            new Category("transport", "交通出行", "🚇", TYPE_EXPENSE, "cat_travel", "出行旅游"),
-            new Category("travel", "旅行出游", "✈️", TYPE_EXPENSE, "cat_travel", "出行旅游"),
-            // 购物消费大类
-            new Category("shopping", "购物服饰", "🛍️", TYPE_EXPENSE, "cat_shopping", "购物消费"),
-            new Category("digital", "数码家电", "💻", TYPE_EXPENSE, "cat_shopping", "购物消费"),
-            // 休闲社交大类
-            new Category("entertainment", "休闲娱乐", "🎮", TYPE_EXPENSE, "cat_leisure", "休闲社交"),
-            new Category("social", "人情往来", "🧧", TYPE_EXPENSE, "cat_leisure", "休闲社交"),
-            // 医疗 / 学习 / 宠物 / 其他
-            new Category("medical", "医疗健康", "💊", TYPE_EXPENSE, "cat_medical", "医疗健康"),
-            new Category("education", "学习成长", "📚", TYPE_EXPENSE, "cat_education", "学习成长"),
-            new Category("pet", "宠物", "🐾", TYPE_EXPENSE, "cat_pet", "宠物"),
+            // 餐饮美食
+            new Category("dining", "正餐外卖", "🍜", TYPE_EXPENSE, "cat_food", "餐饮美食"),
+            new Category("breakfast", "早餐宵夜", "🥟", TYPE_EXPENSE, "cat_food", "餐饮美食"),
+            new Category("drink", "奶茶咖啡", "☕", TYPE_EXPENSE, "cat_food", "餐饮美食"),
+            new Category("snack", "零食甜品", "🍰", TYPE_EXPENSE, "cat_food", "餐饮美食"),
+            new Category("fresh_produce", "买菜生鲜", "🥬", TYPE_EXPENSE, "cat_food", "餐饮美食"),
+            // 交通出行
+            new Category("subway", "地铁公交", "🚇", TYPE_EXPENSE, "cat_travel", "交通出行"),
+            new Category("transport", "打车出行", "🚕", TYPE_EXPENSE, "cat_travel", "交通出行"),
+            new Category("bike_commute", "共享单车", "🚲", TYPE_EXPENSE, "cat_travel", "交通出行"),
+            new Category("fuel_parking", "加油停车", "⛽", TYPE_EXPENSE, "cat_travel", "交通出行"),
+            new Category("train_flight", "火车机票", "🚄", TYPE_EXPENSE, "cat_travel", "交通出行"),
+            // 日用百货
+            new Category("daily_goods", "日用消耗", "🧴", TYPE_EXPENSE, "cat_life", "日用百货"),
+            new Category("supermarket", "超市便利", "🛒", TYPE_EXPENSE, "cat_life", "日用百货"),
+            new Category("home_furnish", "家居百货", "🛋️", TYPE_EXPENSE, "cat_life", "日用百货"),
+            new Category("express_service", "快递服务", "📦", TYPE_EXPENSE, "cat_life", "日用百货"),
+            // 住房缴费
+            new Category("housing", "房租物业", "🏠", TYPE_EXPENSE, "cat_housing", "住房缴费"),
+            new Category("utilities", "水电燃气", "⚡", TYPE_EXPENSE, "cat_housing", "住房缴费"),
+            new Category("communication", "话费宽带", "📶", TYPE_EXPENSE, "cat_housing", "住房缴费"),
+            // 服饰美容
+            new Category("shopping", "服饰鞋包", "👕", TYPE_EXPENSE, "cat_shopping", "服饰美容"),
+            new Category("beauty", "护肤美妆", "💄", TYPE_EXPENSE, "cat_shopping", "服饰美容"),
+            new Category("digital", "数码家电", "💻", TYPE_EXPENSE, "cat_shopping", "服饰美容"),
+            // 休闲运动
+            new Category("entertainment", "电影玩乐", "🎬", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
+            new Category("fitness", "运动健身", "🏋️", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
+            new Category("game_recharge", "游戏充值", "🎮", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
+            new Category("subscription", "会员订阅", "👑", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
+            new Category("travel", "旅游酒店", "✈️", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
+            // 医疗健康
+            new Category("medical", "看病买药", "💊", TYPE_EXPENSE, "cat_medical", "医疗健康"),
+            new Category("checkup", "体检保健", "🩺", TYPE_EXPENSE, "cat_medical", "医疗健康"),
+            // 文化教育
+            new Category("education", "书籍课程", "🎓", TYPE_EXPENSE, "cat_education", "文化教育"),
+            new Category("stationery", "文具办公", "✏️", TYPE_EXPENSE, "cat_education", "文化教育"),
+            // 人情社交
+            new Category("social", "请客送礼", "🎁", TYPE_EXPENSE, "cat_social", "人情社交"),
+            new Category("red_packet_out", "红包份子", "🧧", TYPE_EXPENSE, "cat_social", "人情社交"),
+            new Category("family_care", "孝敬家人", "❤️", TYPE_EXPENSE, "cat_social", "人情社交"),
+            // 母婴宠物
+            new Category("pet", "宠物开销", "🐾", TYPE_EXPENSE, "cat_pet", "母婴宠物"),
+            new Category("baby", "母婴亲子", "🍼", TYPE_EXPENSE, "cat_pet", "母婴宠物"),
+            // 金融保险
+            new Category("loan_repay", "房贷车贷", "🏦", TYPE_EXPENSE, "cat_finance", "金融保险"),
+            new Category("insurance", "商业保险", "🛡️", TYPE_EXPENSE, "cat_finance", "金融保险"),
+            new Category("bank_fee", "手续税费", "🧾", TYPE_EXPENSE, "cat_finance", "金融保险"),
+            // 其他支出
             new Category("other_expense", "其他支出", "📝", TYPE_EXPENSE, DEFAULT_EXPENSE_GROUP_KEY, "其他支出")
     );
 
     public static final List<Category> INCOME_CATEGORIES = List.of(
-            new Category("salary", "工资", "💼", TYPE_INCOME, "cat_work_income", "工作收入"),
-            new Category("bonus", "奖金", "🎁", TYPE_INCOME, "cat_work_income", "工作收入"),
-            new Category("side_income", "副业兼职", "💡", TYPE_INCOME, "cat_work_income", "工作收入"),
-            new Category("investment", "理财收益", "📈", TYPE_INCOME, "cat_asset_income", "理财回款"),
-            new Category("reimburse", "报销回款", "💸", TYPE_INCOME, "cat_asset_income", "理财回款"),
-            new Category("red_packet", "红包转账", "🧧", TYPE_INCOME, DEFAULT_INCOME_GROUP_KEY, "其他收入"),
+            new Category("salary", "工资薪金", "💼", TYPE_INCOME, "cat_work_income", "职业收入"),
+            new Category("bonus", "奖金绩效", "🎁", TYPE_INCOME, "cat_work_income", "职业收入"),
+            new Category("side_income", "副业兼职", "💡", TYPE_INCOME, "cat_work_income", "职业收入"),
+            new Category("reimburse", "报销补贴", "💸", TYPE_INCOME, "cat_work_income", "职业收入"),
+            new Category("investment", "理财基金", "📈", TYPE_INCOME, "cat_asset_income", "理财投资"),
+            new Category("interest", "利息分红", "🏦", TYPE_INCOME, "cat_asset_income", "理财投资"),
+            new Category("secondhand", "闲置变现", "📦", TYPE_INCOME, "cat_asset_income", "理财投资"),
+            new Category("red_packet", "红包转账", "🧧", TYPE_INCOME, "cat_social_income", "人情退款"),
+            new Category("refund", "退款返现", "↩️", TYPE_INCOME, "cat_social_income", "人情退款"),
             new Category("other_income", "其他收入", "💰", TYPE_INCOME, DEFAULT_INCOME_GROUP_KEY, "其他收入")
     );
 
@@ -318,11 +353,44 @@ public final class LedgerCategoryCatalog {
                 if (name.contains("菜") || name.contains("果") || name.contains("生鲜")) {
                     return findSystemExpense("fresh_produce");
                 }
+                if (name.contains("地铁") || name.contains("公交")) {
+                    return findSystemExpense("subway");
+                }
+                if (name.contains("单车") || name.contains("骑行")) {
+                    return findSystemExpense("bike_commute");
+                }
+                if (name.contains("加油") || name.contains("停车") || name.contains("高速") || name.contains("过路")) {
+                    return findSystemExpense("fuel_parking");
+                }
+                if (name.contains("高铁") || name.contains("火车") || name.contains("机票")) {
+                    return findSystemExpense("train_flight");
+                }
+                if (name.contains("水电") || name.contains("水费") || name.contains("电费") || name.contains("燃气")) {
+                    return findSystemExpense("utilities");
+                }
+                if (name.contains("超市") || name.contains("便利店")) {
+                    return findSystemExpense("supermarket");
+                }
                 if (name.contains("日用") || name.contains("日化") || name.contains("生活")) {
                     return findSystemExpense("daily_goods");
                 }
+                if (name.contains("美妆") || name.contains("护肤") || name.contains("理发") || name.contains("美发")) {
+                    return findSystemExpense("beauty");
+                }
                 if (name.contains("数码") || name.contains("家电") || name.contains("手机") || name.contains("电脑")) {
                     return findSystemExpense("digital");
+                }
+                if (name.contains("健身") || name.contains("球馆") || name.contains("运动")) {
+                    return findSystemExpense("fitness");
+                }
+                if (name.contains("房贷") || name.contains("车贷") || name.contains("分期")) {
+                    return findSystemExpense("loan_repay");
+                }
+                if (name.contains("保险")) {
+                    return findSystemExpense("insurance");
+                }
+                if (name.contains("母婴") || name.contains("宝宝") || name.contains("奶粉")) {
+                    return findSystemExpense("baby");
                 }
             }
         }

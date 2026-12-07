@@ -209,6 +209,41 @@
       </view>
     </view>
 
+    <!-- 首页高频快捷「一点即记」横向胶囊条（仅当存在日常快捷模板时展示） -->
+    <view v-if="quickEntryTemplates.length && !selectMode" class="quick-entry-strip">
+      <view class="quick-entry-head">
+        <view class="quick-entry-title-row">
+          <AppIcon name="sparkles" color="#d64580" :size="24" />
+          <text class="quick-entry-title">一点即记</text>
+          <text class="quick-entry-sub">{{ selectedDate ? `记入 ${selectedDate}` : (isCurrentMonth ? "点一下直接记账" : `记入 ${year}年${month}月1日`) }}</text>
+        </view>
+        <text class="quick-entry-manage" @tap="openTemplateModal(false)">管理 ›</text>
+      </view>
+      <scroll-view class="quick-entry-scroll" scroll-x :show-scrollbar="false">
+        <view class="quick-entry-row">
+          <view
+            v-for="tpl in quickEntryTemplates"
+            :key="tpl.id"
+            class="quick-entry-chip"
+            :class="{ busy: quickSubmittingId === tpl.id, income: tpl.type === 'INCOME' }"
+            @tap="quickRecordFromTemplate(tpl)"
+          >
+            <view class="quick-entry-icon" :style="{ background: catVisual(tpl.categoryKey).bg }">
+              <AppIcon :name="catVisual(tpl.categoryKey).icon" :color="catVisual(tpl.categoryKey).color" :size="24" />
+            </view>
+            <text class="quick-entry-name">{{ tpl.name }}</text>
+            <text class="quick-entry-amt" :class="{ income: tpl.type === 'INCOME' }">
+              {{ tpl.type === "INCOME" ? "+" : "" }}¥{{ formatCompactMoney(tpl.amount) || formatMoney(tpl.amount) }}
+            </text>
+          </view>
+          <view class="quick-entry-add" @tap="openCreateQuickTemplate">
+            <AppIcon name="plus" color="#d64580" :size="22" />
+            <text>新增</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
     <!-- 可折叠搜索与分类筛选条 -->
     <view v-if="searchBarOpen || hasActiveSearchFilter" class="search-filter-card">
       <view class="search-input-row">
@@ -460,6 +495,20 @@
       <view class="undo-toast-btn" @tap="undoLastDelete">
         <AppIcon name="rotate-ccw" color="#ffffff" :size="24" />
         <text>撤销</text>
+      </view>
+    </view>
+
+    <!-- 一点即记 6 秒结果反馈条（显式提供「改金额」与「撤销」，零隐藏手势） -->
+    <view v-else-if="quickFeedbackVisible && lastQuickEntry" class="undo-toast-bar quick-feedback-bar">
+      <text class="undo-toast-text">
+        已记「{{ lastQuickEntry.title || lastQuickEntry.categoryName }}」{{ lastQuickEntry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(lastQuickEntry.amount) }}
+      </text>
+      <view class="quick-feedback-actions">
+        <view class="quick-feedback-edit" @tap="editLastQuickEntry">改金额</view>
+        <view class="undo-toast-btn" @tap="undoLastQuickEntry">
+          <AppIcon name="rotate-ccw" color="#ffffff" :size="22" />
+          <text>撤销</text>
+        </view>
       </view>
     </view>
 
@@ -1350,6 +1399,7 @@
                     <view class="tpl-tags">
                       <text class="tag-cat">{{ tpl.categoryName }}</text>
                       <text v-if="tpl.recurring" class="tag-recurring">每月{{ tpl.dayOfMonth || 1 }}日固定</text>
+                      <text v-else class="tag-quick-pill">首页一点即记</text>
                       <text v-if="tpl.appliedThisMonth" class="tag-applied">本月已入账</text>
                     </view>
                   </view>
@@ -1369,9 +1419,31 @@
                   <view class="manual-type-tab" :class="{ active: templateForm.type === 'EXPENSE' }" @tap="switchTemplateType('EXPENSE')">支出</view>
                   <view class="manual-type-tab income" :class="{ active: templateForm.type === 'INCOME' }" @tap="switchTemplateType('INCOME')">收入</view>
                 </view>
+                <view class="tpl-mode-grid">
+                  <view
+                    class="tpl-mode-card"
+                    :class="{ active: !templateForm.recurring }"
+                    @tap="templateForm.recurring = false"
+                  >
+                    <text class="tpl-mode-title">日常高频快捷</text>
+                    <text class="tpl-mode-desc">放首页一点即记，适合地铁、咖啡</text>
+                  </view>
+                  <view
+                    class="tpl-mode-card"
+                    :class="{ active: templateForm.recurring }"
+                    @tap="templateForm.recurring = true"
+                  >
+                    <text class="tpl-mode-title">每月固定账单</text>
+                    <text class="tpl-mode-desc">按月顶部提醒，适合房租、宽带</text>
+                  </view>
+                </view>
                 <view class="form-row">
                   <text class="form-row-label">模板名称</text>
-                  <input v-model="templateForm.name" class="form-row-input" placeholder="例如：每月房租、宽带费、视频会员" />
+                  <input
+                    v-model="templateForm.name"
+                    class="form-row-input"
+                    :placeholder="templateForm.recurring ? '例如：每月房租、宽带费、视频会员' : '例如：上下班地铁、公交、早餐、咖啡'"
+                  />
                 </view>
                 <view class="form-row">
                   <text class="form-row-label">默认金额（元）</text>
@@ -1430,16 +1502,10 @@
                     </view>
                   </view>
                 </view>
-                <view class="form-row recurring-switch-row">
-                  <view>
-                    <text class="form-row-label no-mb">设为每月固定账单</text>
-                    <text class="form-row-hint">开启后每月未入账时会在首页顶部提醒</text>
-                  </view>
-                  <switch :checked="templateForm.recurring" color="#ff6b9d" @change="(e) => (templateForm.recurring = e.detail.value)" />
-                </view>
                 <view v-if="templateForm.recurring" class="form-row">
                   <text class="form-row-label">每月入账日（1-31）</text>
                   <input v-model="templateForm.dayOfMonth" type="number" class="form-row-input" placeholder="例如：1 或 15" />
+                  <text class="form-row-hint day-hint">一键入账时按该日期记录；遇 2 月或小月无该日期时，自动按当月最后一天入账</text>
                 </view>
                 <view class="form-row">
                   <text class="form-row-label">支付方式</text>
@@ -1549,16 +1615,33 @@
                 </view>
               </template>
 
-              <text class="section-label">选择图标</text>
+              <text class="section-label">选择图标（{{ visibleCustomIcons.length }}个）</text>
+              <scroll-view class="icon-group-tabs-scroll" scroll-x enable-flex>
+                <view class="icon-group-tabs">
+                  <view
+                    class="icon-group-tab"
+                    :class="{ active: customIconGroupKey === 'all' }"
+                    @tap="customIconGroupKey = 'all'"
+                  >全部</view>
+                  <view
+                    v-for="grp in customIconGroups"
+                    :key="grp.key"
+                    class="icon-group-tab"
+                    :class="{ active: customIconGroupKey === grp.key }"
+                    @tap="customIconGroupKey = grp.key"
+                  >{{ grp.label }}</view>
+                </view>
+              </scroll-view>
               <view class="custom-icon-grid">
                 <view
-                  v-for="ic in customIconOptions"
-                  :key="ic"
+                  v-for="ic in visibleCustomIcons"
+                  :key="ic.name"
                   class="custom-icon-cell"
-                  :class="{ active: customCatForm.iconName === ic }"
-                  @tap="customCatForm.iconName = ic"
+                  :class="{ active: customCatForm.iconName === ic.name }"
+                  @tap="customCatForm.iconName = ic.name"
                 >
-                  <AppIcon :name="ic" :color="customCatForm.iconName === ic ? customCatForm.color : '#5a7c9a'" :size="32" />
+                  <AppIcon :name="ic.name" :color="customCatForm.iconName === ic.name ? customCatForm.color : '#5a7c9a'" :size="30" />
+                  <text class="custom-icon-label">{{ ic.label }}</text>
                 </view>
               </view>
 
@@ -1820,6 +1903,7 @@ import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import {
   CUSTOM_CATEGORY_COLOR_OPTIONS,
+  CUSTOM_CATEGORY_ICON_GROUPS,
   CUSTOM_CATEGORY_ICON_OPTIONS,
   getBookVisual,
   getCategoryVisual,
@@ -1980,6 +2064,12 @@ const undoBannerVisible = ref(false);
 const lastDeletedEntry = ref(null);
 let undoTimer = null;
 
+// 一点即记 6 秒结果反馈条（支持改金额 / 撤销）
+const quickFeedbackVisible = ref(false);
+const lastQuickEntry = ref(null);
+const quickSubmittingId = ref(null);
+let quickFeedbackTimer = null;
+
 // 月度预算设置弹窗
 const budgetModalVisible = ref(false);
 const savingBudget = ref(false);
@@ -1991,6 +2081,9 @@ const templateCreateMode = ref(false);
 const editingTemplateId = ref(null);
 const templateParentKey = ref("cat_life");
 const templates = ref([]);
+const quickEntryTemplates = computed(() =>
+  (templates.value || []).filter((t) => t && !t.recurring)
+);
 const selectedTemplateIds = ref([]);
 const savingTemplate = ref(false);
 const applyingTemplates = ref(false);
@@ -2024,7 +2117,15 @@ const templateCategoryBreadcrumb = computed(() => {
 // 自定义分类管理弹窗
 const customCatModalVisible = ref(false);
 const savingCustomCat = ref(false);
-const customIconOptions = CUSTOM_CATEGORY_ICON_OPTIONS;
+const customIconGroups = CUSTOM_CATEGORY_ICON_GROUPS;
+const customIconGroupKey = ref("all");
+const visibleCustomIcons = computed(() => {
+  if (customIconGroupKey.value === "all") {
+    return customIconGroups.flatMap((g) => g.items);
+  }
+  const found = customIconGroups.find((g) => g.key === customIconGroupKey.value);
+  return found ? found.items : customIconGroups.flatMap((g) => g.items);
+});
 const customColorOptions = CUSTOM_CATEGORY_COLOR_OPTIONS;
 const customCatForm = ref({
   type: "EXPENSE",
@@ -2389,8 +2490,7 @@ const switchBook = async (book) => {
   selectMode.value = false;
   selectedIds.value = [];
   bookModalVisible.value = false;
-  await loadCategories();
-  await loadMonthData();
+  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent()]);
 };
 
 const submitCreateBook = async () => {
@@ -2413,7 +2513,7 @@ const submitCreateBook = async () => {
     selectedMemberId.value = null;
     selectedDate.value = "";
     await loadBooks();
-    await loadMonthData();
+    await Promise.all([loadMonthData(), loadTemplatesSilent()]);
     uni.showModal({
       title: "共享账本已创建",
       content: `已切换到「${created.name}」，现在去生成微信邀请卡片发给同伴吗？`,
@@ -2927,7 +3027,7 @@ const confirmSaveDrafts = async () => {
 };
 
 // 手动记账与编辑
-const openManualModal = (entry = null) => {
+const openManualModal = (entry = null, options = {}) => {
   manualBookPickerOpen.value = false;
   if (entry) {
     editingEntryId.value = entry.id;
@@ -2961,6 +3061,7 @@ const openManualModal = (entry = null) => {
     categoriesForType(manualForm.value.type),
     groupsForType(manualForm.value.type),
   );
+  editingManualAmount.value = Boolean(options?.focusAmount);
   manualModalVisible.value = true;
 };
 
@@ -3346,6 +3447,95 @@ const saveBudgetSettings = async () => {
 };
 
 // 快捷模板 & 固定周期账单
+const loadTemplatesSilent = async () => {
+  try {
+    const res = await api.ledger.templates({
+      bookId: activeBookId.value,
+      year: year.value,
+      month: month.value,
+    });
+    templates.value = res?.templates || [];
+  } catch (_) {}
+};
+
+const hideQuickFeedback = () => {
+  quickFeedbackVisible.value = false;
+  lastQuickEntry.value = null;
+  if (quickFeedbackTimer) {
+    clearTimeout(quickFeedbackTimer);
+    quickFeedbackTimer = null;
+  }
+};
+
+const showQuickFeedback = (entry) => {
+  if (!entry) return;
+  undoBannerVisible.value = false;
+  lastDeletedEntry.value = null;
+  lastQuickEntry.value = entry;
+  quickFeedbackVisible.value = true;
+  if (quickFeedbackTimer) clearTimeout(quickFeedbackTimer);
+  quickFeedbackTimer = setTimeout(() => {
+    quickFeedbackVisible.value = false;
+    lastQuickEntry.value = null;
+  }, 6000);
+};
+
+const quickRecordFromTemplate = async (tpl) => {
+  if (!tpl?.id || quickSubmittingId.value !== null) return;
+  quickSubmittingId.value = tpl.id;
+  const entryDate = selectedDate.value || (
+    isCurrentMonth.value ? todayISO : formatDateISO(year.value, month.value, 1)
+  );
+  const payload = {
+    type: tpl.type || "EXPENSE",
+    amount: Number(Number(tpl.amount || 0).toFixed(2)),
+    categoryKey: tpl.categoryKey,
+    categoryName: tpl.categoryName,
+    title: (tpl.title || tpl.name || tpl.categoryName || "").trim(),
+    note: (tpl.note || "").trim(),
+    entryDate,
+    paymentMethod: tpl.paymentMethod || "微信支付",
+    sourceType: "MANUAL",
+  };
+  try {
+    const created = await api.ledger.createBatch([payload], activeBookId.value);
+    try { uni.vibrateShort({ type: "light" }); } catch (_) {}
+    await loadMonthData();
+    const first = Array.isArray(created) ? created[0] : null;
+    if (first?.id) {
+      showQuickFeedback(first);
+    } else {
+      uni.showToast({ title: `已记「${payload.title}」`, icon: "success" });
+    }
+  } catch (_) {
+  } finally {
+    quickSubmittingId.value = null;
+  }
+};
+
+const editLastQuickEntry = () => {
+  const entry = lastQuickEntry.value;
+  if (!entry?.id) return;
+  hideQuickFeedback();
+  openManualModal(entry, { focusAmount: true });
+};
+
+const undoLastQuickEntry = async () => {
+  const entry = lastQuickEntry.value;
+  if (!entry?.id) return;
+  hideQuickFeedback();
+  try {
+    await api.ledger.delete(entry.id);
+    uni.showToast({ title: "已撤销该笔记录", icon: "success" });
+    await loadMonthData();
+  } catch (_) {}
+};
+
+const openCreateQuickTemplate = () => {
+  openCreateTemplateForm(false);
+  templateModalVisible.value = true;
+};
+
 const openTemplateModal = async (preselectPending = false) => {
   templateCreateMode.value = false;
   editingTemplateId.value = null;
@@ -3364,16 +3554,18 @@ const openTemplateModal = async (preselectPending = false) => {
 };
 
 const syncTemplateParentByCategory = (type, categoryKey) => {
-  const resolved = resolveCategoryParentKey(type, categoryKey, categoriesForType(type));
+  const resolved = resolveCategoryParentKey(type, categoryKey, categoriesForType(type), groupsForType(type));
   const groups = groupsForType(type);
   templateParentKey.value = groups.some((g) => g.key === resolved)
     ? resolved
     : (groups[0]?.key || (type === "INCOME" ? "cat_work_income" : "cat_food"));
 };
 
-const openCreateTemplateForm = () => {
+const openCreateTemplateForm = (defaultRecurring = false) => {
   editingTemplateId.value = null;
-  const preferred = expenseCategories.value.find((c) => c.key === "housing")
+  const isRecurring = defaultRecurring === true;
+  const preferredKey = isRecurring ? "housing" : "transport";
+  const preferred = expenseCategories.value.find((c) => c.key === preferredKey)
     || expenseCategories.value[0]
     || DEFAULT_EXPENSE_CATEGORIES[0];
   templateForm.value = {
@@ -3385,7 +3577,7 @@ const openCreateTemplateForm = () => {
     title: "",
     note: "",
     paymentMethod: "微信支付",
-    recurring: true,
+    recurring: isRecurring,
     dayOfMonth: "1",
   };
   syncTemplateParentByCategory("EXPENSE", preferred.key);
@@ -3562,6 +3754,7 @@ const openCustomCategoryModal = (presetParentKey = "", presetLevel = "CATEGORY")
     color: "#ff6b9d",
     bgColor: "#fff0f6",
   };
+  customIconGroupKey.value = "all";
   customCatModalVisible.value = true;
 };
 
@@ -3781,7 +3974,7 @@ onShow(async () => {
     selectedDate.value = "";
     filterCategoryKey.value = "";
   }
-  await Promise.all([loadCategories(), loadMonthData()]);
+  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent()]);
 });
 
 onShareAppMessage(() => ({
@@ -3792,6 +3985,7 @@ onShareAppMessage(() => ({
 onUnmounted(() => {
   recorder?.destroy();
   if (undoTimer) clearTimeout(undoTimer);
+  if (quickFeedbackTimer) clearTimeout(quickFeedbackTimer);
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
 });
 </script>
@@ -5585,25 +5779,59 @@ onUnmounted(() => {
 .form-row-hint { display: block; margin-top: 4rpx; font-size: 21rpx; color: #7a8da0; }
 
 /* 自定义分类图标 & 颜色选择 */
+.icon-group-tabs-scroll {
+  width: 100%;
+  margin-bottom: 14rpx;
+}
+.icon-group-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding-bottom: 4rpx;
+}
+.icon-group-tab {
+  flex-shrink: 0;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  color: #5a7c9a;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.icon-group-tab.active {
+  background: #fff0f6;
+  color: #d64580;
+  font-weight: 700;
+}
 .custom-icon-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10rpx;
   margin-bottom: 20rpx;
 }
 .custom-icon-cell {
-  width: 72rpx;
-  height: 72rpx;
+  padding: 12rpx 4rpx 10rpx;
   border-radius: 18rpx;
   background: #f4f7fb;
   border: 2rpx solid transparent;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6rpx;
 }
 .custom-icon-cell.active {
   background: #fff0f6;
   border-color: #ff6b9d;
+}
+.custom-icon-label {
+  font-size: 19rpx;
+  color: #6b849c;
+  line-height: 1.1;
+}
+.custom-icon-cell.active .custom-icon-label {
+  color: #d64580;
+  font-weight: 700;
 }
 .custom-color-row {
   display: flex;
@@ -5963,5 +6191,164 @@ onUnmounted(() => {
 .custom-level-badge.group {
   background: #fff0f6;
   color: #d64580;
+}
+
+/* 首页高频快捷「一点即记」胶囊条 */
+.quick-entry-strip {
+  margin-bottom: 18rpx;
+  padding: 16rpx 18rpx 14rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.07);
+}
+.quick-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.quick-entry-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.quick-entry-title {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: #334e68;
+}
+.quick-entry-sub {
+  font-size: 20rpx;
+  color: #7c95aa;
+}
+.quick-entry-manage {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #5a7c9a;
+}
+.quick-entry-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.quick-entry-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 2rpx 4rpx;
+}
+.quick-entry-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 16rpx 10rpx 10rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1.5rpx solid #f1dce6;
+  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.08);
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.quick-entry-chip:active {
+  transform: scale(0.96);
+  background: #fff4f8;
+}
+.quick-entry-chip.busy {
+  opacity: 0.55;
+}
+.quick-entry-chip.income {
+  border-color: #d3f2e3;
+}
+.quick-entry-icon {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.quick-entry-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.quick-entry-amt {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: #d64580;
+}
+.quick-entry-amt.income {
+  color: #16a34a;
+}
+.quick-entry-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 999rpx;
+  background: #fff1f6;
+  border: 1.5rpx dashed #ff9ec2;
+  color: #d64580;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+.quick-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+.quick-feedback-edit {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+.tag-quick-pill {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #eef6ff;
+  color: #2563eb;
+  font-weight: 600;
+}
+.tpl-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+}
+.tpl-mode-card {
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: #f5f8fc;
+  border: 2rpx solid #e4edf5;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.tpl-mode-card.active {
+  background: #fff1f6;
+  border-color: #ff6b9d;
+}
+.tpl-mode-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.tpl-mode-card.active .tpl-mode-title {
+  color: #d64580;
+}
+.tpl-mode-desc {
+  font-size: 20rpx;
+  color: #7c95aa;
+  line-height: 1.35;
+}
+.day-hint {
+  display: block;
+  margin-top: 8rpx;
+  line-height: 1.45;
 }
 </style>

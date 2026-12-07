@@ -732,7 +732,8 @@ class LedgerServiceTest {
         mvc.perform(get("/ledger/categories").param("bookId", String.valueOf(bookId)).header("Authorization", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.expenseGroups[0].key").value("cat_food"))
-                .andExpect(jsonPath("$.data.expenseGroups[0].name").value("餐饮"))
+                .andExpect(jsonPath("$.data.expenseGroups[0].name").value("餐饮美食"))
+                .andExpect(jsonPath("$.data.expenseGroups.length()").value(12))
                 .andExpect(jsonPath("$.data.expense[0].key").value("dining"))
                 .andExpect(jsonPath("$.data.expense[0].parentKey").value("cat_food"));
 
@@ -753,7 +754,7 @@ class LedgerServiceTest {
                                 """.formatted(bookId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.parentKey").value("cat_food"))
-                .andExpect(jsonPath("$.data.parentName").value("餐饮"))
+                .andExpect(jsonPath("$.data.parentName").value("餐饮美食"))
                 .andReturn().getResponse().getContentAsString();
         String customKey = json.readTree(customBody).path("data").path("key").asText();
 
@@ -775,7 +776,7 @@ class LedgerServiceTest {
                                 """.formatted(bookId, customKey)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].parentCategoryKey").value("cat_food"))
-                .andExpect(jsonPath("$.data[0].parentCategoryName").value("餐饮"));
+                .andExpect(jsonPath("$.data[0].parentCategoryName").value("餐饮美食"));
 
         // 4. 给一级大类「餐饮(cat_food)」设预算 350，应按整个餐饮大类汇总 400 并触发 EXCEEDED
         mvc.perform(put("/ledger/budgets")
@@ -790,7 +791,7 @@ class LedgerServiceTest {
                                 """.formatted(bookId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.categoryProgress[0].categoryKey").value("cat_food"))
-                .andExpect(jsonPath("$.data.categoryProgress[0].categoryName").value("餐饮"))
+                .andExpect(jsonPath("$.data.categoryProgress[0].categoryName").value("餐饮美食"))
                 .andExpect(jsonPath("$.data.categoryProgress[0].used").value(400.0))
                 .andExpect(jsonPath("$.data.categoryProgress[0].status").value("EXCEEDED"));
 
@@ -823,7 +824,7 @@ class LedgerServiceTest {
             mvc.perform(req)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupKey").value("cat_food"))
-                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupName").value("餐饮"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupName").value("餐饮美食"))
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].amount").value(400.0))
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].count").value(4))
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].percentage").value(80.0))

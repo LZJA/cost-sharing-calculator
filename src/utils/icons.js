@@ -47,84 +47,177 @@ const ICON_PATHS = {
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
 
-  // 支出分类
+  // 餐饮美食类图标
   dining: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
+  utensils: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
+  bowl: '<path d="M3 11h18a8.5 8.5 0 0 1-8.5 8.5h-1A8.5 8.5 0 0 1 3 11z"/><line x1="8" y1="20" x2="16" y2="20"/><path d="M9 6.5c0-1 .8-1.5.8-2.5"/><path d="M14 6.5c0-1 .8-1.5.8-2.5"/>',
   drink: '<path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
+  coffee: '<path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
+  cake: '<path d="M4 13h16v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6z"/><path d="M4 13a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3"/><line x1="12" y1="10" x2="12" y2="6.5"/><path d="M12 4.5c.8-.8 1.2-1.5 0-2.5-1.2 1-.8 1.7 0 2.5z"/><path d="M4 16c2 1 3-1 5 0s3-1 5 0 3-1 6 0"/>',
+  wine: '<path d="M8 22h8"/><path d="M12 15v7"/><path d="M7 2h10l-1 7a4 4 0 0 1-8 0L7 2z"/><line x1="7.5" y1="6.5" x2="16.5" y2="6.5"/>',
   fresh_produce: '<path d="M12 6.5C12 4 14 2.5 16.5 2.5c0 2.5-1.5 4-4.5 4z"/><path d="M12 6.5c-4.5 0-7.5 3.2-7.5 7.5 0 4 2.8 7.5 5.5 7.5 1 0 1.4-.5 2-.5s1 .5 2 .5c2.7 0 5.5-3.5 5.5-7.5 0-4.3-3-7.5-7.5-7.5z"/>',
+
+  // 交通出行类图标（地铁、公交、高铁、单车、加油、停车、打车、飞机）
+  subway: '<rect x="5" y="3" width="14" height="14" rx="3"/><line x1="5" y1="11" x2="19" y2="11"/><line x1="12" y1="3" x2="12" y2="11"/><circle cx="8.5" cy="14" r="1" fill="{color}" stroke="none"/><circle cx="15.5" cy="14" r="1" fill="{color}" stroke="none"/><line x1="7" y1="17" x2="5" y2="21"/><line x1="17" y1="17" x2="19" y2="21"/><line x1="6.5" y1="19.5" x2="17.5" y2="19.5"/>',
+  bus: '<rect x="4" y="4" width="16" height="13" rx="2.5"/><line x1="4" y1="10.5" x2="20" y2="10.5"/><line x1="7" y1="17" x2="7" y2="20"/><line x1="17" y1="17" x2="17" y2="20"/><circle cx="7.5" cy="14" r="1" fill="{color}" stroke="none"/><circle cx="16.5" cy="14" r="1" fill="{color}" stroke="none"/><line x1="2" y1="8" x2="4" y2="8"/><line x1="20" y1="8" x2="22" y2="8"/>',
+  train: '<rect x="6" y="2.5" width="12" height="14" rx="4"/><line x1="6" y1="10" x2="18" y2="10"/><circle cx="9.5" cy="13.5" r="1" fill="{color}" stroke="none"/><circle cx="14.5" cy="13.5" r="1" fill="{color}" stroke="none"/><line x1="8" y1="16.5" x2="5.5" y2="21.5"/><line x1="16" y1="16.5" x2="18.5" y2="21.5"/><line x1="9" y1="6.5" x2="15" y2="6.5"/>',
+  bike: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M5.5 17.5L10 9.5h5l3.5 8"/><path d="M10 9.5l2.5 8h6"/><line x1="14.5" y1="6.5" x2="17" y2="6.5"/><line x1="8.5" y1="6.5" x2="11.5" y2="6.5"/>',
+  fuel: '<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><line x1="2" y1="21" x2="17" y2="21"/><rect x="7" y="6.5" width="5" height="4" rx="0.8"/><path d="M15 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-7l-2.5-2.5"/>',
+  parking: '<rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M9.5 17V7.5h3.5a3 3 0 0 1 0 6H9.5"/>',
+  transport: '<path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M5 17v2"/><path d="M19 17v2"/><circle cx="7.5" cy="14.5" r="1" fill="{color}" stroke="none"/><circle cx="16.5" cy="14.5" r="1" fill="{color}" stroke="none"/><line x1="5.5" y1="12" x2="18.5" y2="12"/>',
+  travel: '<path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+
+  // 日用居家与缴费图标
   daily_goods: '<path d="M9 3h6"/><path d="M12 3v3"/><rect x="6.5" y="8" width="11" height="13" rx="2.5"/><path d="M10 6h4v2h-4z"/><line x1="9.5" y1="13" x2="14.5" y2="13"/>',
   grocery: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 1.9-1.5L21.5 7H6"/>',
-  transport: '<path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M5 17v2"/><path d="M19 17v2"/><circle cx="7.5" cy="14.5" r="1" fill="{color}" stroke="none"/><circle cx="16.5" cy="14.5" r="1" fill="{color}" stroke="none"/><line x1="5.5" y1="12" x2="18.5" y2="12"/>',
+  sofa: '<path d="M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M2 12a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5z"/><line x1="5" y1="19" x2="5" y2="21"/><line x1="19" y1="19" x2="19" y2="21"/>',
+  package: '<path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><polyline points="3.3 7 12 12 20.7 7"/><line x1="12" y1="22" x2="12" y2="12"/><line x1="7.5" y1="4.5" x2="16.5" y2="9.5"/>',
   housing: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>',
-  shopping: '<path d="M6 7h12l1 13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/>',
-  digital: '<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/><line x1="9" y1="16" x2="9" y2="20"/><line x1="15" y1="16" x2="15" y2="20"/>',
-  entertainment: '<rect x="2" y="7" width="20" height="11" rx="5"/><line x1="6.5" y1="12.5" x2="10.5" y2="12.5"/><line x1="8.5" y1="10.5" x2="8.5" y2="14.5"/><circle cx="15.5" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="17.5" cy="13.5" r="1" fill="{color}" stroke="none"/>',
+  home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>',
+  droplet: '<path d="M12 2.7l5.6 5.6a8 8 0 1 1-11.2 0L12 2.7z"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1.1" fill="{color}" stroke="none"/>',
   communication: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+
+  // 服饰美容与数码图标
+  shopping: '<path d="M6 7h12l1 13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/>',
+  "shopping-bag": '<path d="M6 7h12l1 13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/>',
+  shirt: '<path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+  beauty: '<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/><path d="M18.5 14l.9 2.5 2.6.9-2.6.9-.9 2.7-.9-2.7-2.6-.9 2.6-.9.9-2.5z"/><circle cx="6" cy="18" r="1.5"/>',
+  digital: '<rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/><line x1="9" y1="16" x2="9" y2="20"/><line x1="15" y1="16" x2="15" y2="20"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+
+  // 休闲娱乐、运动与旅行图标
+  entertainment: '<rect x="2" y="7" width="20" height="11" rx="5"/><line x1="6.5" y1="12.5" x2="10.5" y2="12.5"/><line x1="8.5" y1="10.5" x2="8.5" y2="14.5"/><circle cx="15.5" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="17.5" cy="13.5" r="1" fill="{color}" stroke="none"/>',
+  gamepad: '<rect x="2" y="7" width="20" height="11" rx="5"/><line x1="6.5" y1="12.5" x2="10.5" y2="12.5"/><line x1="8.5" y1="10.5" x2="8.5" y2="14.5"/><circle cx="15.5" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="17.5" cy="13.5" r="1" fill="{color}" stroke="none"/>',
+  film: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="2" y1="9" x2="7" y2="9"/><line x1="2" y1="15" x2="7" y2="15"/><line x1="17" y1="9" x2="22" y2="9"/><line x1="17" y1="15" x2="22" y2="15"/>',
+  dumbbell: '<path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>',
+  crown: '<path d="M2 18h20L20 7l-5 4-3-6-3 6-5-4-2 11z"/><line x1="3" y1="21" x2="21" y2="21"/>',
+  bed: '<path d="M2 18V7"/><path d="M2 14h20v4"/><path d="M22 14v-2a3 3 0 0 0-3-3H9v5"/><circle cx="5.5" cy="10.5" r="1.5"/>',
+  compass: '<circle cx="12" cy="12" r="9.5"/><polygon points="15.8 8.2 13.8 13.8 8.2 15.8 10.2 10.2 15.8 8.2"/>',
+
+  // 医疗、教育、社交、母婴宠物与金融图标
   medical: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><line x1="12" y1="8.5" x2="12" y2="14.5"/><line x1="9" y1="11.5" x2="15" y2="11.5"/>',
-  travel: '<path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
-  social: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+  "heart-pulse": '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><line x1="12" y1="8.5" x2="12" y2="14.5"/><line x1="9" y1="11.5" x2="15" y2="11.5"/>',
+  pill: '<path d="M10.5 20.5l10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>',
   education: '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2V4z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8V4z"/>',
+  "book-open": '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2V4z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8V4z"/>',
+  "graduation-cap": '<polygon points="12 3 2 8.5 12 14 22 8.5 12 3"/><path d="M6 10.8v5.2c0 1.8 2.7 3.5 6 3.5s6-1.7 6-3.5v-5.2"/><line x1="22" y1="8.5" x2="22" y2="15"/>',
+  "pen-tool": '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="1.5"/>',
+  social: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   pet: '<circle cx="6.5" cy="9.5" r="2"/><circle cx="17.5" cy="9.5" r="2"/><circle cx="10" cy="5.5" r="2"/><circle cx="14" cy="5.5" r="2"/><path d="M12 11c-3 0-5.5 2.2-5.5 5 0 1.8 1.4 3 3.2 3 1 0 1.8-.4 2.3-.4s1.3.4 2.3.4c1.8 0 3.2-1.2 3.2-3 0-2.8-2.5-5-5.5-5z"/>',
+  "paw-print": '<circle cx="6.5" cy="9.5" r="2"/><circle cx="17.5" cy="9.5" r="2"/><circle cx="10" cy="5.5" r="2"/><circle cx="14" cy="5.5" r="2"/><path d="M12 11c-3 0-5.5 2.2-5.5 5 0 1.8 1.4 3 3.2 3 1 0 1.8-.4 2.3-.4s1.3.4 2.3.4c1.8 0 3.2-1.2 3.2-3 0-2.8-2.5-5-5.5-5z"/>',
+  baby: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5c-1.2 0-2 .8-2 1.8s.8 1.7 2 1.7"/><circle cx="9.2" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="14.8" cy="11.5" r="1" fill="{color}" stroke="none"/><path d="M9.5 15.2a3.2 3.2 0 0 0 5 0"/>',
+  landmark: '<line x1="3" y1="21" x2="21" y2="21"/><line x1="6" y1="17" x2="6" y2="11"/><line x1="10" y1="17" x2="10" y2="11"/><line x1="14" y1="17" x2="14" y2="11"/><line x1="18" y1="17" x2="18" y2="11"/><polygon points="12 3 21 8 3 8 12 3"/><line x1="4" y1="17" x2="20" y2="17"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>',
+  percent: '<line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
   other_expense: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
 
-  // 收入分类
+  // 收入分类图标
   salary: '<rect x="2" y="7" width="20" height="14" rx="2.5"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="2" y1="13" x2="22" y2="13"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2.5"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="2" y1="13" x2="22" y2="13"/>',
   bonus: '<circle cx="12" cy="8.5" r="5.5"/><path d="M8.5 13.5L7 22l5-3 5 3-1.5-8.5"/>',
   reimburse: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
   side_income: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   investment: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   red_packet: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8l9 5 9-5"/><circle cx="12" cy="13" r="1.5"/>',
   other_income: '<circle cx="12" cy="12" r="9"/><path d="M9.5 8.5L12 12l2.5-3.5"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="16" x2="15" y2="16"/><line x1="12" y1="12" x2="12" y2="18"/>',
-
-  // 一级大类别名映射
-  utensils: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
-  home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/>',
-  "shopping-bag": '<path d="M6 7h12l1 13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/>',
-  gamepad: '<rect x="2" y="7" width="20" height="11" rx="5"/><line x1="6.5" y1="12.5" x2="10.5" y2="12.5"/><line x1="8.5" y1="10.5" x2="8.5" y2="14.5"/><circle cx="15.5" cy="11.5" r="1" fill="{color}" stroke="none"/><circle cx="17.5" cy="13.5" r="1" fill="{color}" stroke="none"/>',
-  "heart-pulse": '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><line x1="12" y1="8.5" x2="12" y2="14.5"/><line x1="9" y1="11.5" x2="15" y2="11.5"/>',
-  "book-open": '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2V4z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8V4z"/>',
-  "paw-print": '<circle cx="6.5" cy="9.5" r="2"/><circle cx="17.5" cy="9.5" r="2"/><circle cx="10" cy="5.5" r="2"/><circle cx="14" cy="5.5" r="2"/><path d="M12 11c-3 0-5.5 2.2-5.5 5 0 1.8 1.4 3 3.2 3 1 0 1.8-.4 2.3-.4s1.3.4 2.3.4c1.8 0 3.2-1.2 3.2-3 0-2.8-2.5-5-5.5-5z"/>',
-  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2.5"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="2" y1="13" x2="22" y2="13"/>',
 };
 
 const CATEGORY_THEME = {
-  // 一级大类视觉主题
-  cat_food: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
-  cat_life: { icon: "housing", color: "#0d9488", bg: "#e8faf7" },
-  cat_travel: { icon: "transport", color: "#2563eb", bg: "#edf4ff" },
-  cat_shopping: { icon: "shopping", color: "#db2777", bg: "#fdf0f7" },
-  cat_leisure: { icon: "entertainment", color: "#7c3aed", bg: "#f4f0ff" },
-  cat_medical: { icon: "medical", color: "#dc2626", bg: "#fef0f0" },
-  cat_education: { icon: "education", color: "#4f46e5", bg: "#f0f1ff" },
-  cat_pet: { icon: "pet", color: "#9333ea", bg: "#f8f0ff" },
+  // 一级大类视觉主题（支出 12 大类 + 收入 4 大类）
+  cat_food: { icon: "utensils", color: "#ea580c", bg: "#fff3eb" },
+  cat_travel: { icon: "subway", color: "#2563eb", bg: "#edf4ff" },
+  cat_life: { icon: "grocery", color: "#0d9488", bg: "#e8faf7" },
+  cat_housing: { icon: "home", color: "#0891b2", bg: "#eaf9fb" },
+  cat_shopping: { icon: "shopping-bag", color: "#db2777", bg: "#fdf0f7" },
+  cat_leisure: { icon: "gamepad", color: "#7c3aed", bg: "#f4f0ff" },
+  cat_medical: { icon: "heart-pulse", color: "#dc2626", bg: "#fef0f0" },
+  cat_education: { icon: "book-open", color: "#4f46e5", bg: "#f0f1ff" },
+  cat_social: { icon: "gift", color: "#e11d48", bg: "#fff0f4" },
+  cat_pet: { icon: "paw-print", color: "#9333ea", bg: "#f8f0ff" },
+  cat_finance: { icon: "landmark", color: "#0284c7", bg: "#ecf7fe" },
   cat_other_expense: { icon: "other_expense", color: "#64748b", bg: "#f2f5f9" },
+
   cat_work_income: { icon: "salary", color: "#059669", bg: "#ebfbf4" },
   cat_asset_income: { icon: "investment", color: "#0284c7", bg: "#ecf7fe" },
+  cat_social_income: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
   cat_other_income: { icon: "other_income", color: "#d97706", bg: "#fff9e8" },
 
-  // 二级细分类目视觉主题
+  // 二级细分类目视觉主题 — 餐饮美食
   dining: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
-  drink: { icon: "drink", color: "#d97706", bg: "#fef6e6" },
+  breakfast: { icon: "bowl", color: "#f97316", bg: "#fff5ec" },
+  drink: { icon: "coffee", color: "#d97706", bg: "#fef6e6" },
+  snack: { icon: "cake", color: "#ec4899", bg: "#fdf2f8" },
   fresh_produce: { icon: "fresh_produce", color: "#16a34a", bg: "#edf9f1" },
+
+  // 交通出行
+  subway: { icon: "subway", color: "#2563eb", bg: "#edf4ff" },
+  transport: { icon: "transport", color: "#1d4ed8", bg: "#eef4ff" },
+  bike_commute: { icon: "bike", color: "#0891b2", bg: "#eaf9fb" },
+  fuel_parking: { icon: "fuel", color: "#0369a1", bg: "#e8f5fe" },
+  train_flight: { icon: "train", color: "#4f46e5", bg: "#eef2ff" },
+
+  // 日用百货
   daily_goods: { icon: "daily_goods", color: "#0d9488", bg: "#e8faf7" },
+  supermarket: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
   grocery: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
-  transport: { icon: "transport", color: "#2563eb", bg: "#edf4ff" },
+  home_furnish: { icon: "sofa", color: "#0f766e", bg: "#eaf8f6" },
+  express_service: { icon: "package", color: "#d97706", bg: "#fef6e6" },
+
+  // 住房缴费
   housing: { icon: "housing", color: "#0891b2", bg: "#eaf9fb" },
-  shopping: { icon: "shopping", color: "#db2777", bg: "#fdf0f7" },
+  utilities: { icon: "zap", color: "#f59e0b", bg: "#fff8e6" },
+  communication: { icon: "wifi", color: "#0284c7", bg: "#ecf7fe" },
+
+  // 服饰美容
+  shopping: { icon: "shirt", color: "#db2777", bg: "#fdf0f7" },
+  beauty: { icon: "beauty", color: "#ec4899", bg: "#fff0f7" },
   digital: { icon: "digital", color: "#2563eb", bg: "#eef5ff" },
-  entertainment: { icon: "entertainment", color: "#7c3aed", bg: "#f4f0ff" },
-  communication: { icon: "communication", color: "#0284c7", bg: "#ecf7fe" },
-  medical: { icon: "medical", color: "#dc2626", bg: "#fef0f0" },
+
+  // 休闲运动
+  entertainment: { icon: "film", color: "#7c3aed", bg: "#f4f0ff" },
+  fitness: { icon: "dumbbell", color: "#16a34a", bg: "#edf9f1" },
+  game_recharge: { icon: "gamepad", color: "#6d28d9", bg: "#f3efff" },
+  subscription: { icon: "crown", color: "#d97706", bg: "#fef6e6" },
   travel: { icon: "travel", color: "#0ea5e9", bg: "#eef8ff" },
+
+  // 医疗健康
+  medical: { icon: "pill", color: "#dc2626", bg: "#fef0f0" },
+  checkup: { icon: "heart-pulse", color: "#ef4444", bg: "#fff1f2" },
+
+  // 文化教育
+  education: { icon: "graduation-cap", color: "#4f46e5", bg: "#f0f1ff" },
+  stationery: { icon: "pen-tool", color: "#6366f1", bg: "#eef2ff" },
+
+  // 人情社交
   social: { icon: "social", color: "#e11d48", bg: "#fff0f4" },
-  education: { icon: "education", color: "#4f46e5", bg: "#f0f1ff" },
+  red_packet_out: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
+  family_care: { icon: "heart", color: "#f43f5e", bg: "#fff1f4" },
+
+  // 母婴宠物
   pet: { icon: "pet", color: "#9333ea", bg: "#f8f0ff" },
+  baby: { icon: "baby", color: "#ec4899", bg: "#fdf2f8" },
+
+  // 金融保险
+  loan_repay: { icon: "landmark", color: "#0284c7", bg: "#ecf7fe" },
+  insurance: { icon: "shield", color: "#0d9488", bg: "#e8faf7" },
+  bank_fee: { icon: "percent", color: "#64748b", bg: "#f1f5f9" },
+
   other_expense: { icon: "other_expense", color: "#64748b", bg: "#f2f5f9" },
+
+  // 收入二级分类
   salary: { icon: "salary", color: "#059669", bg: "#ebfbf4" },
   bonus: { icon: "bonus", color: "#d97706", bg: "#fff9e8" },
-  reimburse: { icon: "reimburse", color: "#0891b2", bg: "#eaf9fb" },
   side_income: { icon: "side_income", color: "#7c3aed", bg: "#f5f1ff" },
+  reimburse: { icon: "reimburse", color: "#0891b2", bg: "#eaf9fb" },
   investment: { icon: "investment", color: "#16a34a", bg: "#eefaf2" },
+  interest: { icon: "landmark", color: "#0284c7", bg: "#ecf7fe" },
+  secondhand: { icon: "package", color: "#ea580c", bg: "#fff3eb" },
   red_packet: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
+  refund: { icon: "rotate-ccw", color: "#0d9488", bg: "#e8faf7" },
   other_income: { icon: "other_income", color: "#0d9488", bg: "#ecfbf8" },
 };
 
@@ -149,10 +242,105 @@ function encodeAsciiBase64(str) {
   return out;
 }
 
-export const CUSTOM_CATEGORY_ICON_OPTIONS = [
-  "tag", "heart", "car", "pet", "dining", "drink", "shopping",
-  "housing", "travel", "music", "gift", "medical", "education", "coins",
+export const CUSTOM_CATEGORY_ICON_GROUPS = [
+  {
+    key: "food",
+    label: "餐饮",
+    items: [
+      { name: "dining", label: "正餐" },
+      { name: "bowl", label: "早宵" },
+      { name: "drink", label: "奶茶" },
+      { name: "cake", label: "甜品" },
+      { name: "fresh_produce", label: "蔬果" },
+      { name: "wine", label: "酒水" },
+      { name: "flame", label: "火锅" },
+    ],
+  },
+  {
+    key: "travel",
+    label: "出行",
+    items: [
+      { name: "subway", label: "地铁" },
+      { name: "bus", label: "公交" },
+      { name: "car", label: "打车" },
+      { name: "bike", label: "单车" },
+      { name: "train", label: "高铁" },
+      { name: "travel", label: "飞机" },
+      { name: "fuel", label: "加油" },
+      { name: "parking", label: "停车" },
+    ],
+  },
+  {
+    key: "life",
+    label: "居家购物",
+    items: [
+      { name: "daily_goods", label: "日用" },
+      { name: "grocery", label: "超市" },
+      { name: "housing", label: "房租" },
+      { name: "droplet", label: "水费" },
+      { name: "zap", label: "电费" },
+      { name: "wifi", label: "宽带" },
+      { name: "sofa", label: "家居" },
+      { name: "package", label: "快递" },
+      { name: "shirt", label: "服饰" },
+      { name: "shopping", label: "购物" },
+      { name: "beauty", label: "美妆" },
+      { name: "digital", label: "数码" },
+      { name: "communication", label: "话费" },
+      { name: "wrench", label: "维修" },
+    ],
+  },
+  {
+    key: "leisure",
+    label: "娱乐社交",
+    items: [
+      { name: "film", label: "电影" },
+      { name: "entertainment", label: "游戏" },
+      { name: "music", label: "音乐" },
+      { name: "dumbbell", label: "健身" },
+      { name: "trophy", label: "运动" },
+      { name: "crown", label: "会员" },
+      { name: "bed", label: "酒店" },
+      { name: "camera", label: "摄影" },
+      { name: "compass", label: "出游" },
+      { name: "gift", label: "礼物" },
+      { name: "red_packet", label: "红包" },
+      { name: "heart", label: "家人" },
+    ],
+  },
+  {
+    key: "care",
+    label: "健康育学",
+    items: [
+      { name: "pill", label: "买药" },
+      { name: "medical", label: "体检" },
+      { name: "education", label: "阅读" },
+      { name: "graduation-cap", label: "课程" },
+      { name: "pen-tool", label: "文具" },
+      { name: "pet", label: "宠物" },
+      { name: "baby", label: "母婴" },
+    ],
+  },
+  {
+    key: "finance",
+    label: "金融通用",
+    items: [
+      { name: "landmark", label: "房贷" },
+      { name: "shield", label: "保险" },
+      { name: "percent", label: "税费" },
+      { name: "salary", label: "工资" },
+      { name: "bonus", label: "奖金" },
+      { name: "investment", label: "理财" },
+      { name: "reimburse", label: "报销" },
+      { name: "coins", label: "零钱" },
+      { name: "tag", label: "标签" },
+    ],
+  },
 ];
+
+export const CUSTOM_CATEGORY_ICON_OPTIONS = CUSTOM_CATEGORY_ICON_GROUPS.flatMap(
+  (group) => group.items.map((item) => item.name)
+);
 
 export const CUSTOM_CATEGORY_COLOR_OPTIONS = [
   { color: "#ff6b9d", bg: "#fff0f6" },

@@ -21,7 +21,13 @@ import {
   summarizeFeeAllocations,
   LEDGER_BOOK_ICONS,
 } from "../src/utils/ledger.js";
-import { getSvgIconDataUri, getCategoryVisual, getBookVisual } from "../src/utils/icons.js";
+import {
+  CUSTOM_CATEGORY_ICON_GROUPS,
+  CUSTOM_CATEGORY_ICON_OPTIONS,
+  getSvgIconDataUri,
+  getCategoryVisual,
+  getBookVisual,
+} from "../src/utils/icons.js";
 import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS } from "../src/utils/voiceRecorder.js";
 
 test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类主题映射", () => {
@@ -34,6 +40,17 @@ test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类�
   const dining = getCategoryVisual("dining");
   assert.equal(dining.icon, "dining");
   assert.match(dining.color, /^#[0-9a-f]{6}$/i);
+
+  // 校验新增的通用图标（地铁、公交、高铁、加油、停车、水电等）均能生成合法 SVG Data URI
+  assert.ok(CUSTOM_CATEGORY_ICON_OPTIONS.length >= 50, "自定义图标池应包含至少 50 个常用图标");
+  assert.ok(CUSTOM_CATEGORY_ICON_GROUPS.length >= 6);
+  for (const iconName of ["subway", "bus", "train", "bike", "fuel", "parking", "droplet", "zap", "beauty", "baby", "landmark", "shield"]) {
+    assert.ok(CUSTOM_CATEGORY_ICON_OPTIONS.includes(iconName), `缺少常用图标: ${iconName}`);
+    const uri = getSvgIconDataUri(iconName, "#2563eb");
+    assert.ok(uri.startsWith("data:image/svg+xml;base64,"));
+  }
+  assert.equal(getCategoryVisual("subway").icon, "subway");
+  assert.equal(getCategoryVisual("cat_travel").icon, "subway");
   const produce = getCategoryVisual("fresh_produce");
   assert.equal(produce.icon, "fresh_produce");
   const daily = getCategoryVisual("daily_goods");
@@ -573,13 +590,17 @@ test("二级分类树构建、自定义分类归属与大类统计聚合正确�
   assert.equal(resolveCategoryParentKey("EXPENSE", "daily_goods", customCats), "cat_life");
 
   const tree = buildCategoryTree("EXPENSE", customCats);
+  assert.equal(tree.length, 12);
   const foodGroup = tree.find((g) => g.key === "cat_food");
   assert.ok(foodGroup);
-  assert.equal(foodGroup.name, "餐饮");
+  assert.equal(foodGroup.name, "餐饮美食");
   assert.deepEqual(
     foodGroup.children.map((c) => c.key),
-    ["dining", "fresh_produce", "drink", "custom_night"],
+    ["dining", "breakfast", "drink", "snack", "fresh_produce", "custom_night"],
   );
+  assert.equal(resolveCategoryParentKey("EXPENSE", "subway", customCats), "cat_travel");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "utilities", customCats), "cat_housing");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "loan_repay", customCats), "cat_finance");
 
   const grouped = buildCategoryGroupStatsFallback(
     [
@@ -621,7 +642,7 @@ test("二级分类树构建、自定义分类归属与大类统计聚合正确�
     ["dining", "drink", "fresh_produce"],
   );
   assert.equal(legacyTree.find((g) => g.key === "cat_travel")?.children[0]?.key, "transport");
-  assert.equal(legacyTree.find((g) => g.key === "cat_life")?.children[0]?.key, "housing");
+  assert.equal(legacyTree.find((g) => g.key === "cat_housing")?.children[0]?.key, "housing");
 
   // 支持自定义一级大类（即使暂未建子类也要展示）及其下挂载自定义二级子类
   const groupsWithCustom = [

@@ -282,9 +282,9 @@ class AiFeaturesTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.entries[0].categoryKey").value("fresh_produce"))
-                .andExpect(jsonPath("$.data.entries[0].categoryName").value("瓜果蔬菜"))
+                .andExpect(jsonPath("$.data.entries[0].categoryName").value("买菜生鲜"))
                 .andExpect(jsonPath("$.data.entries[1].categoryKey").value("daily_goods"))
-                .andExpect(jsonPath("$.data.entries[1].categoryName").value("生活用品"))
+                .andExpect(jsonPath("$.data.entries[1].categoryName").value("日用消耗"))
                 .andExpect(jsonPath("$.data.entries[2].categoryKey").value("drink"))
                 .andExpect(jsonPath("$.data.entries[3].categoryKey").value("dining"));
     }
@@ -349,7 +349,7 @@ class AiFeaturesTest {
                 .andExpect(jsonPath("$.data.updates[0].before.amount").value(12.0))
                 .andExpect(jsonPath("$.data.updates[0].after.amount").value(15.0))
                 .andExpect(jsonPath("$.data.updates[0].after.categoryKey").value("travel"))
-                .andExpect(jsonPath("$.data.updates[0].after.categoryName").value("旅行出游"))
+                .andExpect(jsonPath("$.data.updates[0].after.categoryName").value("旅游酒店"))
                 .andExpect(jsonPath("$.data.updates[0].after.title").value("坐地铁"))
                 .andExpect(jsonPath("$.data.updates[0].changedFields.length()").value(3));
     }
