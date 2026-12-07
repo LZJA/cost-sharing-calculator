@@ -238,9 +238,9 @@
     <view
       v-if="showDatePickerModal"
       class="modal-overlay"
-      @tap="closeDatePicker"
     >
-      <view class="date-sheet" @tap.stop>
+      <view class="modal-backdrop" @tap="closeDatePicker"></view>
+      <view class="date-sheet">
         <view class="sheet-header">
           <view>
             <text class="modal-title">选择统计区间</text>
@@ -1089,13 +1089,19 @@ defineExpose({
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
   z-index: 1000;
   display: flex;
   align-items: flex-end;
   justify-content: center;
 }
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+}
 .date-sheet {
+  position: relative;
+  z-index: 1;
   width: 100%;
   background: #ffffff;
   border-radius: 32rpx 32rpx 0 0;

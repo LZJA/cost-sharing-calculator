@@ -3,24 +3,64 @@
     <!-- 头部 -->
     <CustomHeader :title="pageTitle" :showBack="true" :showGlass="true" />
 
-    <!-- 筛选区域 -->
-    <view class="filter-container">
-      <view class="filter-row">
-        <view class="filter-item" @tap="showDatePicker">
-          <AppIcon name="calendar" color="#5a7c9a" :size="28" />
-          <text class="filter-value">{{ dateRangeText }}</text>
+    <!-- 顶部筛选与统计控制区 -->
+    <view class="filter-panel">
+      <view class="preset-bar">
+        <scroll-view
+          class="preset-scroll"
+          scroll-x
+          scroll-with-animation
+          :scroll-left="presetScrollLeft"
+          :show-scrollbar="false"
+          @scroll="onPresetScroll"
+        >
+          <view class="preset-row">
+            <view
+              v-for="item in quickPresets"
+              :key="item.key"
+              :id="'preset-chip-' + item.key"
+              class="preset-chip"
+              :class="{ active: activePreset === item.key }"
+              @tap="applyQuickPreset(item.key)"
+            >
+              <text>{{ item.label }}</text>
+            </view>
+            <view
+              id="preset-chip-custom"
+              class="preset-chip custom-chip"
+              :class="{ active: activePreset === 'custom' }"
+              @tap="openDatePicker"
+            >
+              <AppIcon
+                name="calendar"
+                :color="activePreset === 'custom' ? '#ffffff' : '#5a7c9a'"
+                :size="22"
+              />
+              <text>{{ activePreset === "custom" ? shortCustomRangeText : "自定义" }}</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="stats-pill" @tap="navigateToStatistics">
+          <AppIcon name="chart-bar" color="#ffffff" :size="24" />
+          <text class="stats-pill-text">统计</text>
         </view>
-        <view class="filter-btn statistics-btn" @tap="navigateToStatistics">
-          <AppIcon name="chart-bar" color="#5a7c9a" :size="26" />
-          <text class="btn-text">统计</text>
+      </view>
+
+      <!-- 当前筛选范围 + 实时汇总条 -->
+      <view class="summary-strip">
+        <view class="summary-range" @tap="openDatePicker">
+          <AppIcon name="calendar" color="#5a7c9a" :size="24" />
+          <text class="summary-range-text">{{ dateRangeText }}</text>
+          <text class="summary-caret">▾</text>
         </view>
-        <view class="filter-action" @tap="resetFilter">
-          <uni-icons
-            custom-prefix="iconfont"
-            type="icon-shuaxin1"
-            color="#5a7c9a"
-            size="18"
-          ></uni-icons>
+        <view class="summary-metrics">
+          <text class="summary-count">共 {{ totalElements }} 笔</text>
+          <text v-if="billList.length" class="summary-dot">·</text>
+          <text v-if="billList.length" class="summary-sum">
+            {{ billList.length < totalElements ? "已载 " : "合计 " }}¥{{ formatMoney(loadedTotalAmount) }}
+          </text>
+          <text v-if="activePreset !== 'all'" class="summary-reset" @tap="resetFilter">重置</text>
         </view>
       </view>
     </view>
@@ -30,176 +70,309 @@
       class="bill-list"
       scroll-y
       @scrolltolower="loadMore"
-      :lower-threshold="50"
+      :lower-threshold="60"
     >
-      <uni-swipe-action>
-        <uni-swipe-action-item
-          v-for="bill in billList"
-          :key="bill.id"
-          :right-options="bill.canDelete ? swipeOptions : []"
-          @click="handleSwipeClick($event, bill)"
-        >
-          <view class="bill-item" @tap="viewBillDetail(bill)">
-            <view class="bill-header">
-              <text class="bill-date">{{
-                formatDate(bill.year, bill.month)
-              }}</text>
-              <text class="bill-total"
-                >¥{{ formatMoney(bill.totalAmount) }}</text
-              >
-            </view>
-            <view class="bill-details">
-              <view v-for="fee in getBillFees(bill)" :key="fee.key" class="detail-item">
-                <text class="detail-icon">{{ fee.emoji || '💰' }}</text>
-                <text class="detail-label">{{ fee.name }}</text>
-                <text class="detail-value">¥{{ formatMoney(fee.amount) }}</text>
+      <view class="bill-list-inner">
+        <uni-swipe-action>
+          <uni-swipe-action-item
+            v-for="bill in billList"
+            :key="bill.id"
+            :right-options="bill.canDelete ? swipeOptions : []"
+            @click="handleSwipeClick($event, bill)"
+          >
+            <view class="bill-card" @tap="viewBillDetail(bill)">
+              <view class="bill-header">
+                <view class="bill-title-wrap">
+                  <text class="bill-date">{{ formatDate(bill.year, bill.month) }}</text>
+                  <text v-if="bill.ruleName" class="bill-rule-tag">{{ bill.ruleName }}</text>
+                </view>
+                <view class="bill-total-wrap">
+                  <text class="bill-total">¥{{ formatMoney(bill.totalAmount) }}</text>
+                  <text class="bill-detail-arrow">详情 ›</text>
+                </view>
+              </view>
+
+              <view class="bill-details">
+                <view v-for="fee in getBillFees(bill)" :key="fee.key" class="detail-item">
+                  <view class="detail-left">
+                    <view class="detail-icon-badge">
+                      <text class="detail-icon">{{ fee.emoji || "💰" }}</text>
+                    </view>
+                    <text class="detail-label">{{ fee.name }}</text>
+                  </view>
+                  <text class="detail-value">¥{{ formatMoney(fee.amount) }}</text>
+                </view>
+              </view>
+
+              <view v-if="billShares(bill).length" class="bill-shares-strip">
+                <view
+                  v-for="(share, sIdx) in billShares(bill)"
+                  :key="share.key || share.name || sIdx"
+                  class="share-mini-pill"
+                >
+                  <text class="share-mini-name">{{ share.name }}</text>
+                  <text class="share-mini-amt">¥{{ formatMoney(share.amount) }}</text>
+                </view>
               </view>
             </view>
-          </view>
-        </uni-swipe-action-item>
-      </uni-swipe-action>
+          </uni-swipe-action-item>
+        </uni-swipe-action>
 
-      <!-- 加载提示 -->
-      <view v-if="loading" class="loading-tip">
-        <text>加载中...</text>
-      </view>
-
-      <!-- 空状态 -->
-      <view v-if="!loading && billList.length === 0" class="empty-state">
-        <view class="empty-icon-circle">
-          <AppIcon name="file-text" color="#ff6b9d" :size="56" />
+        <!-- 加载提示 -->
+        <view v-if="loading" class="loading-tip">
+          <text>正在加载账单…</text>
         </view>
-        <text class="empty-text">{{ loadError || "暂无账单数据" }}</text>
-      </view>
 
-      <!-- 没有更多数据 -->
-      <view v-if="!loading && billList.length > 0 && !hasMore" class="no-more">
-        <text>没有更多数据了</text>
+        <!-- 空状态 -->
+        <view v-if="!loading && billList.length === 0" class="empty-state">
+          <view class="empty-icon-circle">
+            <AppIcon name="file-text" color="#ff6b9d" :size="52" />
+          </view>
+          <text class="empty-title">{{ loadError || "该时间范围内暂无账单" }}</text>
+          <text v-if="!loadError && activePreset !== 'all'" class="empty-sub">可以切换其他时间范围或查看全部历史账单</text>
+          <view v-if="!loadError && activePreset !== 'all'" class="empty-action-btn" @tap="resetFilter">
+            查看全部账单
+          </view>
+        </view>
+
+        <!-- 没有更多数据 -->
+        <view v-if="!loading && billList.length > 0 && !hasMore" class="no-more">
+          <text>已展示全部 {{ totalElements }} 笔账单 · 左滑或点卡片可查看与管理</text>
+        </view>
       </view>
     </scroll-view>
 
-    <!-- 日期选择弹窗 -->
-    <view
-      v-if="showDatePickerModal"
-      class="modal-overlay"
-      @tap="closeDatePicker"
-    >
-      <view class="modal-content" @tap.stop>
-        <view class="modal-header">
-          <text class="modal-title">选择日期区间</text>
-          <view class="modal-close" @tap="closeDatePicker">
-            <text>✕</text>
+    <!-- 自定义日期区间底部抽屉 -->
+    <view v-if="showDatePickerModal" class="sheet-mask">
+      <view class="sheet-backdrop" @tap="closeDatePicker"></view>
+      <view class="sheet-panel">
+        <view class="sheet-header">
+          <view>
+            <text class="sheet-title">自定义日期区间</text>
+            <text class="sheet-sub">支持按年份快选，或精确指定起止月份</text>
           </view>
+          <view class="sheet-close" @tap="closeDatePicker">✕</view>
         </view>
-        <view class="modal-body">
-          <view class="date-picker-box">
-            <view class="date-picker-group">
-              <text class="date-label">开始日期</text>
-              <view class="date-row">
-                <picker
-                  mode="selector"
-                  :range="yearOptions"
-                  :value="startYearIndex"
-                  @change="onStartYearChange"
-                >
-                  <view class="picker-btn">{{
-                    filterParams.startYear || "年份"
-                  }}</view>
-                </picker>
-                <text class="separator">-</text>
-                <picker
-                  mode="selector"
-                  :range="monthOptions"
-                  :value="startMonthIndex"
-                  @change="onStartMonthChange"
-                >
-                  <view class="picker-btn">{{
-                    filterParams.startMonth || "月份"
-                  }}</view>
-                </picker>
-              </view>
-            </view>
 
-            <view class="date-picker-group">
-              <text class="date-label">结束日期</text>
-              <view class="date-row">
-                <picker
-                  mode="selector"
-                  :range="yearOptions"
-                  :value="endYearIndex"
-                  @change="onEndYearChange"
-                >
-                  <view class="picker-btn">{{
-                    filterParams.endYear || "年份"
-                  }}</view>
-                </picker>
-                <text class="separator">-</text>
-                <picker
-                  mode="selector"
-                  :range="monthOptions"
-                  :value="endMonthIndex"
-                  @change="onEndMonthChange"
-                >
-                  <view class="picker-btn">{{
-                    filterParams.endMonth || "月份"
-                  }}</view>
-                </picker>
-              </view>
+        <view class="sheet-body">
+          <text class="sheet-section-label">按年份快速选择</text>
+          <view class="year-chip-row">
+            <view
+              v-for="y in quickYearOptions"
+              :key="y"
+              class="year-chip"
+              :class="{ active: isDraftFullYear(y) }"
+              @tap="selectDraftYear(y)"
+            >
+              {{ y }}全年
             </view>
           </view>
 
-          <view class="quick-select">
-            <text class="quick-label">快速选择：</text>
-            <view class="quick-options">
-              <view class="quick-btn" @tap="setLast3Months">最近3个月</view>
-              <view class="quick-btn" @tap="setLast6Months">最近6个月</view>
-              <view class="quick-btn" @tap="setLast12Months">最近12个月</view>
-            </view>
+          <text class="sheet-section-label">精确起止月份</text>
+          <view class="range-cards">
+            <picker
+              mode="date"
+              fields="month"
+              :value="draftStartMonthStr"
+              @change="onDraftStartChange"
+            >
+              <view class="range-card">
+                <text class="range-card-label">开始月份</text>
+                <view class="range-card-val-row">
+                  <text class="range-card-val">{{ draftStartLabel }}</text>
+                  <text class="range-card-caret">▾</text>
+                </view>
+              </view>
+            </picker>
+
+            <text class="range-sep">至</text>
+
+            <picker
+              mode="date"
+              fields="month"
+              :value="draftEndMonthStr"
+              @change="onDraftEndChange"
+            >
+              <view class="range-card">
+                <text class="range-card-label">结束月份</text>
+                <view class="range-card-val-row">
+                  <text class="range-card-val">{{ draftEndLabel }}</text>
+                  <text class="range-card-caret">▾</text>
+                </view>
+              </view>
+            </picker>
           </view>
+
+          <text v-if="draftRangeInvalid" class="range-error-tip">
+            开始月份不能晚于结束月份，请重新调整
+          </text>
         </view>
-        <view class="modal-footer">
-          <button class="btn btn-secondary" @tap="closeDatePicker">取消</button>
-          <button class="btn btn-primary" @tap="applyFilter">确定</button>
+
+        <view class="sheet-footer">
+          <button class="sheet-btn secondary" @tap="clearDateRangeAndApply">查看全部</button>
+          <button
+            class="sheet-btn primary"
+            :disabled="draftRangeInvalid"
+            @tap="applyDraftFilter"
+          >应用筛选</button>
         </view>
       </view>
     </view>
+
+    <!-- 账单详情底部抽屉 -->
+    <view v-if="detailBill" class="sheet-mask">
+      <view class="sheet-backdrop" @tap="closeDetailModal"></view>
+      <view class="sheet-panel detail-sheet">
+        <view class="sheet-header">
+          <view>
+            <view class="detail-head-row">
+              <text class="sheet-title">{{ formatDate(detailBill.year, detailBill.month) }} 账单详情</text>
+              <text v-if="detailBill.ruleName" class="bill-rule-tag">{{ detailBill.ruleName }}</text>
+            </view>
+            <text class="sheet-sub">
+              总费用 ¥{{ formatMoney(detailBill.totalAmount) }}
+              {{ detailBill.totalDays ? ` · 本月${detailBill.totalDays}天 / 居住${detailBill.ownerDays || 0}天` : "" }}
+            </text>
+          </view>
+          <view class="sheet-close" @tap="closeDetailModal">✕</view>
+        </view>
+
+        <scroll-view class="detail-scroll" scroll-y>
+          <view class="detail-scroll-inner">
+            <text class="sheet-section-label">费用明细</text>
+            <view class="detail-box">
+              <view v-for="fee in getBillFees(detailBill)" :key="fee.key" class="detail-modal-row">
+                <view class="detail-left">
+                  <text class="detail-icon">{{ fee.emoji || "💰" }}</text>
+                  <text class="detail-label">{{ fee.name }}</text>
+                </view>
+                <text class="detail-value">¥{{ formatMoney(fee.amount) }}</text>
+              </view>
+            </view>
+
+            <text v-if="billShares(detailBill).length" class="sheet-section-label">成员分摊明细</text>
+            <view v-if="billShares(detailBill).length" class="detail-box">
+              <view
+                v-for="(share, idx) in billShares(detailBill)"
+                :key="share.key || share.name || idx"
+                class="detail-share-row"
+              >
+                <view class="detail-share-left">
+                  <view class="detail-share-avatar">
+                    <text v-if="share.emoji">{{ share.emoji }}</text>
+                    <text v-else>{{ share.name ? [...share.name][0] : "友" }}</text>
+                  </view>
+                  <view>
+                    <text class="detail-share-name">{{ share.name }}</text>
+                    <text class="detail-share-pct">占总费用 {{ sharePercent(detailBill, share.amount) }}%</text>
+                  </view>
+                </view>
+                <text class="detail-share-amt">¥{{ formatMoney(share.amount) }}</text>
+              </view>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="sheet-footer">
+          <button
+            v-if="detailBill.canDelete"
+            class="sheet-btn danger"
+            @tap="confirmDeleteBill(detailBill)"
+          >删除账单</button>
+          <button class="sheet-btn primary" @tap="openDetailPoster">生成分享海报</button>
+        </view>
+      </view>
+    </view>
+
+    <SharePoster ref="sharePosterRef" :data="posterData" />
   </view>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, nextTick, getCurrentInstance } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import { getBillFees } from "@/utils/formula.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-// 滑动操作选项
+import SharePoster from "@/components/SharePoster/SharePoster.vue";
+
 const swipeOptions = ref([
   {
     text: "删除",
     style: {
       backgroundColor: "#ff6b9d",
       color: "#fff",
-      fontSize: "28rpx",
+      fontSize: "26rpx",
       padding: "0 30rpx",
     },
   },
 ]);
 
-// 页面参数
+const quickPresets = [
+  { key: "all", label: "全部" },
+  { key: "thisYear", label: "今年" },
+  { key: "last3", label: "近3月" },
+  { key: "last6", label: "近6月" },
+  { key: "last12", label: "近1年" },
+];
+
 const calculatorId = ref("");
 const loadError = ref("");
 const pageTitle = ref("账单列表");
 
-// 账单列表数据
 const billList = ref([]);
 const currentPage = ref(0);
-const pageSize = ref(5);
+const pageSize = ref(12);
 const totalPages = ref(0);
+const totalElements = ref(0);
 const loading = ref(false);
 const hasMore = ref(true);
 
-// 筛选参数
+const pageInstance = getCurrentInstance();
+
+const activePreset = ref("last12");
+const presetScrollLeft = ref(0);
+let actualPresetScrollLeft = 0;
+
+const onPresetScroll = (e) => {
+  actualPresetScrollLeft = e?.detail?.scrollLeft || 0;
+};
+
+const scrollPresetToCenter = (key) => {
+  if (!key) return;
+  nextTick(() => {
+    try {
+      const query = uni.createSelectorQuery().in(pageInstance?.proxy);
+      query.select(".preset-scroll").boundingClientRect();
+      query.select(".preset-scroll").scrollOffset();
+      query.select(`#preset-chip-${key}`).boundingClientRect();
+      query.exec((res) => {
+        const scrollRect = res?.[0];
+        const scrollOffset = res?.[1];
+        const itemRect = res?.[2];
+        if (!scrollRect || !itemRect) return;
+        const currentLeft = scrollOffset?.scrollLeft ?? actualPresetScrollLeft;
+        const itemCenter = currentLeft + (itemRect.left - scrollRect.left) + itemRect.width / 2;
+        const rawTarget = Math.max(0, Math.round(itemCenter - scrollRect.width / 2));
+        const maxScroll =
+          scrollOffset?.scrollWidth && scrollRect.width
+            ? Math.max(0, Math.round(scrollOffset.scrollWidth - scrollRect.width))
+            : null;
+        const targetLeft = maxScroll !== null ? Math.min(rawTarget, maxScroll) : rawTarget;
+        if (targetLeft === presetScrollLeft.value) {
+          presetScrollLeft.value = Math.max(0, Math.round(currentLeft));
+          nextTick(() => {
+            presetScrollLeft.value = targetLeft;
+          });
+        } else {
+          presetScrollLeft.value = targetLeft;
+        }
+      });
+    } catch (_) {}
+  });
+};
+
 const filterParams = ref({
   startYear: null,
   startMonth: null,
@@ -207,234 +380,277 @@ const filterParams = ref({
   endMonth: null,
 });
 
-// 日期选择器
+// 自定义日期抽屉草稿（取消时不污染已生效筛选）
 const showDatePickerModal = ref(false);
-const yearOptions = ref([]);
-const monthOptions = ref([
-  "1月",
-  "2月",
-  "3月",
-  "4月",
-  "5月",
-  "6月",
-  "7月",
-  "8月",
-  "9月",
-  "10月",
-  "11月",
-  "12月",
-]);
-const startYearIndex = ref(-1);
-const startMonthIndex = ref(-1);
-const endYearIndex = ref(-1);
-const endMonthIndex = ref(-1);
-
-// 日期区间文本显示
-const dateRangeText = computed(() => {
-  if (
-    filterParams.value.startYear &&
-    filterParams.value.startMonth &&
-    filterParams.value.endYear &&
-    filterParams.value.endMonth
-  ) {
-    return `${filterParams.value.startYear}.${filterParams.value.startMonth} - ${filterParams.value.endYear}.${filterParams.value.endMonth}`;
-  }
-  return "选择日期区间";
+const draftFilter = ref({
+  startYear: new Date().getFullYear(),
+  startMonth: 1,
+  endYear: new Date().getFullYear(),
+  endMonth: new Date().getMonth() + 1,
 });
 
-// 初始化年份选项（最近10年）
-const initYearOptions = () => {
-  const currentYear = new Date().getFullYear();
-  const years = [];
-  for (let i = 0; i < 10; i++) {
-    years.push(`${currentYear - i}年`);
-  }
-  yearOptions.value = years;
-};
+// 账单详情与海报
+const detailBill = ref(null);
+const sharePosterRef = ref(null);
+const posterTargetBill = ref(null);
 
-// 格式化日期显示
-const formatDate = (year, month) => {
-  return `${year}年${month}月`;
-};
+const currentYear = new Date().getFullYear();
+const quickYearOptions = computed(() => [currentYear, currentYear - 1, currentYear - 2]);
 
-// 格式化金额
+const pad2 = (n) => String(n).padStart(2, "0");
+
+const formatDate = (year, month) => `${year}年${month}月`;
 const formatMoney = (amount) => {
-  if (!amount) return "0.00";
-  return Number(amount).toFixed(2);
+  const num = Number(amount || 0);
+  return Number.isFinite(num) ? num.toFixed(2) : "0.00";
 };
 
-// 显示日期选择器
-const showDatePicker = () => {
+const billShares = (bill) => {
+  if (!bill) return [];
+  if (Array.isArray(bill.shares)) return bill.shares;
+  return [];
+};
+
+const sharePercent = (bill, amount) => {
+  const total = Number(bill?.totalAmount || 0);
+  if (!total) return "0.0";
+  return ((Number(amount || 0) / total) * 100).toFixed(1);
+};
+
+const loadedTotalAmount = computed(() =>
+  billList.value.reduce((sum, b) => sum + Number(b?.totalAmount || 0), 0)
+);
+
+const dateRangeText = computed(() => {
+  const { startYear, startMonth, endYear, endMonth } = filterParams.value;
+  if (startYear && startMonth && endYear && endMonth) {
+    if (startYear === endYear && startMonth === 1 && endMonth === 12) {
+      return `${startYear}年全年`;
+    }
+    return `${startYear}年${startMonth}月 - ${endYear}年${endMonth}月`;
+  }
+  return "全部历史账单";
+});
+
+const shortCustomRangeText = computed(() => {
+  const { startYear, startMonth, endYear, endMonth } = filterParams.value;
+  if (startYear && startMonth && endYear && endMonth) {
+    if (startYear === endYear) return `${startYear}.${startMonth}-${endMonth}`;
+    return `${String(startYear).slice(2)}.${startMonth}-${String(endYear).slice(2)}.${endMonth}`;
+  }
+  return "自定义";
+});
+
+const draftStartMonthStr = computed(
+  () => `${draftFilter.value.startYear}-${pad2(draftFilter.value.startMonth)}`
+);
+const draftEndMonthStr = computed(
+  () => `${draftFilter.value.endYear}-${pad2(draftFilter.value.endMonth)}`
+);
+const draftStartLabel = computed(
+  () => `${draftFilter.value.startYear}年${draftFilter.value.startMonth}月`
+);
+const draftEndLabel = computed(
+  () => `${draftFilter.value.endYear}年${draftFilter.value.endMonth}月`
+);
+
+const draftRangeInvalid = computed(() => {
+  const s = draftFilter.value.startYear * 100 + draftFilter.value.startMonth;
+  const e = draftFilter.value.endYear * 100 + draftFilter.value.endMonth;
+  return s > e;
+});
+
+const isDraftFullYear = (y) =>
+  draftFilter.value.startYear === y &&
+  draftFilter.value.startMonth === 1 &&
+  draftFilter.value.endYear === y &&
+  draftFilter.value.endMonth === 12;
+
+const posterData = computed(() => {
+  const bill = posterTargetBill.value;
+  if (!bill) {
+    return { month: "", fees: [], shares: [], totalAmount: "0.00" };
+  }
+  return {
+    month: bill.month,
+    fees: getBillFees(bill),
+    shares: billShares(bill).map((share) => ({
+      ...share,
+      amount: formatMoney(share.amount),
+    })),
+    totalAmount: formatMoney(bill.totalAmount),
+  };
+});
+
+const buildRangeForPreset = (presetKey) => {
+  const now = new Date();
+  const ey = now.getFullYear();
+  const em = now.getMonth() + 1;
+  if (presetKey === "all") {
+    return { startYear: null, startMonth: null, endYear: null, endMonth: null };
+  }
+  if (presetKey === "thisYear") {
+    return { startYear: ey, startMonth: 1, endYear: ey, endMonth: 12 };
+  }
+  const offsetMonths = presetKey === "last3" ? 2 : presetKey === "last6" ? 5 : 11;
+  const start = new Date(ey, now.getMonth() - offsetMonths, 1);
+  return {
+    startYear: start.getFullYear(),
+    startMonth: start.getMonth() + 1,
+    endYear: ey,
+    endMonth: em,
+  };
+};
+
+const reloadFromFirstPage = () => {
+  currentPage.value = 0;
+  billList.value = [];
+  totalElements.value = 0;
+  hasMore.value = true;
+  loadBills();
+};
+
+const applyQuickPreset = (presetKey) => {
+  scrollPresetToCenter(presetKey);
+  if (activePreset.value === presetKey && !loading.value) return;
+  activePreset.value = presetKey;
+  filterParams.value = buildRangeForPreset(presetKey);
+  reloadFromFirstPage();
+};
+
+const openDatePicker = () => {
+  scrollPresetToCenter("custom");
+  const now = new Date();
+  const cur = filterParams.value;
+  draftFilter.value = {
+    startYear: cur.startYear || now.getFullYear(),
+    startMonth: cur.startMonth || 1,
+    endYear: cur.endYear || now.getFullYear(),
+    endMonth: cur.endMonth || now.getMonth() + 1,
+  };
   showDatePickerModal.value = true;
 };
 
-// 关闭日期选择器
 const closeDatePicker = () => {
   showDatePickerModal.value = false;
 };
 
-// 开始年份变更
-const onStartYearChange = (e) => {
-  startYearIndex.value = e.detail.value;
-  filterParams.value.startYear = parseInt(yearOptions.value[e.detail.value]);
-};
-
-// 开始月份变更
-const onStartMonthChange = (e) => {
-  startMonthIndex.value = e.detail.value;
-  filterParams.value.startMonth = Number(e.detail.value) + 1;
-};
-
-// 结束年份变更
-const onEndYearChange = (e) => {
-  endYearIndex.value = e.detail.value;
-  filterParams.value.endYear = parseInt(yearOptions.value[e.detail.value]);
-};
-
-// 结束月份变更
-const onEndMonthChange = (e) => {
-  endMonthIndex.value = e.detail.value;
-  filterParams.value.endMonth = Number(e.detail.value) + 1;
-};
-
-// 设置最近3个月
-const setLast3Months = () => {
-  const now = new Date();
-  const endYear = now.getFullYear();
-  const endMonth = now.getMonth() + 1;
-
-  const startDate = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-  const startYear = startDate.getFullYear();
-  const startMonth = startDate.getMonth() + 1;
-
-  filterParams.value = { startYear, startMonth, endYear, endMonth };
-  updatePickerIndices();
-};
-
-// 设置最近6个月
-const setLast6Months = () => {
-  const now = new Date();
-  const endYear = now.getFullYear();
-  const endMonth = now.getMonth() + 1;
-
-  const startDate = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-  const startYear = startDate.getFullYear();
-  const startMonth = startDate.getMonth() + 1;
-
-  filterParams.value = { startYear, startMonth, endYear, endMonth };
-  updatePickerIndices();
-};
-
-// 设置最近12个月
-const setLast12Months = () => {
-  const now = new Date();
-  const endYear = now.getFullYear();
-  const endMonth = now.getMonth() + 1;
-
-  const startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-  const startYear = startDate.getFullYear();
-  const startMonth = startDate.getMonth() + 1;
-
-  filterParams.value = { startYear, startMonth, endYear, endMonth };
-  updatePickerIndices();
-};
-
-// 更新选择器索引
-const updatePickerIndices = () => {
-  const currentYear = new Date().getFullYear();
-  if (filterParams.value.startYear) {
-    startYearIndex.value = currentYear - filterParams.value.startYear;
-  }
-  if (filterParams.value.startMonth) {
-    startMonthIndex.value = filterParams.value.startMonth - 1;
-  }
-  if (filterParams.value.endYear) {
-    endYearIndex.value = currentYear - filterParams.value.endYear;
-  }
-  if (filterParams.value.endMonth) {
-    endMonthIndex.value = filterParams.value.endMonth - 1;
-  }
-};
-
-// 应用筛选
-const applyFilter = () => {
-  closeDatePicker();
-  // 重置列表
-  currentPage.value = 0;
-  billList.value = [];
-  hasMore.value = true;
-  // 重新加载数据
-  loadBills();
-};
-
-// 重置筛选
-const resetFilter = () => {
-  filterParams.value = {
-    startYear: null,
-    startMonth: null,
-    endYear: null,
-    endMonth: null,
+const selectDraftYear = (y) => {
+  draftFilter.value = {
+    startYear: y,
+    startMonth: 1,
+    endYear: y,
+    endMonth: 12,
   };
-  startYearIndex.value = -1;
-  startMonthIndex.value = -1;
-  endYearIndex.value = -1;
-  endMonthIndex.value = -1;
-  // 重置列表
-  currentPage.value = 0;
-  billList.value = [];
-  hasMore.value = true;
-  // 重新加载数据
-  loadBills();
 };
 
-// 导航到统计分析页面
+const parseMonthValue = (val) => {
+  const parts = String(val || "").split("-").map(Number);
+  if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+    return { year: parts[0], month: parts[1] };
+  }
+  return null;
+};
+
+const onDraftStartChange = (e) => {
+  const parsed = parseMonthValue(e?.detail?.value);
+  if (!parsed) return;
+  draftFilter.value = {
+    ...draftFilter.value,
+    startYear: parsed.year,
+    startMonth: parsed.month,
+  };
+};
+
+const onDraftEndChange = (e) => {
+  const parsed = parseMonthValue(e?.detail?.value);
+  if (!parsed) return;
+  draftFilter.value = {
+    ...draftFilter.value,
+    endYear: parsed.year,
+    endMonth: parsed.month,
+  };
+};
+
+const applyDraftFilter = () => {
+  if (draftRangeInvalid.value) {
+    uni.showToast({ title: "开始月份不能晚于结束月份", icon: "none" });
+    return;
+  }
+  filterParams.value = { ...draftFilter.value };
+  activePreset.value =
+    draftFilter.value.startYear === currentYear &&
+    draftFilter.value.startMonth === 1 &&
+    draftFilter.value.endYear === currentYear &&
+    draftFilter.value.endMonth === 12
+      ? "thisYear"
+      : "custom";
+  closeDatePicker();
+  scrollPresetToCenter(activePreset.value);
+  reloadFromFirstPage();
+};
+
+const clearDateRangeAndApply = () => {
+  closeDatePicker();
+  resetFilter();
+};
+
+const resetFilter = () => {
+  activePreset.value = "all";
+  filterParams.value = buildRangeForPreset("all");
+  scrollPresetToCenter("all");
+  reloadFromFirstPage();
+};
+
 const navigateToStatistics = () => {
   uni.navigateTo({
     url: `/subpackages/statistics/index?calculatorId=${calculatorId.value}`,
     fail: (err) => {
       console.error("导航失败", err);
-      uni.showToast({
-        title: "页面跳转失败",
-        icon: "none",
-      });
+      uni.showToast({ title: "页面跳转失败", icon: "none" });
     },
   });
 };
 
-// 加载账单数据
 const loadBills = async () => {
-  if (loading.value || !hasMore.value) return;
+  if (!calculatorId.value || loading.value || !hasMore.value) return;
 
   loading.value = true;
   try {
-    const result = await api.bill.getPage({
+    const query = {
       calculatorId: calculatorId.value,
-      ...filterParams.value,
       page: currentPage.value,
       size: pageSize.value,
-    });
+    };
+    if (filterParams.value.startYear && filterParams.value.startMonth) {
+      query.startYear = filterParams.value.startYear;
+      query.startMonth = filterParams.value.startMonth;
+    }
+    if (filterParams.value.endYear && filterParams.value.endMonth) {
+      query.endYear = filterParams.value.endYear;
+      query.endMonth = filterParams.value.endMonth;
+    }
 
+    const result = await api.bill.getPage(query);
     loadError.value = "";
-    // 处理分页数据
-    const newBills = result.content || [];
-    billList.value = [...billList.value, ...newBills];
-
-    totalPages.value = result.totalPages || 0;
+    const newBills = result?.content || [];
+    billList.value = currentPage.value === 0 ? newBills : [...billList.value, ...newBills];
+    totalPages.value = result?.totalPages || 0;
+    totalElements.value = result?.totalElements ?? billList.value.length;
     hasMore.value = currentPage.value < totalPages.value - 1;
   } catch (error) {
     loadError.value = error.message || "加载失败，请稍后重试";
-    if ([401, 403, 404].includes(error.status)) { billList.value = []; hasMore.value = false; }
+    if ([401, 403, 404].includes(error.status)) {
+      billList.value = [];
+      totalElements.value = 0;
+      hasMore.value = false;
+    }
     console.error("加载账单失败", error);
-    uni.showToast({
-      title: "加载失败",
-      icon: "none",
-    });
   } finally {
     loading.value = false;
   }
 };
 
-// 加载更多
 const loadMore = () => {
   if (hasMore.value && !loading.value) {
     currentPage.value++;
@@ -442,238 +658,417 @@ const loadMore = () => {
   }
 };
 
-// 处理滑动操作点击
+const confirmDeleteBill = (bill) => {
+  if (!bill?.id) return;
+  uni.showModal({
+    title: "确认删除",
+    content: `确定要删除 ${formatDate(bill.year, bill.month)} 的账单吗？`,
+    confirmColor: "#ff6b9d",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.bill.delete(bill.id);
+        uni.showToast({ title: "删除成功", icon: "success" });
+        billList.value = billList.value.filter((b) => b.id !== bill.id);
+        totalElements.value = Math.max(0, totalElements.value - 1);
+        if (detailBill.value?.id === bill.id) {
+          detailBill.value = null;
+        }
+      } catch (error) {
+        console.error("删除账单失败", error);
+        uni.showToast({ title: "删除失败", icon: "none" });
+      }
+    },
+  });
+};
+
 const handleSwipeClick = (e, bill) => {
   if (e.index === 0) {
-    // 点击了删除按钮
-    uni.showModal({
-      title: "确认删除",
-      content: `确定要删除 ${formatDate(bill.year, bill.month)} 的账单吗？`,
-      confirmColor: "#ff6b9d",
-      success: async (res) => {
-        if (res.confirm) {
-          try {
-            await api.bill.delete(bill.id);
-
-            uni.showToast({
-              title: "删除成功",
-              icon: "success",
-            });
-
-            // 从列表中移除该项
-            billList.value = billList.value.filter((b) => b.id !== bill.id);
-          } catch (error) {
-            console.error("删除账单失败", error);
-            uni.showToast({
-              title: "删除失败",
-              icon: "none",
-            });
-          }
-        }
-      },
-    });
+    confirmDeleteBill(bill);
   }
 };
 
-// 查看账单详情
 const viewBillDetail = (bill) => {
-  // 可以导航到详情页或显示详情弹窗
-  console.log("查看账单详情", bill);
+  if (!bill) return;
+  detailBill.value = bill;
+};
+
+const closeDetailModal = () => {
+  detailBill.value = null;
+};
+
+const openDetailPoster = () => {
+  if (!detailBill.value) return;
+  posterTargetBill.value = detailBill.value;
+  detailBill.value = null;
+  setTimeout(() => {
+    sharePosterRef.value?.show();
+  }, 60);
 };
 
 onShow(() => {
   if (!calculatorId.value || loading.value) return;
-  billList.value = []; currentPage.value = 0; hasMore.value = true;
-  loadBills();
+  reloadFromFirstPage();
 });
 
-// 页面加载
 onMounted(() => {
-  // 获取系统信息
-  /*uni.getSystemInfo({
-    success: (res) => {
-      statusBarHeight.value = res.statusBarHeight || 20;
-    },
-  });*/
-
-  // 获取页面参数
   const pages = getCurrentPages();
-  const currentPage = pages[pages.length - 1];
-  const options = currentPage.options || {};
+  const current = pages[pages.length - 1];
+  const options = current?.options || {};
 
-  calculatorId.value = options.calculatorId || "";
+  calculatorId.value = options.calculatorId || options.id || "";
   const calculatorName = options.name || "";
   let decodedName = calculatorName;
-  try { decodedName = decodeURIComponent(calculatorName); } catch {}
-  pageTitle.value = decodedName ? `${decodedName}账单` : "账单列表";
+  try {
+    decodedName = decodeURIComponent(calculatorName);
+  } catch {}
+  pageTitle.value = decodedName ? `${decodedName}账单` : "历史账单";
 
-  // 初始化年份选项
-  initYearOptions();
-
-  // 设置默认为最近12个月
-  setLast12Months();
-
-  // 加载账单数据
+  activePreset.value = "last12";
+  filterParams.value = buildRangeForPreset("last12");
   loadBills();
+  setTimeout(() => {
+    scrollPresetToCenter(activePreset.value);
+  }, 80);
 });
 </script>
 
 <style lang="scss" scoped>
 .container {
+  display: flex;
+  flex-direction: column;
   height: 100vh;
+  overflow: hidden;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
 
-.filter-container {
-  padding: 24rpx;
+/* 筛选与汇总控制区 */
+.filter-panel {
+  flex-shrink: 0;
+  padding: 16rpx 24rpx 14rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
 }
 
-.filter-row {
+.preset-bar {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 14rpx;
 }
 
-.filter-item {
+.preset-scroll {
   flex: 1;
-  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.preset-row {
+  display: inline-flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 24rpx 32rpx;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 16rpx;
-  box-shadow: 0 4rpx 16rpx rgba(90, 124, 154, 0.1);
+  gap: 10rpx;
+  padding: 2rpx 12rpx 2rpx 2rpx;
 }
 
-.filter-label {
-  font-size: 32rpx;
+.preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  height: 60rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5rpx solid rgba(255, 255, 255, 0.92);
+  color: #4b6884;
+  font-size: 24rpx;
+  font-weight: 600;
+  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.08);
+  transition: all 0.16s ease;
 }
 
-.filter-value {
-  font-size: 28rpx;
-  color: #5a7c9a;
-  font-weight: 500;
+.preset-chip.active {
+  background: linear-gradient(135deg, #5a7c9a 0%, #4b6884 100%);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 6rpx 16rpx rgba(75, 104, 132, 0.24);
 }
 
-.filter-action {
-  padding: 23rpx;
-  box-sizing: border-box;
-  display: flex;
+.preset-chip.custom-chip.active {
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
+  box-shadow: 0 6rpx 16rpx rgba(255, 107, 157, 0.28);
+}
+
+.stats-pill {
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 16rpx;
-  box-shadow: 0 4rpx 16rpx rgba(90, 124, 154, 0.1);
+  gap: 6rpx;
+  height: 60rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
+  box-shadow: 0 6rpx 16rpx rgba(255, 107, 157, 0.26);
 }
 
-.filter-btn {
-  padding: 28rpx;
-  box-sizing: border-box;
+.stats-pill:active {
+  transform: scale(0.96);
+}
+
+.stats-pill-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.summary-strip {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 16rpx;
-  box-shadow: 0 4rpx 16rpx rgba(90, 124, 154, 0.1);
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 4rpx 14rpx rgba(90, 124, 154, 0.06);
 }
 
-.statistics-btn {
-  background: linear-gradient(135deg, #ff9ab8 0%, #ffb3d9 100%);
+.summary-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
 }
 
-.btn-text {
-  font-size: 26rpx;
-  color: #fff;
+.summary-range-text {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #334e68;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-caret {
+  font-size: 20rpx;
+  color: #7c95aa;
+}
+
+.summary-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+
+.summary-count {
+  font-size: 22rpx;
+  color: #6b8aa6;
   font-weight: 600;
 }
 
+.summary-dot {
+  font-size: 22rpx;
+  color: #b0c4d6;
+}
+
+.summary-sum {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: #d64580;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-reset {
+  margin-left: 6rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(90, 124, 154, 0.1);
+  color: #4b6884;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+/* 账单列表区 */
 .bill-list {
-  height: calc(100vh - 320rpx - var(--status-bar-height));
-  padding: 0 24rpx 24rpx;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.bill-list-inner {
+  padding: 6rpx 24rpx calc(36rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
-.bill-item {
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 24rpx;
-  padding: 32rpx;
-  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.1);
-  transition: all 0.3s ease;
-  margin-bottom: 24rpx;
+.bill-card {
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 26rpx;
+  padding: 26rpx 26rpx 22rpx;
+  box-shadow: 0 8rpx 24rpx rgba(90, 124, 154, 0.09);
+  margin-bottom: 20rpx;
+  border: 1rpx solid rgba(255, 255, 255, 0.95);
+  transition: transform 0.14s ease;
 }
-/* swipe-action 样式优化 */
+
+.bill-card:active {
+  transform: scale(0.985);
+}
+
 :deep(.uni-swipe_button) {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
-  margin-bottom: 24rpx;
-  border-radius: 24rpx;
-}
-
-.bill-item:active {
-  transform: scale(0.98);
+  font-size: 26rpx;
+  margin-bottom: 20rpx;
+  border-radius: 26rpx;
 }
 
 .bill-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24rpx;
-  padding-bottom: 24rpx;
-  border-bottom: 1rpx solid rgba(90, 124, 154, 0.1);
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+  padding-bottom: 18rpx;
+  border-bottom: 1rpx solid #eef3f8;
+}
+
+.bill-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
 }
 
 .bill-date {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #5a7c9a;
+  font-size: 31rpx;
+  font-weight: 800;
+  color: #2c4359;
+}
+
+.bill-rule-tag {
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: #edf5fb;
+  color: #4b6884;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.bill-total-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  flex-shrink: 0;
 }
 
 .bill-total {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: #ff6b9d;
+  font-size: 36rpx;
+  font-weight: 800;
+  color: #e64980;
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-detail-arrow {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #8ca3b8;
 }
 
 .bill-details {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 12rpx;
 }
 
 .detail-item {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+
+.detail-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.detail-icon-badge {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 14rpx;
+  background: #f4f8fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .detail-icon {
-  font-size: 28rpx;
-  width: 48rpx;
+  font-size: 24rpx;
+  line-height: 1;
 }
 
 .detail-label {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: break-word;
-  font-size: 28rpx;
-  color: #6b8aa6;
+  font-size: 26rpx;
+  color: #526e88;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .detail-value {
   flex-shrink: 0;
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #334e68;
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-shares-strip {
+  margin-top: 18rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed #e6eef5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.share-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 5rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fff5f9;
+  border: 1rpx solid #ffe0ec;
+}
+
+.share-mini-name {
+  font-size: 21rpx;
   color: #5a7c9a;
+  font-weight: 600;
+}
+
+.share-mini-amt {
+  font-size: 21rpx;
+  color: #d64580;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .loading-tip,
 .no-more {
   text-align: center;
-  padding: 32rpx;
+  padding: 26rpx 0 18rpx;
   color: #6b8aa6;
-  font-size: 28rpx;
+  font-size: 23rpx;
 }
 
 .empty-state {
@@ -681,194 +1076,334 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 0;
-  gap: 24rpx;
-}
-
-.empty-icon {
-  font-size: 120rpx;
-  opacity: 0.3;
-}
-
-.empty-text {
-  font-size: 28rpx;
-  color: #6b8aa6;
-}
-
-/* 日期选择弹窗 */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40rpx 20rpx;
-}
-
-.modal-content {
-  background: #fff;
-  border-radius: 24rpx;
-  width: 100%;
-  max-width: 600rpx;
-  max-height: 80vh;
-  overflow: hidden;
-  box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.2);
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 40rpx;
-  border-bottom: 1rpx solid #e8f0f5;
-}
-
-.modal-title {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #5a7c9a;
-}
-
-.modal-close {
-  width: 60rpx;
-  height: 60rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: #f5f5f5;
-  color: #666;
-  font-size: 32rpx;
-}
-
-.modal-body {
-  padding: 40rpx;
-  max-height: calc(80vh - 300rpx);
-  overflow-y: auto;
-}
-.date-picker-box {
-  display: flex;
-  align-items: center;
-  gap: 60rpx;
-  margin-bottom: 32rpx;
-}
-
-.date-label {
-  display: block;
-  margin-bottom: 16rpx;
-  color: #5a7c9a;
-  font-weight: 600;
-  font-size: 28rpx;
-}
-
-.date-row {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.picker-btn {
-  flex: 1;
-  padding: 24rpx;
-  background: #fafbfc;
-  border: 2rpx solid #e8f0f5;
-  border-radius: 12rpx;
+  padding: 110rpx 36rpx;
   text-align: center;
-  color: #5a7c9a;
-  font-size: 28rpx;
 }
 
-.separator {
-  color: #6b8aa6;
-  font-size: 28rpx;
-}
-
-.quick-select {
-  margin-top: 32rpx;
-  padding-top: 32rpx;
-  border-top: 1rpx solid #e8f0f5;
-}
-
-.quick-label {
-  display: block;
-  margin-bottom: 16rpx;
-  color: #5a7c9a;
-  font-size: 28rpx;
-}
-
-.quick-options {
-  display: flex;
-  gap: 16rpx;
-}
-
-.quick-btn {
-  flex: 1;
-  padding: 20rpx;
-  background: linear-gradient(135deg, #ff9ab8 0%, #ffb3d9 100%);
-  border-radius: 12rpx;
-  text-align: center;
-  color: #fff;
-  font-size: 24rpx;
-  font-weight: 500;
-}
-
-.quick-btn:active {
-  opacity: 0.8;
-}
-
-.modal-footer {
-  padding: 40rpx;
-  border-top: 1rpx solid #e8f0f5;
-  display: flex;
-  gap: 24rpx;
-}
-
-.btn {
-  flex: 1;
-  height: 88rpx;
-  border-radius: 44rpx;
-  font-size: 32rpx;
-  font-weight: 600;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  &::after {
-    border: none;
-  }
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%);
-  color: #fff;
-  box-shadow: 0 8rpx 30rpx rgba(255, 154, 158, 0.3);
-}
-
-.btn-secondary {
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-  color: #fff;
-  box-shadow: 0 8rpx 30rpx rgba(168, 237, 234, 0.3);
-}
-.statistics-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rpx;
-}
 .empty-icon-circle {
   width: 112rpx;
   height: 112rpx;
-  margin: 0 auto 20rpx;
-  border-radius: 30rpx;
-  background: rgba(255, 255, 255, 0.78);
+  margin-bottom: 22rpx;
+  border-radius: 32rpx;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8rpx 22rpx rgba(90, 124, 154, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.empty-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+
+.empty-sub {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #7c95aa;
+}
+
+.empty-action-btn {
+  margin-top: 28rpx;
+  padding: 14rpx 36rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 700;
+  box-shadow: 0 6rpx 16rpx rgba(255, 107, 157, 0.25);
+}
+
+/* 通用底部抽屉 */
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.sheet-panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 34rpx 34rpx 0 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 82vh;
+}
+
+.sheet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 28rpx 30rpx 20rpx;
+  border-bottom: 1rpx solid #eef2f6;
+  flex-shrink: 0;
+}
+
+.detail-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.sheet-title {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #2c4359;
+}
+
+.sheet-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #7c95aa;
+}
+
+.sheet-close {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: #f3f6fa;
+  color: #6b8aa6;
+  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sheet-body {
+  padding: 24rpx 28rpx 20rpx;
+}
+
+.sheet-section-label {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #4b6884;
+  margin-bottom: 14rpx;
+}
+
+.year-chip-row {
+  display: flex;
+  gap: 12rpx;
+  margin-bottom: 26rpx;
+}
+
+.year-chip {
+  flex: 1;
+  height: 68rpx;
+  border-radius: 18rpx;
+  background: #f4f7fb;
+  border: 2rpx solid #e3ecf4;
+  color: #4b6884;
+  font-size: 25rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.year-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+}
+
+.range-cards {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.range-cards picker {
+  flex: 1;
+}
+
+.range-card {
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: #f7fafd;
+  border: 2rpx solid #e3ecf4;
+}
+
+.range-card-label {
+  display: block;
+  font-size: 21rpx;
+  color: #7c95aa;
+  margin-bottom: 6rpx;
+}
+
+.range-card-val-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.range-card-val {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: #2c4359;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-card-caret {
+  font-size: 22rpx;
+  color: #7c95aa;
+}
+
+.range-sep {
+  font-size: 24rpx;
+  color: #7c95aa;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.range-error-tip {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #e11d48;
+  font-weight: 600;
+}
+
+/* 详情弹窗内部 */
+.detail-scroll {
+  max-height: 54vh;
+}
+
+.detail-scroll-inner {
+  padding: 22rpx 28rpx 16rpx;
+  box-sizing: border-box;
+}
+
+.detail-box {
+  background: #f7fafd;
+  border: 1rpx solid #e8f0f7;
+  border-radius: 22rpx;
+  padding: 8rpx 20rpx;
+  margin-bottom: 22rpx;
+}
+
+.detail-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #edf3f8;
+}
+
+.detail-modal-row:last-child {
+  border-bottom: none;
+}
+
+.detail-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #edf3f8;
+}
+
+.detail-share-row:last-child {
+  border-bottom: none;
+}
+
+.detail-share-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.detail-share-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 26rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail-share-name {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #2c4359;
+}
+
+.detail-share-pct {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 21rpx;
+  color: #7c95aa;
+}
+
+.detail-share-amt {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #e64980;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-footer {
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 28rpx calc(26rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid #eef2f6;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.sheet-btn {
+  flex: 1;
+  height: 84rpx;
+  line-height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  border: none;
+  margin: 0;
+}
+
+.sheet-btn::after {
+  border: none;
+}
+
+.sheet-btn.secondary {
+  flex: 0.72;
+  background: #eef4f9;
+  color: #5a7c9a;
+}
+
+.sheet-btn.danger {
+  flex: 0.72;
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.sheet-btn.primary {
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
+  color: #ffffff;
+  box-shadow: 0 6rpx 18rpx rgba(255, 107, 157, 0.26);
+}
+
+.sheet-btn[disabled] {
+  opacity: 0.45;
 }
 </style>

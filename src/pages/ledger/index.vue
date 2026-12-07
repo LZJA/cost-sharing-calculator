@@ -513,8 +513,9 @@
     </view>
 
     <!-- 速记草稿确认弹窗（成熟先草稿后确认机制） -->
-    <view v-if="draftModalVisible" class="modal-mask" @tap="closeDraftModal">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="draftModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="closeDraftModal"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -673,8 +674,9 @@
     </view>
 
     <!-- AI 语音/文字智能改账确认弹窗（前后对比 Diff + 可微调） -->
-    <view v-if="updateModalVisible" class="modal-mask" @tap="closeUpdateModal">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="updateModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="closeUpdateModal"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -789,8 +791,9 @@
     </view>
 
     <!-- 手动记一笔 / 编辑已有条目弹窗 -->
-    <view v-if="manualModalVisible" class="modal-mask" @tap="closeManualModal">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="manualModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="closeManualModal"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <text class="sheet-title">{{ editingEntryId ? (editingReadOnly ? "查看记账记录" : "编辑记账记录") : "手动记一笔" }}</text>
           <text class="sheet-close" @tap="closeManualModal">✕</text>
@@ -995,8 +998,9 @@
     </view>
 
     <!-- 账本切换 & 新建共享账本弹窗 -->
-    <view v-if="bookModalVisible" class="modal-mask" @tap="closeBookModal">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="bookModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="closeBookModal"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1110,8 +1114,9 @@
     </view>
 
     <!-- 共享账本月度一键结算弹窗（极简 AA 清算 + 计算器分账双模式） -->
-    <view v-if="settlementModalVisible" class="modal-mask" @tap="settlementModalVisible = false">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="settlementModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="settlementModalVisible = false"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1277,8 +1282,9 @@
     </view>
 
     <!-- 月度预算与分类预算设置弹窗 -->
-    <view v-if="budgetModalVisible" class="modal-mask" @tap="budgetModalVisible = false">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="budgetModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="budgetModalVisible = false"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1348,8 +1354,9 @@
     </view>
 
     <!-- 快捷模板 / 每月固定账单弹窗 -->
-    <view v-if="templateModalVisible" class="modal-mask" @tap="templateModalVisible = false">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="templateModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="templateModalVisible = false"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1548,8 +1555,9 @@
     </view>
 
     <!-- 自定义分类管理弹窗 -->
-    <view v-if="customCatModalVisible" class="modal-mask" @tap="customCatModalVisible = false">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="customCatModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="customCatModalVisible = false"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1706,8 +1714,9 @@
     </view>
 
     <!-- 导出 CSV & 月度账单长图弹窗 -->
-    <view v-if="exportModalVisible" class="modal-mask" @tap="exportModalVisible = false">
-      <view class="modal-sheet" @tap.stop>
+    <view v-if="exportModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="exportModalVisible = false"></view>
+      <view class="modal-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1754,8 +1763,9 @@
     </view>
 
     <!-- 已分账反向穿透：关联分账账单详情弹窗 -->
-    <view v-if="linkedBillModalVisible" class="modal-mask" @tap="linkedBillModalVisible = false">
-      <view class="modal-sheet" @tap.stop>
+    <view v-if="linkedBillModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="linkedBillModalVisible = false"></view>
+      <view class="modal-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -1828,8 +1838,9 @@
     ></canvas>
 
     <!-- 选择分账计算器弹窗（记账簿 -> 分账核心联动） -->
-    <view v-if="splitModalVisible" class="modal-mask" @tap="splitModalVisible = false">
-      <view class="modal-sheet" @tap.stop>
+    <view v-if="splitModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="splitModalVisible = false"></view>
+      <view class="modal-sheet">
         <view class="sheet-header">
           <view>
             <view class="sheet-title-row">
@@ -4527,11 +4538,17 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(15, 23, 42, 0.48);
   display: flex;
   align-items: flex-end;
 }
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+}
 .modal-sheet {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-height: 82vh;
   background: #fff;

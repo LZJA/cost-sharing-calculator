@@ -431,8 +431,9 @@
     </template>
 
     <!-- 账本切换弹窗 -->
-    <view v-if="bookModalVisible" class="modal-mask" @tap="bookModalVisible = false">
-      <view class="modal-sheet" @tap.stop>
+    <view v-if="bookModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="bookModalVisible = false"></view>
+      <view class="modal-sheet">
         <view class="sheet-header">
           <text class="sheet-title">选择要统计的账本</text>
           <text class="sheet-close" @tap="bookModalVisible = false">✕</text>
@@ -461,8 +462,9 @@
     </view>
 
     <!-- 分账计算器选择弹窗 -->
-    <view v-if="splitModalVisible" class="modal-mask" @tap="splitModalVisible = false">
-      <view class="modal-sheet" @tap.stop>
+    <view v-if="splitModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="splitModalVisible = false"></view>
+      <view class="modal-sheet">
         <view class="sheet-header">
           <text class="sheet-title">选择分账计算器</text>
           <text class="sheet-close" @tap="splitModalVisible = false">✕</text>
@@ -485,8 +487,9 @@
       </view>
     </view>
     <!-- 统计分类/日期下钻明细弹窗 -->
-    <view v-if="drilldownVisible" class="modal-mask" @tap="drilldownVisible = false">
-      <view class="modal-sheet tall-sheet" @tap.stop>
+    <view v-if="drilldownVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="drilldownVisible = false"></view>
+      <view class="modal-sheet tall-sheet">
         <view class="sheet-header">
           <view>
             <text class="sheet-title">{{ drilldownTitle }}</text>
@@ -1305,11 +1308,17 @@ onShow(async () => {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(15, 23, 42, 0.45);
   display: flex;
   align-items: flex-end;
 }
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+}
 .modal-sheet {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-height: 70vh;
   background: #fff;

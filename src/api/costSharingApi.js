@@ -13,7 +13,9 @@ function requestBaseUrl() {
     if (device.platform === 'devtools' && wx.getAccountInfoSync()?.miniProgram?.envVersion === 'develop') {
       return 'http://localhost:8080/api'
     }
-  } catch (_) { /* 无法确认本机环境时使用公网接口。 */ }
+  } catch (_) {
+    /* 无法确认本机环境时使用公网接口。 */
+  }
   return API_BASE_URL
 }
 
@@ -22,25 +24,35 @@ function networkFailure(nativeError, method, url, baseUrl) {
     .replace(/https?:\/\/[^\s"'<>]+/gi, '[request URL omitted]')
     .replace(/Bearer\s+[^\s]+/gi, 'Bearer [omitted]')
     .slice(0, 300)
-  const reason = /not in.*domain|合法域名/i.test(nativeMessage) ? 'domain'
-    : /ssl|tls|cert|handshake/i.test(nativeMessage) ? 'tls'
-    : /dns|resolve|NAME_NOT_RESOLVED/i.test(nativeMessage) ? 'dns'
-    : /timeout|TIMED_OUT/i.test(nativeMessage) ? 'timeout' : 'connection'
+  const reason = /not in.*domain|合法域名/i.test(nativeMessage)
+    ? 'domain'
+    : /ssl|tls|cert|handshake/i.test(nativeMessage)
+      ? 'tls'
+      : /dns|resolve|NAME_NOT_RESOLVED/i.test(nativeMessage)
+        ? 'dns'
+        : /timeout|TIMED_OUT/i.test(nativeMessage)
+          ? 'timeout'
+          : 'connection'
   const error = new Error('网络连接失败，请稍后重试')
   error.networkReason = reason
   error.nativeMessage = nativeMessage
   // 不记录请求参数、完整路径、微信 code、会话令牌或邀请令牌。
-  const detail = { client: 'network-20261113', reason, nativeMessage, method, baseUrl,
-    resource: url.split('?')[0].split('/')[1] || 'unknown' }
-  try { console.error('[api:network]', detail) } catch (_) {}
-  try { wx.getRealtimeLogManager?.().error('api_network_failure', detail) } catch (_) {}
+  const detail = { client: 'network-20261113', reason, nativeMessage, method, baseUrl, resource: url.split('?')[0].split('/')[1] || 'unknown' }
+  try {
+    console.error('[api:network]', detail)
+  } catch (_) {}
+  try {
+    wx.getRealtimeLogManager?.().error('api_network_failure', detail)
+  } catch (_) {}
   return error
 }
 
 function transport(url, method = 'GET', data = null, token = '') {
   if (method === 'GET' && data) {
-    const params = Object.entries(data).filter(([, value]) => value !== null && value !== undefined && value !== '')
-      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')
+    const params = Object.entries(data)
+      .filter(([, value]) => value !== null && value !== undefined && value !== '')
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+      .join('&')
     if (params) url += `${url.includes('?') ? '&' : '?'}${params}`
     data = null
   }
@@ -49,7 +61,9 @@ function transport(url, method = 'GET', data = null, token = '') {
     const header = { 'Content-Type': 'application/json' }
     if (token) header.Authorization = `Bearer ${token}`
     const options = {
-      method, data, header,
+      method,
+      data,
+      header,
       success: (res) => {
         if (res.statusCode === 200 && res.data?.code === 200) resolve(res.data.data)
         else {
@@ -75,13 +89,17 @@ export function ensureLogin() {
   if (token) return Promise.resolve(token)
   loginPromise = (async () => {
     const code = await new Promise((resolve, reject) => {
-      wx.login({ success: (res) => res.code ? resolve(res.code) : reject(new Error('微信登录失败，请重试')),
-        fail: () => reject(new Error('微信登录失败，请重试')) })
+      wx.login({
+        success: (res) => (res.code ? resolve(res.code) : reject(new Error('微信登录失败，请重试'))),
+        fail: () => reject(new Error('微信登录失败，请重试'))
+      })
     })
     const result = await transport('/auth/login', 'POST', { code })
     uni.setStorageSync(TOKEN_KEY, result.token)
     return result.token
-  })().finally(() => { loginPromise = null })
+  })().finally(() => {
+    loginPromise = null
+  })
   return loginPromise
 }
 
@@ -89,8 +107,9 @@ async function request(url, method = 'GET', data = null) {
   if (loadingCount++ === 0) uni.showLoading({ title: '加载中…' })
   try {
     const token = await ensureLogin()
-    try { return await transport(url, method, data, token) }
-    catch (error) {
+    try {
+      return await transport(url, method, data, token)
+    } catch (error) {
       if (error.status !== 401) throw error
       // 并发请求只有一次重新登录，避免旧请求清掉刚生成的新会话。
       if (uni.getStorageSync(TOKEN_KEY) === token) uni.removeStorageSync(TOKEN_KEY)
@@ -126,7 +145,11 @@ function uploadTransport(url, filePath, formData = {}, token = '') {
       success: (res) => {
         let parsed = res.data
         if (typeof parsed === 'string') {
-          try { parsed = JSON.parse(parsed) } catch (_) { parsed = null }
+          try {
+            parsed = JSON.parse(parsed)
+          } catch (_) {
+            parsed = null
+          }
         }
         if (res.statusCode === 200 && parsed?.code === 200) resolve(parsed.data)
         else {
@@ -144,8 +167,9 @@ async function uploadRequest(url, filePath, formData = {}, loadingTitle = '语�
   if (loadingCount++ === 0) uni.showLoading({ title: loadingTitle })
   try {
     const token = await ensureLogin()
-    try { return await uploadTransport(url, filePath, formData, token) }
-    catch (error) {
+    try {
+      return await uploadTransport(url, filePath, formData, token)
+    } catch (error) {
       if (error.status !== 401) throw error
       if (uni.getStorageSync(TOKEN_KEY) === token) uni.removeStorageSync(TOKEN_KEY)
       return await uploadTransport(url, filePath, formData, await ensureLogin())
@@ -169,7 +193,10 @@ export default {
   auth: {
     me: () => request('/auth/me'),
     rename: (displayName) => request('/auth/me', 'PUT', { displayName }),
-    logout: async () => { await request('/auth/session', 'DELETE'); uni.removeStorageSync(TOKEN_KEY) }
+    logout: async () => {
+      await request('/auth/session', 'DELETE')
+      uni.removeStorageSync(TOKEN_KEY)
+    }
   },
   calculator: {
     getAll: () => request('/calculators'),
@@ -220,11 +247,7 @@ export default {
     previewBookInvite: (token) => request(`/ledger/invitations/${encodeURIComponent(token)}`),
     acceptBookInvite: (token) => request(`/ledger/invitations/${encodeURIComponent(token)}/accept`, 'POST'),
     getMonth: (params = {}) => request('/ledger/entries', 'GET', params),
-    createBatch: (entries, bookId = null) => request(
-      '/ledger/entries',
-      'POST',
-      bookId != null ? { bookId, entries } : { entries }
-    ),
+    createBatch: (entries, bookId = null) => request('/ledger/entries', 'POST', bookId != null ? { bookId, entries } : { entries }),
     update: (id, data) => request(`/ledger/entries/${id}`, 'PUT', data),
     delete: (id) => request(`/ledger/entries/${id}`, 'DELETE'),
     linkBill: (data) => request('/ledger/entries/link-bill', 'POST', data),
@@ -244,12 +267,8 @@ export default {
       return uploadRequest('/ai/ledger/voice-parse', filePath, formData, '语音识别处理中…')
     },
     generateCalculator: (data) => request('/ai/calculator/generate', 'POST', data),
-    voiceGenerateCalculator: (filePath, context = null) => uploadRequest(
-      '/ai/calculator/voice-generate',
-      filePath,
-      context ? { contextJson: JSON.stringify(context) } : {},
-      '正在解析分账规则…'
-    ),
+    voiceGenerateCalculator: (filePath, context = null) =>
+      uploadRequest('/ai/calculator/voice-generate', filePath, context ? { contextJson: JSON.stringify(context) } : {}, '正在解析分账规则…'),
     ledgerInsight: (data = {}) => request('/ai/ledger/insight', 'POST', data)
   }
 }

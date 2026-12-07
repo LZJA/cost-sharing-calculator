@@ -240,8 +240,9 @@
     </view>
 
     <!-- 分账结果回写记账簿弹窗 -->
-    <view v-if="syncModalVisible" class="sync-modal-mask" @tap="closeSyncModal">
-      <view class="sync-modal-sheet" @tap.stop>
+    <view v-if="syncModalVisible" class="sync-modal-mask">
+      <view class="sync-modal-backdrop" @tap="closeSyncModal"></view>
+      <view class="sync-modal-sheet">
         <view class="sync-sheet-head">
           <view>
             <view class="sync-sheet-title-row">
@@ -1641,11 +1642,17 @@ onShow(() => { refreshCalculator(); });
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(15, 23, 42, 0.48);
   display: flex;
   align-items: flex-end;
 }
+.sync-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+}
 .sync-modal-sheet {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 82vh;
   background: #ffffff;
