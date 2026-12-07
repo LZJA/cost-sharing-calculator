@@ -1,0 +1,26 @@
+src/pages/statistics/index.vue
+  s_6e1ded1c661951::t_ee2f016d303834 51-53,55-57
+src/utils/icons.js
+  s_6e1ded1c661951::t_59c7e1567fb260 43-45
+src/pages/ledger/index.vue
+  s_6e1ded1c661951::t_699e054292d24c 20-22,26,29-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.39",
+  "base_commit_sha": "f8d84f3627fc28c90a95d44330e2b8d7329c2321",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
