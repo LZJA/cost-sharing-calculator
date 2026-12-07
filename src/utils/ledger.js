@@ -33,7 +33,7 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
   { key: "subway", name: "地铁公交", emoji: "🚇", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
   { key: "transport", name: "打车出行", emoji: "🚕", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
   { key: "bike_commute", name: "共享单车", emoji: "🚲", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
-  { key: "fuel_parking", name: "加油停车", emoji: "⛽", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
+  { key: "fuel_parking", name: "加油", emoji: "⛽", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
   { key: "train_flight", name: "火车机票", emoji: "🚄", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
   // 日用百货
   { key: "daily_goods", name: "日用消耗", emoji: "🧴", type: "EXPENSE", parentKey: "cat_life", parentName: "日用百货" },
@@ -47,13 +47,11 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
   // 服饰美容
   { key: "shopping", name: "服饰鞋包", emoji: "👕", type: "EXPENSE", parentKey: "cat_shopping", parentName: "服饰美容" },
   { key: "beauty", name: "护肤美妆", emoji: "💄", type: "EXPENSE", parentKey: "cat_shopping", parentName: "服饰美容" },
-  { key: "digital", name: "数码家电", emoji: "💻", type: "EXPENSE", parentKey: "cat_shopping", parentName: "服饰美容" },
   // 休闲运动
   { key: "entertainment", name: "电影玩乐", emoji: "🎬", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
   { key: "fitness", name: "运动健身", emoji: "🏋️", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
   { key: "game_recharge", name: "游戏充值", emoji: "🎮", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
   { key: "subscription", name: "会员订阅", emoji: "👑", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
-  { key: "travel", name: "旅游酒店", emoji: "✈️", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
   // 医疗健康
   { key: "medical", name: "看病买药", emoji: "💊", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗健康" },
   { key: "checkup", name: "体检保健", emoji: "🩺", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗健康" },
@@ -70,7 +68,6 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
   // 金融保险
   { key: "loan_repay", name: "房贷车贷", emoji: "🏦", type: "EXPENSE", parentKey: "cat_finance", parentName: "金融保险" },
   { key: "insurance", name: "商业保险", emoji: "🛡️", type: "EXPENSE", parentKey: "cat_finance", parentName: "金融保险" },
-  { key: "bank_fee", name: "手续税费", emoji: "🧾", type: "EXPENSE", parentKey: "cat_finance", parentName: "金融保险" },
   // 其他支出
   { key: "other_expense", name: "其他支出", emoji: "📝", type: "EXPENSE", parentKey: "cat_other_expense", parentName: "其他支出" },
 ];
@@ -754,11 +751,10 @@ const SPLIT_CATEGORY_KEYWORD_RULES = [
   { key: "drink", keywords: ["奶茶", "咖啡", "酒水", "啤酒", "饮料", "零食"] },
   { key: "fresh_produce", keywords: ["买菜", "瓜果", "蔬菜", "水果", "生鲜"] },
   { key: "daily_goods", keywords: ["日用", "生活用品", "超市", "纸巾", "清洁"] },
-  { key: "travel", keywords: ["旅行", "旅游", "出游", "酒店", "民宿", "机票", "门票", "露营"] },
-  { key: "transport", keywords: ["油费", "加油", "过路", "高速", "停车", "车位", "打车", "滴滴", "地铁", "公交", "高铁", "车费", "交通"] },
+  { key: "fuel_parking", keywords: ["油费", "加油"] },
+  { key: "transport", keywords: ["过路", "高速", "停车", "车位", "打车", "滴滴", "地铁", "公交", "高铁", "车费", "交通"] },
   { key: "shopping", keywords: ["购物", "服饰", "衣服", "团购", "拼单"] },
-  { key: "digital", keywords: ["数码", "家电", "手机", "电脑"] },
-  { key: "entertainment", keywords: ["娱乐", "电影", "ktv", "桌游", "剧本杀", "演出", "演唱会"] },
+  { key: "entertainment", keywords: ["娱乐", "电影", "ktv", "桌游", "剧本杀", "演出", "演唱会", "门票", "露营"] },
   { key: "medical", keywords: ["医疗", "医院", "看病", "药", "体检"] },
   { key: "pet", keywords: ["宠物", "猫", "狗"] },
 ];

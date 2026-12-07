@@ -315,7 +315,7 @@ class AiFeaturesTest {
         long entryId = json.readTree(createdBody).path("data").get(0).path("id").asLong();
 
         when(aiGateway.transcribeAudio(any(byte[].class), anyString()))
-                .thenReturn("把第一条坐地铁的日期改成今天，金额改成15块，分类改成旅行出游");
+                .thenReturn("把第一条坐地铁的日期改成今天，金额改成15块，分类改成电影玩乐");
         when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
                 .thenReturn("""
                         {
@@ -326,8 +326,8 @@ class AiFeaturesTest {
                               "entryId": %d,
                               "entryDate": "2026-12-06",
                               "amount": 15.00,
-                              "categoryKey": "travel",
-                              "reason": "将第1条「坐地铁」的日期改为 2026-12-06，金额改为 15.00，分类改为旅行出游"
+                              "categoryKey": "entertainment",
+                              "reason": "将第1条「坐地铁」的日期改为 2026-12-06，金额改为 15.00，分类改为电影玩乐"
                             }
                           ]
                         }
@@ -348,8 +348,8 @@ class AiFeaturesTest {
                 .andExpect(jsonPath("$.data.updates[0].after.entryDate").value("2026-12-06"))
                 .andExpect(jsonPath("$.data.updates[0].before.amount").value(12.0))
                 .andExpect(jsonPath("$.data.updates[0].after.amount").value(15.0))
-                .andExpect(jsonPath("$.data.updates[0].after.categoryKey").value("travel"))
-                .andExpect(jsonPath("$.data.updates[0].after.categoryName").value("旅游酒店"))
+                .andExpect(jsonPath("$.data.updates[0].after.categoryKey").value("entertainment"))
+                .andExpect(jsonPath("$.data.updates[0].after.categoryName").value("电影玩乐"))
                 .andExpect(jsonPath("$.data.updates[0].after.title").value("坐地铁"))
                 .andExpect(jsonPath("$.data.updates[0].changedFields.length()").value(3));
     }

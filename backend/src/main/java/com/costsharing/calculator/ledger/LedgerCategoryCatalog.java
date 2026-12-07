@@ -83,7 +83,7 @@ public final class LedgerCategoryCatalog {
             new Category("subway", "地铁公交", "🚇", TYPE_EXPENSE, "cat_travel", "交通出行"),
             new Category("transport", "打车出行", "🚕", TYPE_EXPENSE, "cat_travel", "交通出行"),
             new Category("bike_commute", "共享单车", "🚲", TYPE_EXPENSE, "cat_travel", "交通出行"),
-            new Category("fuel_parking", "加油停车", "⛽", TYPE_EXPENSE, "cat_travel", "交通出行"),
+            new Category("fuel_parking", "加油", "⛽", TYPE_EXPENSE, "cat_travel", "交通出行"),
             new Category("train_flight", "火车机票", "🚄", TYPE_EXPENSE, "cat_travel", "交通出行"),
             // 日用百货
             new Category("daily_goods", "日用消耗", "🧴", TYPE_EXPENSE, "cat_life", "日用百货"),
@@ -97,13 +97,11 @@ public final class LedgerCategoryCatalog {
             // 服饰美容
             new Category("shopping", "服饰鞋包", "👕", TYPE_EXPENSE, "cat_shopping", "服饰美容"),
             new Category("beauty", "护肤美妆", "💄", TYPE_EXPENSE, "cat_shopping", "服饰美容"),
-            new Category("digital", "数码家电", "💻", TYPE_EXPENSE, "cat_shopping", "服饰美容"),
             // 休闲运动
             new Category("entertainment", "电影玩乐", "🎬", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
             new Category("fitness", "运动健身", "🏋️", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
             new Category("game_recharge", "游戏充值", "🎮", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
             new Category("subscription", "会员订阅", "👑", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
-            new Category("travel", "旅游酒店", "✈️", TYPE_EXPENSE, "cat_leisure", "休闲运动"),
             // 医疗健康
             new Category("medical", "看病买药", "💊", TYPE_EXPENSE, "cat_medical", "医疗健康"),
             new Category("checkup", "体检保健", "🩺", TYPE_EXPENSE, "cat_medical", "医疗健康"),
@@ -120,7 +118,6 @@ public final class LedgerCategoryCatalog {
             // 金融保险
             new Category("loan_repay", "房贷车贷", "🏦", TYPE_EXPENSE, "cat_finance", "金融保险"),
             new Category("insurance", "商业保险", "🛡️", TYPE_EXPENSE, "cat_finance", "金融保险"),
-            new Category("bank_fee", "手续税费", "🧾", TYPE_EXPENSE, "cat_finance", "金融保险"),
             // 其他支出
             new Category("other_expense", "其他支出", "📝", TYPE_EXPENSE, DEFAULT_EXPENSE_GROUP_KEY, "其他支出")
     );
@@ -359,7 +356,7 @@ public final class LedgerCategoryCatalog {
                 if (name.contains("单车") || name.contains("骑行")) {
                     return findSystemExpense("bike_commute");
                 }
-                if (name.contains("加油") || name.contains("停车") || name.contains("高速") || name.contains("过路")) {
+                if (name.contains("加油") || name.contains("油费")) {
                     return findSystemExpense("fuel_parking");
                 }
                 if (name.contains("高铁") || name.contains("火车") || name.contains("机票")) {
@@ -376,9 +373,6 @@ public final class LedgerCategoryCatalog {
                 }
                 if (name.contains("美妆") || name.contains("护肤") || name.contains("理发") || name.contains("美发")) {
                     return findSystemExpense("beauty");
-                }
-                if (name.contains("数码") || name.contains("家电") || name.contains("手机") || name.contains("电脑")) {
-                    return findSystemExpense("digital");
                 }
                 if (name.contains("健身") || name.contains("球馆") || name.contains("运动")) {
                     return findSystemExpense("fitness");

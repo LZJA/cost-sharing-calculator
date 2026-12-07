@@ -230,7 +230,7 @@ public class AiLedgerParserService {
                 - 【交通出行】subway（地铁公交）：地铁、公交车、乘车码、交通卡充值。
                 - 【交通出行】transport（打车出行）：打车、网约车、滴滴、出租车、代驾。
                 - 【交通出行】bike_commute（共享单车）：美团/哈啰/青桔共享单车、电单车骑行卡。
-                - 【交通出行】fuel_parking（加油停车）：加油、汽车充电、停车费、高速过路费、洗车保养。
+                - 【交通出行】fuel_parking（加油）：加油、油费、汽车充电。
                 - 【交通出行】train_flight（火车机票）：高铁、动车、火车票、机票、长途大巴。
                 - 【日用百货】daily_goods（日用消耗）：抽纸/卷纸/湿巾、洗衣液/洗洁精、洗发水/沐浴露/牙膏牙刷、垃圾袋等**居家日化耗材**。
                 - 【日用百货】supermarket（超市便利）：超市综合采购、711/罗森/全家等便利店购物。
@@ -241,12 +241,10 @@ public class AiLedgerParserService {
                 - 【住房缴费】communication（话费宽带）：充话费、手机月租、流量包、宽带网费。
                 - 【服饰美容】shopping（服饰鞋包）：衣服、裤子、鞋袜、包包、首饰配饰。
                 - 【服饰美容】beauty（护肤美妆）：护肤品、面膜、彩妆口红、理发美发、美甲美容。
-                - 【服饰美容】digital（数码家电）：手机、平板、电脑、耳机、充电器/数据线、大小家电。
                 - 【休闲运动】entertainment（电影玩乐）：电影票、KTV、剧本杀、密室、演唱会/展览门票。
                 - 【休闲运动】fitness（运动健身）：健身房、羽毛球/篮球/游泳馆、瑜伽课、运动装备。
                 - 【休闲运动】game_recharge（游戏充值）：手游/端游/主机游戏充值、买游戏、点券皮肤。
                 - 【休闲运动】subscription（会员订阅）：视频/音乐/网盘/AI/软件会员与自动续费。
-                - 【休闲运动】travel（旅游酒店）：旅游酒店民宿、景区门票、旅行跟团费。
                 - 【医疗健康】medical（看病买药）：医院挂号看病、药店买药、住院治疗。
                 - 【医疗健康】checkup（体检保健）：体检、洗牙/牙科、保健品维生素、口罩/医疗器械。
                 - 【文化教育】education（书籍课程）：买书、网课培训、考证/考试报名费、学费。
@@ -258,7 +256,6 @@ public class AiLedgerParserService {
                 - 【母婴宠物】baby（母婴亲子）：奶粉、尿不湿、婴儿用品、儿童玩具/童装/早教。
                 - 【金融保险】loan_repay（房贷车贷）：还房贷、车贷、信用卡分期/花呗白条利息。
                 - 【金融保险】insurance（商业保险）：车险、医保、重疾险、意外险、百万医疗。
-                - 【金融保险】bank_fee（手续税费）：提现手续费、转账手续费、税费、违章罚款。
                 - 若列表中有用户自定义分类，且消费商品或用户口述的标签名与该自定义分类吻合时，优先选用该自定义分类。
 
                 支付方式可选：微信支付、支付宝、银行卡、现金、其他（新增未提及默认“微信支付”）。
@@ -717,10 +714,6 @@ public class AiLedgerParserService {
         }
         if (containsAny(text, "猫粮", "狗粮", "猫砂", "猫条", "宠物洗澡", "宠物驱虫", "宠物医院")) {
             return LedgerCategoryCatalog.findSystemExpense("pet");
-        }
-        if ("other_expense".equals(resolved.key())
-                && containsAny(text, "充电器", "数据线", "耳机", "鼠标", "键盘", "手机壳", "电脑", "平板", "小家电", "吹风机")) {
-            return LedgerCategoryCatalog.findSystemExpense("digital");
         }
 
         return resolved;

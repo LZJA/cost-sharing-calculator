@@ -837,10 +837,17 @@ test("分账回写记账本：支持通用分类推断、标题生成、成员�
   );
   assert.equal(
     inferSplitSyncCategory({
-      fees: [{ name: "民宿住宿", amount: 800 }, { name: "景区门票", amount: 200 }],
+      fees: [{ name: "油费", amount: 300 }],
+      calculatorName: "自驾拼车分账",
+    }),
+    "fuel_parking",
+  );
+  assert.equal(
+    inferSplitSyncCategory({
+      fees: [{ name: "景区门票", amount: 200 }],
       calculatorName: "周末露营分账",
     }),
-    "travel",
+    "entertainment",
   );
   assert.equal(
     inferSplitSyncCategory({
