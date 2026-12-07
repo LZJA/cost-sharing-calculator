@@ -1616,19 +1616,28 @@
               </template>
 
               <text class="section-label">选择图标（{{ visibleCustomIcons.length }}个）</text>
-              <scroll-view class="icon-group-tabs-scroll" scroll-x enable-flex>
+              <scroll-view
+                class="icon-group-tabs-scroll"
+                scroll-x
+                scroll-with-animation
+                :scroll-left="iconGroupScrollLeft"
+                :show-scrollbar="false"
+                @scroll="onIconGroupScroll"
+              >
                 <view class="icon-group-tabs">
                   <view
+                    id="icon-group-tab-all"
                     class="icon-group-tab"
                     :class="{ active: customIconGroupKey === 'all' }"
-                    @tap="customIconGroupKey = 'all'"
+                    @tap="selectCustomIconGroup('all')"
                   >全部</view>
                   <view
                     v-for="grp in customIconGroups"
                     :key="grp.key"
+                    :id="'icon-group-tab-' + grp.key"
                     class="icon-group-tab"
                     :class="{ active: customIconGroupKey === grp.key }"
-                    @tap="customIconGroupKey = grp.key"
+                    @tap="selectCustomIconGroup(grp.key)"
                   >{{ grp.label }}</view>
                 </view>
               </scroll-view>
@@ -2119,6 +2128,42 @@ const customCatModalVisible = ref(false);
 const savingCustomCat = ref(false);
 const customIconGroups = CUSTOM_CATEGORY_ICON_GROUPS;
 const customIconGroupKey = ref("all");
+const iconGroupScrollLeft = ref(0);
+let actualIconGroupScrollLeft = 0;
+const onIconGroupScroll = (e) => {
+  actualIconGroupScrollLeft = Number(e?.detail?.scrollLeft || 0);
+};
+const scrollIconGroupToCenter = (selectorId) => {
+  nextTick(() => {
+    try {
+      const query = uni.createSelectorQuery().in(pageInstance?.proxy);
+      query.select(".icon-group-tabs-scroll").boundingClientRect();
+      query.select(".icon-group-tabs-scroll").scrollOffset();
+      query.select(`#${selectorId}`).boundingClientRect();
+      query.exec((res) => {
+        const scrollRect = res?.[0];
+        const scrollOffset = res?.[1];
+        const itemRect = res?.[2];
+        if (!scrollRect || !itemRect) return;
+        const currentLeft = scrollOffset?.scrollLeft ?? actualIconGroupScrollLeft;
+        const itemCenter = currentLeft + (itemRect.left - scrollRect.left) + itemRect.width / 2;
+        const targetLeft = Math.max(0, Math.round(itemCenter - scrollRect.width / 2));
+        if (targetLeft === iconGroupScrollLeft.value) {
+          iconGroupScrollLeft.value = Math.max(0, Math.round(currentLeft));
+          nextTick(() => {
+            iconGroupScrollLeft.value = targetLeft;
+          });
+        } else {
+          iconGroupScrollLeft.value = targetLeft;
+        }
+      });
+    } catch (_) {}
+  });
+};
+const selectCustomIconGroup = (key) => {
+  customIconGroupKey.value = key;
+  scrollIconGroupToCenter(key === "all" ? "icon-group-tab-all" : `icon-group-tab-${key}`);
+};
 const visibleCustomIcons = computed(() => {
   if (customIconGroupKey.value === "all") {
     return customIconGroups.flatMap((g) => g.items);
@@ -3755,6 +3800,8 @@ const openCustomCategoryModal = (presetParentKey = "", presetLevel = "CATEGORY")
     bgColor: "#fff0f6",
   };
   customIconGroupKey.value = "all";
+  iconGroupScrollLeft.value = 0;
+  actualIconGroupScrollLeft = 0;
   customCatModalVisible.value = true;
 };
 
@@ -5782,12 +5829,13 @@ onUnmounted(() => {
 .icon-group-tabs-scroll {
   width: 100%;
   margin-bottom: 14rpx;
+  white-space: nowrap;
 }
 .icon-group-tabs {
   display: inline-flex;
   align-items: center;
   gap: 10rpx;
-  padding-bottom: 4rpx;
+  padding: 0 16rpx 4rpx 0;
 }
 .icon-group-tab {
   flex-shrink: 0;

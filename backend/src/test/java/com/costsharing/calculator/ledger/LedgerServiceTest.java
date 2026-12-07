@@ -1283,4 +1283,176 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.pendingRecurringCount").value(1))
                 .andExpect(jsonPath("$.data.templates.length()").value(1));
     }
+
+    @Test
+    void applySplitResultReplacesUpfrontAndWritesActualSharesPerBookMemberWithIdempotency() throws Exception {
+        // 创建 A(小李) 与 B(小红) 的共享账本（C 小王不属于该账本）
+        String bookBody = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"name\":\"温暖小窝\",\"icon\":\"💑\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long sharedBookId = json.readTree(bookBody).path("data").path("id").asLong();
+
+        String inviteBody = mvc.perform(post("/ledger/books/" + sharedBookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(inviteBody).path("data").path("token").asText();
+        mvc.perform(post("/ledger/invitations/" + token + "/accept").header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // 1. A 在共享账本垫付水费 100 + 电费 220 + 燃气费 80（合计 400）
+        String createdBody = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":100.00,"categoryKey":"housing","title":"水费","entryDate":"2026-12-06","sourceType":"MANUAL"},
+                                    {"type":"EXPENSE","amount":220.00,"categoryKey":"housing","title":"电费","entryDate":"2026-12-06","sourceType":"MANUAL"},
+                                    {"type":"EXPENSE","amount":80.00,"categoryKey":"housing","title":"燃气费","entryDate":"2026-12-06","sourceType":"MANUAL"}
+                                  ]
+                                }
+                                """.formatted(sharedBookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode created = json.readTree(createdBody).path("data");
+        long id1 = created.get(0).path("id").asLong();
+        long id2 = created.get(1).path("id").asLong();
+        long id3 = created.get(2).path("id").asLong();
+
+        // 模拟保存分账账单时先关联了原 3 笔记录
+        mvc.perform(post("/ledger/entries/link-bill")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "entryIds": [%d, %d, %d],
+                                  "billId": 888,
+                                  "calculatorId": 15,
+                                  "calculatorName": "四人合租水电燃"
+                                }
+                                """.formatted(id1, id2, id3)))
+                .andExpect(status().isOk());
+
+        // 2. 越权校验：映射给不属于该账本的 accountC 应返回 403
+        mvc.perform(post("/ledger/entries/apply-split-result")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "billId": 888,
+                                  "calculatorId": 15,
+                                  "calculatorName": "四人合租水电燃",
+                                  "title": "12月水电燃分账",
+                                  "categoryKey": "housing",
+                                  "entryDate": "2026-12-06",
+                                  "paymentMethod": "微信支付",
+                                  "billTotalAmount": 400.00,
+                                  "replaceSourceEntryIds": [%d, %d, %d],
+                                  "allocations": [
+                                    {"accountId": %d, "amount": 110.00, "sourceMemberNames": "外部成员"}
+                                  ]
+                                }
+                                """.formatted(sharedBookId, id1, id2, id3, accountC)))
+                .andExpect(status().isForbidden());
+
+        // 3. 正确回写：替换 A 原 3 笔垫付（400），按 4 人分账结果写入 A=110、B=110（外部 E/F 180 不入账本）
+        mvc.perform(post("/ledger/entries/apply-split-result")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "billId": 888,
+                                  "calculatorId": 15,
+                                  "calculatorName": "四人合租水电燃",
+                                  "title": "12月水电燃分账",
+                                  "categoryKey": "housing",
+                                  "entryDate": "2026-12-06",
+                                  "paymentMethod": "微信支付",
+                                  "billTotalAmount": 400.00,
+                                  "replaceSourceEntryIds": [%d, %d, %d],
+                                  "allocations": [
+                                    {"accountId": %d, "amount": 110.00, "sourceMemberNames": "C"},
+                                    {"accountId": %d, "amount": 110.00, "sourceMemberNames": "D"}
+                                  ]
+                                }
+                                """.formatted(sharedBookId, id1, id2, id3, accountA, accountB)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.replacedCount").value(3))
+                .andExpect(jsonPath("$.data.createdEntries.length()").value(2))
+                .andExpect(jsonPath("$.data.createdEntries[0].accountId").value(accountA))
+                .andExpect(jsonPath("$.data.createdEntries[0].amount").value(110.0))
+                .andExpect(jsonPath("$.data.createdEntries[0].note").value(containsString("已替换原垫付")))
+                .andExpect(jsonPath("$.data.createdEntries[1].accountId").value(accountB))
+                .andExpect(jsonPath("$.data.createdEntries[1].amount").value(110.0))
+                .andExpect(jsonPath("$.data.createdEntries[1].linkedBillId").value(888));
+
+        // 4. 校验共享账本实际总支出已降为 220，A 与 B 各占 110（50%）
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(sharedBookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(220.0))
+                .andExpect(jsonPath("$.data.entries.length()").value(2));
+
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(sharedBookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(220.0))
+                .andExpect(jsonPath("$.data.memberStats[0].expense").value(110.0))
+                .andExpect(jsonPath("$.data.memberStats[1].expense").value(110.0));
+
+        // 5. 防重复同步：再次将同一 billId=888 同步到同一账本应返回错误
+        mvc.perform(post("/ledger/entries/apply-split-result")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "billId": 888,
+                                  "title": "12月水电燃分账",
+                                  "categoryKey": "housing",
+                                  "entryDate": "2026-12-06",
+                                  "allocations": [
+                                    {"accountId": %d, "amount": 110.00}
+                                  ]
+                                }
+                                """.formatted(sharedBookId, accountA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(not(200)))
+                .andExpect(jsonPath("$.message").value(containsString("已同步")));
+
+        // 6. 同一分账单仍可选择同步到另一个账本（如 A 的个人账本，不替换共享账本记录）
+        mvc.perform(post("/ledger/entries/apply-split-result")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "billId": 888,
+                                  "calculatorId": 15,
+                                  "calculatorName": "四人合租水电燃",
+                                  "title": "12月水电燃分账",
+                                  "categoryKey": "housing",
+                                  "entryDate": "2026-12-06",
+                                  "allocations": [
+                                    {"accountId": %d, "amount": 110.00, "sourceMemberNames": "C"}
+                                  ]
+                                }
+                                """.formatted(accountA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.replacedCount").value(0))
+                .andExpect(jsonPath("$.data.createdEntries.length()").value(1));
+    }
 }

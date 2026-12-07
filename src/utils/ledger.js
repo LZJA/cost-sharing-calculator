@@ -642,6 +642,7 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
   return {
     calculatorId: calculator.id,
     calculatorName: calculator.name || "",
+    sourceBookId: latest?.bookId ?? null,
     year,
     month,
     fees: formattedFees,
@@ -649,12 +650,15 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
     entryIds: list.map((e) => e.id).filter(Boolean),
     entries: list.map((e) => ({
       id: e.id ?? null,
+      bookId: e.bookId ?? null,
+      accountId: e.accountId ?? null,
       title: e.title || "",
       note: e.note || "",
       categoryKey: e.categoryKey || "",
       categoryName: e.categoryName || "",
       parentCategoryKey: e.parentCategoryKey || "",
       parentCategoryName: e.parentCategoryName || "",
+      paymentMethod: e.paymentMethod || "",
       amount: Number(e.amount || 0),
       entryDate: e.entryDate || "",
       year: e.year,
@@ -704,6 +708,259 @@ export function consumePendingSplitTransfer(calculatorId) {
   } catch (_) {
     return null;
   }
+}
+
+const SPLIT_SYNC_MEMORY_KEY = "ledger-split-sync-memory-v1";
+
+function readSplitSyncStore() {
+  try {
+    const raw = uni.getStorageSync(SPLIT_SYNC_MEMORY_KEY);
+    return raw && typeof raw === "object" ? raw : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export function loadSplitSyncMemory(calculatorId, bookId) {
+  if (calculatorId == null || bookId == null) return null;
+  const store = readSplitSyncStore();
+  return store[`${calculatorId}:${bookId}`] || null;
+}
+
+export function saveSplitSyncMemory(calculatorId, bookId, data = {}) {
+  if (calculatorId == null || bookId == null) return;
+  try {
+    const store = readSplitSyncStore();
+    store[`${calculatorId}:${bookId}`] = {
+      memberMapping: data.memberMapping || {},
+      categoryKey: data.categoryKey || "",
+      updatedAt: Date.now(),
+    };
+    store[`lastBook:${calculatorId}`] = bookId;
+    uni.setStorageSync(SPLIT_SYNC_MEMORY_KEY, store);
+  } catch (_) {}
+}
+
+export function loadLastSyncBookId(calculatorId) {
+  if (calculatorId == null) return null;
+  const store = readSplitSyncStore();
+  return store[`lastBook:${calculatorId}`] ?? null;
+}
+
+const SPLIT_CATEGORY_KEYWORD_RULES = [
+  { key: "housing", keywords: ["水费", "电费", "燃气", "煤气", "水电", "房租", "租金", "物业", "取暖", "暖气"] },
+  { key: "communication", keywords: ["宽带", "网费", "话费", "流量", "通讯"] },
+  { key: "dining", keywords: ["餐", "饭", "火锅", "烧烤", "聚餐", "外卖", "烤肉", "自助"] },
+  { key: "drink", keywords: ["奶茶", "咖啡", "酒水", "啤酒", "饮料", "零食"] },
+  { key: "fresh_produce", keywords: ["买菜", "瓜果", "蔬菜", "水果", "生鲜"] },
+  { key: "daily_goods", keywords: ["日用", "生活用品", "超市", "纸巾", "清洁"] },
+  { key: "travel", keywords: ["旅行", "旅游", "出游", "酒店", "民宿", "机票", "门票", "露营"] },
+  { key: "transport", keywords: ["油费", "加油", "过路", "高速", "停车", "车位", "打车", "滴滴", "地铁", "公交", "高铁", "车费", "交通"] },
+  { key: "shopping", keywords: ["购物", "服饰", "衣服", "团购", "拼单"] },
+  { key: "digital", keywords: ["数码", "家电", "手机", "电脑"] },
+  { key: "entertainment", keywords: ["娱乐", "电影", "ktv", "桌游", "剧本杀", "演出", "演唱会"] },
+  { key: "medical", keywords: ["医疗", "医院", "看病", "药", "体检"] },
+  { key: "pet", keywords: ["宠物", "猫", "狗"] },
+];
+
+/**
+ * 智能推断分账回写到记账本时的默认支出分类：
+ * 1) 优先沿用「该计算器 <-> 该账本」上次记忆的分类；
+ * 2) 其次取来源记账流水中金额占比最大的分类；
+ * 3) 再按本次费用项与计算器名称关键词自动归类；
+ * 4) 兜底为 other_expense。
+ */
+export function inferSplitSyncCategory({
+  sourceEntries = [],
+  fees = [],
+  calculatorName = "",
+  savedCategoryKey = "",
+  availableCategories = DEFAULT_EXPENSE_CATEGORIES,
+} = {}) {
+  const pool = Array.isArray(availableCategories) && availableCategories.length
+    ? availableCategories
+    : DEFAULT_EXPENSE_CATEGORIES;
+  const hasKey = (k) => Boolean(k && pool.some((c) => c && c.key === k));
+
+  if (hasKey(savedCategoryKey)) {
+    return savedCategoryKey;
+  }
+
+  const entries = Array.isArray(sourceEntries) ? sourceEntries : [];
+  if (entries.length) {
+    const amountByCat = new Map();
+    for (const e of entries) {
+      if (!e?.categoryKey) continue;
+      amountByCat.set(e.categoryKey, (amountByCat.get(e.categoryKey) || 0) + Number(e.amount || 0));
+    }
+    let bestKey = "";
+    let bestAmt = -1;
+    for (const [k, amt] of amountByCat.entries()) {
+      if (hasKey(k) && amt > bestAmt) {
+        bestAmt = amt;
+        bestKey = k;
+      }
+    }
+    if (bestKey) return bestKey;
+  }
+
+  const activeFeeNames = (Array.isArray(fees) ? fees : [])
+    .filter((f) => Number(f?.amount || 0) > 0 && f?.name)
+    .map((f) => String(f.name).trim());
+  const corpus = [...activeFeeNames, String(calculatorName || "").trim()].join(" ").toLowerCase();
+  if (corpus) {
+    for (const rule of SPLIT_CATEGORY_KEYWORD_RULES) {
+      if (rule.keywords.some((kw) => corpus.includes(kw)) && hasKey(rule.key)) {
+        return rule.key;
+      }
+    }
+  }
+
+  return hasKey("other_expense") ? "other_expense" : (pool[0]?.key || "other_expense");
+}
+
+/**
+ * 根据本次分账参与的费用项与年月，生成简洁通用的回写账单标题。
+ */
+export function buildSplitSyncTitle({
+  month,
+  fees = [],
+  calculatorName = "",
+  sourceEntries = [],
+} = {}) {
+  const mPrefix = month ? `${month}月` : "";
+  const activeFees = (Array.isArray(fees) ? fees : [])
+    .filter((f) => Number(f?.amount || 0) > 0 && String(f?.name || "").trim())
+    .map((f) => String(f.name).trim());
+
+  const genericNames = new Set(["费用", "总费用", "费用金额", "金额", "待分摊费用", "消费", "支出"]);
+  const meaningful = activeFees.filter((n) => !genericNames.has(n));
+
+  if (meaningful.length >= 2) {
+    const hasWater = meaningful.some((n) => n.includes("水"));
+    const hasElec = meaningful.some((n) => n.includes("电"));
+    const hasGas = meaningful.some((n) => n.includes("燃") || n.includes("气"));
+    const allUtility = meaningful.every((n) => n.includes("水") || n.includes("电") || n.includes("燃") || n.includes("气"));
+    if (allUtility) {
+      const short = `${hasWater ? "水" : ""}${hasElec ? "电" : ""}${hasGas ? "燃" : ""}`;
+      if (short.length >= 2) return `${mPrefix}${short}分账`;
+    }
+    if (meaningful.length === 2) {
+      return `${mPrefix}${meaningful[0]}、${meaningful[1]}分账`;
+    }
+    return `${mPrefix}${meaningful[0]}等${meaningful.length}项分账`;
+  }
+
+  if (meaningful.length === 1) {
+    const single = meaningful[0];
+    return single.endsWith("分账") ? `${mPrefix}${single}` : `${mPrefix}${single}分账`;
+  }
+
+  const entries = Array.isArray(sourceEntries) ? sourceEntries : [];
+  if (entries.length === 1 && entries[0]?.title) {
+    return `${entries[0].title}分账`;
+  }
+
+  const calc = String(calculatorName || "").trim();
+  if (calc) {
+    return calc.includes("分账") ? `${mPrefix}${calc}` : `${mPrefix}${calc}分账`;
+  }
+  return `${mPrefix}分账支出`;
+}
+
+/**
+ * 构建分账成员 -> 账本成员的默认映射表（支持记忆恢复与同名自动匹配）。
+ * 返回：{ [shareKey]: accountId | null }
+ */
+export function buildInitialSplitMemberMapping({
+  shares = [],
+  book = null,
+  currentAccountId = null,
+  savedMapping = null,
+} = {}) {
+  const mapping = {};
+  const members = Array.isArray(book?.members) && book.members.length
+    ? book.members
+    : (book?.ownerId != null
+      ? [{ accountId: book.ownerId, displayName: book.ownerName || "我", role: "OWNER" }]
+      : (currentAccountId != null ? [{ accountId: currentAccountId, displayName: "我", role: "OWNER" }] : []));
+  const validIds = new Set(members.map((m) => String(m.accountId)));
+  const saved = savedMapping && typeof savedMapping === "object" ? savedMapping : null;
+
+  for (const share of Array.isArray(shares) ? shares : []) {
+    const key = String(share?.key || share?.name || "");
+    if (!key) continue;
+
+    // 1. 优先恢复上次保存的映射（包括显式记为 null 的「外部人员不计入」）
+    if (saved && (Object.prototype.hasOwnProperty.call(saved, key) || Object.prototype.hasOwnProperty.call(saved, share?.name))) {
+      const remembered = Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : saved[share.name];
+      if (remembered == null || remembered === "") {
+        mapping[key] = null;
+        continue;
+      }
+      if (validIds.has(String(remembered))) {
+        const hit = members.find((m) => String(m.accountId) === String(remembered));
+        mapping[key] = hit ? hit.accountId : remembered;
+        continue;
+      }
+    }
+
+    // 2. 自动按名字匹配（精确匹配优先，其次双向包含）
+    const shareName = String(share?.name || "").trim().toLowerCase();
+    if (shareName) {
+      const exact = members.find((m) => String(m.displayName || "").trim().toLowerCase() === shareName);
+      if (exact) {
+        mapping[key] = exact.accountId;
+        continue;
+      }
+      const fuzzyMatches = members.filter((m) => {
+        const mn = String(m.displayName || "").trim().toLowerCase();
+        return mn.length >= 2 && shareName.length >= 2 && (mn.includes(shareName) || shareName.includes(mn));
+      });
+      if (fuzzyMatches.length === 1) {
+        mapping[key] = fuzzyMatches[0].accountId;
+        continue;
+      }
+    }
+
+    mapping[key] = null;
+  }
+
+  return mapping;
+}
+
+/**
+ * 将映射后的分账结果按目标账本成员聚合成回写明细（支持多对一合并，忽略未映射的外部人员）。
+ */
+export function aggregateSplitAllocations(shares = [], memberMapping = {}) {
+  const byAccount = new Map();
+  for (const share of Array.isArray(shares) ? shares : []) {
+    const key = String(share?.key || share?.name || "");
+    if (!key) continue;
+    const targetAccId = memberMapping?.[key];
+    if (targetAccId == null || targetAccId === "") continue;
+    const amt = Number(share?.amount || 0);
+    if (!Number.isFinite(amt) || amt <= 0) continue;
+
+    const mapKey = String(targetAccId);
+    if (!byAccount.has(mapKey)) {
+      byAccount.set(mapKey, {
+        accountId: targetAccId,
+        amount: 0,
+        names: [],
+      });
+    }
+    const bucket = byAccount.get(mapKey);
+    bucket.amount = Number((bucket.amount + amt).toFixed(2));
+    if (share?.name && !bucket.names.includes(share.name)) {
+      bucket.names.push(share.name);
+    }
+  }
+  return Array.from(byAccount.values()).map((item) => ({
+    accountId: item.accountId,
+    amount: item.amount,
+    sourceMemberNames: item.names.join("、"),
+  }));
 }
 
 export function getActiveLedgerBookId() {

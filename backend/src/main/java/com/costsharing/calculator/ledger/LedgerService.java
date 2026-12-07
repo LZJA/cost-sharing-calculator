@@ -693,6 +693,153 @@ public class LedgerService {
         return saved;
     }
 
+    /**
+     * 将分账计算结果按成员映射原子回写到指定记账本（可选冲销/替换原垫付流水），
+     * 兼容个人账本与多人共享账本、任意费用类型，并按账本+分账单幂等防重。
+     */
+    @Transactional
+    public LedgerDtos.ApplySplitResultResponse applySplitResult(LedgerDtos.ApplySplitResultRequest request) {
+        Long currentAccountId = CurrentAccount.id();
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
+        LedgerBook book = access.book();
+
+        // 1. 校验所有目标记账成员均属于当前目标账本
+        Set<Long> allowedMembers = new LinkedHashSet<>();
+        allowedMembers.add(book.getOwnerId());
+        if (!book.isPersonal()) {
+            for (LedgerBookMember member : bookService.findBookMembers(book.getId())) {
+                allowedMembers.add(member.getAccountId());
+            }
+        }
+
+        // 2. 按目标 accountId 聚合（支持多位分账成员合并计入同一账本成员）
+        Map<Long, BigDecimal> amountByAccount = new LinkedHashMap<>();
+        Map<Long, LinkedHashSet<String>> sourceNamesByAccount = new LinkedHashMap<>();
+        for (LedgerDtos.SplitAllocationItem item : request.getAllocations()) {
+            Long targetAccId = item.getAccountId();
+            if (!allowedMembers.contains(targetAccId)) {
+                throw new AccessException(403, "所选账本成员不存在或已退出该账本");
+            }
+            if (item.getAmount() == null || item.getAmount().signum() <= 0) {
+                throw new IllegalArgumentException("分摊金额必须大于 0");
+            }
+            amountByAccount.merge(targetAccId, scale(item.getAmount()), BigDecimal::add);
+            LinkedHashSet<String> nameSet = sourceNamesByAccount.computeIfAbsent(targetAccId, k -> new LinkedHashSet<>());
+            if (item.getSourceMemberNames() != null && !item.getSourceMemberNames().isBlank()) {
+                for (String part : item.getSourceMemberNames().split("[、,，]")) {
+                    String trimmed = part.trim();
+                    if (!trimmed.isEmpty()) nameSet.add(trimmed);
+                }
+            }
+        }
+        if (amountByAccount.isEmpty()) {
+            throw new IllegalArgumentException("请至少将一位分账成员对应到账本成员");
+        }
+
+        // 3. 校验待替换的原垫付记录归属与权限
+        List<LedgerEntry> toDelete = new ArrayList<>();
+        Set<Long> toDeleteIds = new HashSet<>();
+        Set<Long> replacedPayerIds = new HashSet<>();
+        BigDecimal replacedTotal = BigDecimal.ZERO;
+        if (request.getReplaceSourceEntryIds() != null && !request.getReplaceSourceEntryIds().isEmpty()) {
+            List<LedgerEntry> candidates = repository.findAllById(request.getReplaceSourceEntryIds());
+            for (LedgerEntry src : candidates) {
+                LedgerBookService.AccessibleBook srcAccess = resolveEntryAccess(src, currentAccountId);
+                if (!srcAccess.isOwner() && !Objects.equals(src.getAccountId(), currentAccountId)) {
+                    throw new AccessException(403, "仅记账人本人或账本创建者可替换原垫付记录");
+                }
+                toDelete.add(src);
+                toDeleteIds.add(src.getId());
+                replacedPayerIds.add(src.getAccountId());
+                if (src.getAmount() != null) {
+                    replacedTotal = replacedTotal.add(src.getAmount());
+                }
+            }
+        }
+
+        // 4. 防重复同步校验：若目标账本已存在该 billId 的其他已同步记录，则拒绝重复写入
+        List<LedgerEntry> existingLinked = repository.findByBookIdAndLinkedBillId(book.getId(), request.getBillId());
+        boolean alreadySynced = existingLinked.stream().anyMatch(e -> !toDeleteIds.contains(e.getId()));
+        if (alreadySynced) {
+            throw new IllegalArgumentException("该分账账单已同步到「" + book.getName() + "」，请勿重复写入");
+        }
+
+        // 5. 解析目标分类、日期、标题与支付方式
+        List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(book.getId());
+        LedgerCategoryCatalog.Category category = LedgerCategoryCatalog.resolve(
+                LedgerCategoryCatalog.TYPE_EXPENSE,
+                request.getCategoryKey(),
+                request.getCategoryName(),
+                customs
+        );
+        LocalDate entryDate = request.getEntryDate() != null ? request.getEntryDate() : LocalDate.now(CHINA_ZONE);
+        String paymentMethod = LedgerCategoryCatalog.normalizePaymentMethod(request.getPaymentMethod());
+        String title = trimToMax(request.getTitle() == null ? "" : request.getTitle().trim(), 100);
+        if (title == null || title.isEmpty()) {
+            title = category.name() + "分账";
+        }
+        String calcName = trimToMax(request.getCalculatorName(), 100);
+        String customNote = request.getNote() == null ? "" : request.getNote().trim();
+        BigDecimal totalRef = request.getBillTotalAmount() != null && request.getBillTotalAmount().signum() > 0
+                ? scale(request.getBillTotalAmount())
+                : (replacedTotal.signum() > 0 ? scale(replacedTotal) : null);
+
+        // 6. 原子删除原垫付记录并写入各成员实际承担支出
+        if (!toDelete.isEmpty()) {
+            repository.deleteAll(toDelete);
+            repository.flush();
+        }
+
+        List<LedgerEntry> created = new ArrayList<>();
+        for (Map.Entry<Long, BigDecimal> alloc : amountByAccount.entrySet()) {
+            Long targetAccId = alloc.getKey();
+            BigDecimal shareAmt = scale(alloc.getValue());
+            LedgerEntry entry = new LedgerEntry();
+            entry.setBookId(book.getId());
+            entry.setAccountId(targetAccId);
+            entry.setType(LedgerCategoryCatalog.TYPE_EXPENSE);
+            entry.setAmount(shareAmt);
+            entry.setCategoryKey(category.key());
+            entry.setCategoryName(category.name());
+            entry.setCategoryEmoji(category.emoji());
+            entry.setTitle(title);
+            entry.setEntryDate(entryDate);
+            entry.setYear(entryDate.getYear());
+            entry.setMonth(entryDate.getMonthValue());
+            entry.setPaymentMethod(paymentMethod);
+            entry.setSourceType("MANUAL");
+            entry.setLinkedBillId(request.getBillId());
+            entry.setLinkedCalculatorId(request.getCalculatorId());
+            entry.setLinkedCalculatorName(calcName);
+
+            List<String> noteParts = new ArrayList<>();
+            if (!customNote.isEmpty()) noteParts.add(customNote);
+            if (calcName != null && !calcName.isEmpty()) {
+                noteParts.add("分账「" + calcName + "」回写");
+            } else {
+                noteParts.add("分账回写");
+            }
+            if (totalRef != null) {
+                noteParts.add("总账 ¥" + totalRef);
+            }
+            LinkedHashSet<String> srcNames = sourceNamesByAccount.get(targetAccId);
+            if (srcNames != null && !srcNames.isEmpty()) {
+                noteParts.add("对应：" + String.join("、", srcNames));
+            }
+            if (!toDelete.isEmpty() && replacedPayerIds.contains(targetAccId)) {
+                noteParts.add("已替换原垫付");
+            }
+            entry.setNote(trimToMax(String.join(" · ", noteParts), 300));
+            created.add(entry);
+        }
+
+        List<LedgerEntry> saved = repository.saveAll(created);
+        enrichEntries(saved, access, currentAccountId, customs);
+        log.info("分账结果回写记账本成功: bookId={}, billId={}, replaced={}, created={}",
+                book.getId(), request.getBillId(), toDelete.size(), saved.size());
+        return new LedgerDtos.ApplySplitResultResponse(book.getId(), book.getName(), toDelete.size(), saved);
+    }
+
     @Transactional
     public LedgerDtos.MonthLedgerResponse getMonthLedger(
             Integer year, Integer month, LocalDate date, String type, String categoryKey, String keyword) {

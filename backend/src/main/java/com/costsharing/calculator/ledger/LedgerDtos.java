@@ -63,6 +63,59 @@ public final class LedgerDtos {
     }
 
     @Data
+    public static class SplitAllocationItem {
+        @NotNull(message = "缺少账本成员 ID")
+        private Long accountId;
+
+        @NotNull(message = "分摊金额不能为空")
+        @DecimalMin(value = "0.01", message = "分摊金额必须大于 0")
+        private BigDecimal amount;
+
+        @Size(max = 100, message = "分账成员说明过长")
+        private String sourceMemberNames;
+    }
+
+    @Data
+    public static class ApplySplitResultRequest {
+        private Long bookId;
+
+        @NotNull(message = "缺少分账账单 ID")
+        private Long billId;
+
+        private Long calculatorId;
+
+        @Size(max = 100, message = "计算器名称过长")
+        private String calculatorName;
+
+        @NotBlank(message = "请填写账单标题")
+        @Size(max = 100, message = "账单标题不能超过 100 个字")
+        private String title;
+
+        private String categoryKey;
+        private String categoryName;
+        private LocalDate entryDate;
+        private String paymentMethod;
+
+        @Size(max = 200, message = "备注过长")
+        private String note;
+
+        private BigDecimal billTotalAmount;
+
+        private List<Long> replaceSourceEntryIds;
+
+        @Valid
+        @NotEmpty(message = "请至少将一位分账成员对应到账本成员")
+        private List<SplitAllocationItem> allocations;
+    }
+
+    public record ApplySplitResultResponse(
+            Long bookId,
+            String bookName,
+            int replacedCount,
+            List<LedgerEntry> createdEntries
+    ) {}
+
+    @Data
     public static class CreateBookRequest {
         @NotBlank(message = "请填写账本名称")
         @Size(max = 60, message = "账本名称不能超过 60 个字")

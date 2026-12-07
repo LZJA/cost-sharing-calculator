@@ -5,15 +5,19 @@ import { ref, computed, watch, nextTick } from "vue";
 import dayjs from "dayjs";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
+  aggregateSplitAllocations,
   buildCalendarGrid,
   buildCategoryGroupStatsFallback,
   buildCategoryTree,
+  buildInitialSplitMemberMapping,
   buildLedgerSummary,
   buildSplitPrefill,
+  buildSplitSyncTitle,
   budgetStatusColor,
   computeAaSettlement,
   groupEntriesByDate,
   formatCompactMoney,
+  inferSplitSyncCategory,
   resolveActiveLedgerBook,
   resolveCategoryParentKey,
   selectMonthlySettlementEntries,
@@ -810,4 +814,105 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
   assert.equal(page.form.value.fees.k_water, "60.00");
   assert.equal(page.form.value.fees.k_electric, "230.00");
   assert.equal(page.form.value.fees.k_gas, "");
+});
+
+test("分账回写记账本：支持通用分类推断、标题生成、成员映射记忆与多对一汇总", () => {
+  // 1. 分类推断：上次记忆 > 来源流水最大金额分类 > 费用关键词 > 兜底
+  assert.equal(
+    inferSplitSyncCategory({
+      savedCategoryKey: "entertainment",
+      sourceEntries: [{ categoryKey: "dining", amount: 300 }],
+      fees: [{ name: "水费", amount: 100 }],
+    }),
+    "entertainment",
+  );
+  assert.equal(
+    inferSplitSyncCategory({
+      sourceEntries: [
+        { categoryKey: "transport", amount: 40 },
+        { categoryKey: "dining", amount: 320 },
+      ],
+    }),
+    "dining",
+  );
+  assert.equal(
+    inferSplitSyncCategory({
+      fees: [{ name: "民宿住宿", amount: 800 }, { name: "景区门票", amount: 200 }],
+      calculatorName: "周末露营分账",
+    }),
+    "travel",
+  );
+  assert.equal(
+    inferSplitSyncCategory({
+      fees: [{ name: "山姆拼单", amount: 120 }],
+      calculatorName: "临时分摊",
+    }),
+    "shopping",
+  );
+  assert.equal(
+    inferSplitSyncCategory({
+      fees: [{ name: "未知杂项", amount: 120 }],
+      calculatorName: "临时分摊",
+    }),
+    "other_expense",
+  );
+
+  // 2. 标题生成：水电燃简称 + 通用自定义费用标题
+  assert.equal(
+    buildSplitSyncTitle({
+      month: 12,
+      fees: [
+        { name: "水费", amount: 100 },
+        { name: "电费", amount: 220 },
+        { name: "燃气费", amount: 80 },
+      ],
+    }),
+    "12月水电燃分账",
+  );
+  assert.equal(
+    buildSplitSyncTitle({ month: 12, fees: [{ name: "露营场地费", amount: 500 }] }),
+    "12月露营场地费分账",
+  );
+  assert.equal(
+    buildSplitSyncTitle({
+      month: 12,
+      fees: [{ name: "火锅", amount: 360 }, { name: "酒水", amount: 120 }],
+    }),
+    "12月火锅、酒水分账",
+  );
+
+  // 3. 成员映射（支持同名匹配、记忆恢复外部人员 null、以及多对一合并）
+  const shares = [
+    { key: "c", name: "小李", amount: 110 },
+    { key: "d", name: "D室友", amount: 110 },
+    { key: "e", name: "E室友", amount: 90 },
+    { key: "f", name: "F室友", amount: 90 },
+  ];
+  const sharedBook = {
+    id: 10,
+    personal: false,
+    members: [
+      { accountId: 101, displayName: "小李", role: "OWNER" },
+      { accountId: 102, displayName: "小红", role: "MEMBER" },
+    ],
+  };
+
+  // 首次：同名自动命中「小李」，其余默认不计入
+  const firstMap = buildInitialSplitMemberMapping({ shares, book: sharedBook, currentAccountId: 101 });
+  assert.deepEqual(firstMap, { c: 101, d: null, e: null, f: null });
+
+  // 二次：恢复上次记忆（C->101, D->102, E->null, F->101 多对一合并）
+  const restored = buildInitialSplitMemberMapping({
+    shares,
+    book: sharedBook,
+    currentAccountId: 101,
+    savedMapping: { c: 101, d: 102, e: null, f: 101 },
+  });
+  assert.deepEqual(restored, { c: 101, d: 102, e: null, f: 101 });
+
+  const aggregated = aggregateSplitAllocations(shares, restored);
+  assert.deepEqual(aggregated, [
+    { accountId: 101, amount: 200, sourceMemberNames: "小李、F室友" },
+    { accountId: 102, amount: 110, sourceMemberNames: "D室友" },
+  ]);
 });

@@ -228,6 +228,7 @@ export default {
     update: (id, data) => request(`/ledger/entries/${id}`, 'PUT', data),
     delete: (id) => request(`/ledger/entries/${id}`, 'DELETE'),
     linkBill: (data) => request('/ledger/entries/link-bill', 'POST', data),
+    applySplitResult: (data) => request('/ledger/entries/apply-split-result', 'POST', data),
     statistics: (params = {}) => request('/ledger/statistics', 'GET', params)
   },
   ai: {

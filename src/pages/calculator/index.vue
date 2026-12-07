@@ -222,10 +222,212 @@
           >
             {{ hasSaved ? '✓ 已保存至账单列表' : '确认保存账单' }}
           </button>
+          <view
+            v-if="hasSaved"
+            class="sync-ledger-button"
+            :class="{ synced: Boolean(syncedBookName) }"
+            @tap="openSyncModal"
+          >
+            <AppIcon name="wallet" :color="syncedBookName ? '#168659' : '#d64580'" :size="28" />
+            <text>{{ syncedBookName ? `已同步到「${syncedBookName}」 · 再同步其他账本` : '同步实际支出到记账簿' }}</text>
+          </view>
           <view class="poster-button" @tap="generatePoster">
             <AppIcon name="image" color="#4b6884" :size="28" />
             <text>生成分享海报</text>
           </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 分账结果回写记账簿弹窗 -->
+    <view v-if="syncModalVisible" class="sync-modal-mask" @tap="closeSyncModal">
+      <view class="sync-modal-sheet" @tap.stop>
+        <view class="sync-sheet-head">
+          <view>
+            <view class="sync-sheet-title-row">
+              <AppIcon name="wallet" color="#ff6b9d" :size="32" />
+              <text class="sync-sheet-title">同步实际支出到记账簿</text>
+            </view>
+            <text class="sync-sheet-sub">
+              {{ syncSourceEntryIds.length ? '核对成员归属后写入实际承担，并可自动替换原垫付记录' : '将本次分账结果按成员实际承担写入所选账本' }}
+            </text>
+          </view>
+          <text class="sync-sheet-close" @tap="closeSyncModal">✕</text>
+        </view>
+
+        <view class="sync-sheet-body-wrap">
+          <scroll-view class="sync-sheet-scroll" scroll-y>
+            <view class="sync-sheet-inner">
+              <!-- 1. 选择目标账本 -->
+              <text class="sync-section-label">选择要写入的记账本</text>
+              <view v-if="syncLoading" class="sync-loading-hint">正在加载账本与成员…</view>
+              <scroll-view v-else class="sync-book-scroll" scroll-x :show-scrollbar="false">
+                <view class="sync-book-row">
+                  <view
+                    v-for="book in syncBooks"
+                    :key="book.id"
+                    class="sync-book-chip"
+                    :class="{ active: String(syncBookId) === String(book.id) }"
+                    @tap="selectSyncBook(book)"
+                  >
+                    <text class="sync-book-name">{{ book.name }}</text>
+                    <text class="sync-book-badge">
+                      {{ book.personal !== false ? '个人' : `共享·${book.memberCount || (book.members?.length || 2)}人` }}
+                    </text>
+                  </view>
+                </view>
+              </scroll-view>
+
+              <!-- 2. 分账成员 -> 账本成员映射 -->
+              <view class="sync-section-head">
+                <text class="sync-section-label no-mb">分账成员对应到账本成员</text>
+                <text class="sync-section-tip">外部人员选「不计入」</text>
+              </view>
+              <view class="sync-map-list">
+                <view
+                  v-for="share in syncPositiveShares"
+                  :key="share.key"
+                  class="sync-map-card"
+                  :class="{ mapped: syncMemberMapping[share.key] != null }"
+                >
+                  <view class="sync-map-top">
+                    <view class="sync-map-member">
+                      <text class="sync-map-name">{{ share.name }}</text>
+                      <text class="sync-map-amt">¥{{ Number(share.amount || 0).toFixed(2) }}</text>
+                    </view>
+                    <text class="sync-map-arrow">→</text>
+                    <text class="sync-map-target" :class="{ muted: syncMemberMapping[share.key] == null }">
+                      {{ mappedBookMemberLabel(syncMemberMapping[share.key]) }}
+                    </text>
+                  </view>
+                  <view class="sync-target-chips">
+                    <view
+                      class="sync-target-chip"
+                      :class="{ active: syncMemberMapping[share.key] == null }"
+                      @tap="setShareMemberTarget(share.key, null)"
+                    >不计入</view>
+                    <view
+                      v-for="m in activeSyncBookMembers"
+                      :key="m.accountId"
+                      class="sync-target-chip member"
+                      :class="{ active: String(syncMemberMapping[share.key]) === String(m.accountId) }"
+                      @tap="setShareMemberTarget(share.key, m.accountId)"
+                    >
+                      {{ isSyncCurrentUser(m.accountId) ? `${m.displayName}(我)` : m.displayName }}
+                    </view>
+                  </view>
+                </view>
+              </view>
+
+              <view class="sync-preview-bar" :class="{ empty: !syncAggregatedPreview.length }">
+                <text v-if="syncAggregatedPreview.length" class="sync-preview-text">
+                  将写入 {{ syncAggregatedPreview.length }} 条支出：{{ syncPreviewText }}（共 ¥{{ syncPreviewTotal }}）
+                </text>
+                <text v-else class="sync-preview-text">请至少为一位分账成员选择对应的账本成员</text>
+              </view>
+
+              <!-- 3. 归类与描述 -->
+              <text class="sync-section-label">账单分类与描述</text>
+              <view class="sync-field-box">
+                <text class="sync-field-label">事项标题</text>
+                <input
+                  v-model="syncForm.title"
+                  maxlength="50"
+                  class="sync-field-input"
+                  placeholder="例如：12月水电燃分账、聚餐分账"
+                />
+              </view>
+
+              <view class="sync-field-box">
+                <view class="sync-cat-head" @tap="syncCatPickerOpen = !syncCatPickerOpen">
+                  <view>
+                    <text class="sync-field-label no-mb">支出分类</text>
+                    <text class="sync-cat-selected">{{ syncCategoryBreadcrumb }}</text>
+                  </view>
+                  <text class="sync-cat-toggle">{{ syncCatPickerOpen ? '收起 ▲' : '更换分类 ›' }}</text>
+                </view>
+                <view v-if="syncCatPickerOpen" class="sync-cat-picker">
+                  <view class="sync-parent-chips">
+                    <view
+                      v-for="grp in syncCategoryTree"
+                      :key="grp.key"
+                      class="sync-parent-chip"
+                      :class="{ active: syncParentKey === grp.key }"
+                      @tap="selectSyncGroup(grp)"
+                    >
+                      <text>{{ grp.name }}</text>
+                    </view>
+                  </view>
+                  <view v-if="syncActiveGroup" class="sync-sub-chips">
+                    <template v-if="syncActiveGroup.children?.length">
+                      <view
+                        v-for="sub in syncActiveGroup.children"
+                        :key="sub.key"
+                        class="sync-sub-chip"
+                        :class="{ active: syncForm.categoryKey === sub.key }"
+                        @tap="selectSyncCategory(sub)"
+                      >{{ sub.name }}</view>
+                    </template>
+                    <view
+                      v-else
+                      class="sync-sub-chip"
+                      :class="{ active: syncForm.categoryKey === syncActiveGroup.key }"
+                      @tap="selectSyncCategory({ key: syncActiveGroup.key, name: syncActiveGroup.name, parentKey: syncActiveGroup.key })"
+                    >{{ syncActiveGroup.name }}（直接记入）</view>
+                  </view>
+                </view>
+              </view>
+
+              <view class="sync-field-row">
+                <view class="sync-field-box half">
+                  <text class="sync-field-label">入账日期</text>
+                  <picker mode="date" :value="syncForm.entryDate" @change="(e) => (syncForm.entryDate = e.detail.value)">
+                    <view class="sync-date-val">{{ syncForm.entryDate }} ›</view>
+                  </picker>
+                </view>
+                <view class="sync-field-box half">
+                  <text class="sync-field-label">支付方式</text>
+                  <picker
+                    mode="selector"
+                    :range="syncPaymentMethods"
+                    :value="Math.max(0, syncPaymentMethods.indexOf(syncForm.paymentMethod))"
+                    @change="(e) => (syncForm.paymentMethod = syncPaymentMethods[e.detail.value] || '微信支付')"
+                  >
+                    <view class="sync-date-val">{{ syncForm.paymentMethod }} ›</view>
+                  </picker>
+                </view>
+              </view>
+
+              <!-- 4. 替换原垫付记录开关（有来源记账记录时显示） -->
+              <view v-if="syncSourceEntryIds.length" class="sync-replace-card">
+                <view class="sync-replace-copy">
+                  <text class="sync-replace-title">
+                    替换原垫付记录（{{ syncSourceEntryIds.length }} 笔 · ¥{{ syncSourceTotal.toFixed(2) }}）
+                  </text>
+                  <text class="sync-replace-desc">
+                    {{ syncBookMatchesSource
+                      ? '开启后自动冲销原垫付流水，避免总支出与预算重复统计；原分账明细仍可点击查看'
+                      : '当前已切换为其他账本，如需同时删除来源账本原垫付记录可手动开启' }}
+                  </text>
+                </view>
+                <switch
+                  :checked="syncForm.replaceSource"
+                  color="#ff6b9d"
+                  @change="(e) => (syncForm.replaceSource = e.detail.value)"
+                />
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+
+        <view class="sync-sheet-footer">
+          <button class="sync-btn secondary" @tap="closeSyncModal">暂不同步</button>
+          <button
+            class="sync-btn primary"
+            :loading="syncSubmitting"
+            :disabled="syncSubmitting || syncLoading || !syncAggregatedPreview.length"
+            @tap="submitSyncToLedger"
+          >确认同步到账本</button>
         </view>
       </view>
     </view>
@@ -243,7 +445,24 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import api from "@/api/costSharingApi.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels } from "@/utils/formula.js";
-import { buildSplitPrefill, consumePendingSplitTransfer, summarizeFeeAllocations } from "@/utils/ledger.js";
+import {
+  aggregateSplitAllocations,
+  buildCategoryTree,
+  buildInitialSplitMemberMapping,
+  buildSplitPrefill,
+  buildSplitSyncTitle,
+  consumePendingSplitTransfer,
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_EXPENSE_GROUPS,
+  DEFAULT_PAYMENT_METHODS,
+  inferSplitSyncCategory,
+  loadLastSyncBookId,
+  loadSplitSyncMemory,
+  resolveActiveLedgerBook,
+  resolveCategoryParentKey,
+  saveSplitSyncMemory,
+  summarizeFeeAllocations,
+} from "@/utils/ledger.js";
 
 const calculator = ref({});
 const config = computed(() => calculator.value.config || { fees: [], members: [], rules: [], useStayDays: false });
@@ -279,6 +498,32 @@ const ledgerMappingHint = ref("");
 const ledgerAllocations = ref([]);
 const prefilledFeeKeys = ref({});
 const linkedLedgerEntryIds = ref([]);
+const syncSourceEntryIds = ref([]);
+const syncSourceEntries = ref([]);
+const syncSourceBookId = ref(null);
+const syncedBookName = ref("");
+
+// 分账结果回写记账簿状态
+const syncModalVisible = ref(false);
+const syncLoading = ref(false);
+const syncSubmitting = ref(false);
+const syncCatPickerOpen = ref(false);
+const syncBooks = ref([]);
+const syncBookId = ref(null);
+const syncCurrentAccountId = ref(null);
+const syncCategories = ref([]);
+const syncGroups = ref([]);
+const syncParentKey = ref("cat_other_expense");
+const syncPaymentMethods = ref(["微信支付", "支付宝", "银行卡", "现金", "其他"]);
+const syncMemberMapping = ref({});
+const syncForm = ref({
+  title: "",
+  categoryKey: "other_expense",
+  categoryName: "其他支出",
+  entryDate: dayjs().format("YYYY-MM-DD"),
+  paymentMethod: "微信支付",
+  replaceSource: true,
+});
 const feeOptionNames = computed(() => feeDefinitions.value.map((f) => f.name || "未命名费用"));
 const feeOptionIndex = (feeKey) => {
   const idx = feeDefinitions.value.findIndex((f) => f.key === feeKey);
@@ -327,6 +572,7 @@ watch([form, ruleIndex], () => {
   inputVersion += 1;
   showResult.value = false;
   hasSaved.value = false;
+  syncedBookName.value = "";
   previewRequest.value = null;
 }, { deep: true, flush: "sync" });
 
@@ -407,6 +653,11 @@ const saveBill = async () => {
     if (version === inputVersion) {
       resultBill.value = bill;
       hasSaved.value = true;
+      syncedBookName.value = "";
+      // 若本次是从记账簿带着原垫付流水跳转而来，保存后直接弹出「同步实际支出到记账簿」确认卡
+      if (syncSourceEntryIds.value.length && api.ledger?.books && api.ledger?.applySplitResult) {
+        openSyncModal();
+      }
     } else {
       uni.showToast({ title: "上一笔账单已保存，可在列表查看", icon: "none" });
     }
@@ -414,6 +665,279 @@ const saveBill = async () => {
     errorMessage.value = error.message || "保存失败，请重试";
   } finally {
     saving.value = false;
+  }
+};
+
+const syncPositiveShares = computed(() =>
+  (shares.value || []).filter((s) => Number(s?.amount || 0) > 0)
+);
+
+const activeSyncBook = computed(() =>
+  syncBooks.value.find((b) => String(b.id) === String(syncBookId.value)) || syncBooks.value[0] || null
+);
+
+const activeSyncBookMembers = computed(() => {
+  const book = activeSyncBook.value;
+  if (!book) return [];
+  if (Array.isArray(book.members) && book.members.length) {
+    return book.members;
+  }
+  if (book.ownerId != null) {
+    return [{ accountId: book.ownerId, displayName: book.ownerName || "我", role: "OWNER" }];
+  }
+  if (syncCurrentAccountId.value != null) {
+    return [{ accountId: syncCurrentAccountId.value, displayName: "我", role: "OWNER" }];
+  }
+  return [];
+});
+
+const syncBookMatchesSource = computed(() =>
+  syncSourceBookId.value != null && syncBookId.value != null && String(syncSourceBookId.value) === String(syncBookId.value)
+);
+
+const syncSourceTotal = computed(() =>
+  (syncSourceEntries.value || []).reduce((sum, e) => sum + Number(e?.amount || 0), 0)
+);
+
+const syncCategoryTree = computed(() => {
+  if (typeof buildCategoryTree !== "function") return [];
+  const cats = syncCategories.value.length
+    ? syncCategories.value
+    : (typeof DEFAULT_EXPENSE_CATEGORIES !== "undefined" ? DEFAULT_EXPENSE_CATEGORIES : []);
+  const groups = syncGroups.value.length
+    ? syncGroups.value
+    : (typeof DEFAULT_EXPENSE_GROUPS !== "undefined" ? DEFAULT_EXPENSE_GROUPS : []);
+  return buildCategoryTree("EXPENSE", cats, groups);
+});
+
+const syncActiveGroup = computed(() => {
+  const tree = syncCategoryTree.value;
+  return tree.find((g) => g.key === syncParentKey.value) || tree[0] || null;
+});
+
+const syncCategoryBreadcrumb = computed(() => {
+  const gName = syncActiveGroup.value?.name || "";
+  const cName = syncForm.value.categoryName || "";
+  if (gName && cName && gName !== cName) return `${gName} · ${cName}`;
+  return cName || gName || "其他支出";
+});
+
+const syncAggregatedPreview = computed(() => {
+  if (typeof aggregateSplitAllocations !== "function") return [];
+  return aggregateSplitAllocations(syncPositiveShares.value, syncMemberMapping.value);
+});
+
+const syncPreviewText = computed(() =>
+  syncAggregatedPreview.value
+    .map((item) => {
+      const m = activeSyncBookMembers.value.find((mb) => String(mb.accountId) === String(item.accountId));
+      const label = m?.displayName || "成员";
+      return `${label} ¥${Number(item.amount || 0).toFixed(2)}`;
+    })
+    .join("、")
+);
+
+const syncPreviewTotal = computed(() =>
+  syncAggregatedPreview.value.reduce((sum, item) => sum + Number(item.amount || 0), 0).toFixed(2)
+);
+
+const isSyncCurrentUser = (accountId) =>
+  syncCurrentAccountId.value != null && String(syncCurrentAccountId.value) === String(accountId);
+
+const mappedBookMemberLabel = (accountId) => {
+  if (accountId == null) return "不计入账本";
+  const hit = activeSyncBookMembers.value.find((m) => String(m.accountId) === String(accountId));
+  if (!hit) return "不计入账本";
+  return isSyncCurrentUser(hit.accountId) ? `${hit.displayName}(我)` : hit.displayName;
+};
+
+const setShareMemberTarget = (shareKey, accountId) => {
+  syncMemberMapping.value = {
+    ...syncMemberMapping.value,
+    [shareKey]: accountId,
+  };
+};
+
+const selectSyncGroup = (group) => {
+  if (!group) return;
+  syncParentKey.value = group.key;
+  const children = group.children || [];
+  if (children.length) {
+    if (!children.some((c) => c.key === syncForm.value.categoryKey)) {
+      selectSyncCategory(children[0]);
+    }
+  } else {
+    selectSyncCategory({ key: group.key, name: group.name, parentKey: group.key });
+  }
+};
+
+const selectSyncCategory = (cat) => {
+  if (!cat) return;
+  syncForm.value.categoryKey = cat.key;
+  syncForm.value.categoryName = cat.name;
+  if (cat.parentKey) {
+    syncParentKey.value = cat.parentKey;
+  }
+};
+
+const applySyncContextForBook = async (book) => {
+  if (!book) return;
+  syncBookId.value = book.id;
+  syncCatPickerOpen.value = false;
+
+  let cats = typeof DEFAULT_EXPENSE_CATEGORIES !== "undefined" ? [...DEFAULT_EXPENSE_CATEGORIES] : [];
+  let groups = typeof DEFAULT_EXPENSE_GROUPS !== "undefined" ? [...DEFAULT_EXPENSE_GROUPS] : [];
+  try {
+    const res = api.ledger?.categories ? await api.ledger.categories(book.id) : null;
+    if (res?.expense?.length) cats = res.expense;
+    if (res?.expenseGroups?.length) groups = res.expenseGroups;
+    if (res?.paymentMethods?.length) syncPaymentMethods.value = res.paymentMethods;
+  } catch (_) {}
+  syncCategories.value = cats;
+  syncGroups.value = groups;
+
+  const memory = typeof loadSplitSyncMemory === "function"
+    ? loadSplitSyncMemory(calculator.value?.id, book.id)
+    : null;
+  const activeFees = getBillFees(resultBill.value);
+
+  syncMemberMapping.value = typeof buildInitialSplitMemberMapping === "function"
+    ? buildInitialSplitMemberMapping({
+        shares: syncPositiveShares.value,
+        book,
+        currentAccountId: syncCurrentAccountId.value,
+        savedMapping: memory?.memberMapping || null,
+      })
+    : {};
+
+  const inferredKey = typeof inferSplitSyncCategory === "function"
+    ? inferSplitSyncCategory({
+        sourceEntries: syncSourceEntries.value,
+        fees: activeFees,
+        calculatorName: calculator.value?.name || "",
+        savedCategoryKey: memory?.categoryKey || "",
+        availableCategories: cats,
+      })
+    : "other_expense";
+  const matchedCat = cats.find((c) => c.key === inferredKey)
+    || groups.find((g) => g.key === inferredKey)
+    || cats[cats.length - 1];
+  if (matchedCat) {
+    syncForm.value.categoryKey = matchedCat.key;
+    syncForm.value.categoryName = matchedCat.name;
+    syncParentKey.value = typeof resolveCategoryParentKey === "function"
+      ? resolveCategoryParentKey("EXPENSE", matchedCat.key, cats, groups)
+      : "cat_other_expense";
+  }
+
+  // 若切换到了与原垫付不同的账本，默认关闭替换原垫付避免误删
+  syncForm.value.replaceSource = syncSourceEntryIds.value.length > 0
+    && (syncSourceBookId.value == null || String(syncSourceBookId.value) === String(book.id));
+};
+
+const selectSyncBook = async (book) => {
+  if (!book || String(book.id) === String(syncBookId.value)) return;
+  await applySyncContextForBook(book);
+};
+
+const openSyncModal = async () => {
+  if (!hasSaved.value || !resultBill.value?.id) return;
+  syncModalVisible.value = true;
+  syncLoading.value = true;
+  syncCatPickerOpen.value = false;
+
+  const activeFees = getBillFees(resultBill.value);
+  const srcDate = syncSourceEntries.value[0]?.entryDate;
+  const fallbackDate = form.value.year === dayjs().year() && form.value.month === dayjs().month() + 1
+    ? dayjs().format("YYYY-MM-DD")
+    : `${form.value.year}-${String(form.value.month).padStart(2, "0")}-01`;
+  syncForm.value.title = typeof buildSplitSyncTitle === "function"
+    ? buildSplitSyncTitle({
+        month: resultBill.value?.month || form.value.month,
+        fees: activeFees,
+        calculatorName: calculator.value?.name || "",
+        sourceEntries: syncSourceEntries.value,
+      })
+    : `${form.value.month}月分账支出`;
+  syncForm.value.entryDate = srcDate || fallbackDate;
+  syncForm.value.paymentMethod = syncSourceEntries.value[0]?.paymentMethod
+    || (typeof DEFAULT_PAYMENT_METHODS !== "undefined" ? DEFAULT_PAYMENT_METHODS[0] : "微信支付");
+
+  try {
+    const [booksList, me] = await Promise.all([
+      api.ledger?.books ? api.ledger.books() : Promise.resolve([]),
+      syncCurrentAccountId.value != null
+        ? Promise.resolve({ id: syncCurrentAccountId.value })
+        : (api.auth?.me ? api.auth.me().catch(() => null) : Promise.resolve(null)),
+    ]);
+    if (me?.id != null) syncCurrentAccountId.value = me.id;
+    syncBooks.value = Array.isArray(booksList) ? booksList : [];
+
+    const lastBookId = typeof loadLastSyncBookId === "function"
+      ? loadLastSyncBookId(calculator.value?.id)
+      : null;
+    const preferredBookId = syncSourceBookId.value ?? lastBookId;
+    const initialBook = typeof resolveActiveLedgerBook === "function"
+      ? resolveActiveLedgerBook(syncBooks.value, preferredBookId)
+      : syncBooks.value[0];
+    if (initialBook) {
+      await applySyncContextForBook(initialBook);
+    }
+  } catch (_) {
+  } finally {
+    syncLoading.value = false;
+  }
+};
+
+const closeSyncModal = () => {
+  syncModalVisible.value = false;
+  syncCatPickerOpen.value = false;
+};
+
+const submitSyncToLedger = async () => {
+  if (syncSubmitting.value || !activeSyncBook.value || !resultBill.value?.id) return;
+  const allocations = syncAggregatedPreview.value;
+  if (!allocations.length) {
+    uni.showToast({ title: "请至少对应一位账本成员", icon: "none" });
+    return;
+  }
+  const title = (syncForm.value.title || "").trim() || `${form.value.month}月分账支出`;
+  const shouldReplace = Boolean(syncForm.value.replaceSource && syncSourceEntryIds.value.length);
+
+  syncSubmitting.value = true;
+  try {
+    const res = await api.ledger.applySplitResult({
+      bookId: activeSyncBook.value.id,
+      billId: resultBill.value.id,
+      calculatorId: calculator.value?.id || null,
+      calculatorName: calculator.value?.name || "",
+      title,
+      categoryKey: syncForm.value.categoryKey,
+      categoryName: syncForm.value.categoryName,
+      entryDate: syncForm.value.entryDate,
+      paymentMethod: syncForm.value.paymentMethod,
+      billTotalAmount: Number(totalAmount.value.toFixed(2)),
+      replaceSourceEntryIds: shouldReplace ? [...syncSourceEntryIds.value] : [],
+      allocations,
+    });
+    if (typeof saveSplitSyncMemory === "function") {
+      saveSplitSyncMemory(calculator.value?.id, activeSyncBook.value.id, {
+        memberMapping: { ...syncMemberMapping.value },
+        categoryKey: syncForm.value.categoryKey,
+      });
+    }
+    if (shouldReplace) {
+      syncSourceEntryIds.value = [];
+      syncSourceEntries.value = [];
+    }
+    syncedBookName.value = res?.bookName || activeSyncBook.value.name || "记账本";
+    syncModalVisible.value = false;
+    const createdCount = res?.createdEntries?.length || allocations.length;
+    const replacedHint = res?.replacedCount ? `，已替换原 ${res.replacedCount} 笔垫付` : "";
+    uni.showToast({ title: `已写入 ${createdCount} 条支出${replacedHint}`, icon: "success", duration: 2400 });
+  } catch (_) {
+  } finally {
+    syncSubmitting.value = false;
   }
 };
 
@@ -477,6 +1001,11 @@ const applyLedgerTransfer = () => {
   linkedLedgerEntryIds.value = Array.isArray(resolved.entryIds) && resolved.entryIds.length
     ? resolved.entryIds
     : (Array.isArray(payload.entryIds) ? payload.entryIds : []);
+  syncSourceEntryIds.value = [...linkedLedgerEntryIds.value];
+  syncSourceEntries.value = Array.isArray(resolved.entries) && resolved.entries.length
+    ? resolved.entries
+    : (Array.isArray(payload.entries) ? payload.entries : []);
+  syncSourceBookId.value = resolved.sourceBookId ?? payload.sourceBookId ?? syncSourceEntries.value[0]?.bookId ?? null;
   ledgerBanner.value = resolved.summary || payload.summary || "已从记账簿自动带入金额";
   if (ledgerAllocations.value.length && feeDefinitions.value.length > 1) {
     ledgerMappingHint.value = resolved.unmatchedCount > 0
@@ -1086,5 +1615,398 @@ onShow(() => { refreshCalculator(); });
   color: #4b6884;
   font-size: 27rpx;
   font-weight: 700;
+}
+
+.sync-ledger-button {
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #fff2f7 0%, #fff7fb 100%);
+  border: 2rpx solid #ffc2d9;
+  color: #d64580;
+  font-size: 27rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 0 24rpx;
+}
+.sync-ledger-button.synced {
+  background: #edfbf4;
+  border-color: #a7e8c9;
+  color: #168659;
+}
+
+.sync-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(15, 23, 42, 0.48);
+  display: flex;
+  align-items: flex-end;
+}
+.sync-modal-sheet {
+  width: 100%;
+  height: 82vh;
+  background: #ffffff;
+  border-radius: 34rpx 34rpx 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sync-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 28rpx 30rpx 18rpx;
+  border-bottom: 1rpx solid #eef2f6;
+  flex-shrink: 0;
+}
+.sync-sheet-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.sync-sheet-title {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #2c3e50;
+}
+.sync-sheet-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #7a8da0;
+  line-height: 1.45;
+}
+.sync-sheet-close {
+  font-size: 32rpx;
+  color: #829ab1;
+  padding: 4rpx 10rpx;
+}
+.sync-sheet-body-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.sync-sheet-scroll {
+  position: absolute;
+  inset: 0;
+}
+.sync-sheet-inner {
+  padding: 20rpx 28rpx 36rpx;
+  box-sizing: border-box;
+}
+.sync-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.sync-section-label {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 800;
+  color: #334e68;
+  margin-bottom: 12rpx;
+}
+.sync-section-label.no-mb {
+  margin-bottom: 0;
+}
+.sync-section-tip {
+  font-size: 21rpx;
+  color: #7c95aa;
+}
+.sync-loading-hint {
+  padding: 20rpx 0;
+  font-size: 24rpx;
+  color: #7c95aa;
+  text-align: center;
+}
+.sync-book-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin-bottom: 24rpx;
+}
+.sync-book-row {
+  display: inline-flex;
+  gap: 12rpx;
+  padding: 2rpx;
+}
+.sync-book-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  border: 2rpx solid #e3ecf4;
+  color: #334e68;
+}
+.sync-book-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+}
+.sync-book-name {
+  font-size: 25rpx;
+  font-weight: 700;
+}
+.sync-book-badge {
+  font-size: 19rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(78, 133, 135, 0.12);
+  color: #3a7577;
+  font-weight: 600;
+}
+.sync-book-chip.active .sync-book-badge {
+  background: rgba(255, 107, 157, 0.16);
+  color: #d64580;
+}
+.sync-map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.sync-map-card {
+  padding: 16rpx 18rpx;
+  border-radius: 20rpx;
+  background: #f8fafc;
+  border: 1.5rpx solid #e6eef5;
+}
+.sync-map-card.mapped {
+  background: #fff9fb;
+  border-color: #ffd5e4;
+}
+.sync-map-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 12rpx;
+}
+.sync-map-member {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+}
+.sync-map-name {
+  font-size: 27rpx;
+  font-weight: 800;
+  color: #2c3e50;
+}
+.sync-map-amt {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #d64580;
+}
+.sync-map-arrow {
+  font-size: 24rpx;
+  color: #9fb3c8;
+}
+.sync-map-target {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #2f7d76;
+}
+.sync-map-target.muted {
+  color: #829ab1;
+  font-weight: 500;
+}
+.sync-target-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.sync-target-chip {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1.5rpx solid #dce6f0;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #5a7c9a;
+}
+.sync-target-chip.active {
+  background: #64748b;
+  border-color: #64748b;
+  color: #ffffff;
+}
+.sync-target-chip.member.active {
+  background: #4e8587;
+  border-color: #4e8587;
+  color: #ffffff;
+}
+.sync-preview-bar {
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: #eef9f6;
+  border: 1rpx solid #c8ebe2;
+  margin-bottom: 22rpx;
+}
+.sync-preview-bar.empty {
+  background: #fff6e6;
+  border-color: #fde3b4;
+}
+.sync-preview-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #2c5f5d;
+  line-height: 1.5;
+}
+.sync-preview-bar.empty .sync-preview-text {
+  color: #b45309;
+}
+.sync-field-box {
+  padding: 16rpx 18rpx;
+  border-radius: 18rpx;
+  background: #f7fafd;
+  border: 1rpx solid #e6eef5;
+  margin-bottom: 14rpx;
+}
+.sync-field-row {
+  display: flex;
+  gap: 14rpx;
+}
+.sync-field-box.half {
+  flex: 1;
+}
+.sync-field-label {
+  display: block;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #7c95aa;
+  margin-bottom: 8rpx;
+}
+.sync-field-label.no-mb {
+  margin-bottom: 4rpx;
+}
+.sync-field-input {
+  width: 100%;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #2c3e50;
+}
+.sync-date-val {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2c3e50;
+}
+.sync-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sync-cat-selected {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2c3e50;
+}
+.sync-cat-toggle {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #d64580;
+}
+.sync-cat-picker {
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed #dce7f0;
+}
+.sync-parent-chips,
+.sync-sub-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.sync-parent-chips {
+  margin-bottom: 12rpx;
+}
+.sync-parent-chip {
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: #eef4fa;
+  color: #4b6884;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.sync-parent-chip.active {
+  background: #5a7c9a;
+  color: #ffffff;
+}
+.sync-sub-chip {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1.5rpx solid #dce7f0;
+  color: #334e68;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+.sync-sub-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+}
+.sync-replace-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 18rpx;
+  border-radius: 20rpx;
+  background: #fff7fa;
+  border: 1.5rpx solid #ffd8e6;
+  margin-top: 6rpx;
+}
+.sync-replace-copy {
+  flex: 1;
+}
+.sync-replace-title {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.sync-replace-desc {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #7c95aa;
+  line-height: 1.45;
+}
+.sync-sheet-footer {
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 28rpx calc(26rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid #eef2f6;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+.sync-btn {
+  flex: 1;
+  height: 84rpx;
+  line-height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  border: none;
+  margin: 0;
+}
+.sync-btn::after {
+  border: none;
+}
+.sync-btn.secondary {
+  flex: 0.7;
+  background: #eef4f9;
+  color: #5a7c9a;
+}
+.sync-btn.primary {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #ffffff;
+}
+.sync-btn[disabled] {
+  opacity: 0.5;
 }
 </style>

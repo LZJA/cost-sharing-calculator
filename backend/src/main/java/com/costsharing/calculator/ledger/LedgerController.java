@@ -211,6 +211,16 @@ public class LedgerController {
         }
     }
 
+    @PostMapping("/entries/apply-split-result")
+    public ApiResponse<LedgerDtos.ApplySplitResultResponse> applySplitResult(
+            @Valid @RequestBody LedgerDtos.ApplySplitResultRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.applySplitResult(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
     @GetMapping("/statistics")
     public ApiResponse<LedgerDtos.StatisticsResponse> getStatistics(
             @RequestParam(required = false) Long bookId,
