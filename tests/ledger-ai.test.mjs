@@ -214,7 +214,7 @@ test("AI 生成的分账配置应用到编辑器后可直接通过表单校验�
     readFileSync(new URL("../src/utils/ruleEditor.js", import.meta.url), "utf8")
   ).toString("base64")}`);
 
-  const script = readFileSync(new URL("../src/pages/calculator/edit.vue", import.meta.url), "utf8")
+  const script = readFileSync(new URL("../src/subpackages/manage/calculator/edit.vue", import.meta.url), "utf8")
     .match(/<script setup>([\s\S]*?)<\/script>/)[1]
     .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "");
 
@@ -357,7 +357,7 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
   let issued = 0;
   let revoked = false;
   let denied = false;
-  const source = readFileSync(new URL("../src/pages/ledgerMembers/index.vue", import.meta.url), "utf8")
+  const source = readFileSync(new URL("../src/subpackages/manage/ledgerMembers/index.vue", import.meta.url), "utf8")
     .match(/<script setup>([\s\S]*?)<\/script>/)[1]
     .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "");
   let loadFn;

@@ -425,7 +425,48 @@ public final class LedgerDtos {
             List<MemberStat> memberStats,
             List<LedgerEntry> entries,
             BudgetSummary budget,
-            int pendingRecurringCount
+            int pendingRecurringCount,
+            int totalEntries,
+            int page,
+            int pageSize,
+            boolean hasMore
+    ) {
+        public MonthLedgerResponse(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                String currentRole,
+                Long defaultCalculatorId,
+                String defaultCalculatorName,
+                int year,
+                int month,
+                BigDecimal totalExpense,
+                BigDecimal totalIncome,
+                BigDecimal balance,
+                int entryCount,
+                List<DailySummary> dailySummaries,
+                List<MemberStat> memberStats,
+                List<LedgerEntry> entries,
+                BudgetSummary budget,
+                int pendingRecurringCount) {
+            this(bookId, bookName, personal, currentRole, defaultCalculatorId, defaultCalculatorName,
+                    year, month, totalExpense, totalIncome, balance, entryCount,
+                    dailySummaries, memberStats, entries, budget, pendingRecurringCount,
+                    entries == null ? 0 : entries.size(), 1, entries == null ? 0 : entries.size(), false);
+        }
+    }
+
+    public record DrilldownResponse(
+            Long bookId,
+            int year,
+            Integer month,
+            int totalCount,
+            BigDecimal totalExpense,
+            BigDecimal totalIncome,
+            int page,
+            int pageSize,
+            boolean hasMore,
+            List<LedgerEntry> entries
     ) {}
 
     public record CategoryStat(

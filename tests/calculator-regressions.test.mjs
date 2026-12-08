@@ -38,7 +38,7 @@ function calculator(api) {
 }
 
 function editor(exposed, uni = {}) {
-  return setup("src/pages/calculator/edit.vue", { uni: { showToast() {}, pageScrollTo() {},
+  return setup("src/subpackages/manage/calculator/edit.vue", { uni: { showToast() {}, pageScrollTo() {},
     showModal: ({ success }) => success({ confirm: true }), ...uni } }, exposed);
 }
 
@@ -269,7 +269,7 @@ test("新计算器默认使用通用费用和天数字段，旧费用仅作兼�
 
 test("费用改名同步更新规则选项，已引用的费用不能误删", () => {
   const toasts = [];
-  const page = setup("src/pages/calculator/edit.vue", { uni: { showToast: (toast) => toasts.push(toast) } },
+  const page = setup("src/subpackages/manage/calculator/edit.vue", { uni: { showToast: (toast) => toasts.push(toast) } },
     "form, addFee, removeFee, feeSources");
   const first = page.form.value.config.fees[0];
   first.name = "房租";
@@ -430,7 +430,7 @@ test("确认保存的并发点击只写一次，返回时不覆盖后来修改�
 test("试算调用后端且不保存账单，按天数比例分摊时不能关闭天数输入", async () => {
   let payload;
   const toasts = [];
-  const page = setup("src/pages/calculator/edit.vue", {
+  const page = setup("src/subpackages/manage/calculator/edit.vue", {
     api: { bill: { preview: async (request) => { payload = request; return [{ key: "a", amount: 50 }]; } } },
     uni: { showToast: (toast) => toasts.push(toast) },
   }, "form, preview, runPreview, previewResult, onStayDaysChange");
@@ -452,7 +452,7 @@ test("试算调用后端且不保存账单，按天数比例分摊时不能关�
 
 test("修改试算输入后，不展示旧请求返回的结果", async () => {
   let complete;
-  const page = setup("src/pages/calculator/edit.vue", {
+  const page = setup("src/subpackages/manage/calculator/edit.vue", {
     api: { bill: { preview: () => new Promise((resolve) => { complete = resolve; }) } },
   }, "preview, runPreview, previewResult");
   const pending = page.runPreview();

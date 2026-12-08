@@ -187,7 +187,8 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     INDEX idx_ledger_account_month (account_id, year, month),
     INDEX idx_ledger_account_date (account_id, entry_date),
     INDEX idx_ledger_book_month (book_id, year, month),
-    INDEX idx_ledger_book_date (book_id, entry_date)
+    INDEX idx_ledger_book_date (book_id, entry_date),
+    INDEX idx_ledger_book_ym_date (book_id, year, month, entry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI语音记账簿流水';
 
 -- ============================================

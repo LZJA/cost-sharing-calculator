@@ -167,10 +167,32 @@ public class LedgerController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String categoryKey,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Long memberId) {
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer pageSize) {
         try {
             return ApiResponse.success(ledgerService.getMonthLedger(
-                    bookId, year, month, date, type, categoryKey, keyword, memberId));
+                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/entries/drilldown")
+    public ApiResponse<LedgerDtos.DrilldownResponse> getDrilldownEntries(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String categoryKey,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer pageSize) {
+        try {
+            return ApiResponse.success(ledgerService.getDrilldownEntries(
+                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

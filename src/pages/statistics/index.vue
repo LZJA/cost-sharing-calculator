@@ -502,9 +502,9 @@
           <text class="sheet-close" @tap="drilldownVisible = false">✕</text>
         </view>
         <view class="sheet-body-wrap">
-          <scroll-view class="sheet-body-scroll" scroll-y>
+          <scroll-view class="sheet-body-scroll" scroll-y @scrolltolower="loadMoreDrilldown">
             <view class="sheet-body-inner">
-              <view v-if="drilldownLoading" class="empty-inline">正在加载明细…</view>
+              <view v-if="drilldownLoading && !drilldownEntries.length" class="empty-inline">正在加载明细…</view>
               <view v-else-if="!drilldownEntries.length" class="empty-inline">暂无匹配明细记录</view>
               <view v-else class="drilldown-list">
                 <view v-for="entry in drilldownEntries" :key="entry.id" class="drilldown-row">
@@ -521,6 +521,12 @@
                     {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entry.amount) }}
                   </text>
                   <text v-if="entry.type === 'EXPENSE'" class="top-split" @tap="splitFromDrilldown(entry)">分账</text>
+                </view>
+                <view v-if="drilldownHasMore" class="drilldown-load-more" @tap="loadMoreDrilldown">
+                  <text>{{ drilldownLoading ? "正在加载更多…" : `加载更多（已显示 ${drilldownEntries.length} / ${drilldownTotal} 笔）` }}</text>
+                </view>
+                <view v-else-if="drilldownTotal > 30" class="drilldown-load-end">
+                  <text>已全部加载 · 共 {{ drilldownTotal }} 笔</text>
                 </view>
               </view>
             </view>
@@ -631,12 +637,17 @@ const customCategories = ref([]);
 const categoryGroups = ref({ expense: [], income: [] });
 const expandedGroupKeys = ref({});
 
-// 下钻明细弹窗
+// 下钻明细弹窗（服务端分页，年度下钻单请求懒加载）
+const DRILLDOWN_PAGE_SIZE = 30;
 const drilldownVisible = ref(false);
 const drilldownLoading = ref(false);
 const drilldownTitle = ref("");
 const drilldownSub = ref("");
 const drilldownEntries = ref([]);
+const drilldownPage = ref(1);
+const drilldownTotal = ref(0);
+const drilldownHasMore = ref(false);
+const drilldownQuery = ref(null);
 
 const palette = ["#ff6b9d", "#5b9bd5", "#4cc9a0", "#f6ad55", "#9f7aea", "#f56565", "#38b2ac"];
 const memberBgPalette = ["#e8f6f3", "#fff0f6", "#eef5ff", "#fff6e8", "#f3efff"];
@@ -800,7 +811,7 @@ const toggleMemberFilter = (memberId) => {
 
 const openBookMembers = () => {
   if (!currentBook.value?.id) return;
-  uni.navigateTo({ url: `/pages/ledgerMembers/index?bookId=${currentBook.value.id}` });
+  uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${currentBook.value.id}` });
 };
 
 const loadStatistics = async () => {
@@ -846,92 +857,85 @@ const openGroupDrilldown = async (grp) => {
   });
 };
 
-// 分类占比点击下钻（支持一级大类 key 与二级细分类目 key）
-const openCategoryDrilldown = async (cat) => {
-  if (!cat?.categoryKey) return;
-  const memberPrefix = selectedMemberName.value ? `${selectedMemberName.value} · ` : "";
-  const memberParam = !isPersonalBook.value && selectedMemberId.value !== null ? { memberId: selectedMemberId.value } : {};
-  drilldownTitle.value = `${cat.categoryName} · 明细`;
-  drilldownSub.value = `${memberPrefix}${periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年`} · 共 ${cat.count} 笔 · ¥${formatMoney(cat.amount)}`;
-  drilldownEntries.value = [];
+const fetchDrilldownPage = async (page = 1, append = false) => {
+  if (!drilldownQuery.value) return;
   drilldownLoading.value = true;
-  drilldownVisible.value = true;
   try {
-    if (periodType.value === "MONTH") {
-      const res = await api.ledger.getMonth({
-        bookId: activeBookId.value,
-        year: year.value,
-        month: month.value,
-        type: rankType.value,
-        categoryKey: cat.categoryKey,
-        ...memberParam,
-      });
-      drilldownEntries.value = res?.entries || [];
-    } else {
-      // 年度按分类下钻：并行拉取有支出的月份聚合
-      const activeMonths = (stats.value.trend || [])
-        .map((p, idx) => ({ m: idx + 1, count: Number(p.count || 0) }))
-        .filter((item) => item.count > 0)
-        .map((item) => item.m);
-      const results = await Promise.all(
-        activeMonths.map((m) =>
-          api.ledger.getMonth({
-            bookId: activeBookId.value,
-            year: year.value,
-            month: m,
-            type: rankType.value,
-            categoryKey: cat.categoryKey,
-            ...memberParam,
-          }).catch(() => ({ entries: [] }))
-        )
-      );
-      drilldownEntries.value = results
-        .flatMap((r) => r?.entries || [])
-        .sort((a, b) => String(b.entryDate || "").localeCompare(String(a.entryDate || "")));
-    }
+    const res = await api.ledger.drilldown({
+      ...drilldownQuery.value,
+      page,
+      pageSize: DRILLDOWN_PAGE_SIZE,
+    });
+    const list = res?.entries || [];
+    drilldownEntries.value = append ? [...drilldownEntries.value, ...list] : list;
+    drilldownPage.value = Number(res?.page || page);
+    drilldownTotal.value = Number(res?.totalCount ?? drilldownEntries.value.length);
+    drilldownHasMore.value = Boolean(res?.hasMore);
   } catch (_) {
   } finally {
     drilldownLoading.value = false;
   }
 };
 
+const loadMoreDrilldown = async () => {
+  if (drilldownLoading.value || !drilldownHasMore.value) return;
+  await fetchDrilldownPage(drilldownPage.value + 1, true);
+};
+
+// 分类占比点击下钻（支持一级大类 key 与二级细分类目 key；年度单接口分页拉取）
+const openCategoryDrilldown = async (cat) => {
+  if (!cat?.categoryKey) return;
+  const memberPrefix = selectedMemberName.value ? `${selectedMemberName.value} · ` : "";
+  const query = {
+    bookId: activeBookId.value,
+    year: year.value,
+    type: rankType.value,
+    categoryKey: cat.categoryKey,
+  };
+  if (periodType.value === "MONTH") query.month = month.value;
+  if (!isPersonalBook.value && selectedMemberId.value !== null) {
+    query.memberId = selectedMemberId.value;
+  }
+  drilldownTitle.value = `${cat.categoryName} · 明细`;
+  drilldownSub.value = `${memberPrefix}${periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年`} · 共 ${cat.count} 笔 · ¥${formatMoney(cat.amount)}`;
+  drilldownEntries.value = [];
+  drilldownPage.value = 1;
+  drilldownTotal.value = Number(cat.count || 0);
+  drilldownHasMore.value = false;
+  drilldownQuery.value = query;
+  drilldownVisible.value = true;
+  await fetchDrilldownPage(1, false);
+};
+
 // 趋势图某日/某月点击下钻
 const openTrendDrilldown = async (point, idx) => {
   if (!point || idx < 0) return;
   const memberPrefix = selectedMemberName.value ? `${selectedMemberName.value} · ` : "";
-  const memberParam = !isPersonalBook.value && selectedMemberId.value !== null ? { memberId: selectedMemberId.value } : {};
-  drilldownEntries.value = [];
-  drilldownLoading.value = true;
-  drilldownVisible.value = true;
-  try {
-    if (periodType.value === "MONTH") {
-      const dateStr = formatDateISO(year.value, month.value, idx + 1);
-      drilldownTitle.value = `${year.value}年${month.value}月${idx + 1}日 · 明细`;
-      drilldownSub.value = `${memberPrefix}当日支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
-      const res = await api.ledger.getMonth({
-        bookId: activeBookId.value,
-        year: year.value,
-        month: month.value,
-        date: dateStr,
-        ...memberParam,
-      });
-      drilldownEntries.value = res?.entries || [];
-    } else {
-      const targetMonth = idx + 1;
-      drilldownTitle.value = `${year.value}年${targetMonth}月 · 明细`;
-      drilldownSub.value = `${memberPrefix}当月支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
-      const res = await api.ledger.getMonth({
-        bookId: activeBookId.value,
-        year: year.value,
-        month: targetMonth,
-        ...memberParam,
-      });
-      drilldownEntries.value = res?.entries || [];
-    }
-  } catch (_) {
-  } finally {
-    drilldownLoading.value = false;
+  const query = {
+    bookId: activeBookId.value,
+    year: year.value,
+  };
+  if (!isPersonalBook.value && selectedMemberId.value !== null) {
+    query.memberId = selectedMemberId.value;
   }
+  if (periodType.value === "MONTH") {
+    query.month = month.value;
+    query.date = formatDateISO(year.value, month.value, idx + 1);
+    drilldownTitle.value = `${year.value}年${month.value}月${idx + 1}日 · 明细`;
+    drilldownSub.value = `${memberPrefix}当日支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
+  } else {
+    const targetMonth = idx + 1;
+    query.month = targetMonth;
+    drilldownTitle.value = `${year.value}年${targetMonth}月 · 明细`;
+    drilldownSub.value = `${memberPrefix}当月支出 ¥${formatMoney(point.expense)} · 共 ${point.count} 笔`;
+  }
+  drilldownEntries.value = [];
+  drilldownPage.value = 1;
+  drilldownTotal.value = Number(point.count || 0);
+  drilldownHasMore.value = false;
+  drilldownQuery.value = query;
+  drilldownVisible.value = true;
+  await fetchDrilldownPage(1, false);
 };
 
 const splitFromDrilldown = (entry) => {
@@ -1889,5 +1893,22 @@ onShow(async () => {
   color: #fff;
   font-size: 19rpx;
   font-weight: 700;
+}
+.drilldown-load-more {
+  margin-top: 20rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 20rpx;
+  background: #eff8f7;
+  color: #367275;
+  font-size: 24rpx;
+  font-weight: 600;
+  text-align: center;
+}
+.drilldown-load-end {
+  margin-top: 16rpx;
+  padding: 12rpx 0 8rpx;
+  color: #94a3b8;
+  font-size: 22rpx;
+  text-align: center;
 }
 </style>

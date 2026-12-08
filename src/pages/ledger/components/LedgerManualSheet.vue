@@ -1,0 +1,817 @@
+<template>
+  <view v-if="visible" class="modal-mask">
+    <view class="modal-backdrop" @tap="handleClose"></view>
+    <view class="modal-sheet tall-sheet">
+      <view class="sheet-header">
+        <text class="sheet-title">{{ editingEntryId ? (editingReadOnly ? "查看记账记录" : "编辑记账记录") : "手动记一笔" }}</text>
+        <text class="sheet-close" @tap="handleClose">✕</text>
+      </view>
+
+      <!-- 新增时显示目标账本防记错条；编辑他人记录时显示只读提示 -->
+      <view v-if="!editingEntryId" class="target-book-bar" :class="{ shared: targetBook && !targetBook.personal }">
+        <view class="target-book-main">
+          <text class="target-book-label">将记入：</text>
+          <AppIcon :name="bookVisual(targetBook).icon" :color="bookVisual(targetBook).color" :size="24" />
+          <text class="target-book-name">{{ targetBook?.name || "个人账本" }}</text>
+          <text class="target-book-tag">{{ targetBook?.personal ? "私密" : "共享" }}</text>
+        </view>
+        <view v-if="books.length > 1" class="target-book-switch" @tap="bookPickerOpen = !bookPickerOpen">
+          <text>{{ bookPickerOpen ? "收起" : "切换账本" }}</text>
+          <text v-if="!bookPickerOpen" class="iconfont icon-a-icon-down switch-caret"></text>
+        </view>
+      </view>
+      <view v-if="!editingEntryId && bookPickerOpen && books.length > 1" class="target-book-options">
+        <view
+          v-for="b in books"
+          :key="b.id"
+          class="target-book-chip"
+          :class="{ active: String(targetBookId) === String(b.id) }"
+          @tap="pickTargetBook(b.id)"
+        >
+          <AppIcon :name="bookVisual(b).icon" :color="String(targetBookId) === String(b.id) ? '#ff6b9d' : bookVisual(b).color" :size="22" />
+          <text>{{ b.name }}</text>
+        </view>
+      </view>
+      <view v-if="editingEntryId && editingReadOnly" class="readonly-banner">
+        <AppIcon name="lock" color="#5a7c9a" :size="26" />
+        <text>该笔记录由「{{ entry?.recorderName || "同伴" }}」记入，仅记账人本人或账本创建者可修改或删除</text>
+      </view>
+
+      <view class="sheet-body-wrap">
+        <scroll-view class="sheet-body-scroll" scroll-y @scroll="editingAmount = false">
+          <view class="sheet-body-inner" :class="{ 'is-readonly': editingReadOnly }">
+            <view class="manual-type-tabs">
+              <view
+                class="manual-type-tab"
+                :class="{ active: form.type === 'EXPENSE' }"
+                @tap="!editingReadOnly && switchType('EXPENSE')"
+              >支出</view>
+              <view
+                class="manual-type-tab income"
+                :class="{ active: form.type === 'INCOME' }"
+                @tap="!editingReadOnly && switchType('INCOME')"
+              >收入</view>
+            </view>
+
+            <view class="manual-amount-card" @tap="!editingReadOnly && (editingAmount = true)">
+              <text class="manual-currency">¥</text>
+              <input
+                v-if="editingAmount && !editingReadOnly"
+                v-model="form.amount"
+                type="digit"
+                :focus="true"
+                class="manual-amount-input"
+                placeholder="0.00"
+                @blur="editingAmount = false"
+                @confirm="editingAmount = false"
+              />
+              <text v-else class="manual-amount-display" :class="{ empty: !form.amount }">
+                {{ form.amount || "0.00" }}
+              </text>
+            </view>
+
+            <view class="section-label-row">
+              <view class="section-label-left">
+                <text class="section-label">选择分类</text>
+                <text class="selected-cat-crumb">{{ categoryBreadcrumb }}</text>
+              </view>
+              <text
+                v-if="!editingReadOnly"
+                class="section-action-link"
+                @tap="$emit('open-custom-cat', { type: form.type, parentKey: '', level: 'GROUP' })"
+              >+ 新增大类</text>
+            </view>
+            <!-- 一级大类网格 -->
+            <view class="cat-grid">
+              <view
+                v-for="grp in categoryTree"
+                :key="grp.key"
+                class="cat-tile"
+                :class="{ active: parentKey === grp.key }"
+                @tap="!editingReadOnly && selectGroup(grp)"
+              >
+                <view class="cat-icon-badge" :style="{ background: catVisual(grp.key).bg }">
+                  <AppIcon :name="catVisual(grp.key).icon" :color="catVisual(grp.key).color" :size="36" />
+                </view>
+                <text class="cat-tile-name">{{ grp.name }}</text>
+              </view>
+            </view>
+            <!-- 二级细分类目胶囊区 -->
+            <view v-if="activeGroup" class="sub-cat-panel">
+              <view class="sub-cat-panel-head">
+                <text class="sub-cat-panel-title">「{{ activeGroup.name }}」二级细分类目</text>
+                <text
+                  v-if="!editingReadOnly"
+                  class="sub-cat-add-link"
+                  @tap="$emit('open-custom-cat', { type: form.type, parentKey: activeGroup.key, level: 'CATEGORY' })"
+                >+ 新增子类</text>
+              </view>
+              <view v-if="activeGroup.children?.length" class="sub-cat-chips">
+                <view
+                  v-for="sub in activeGroup.children"
+                  :key="sub.key"
+                  class="sub-cat-chip"
+                  :class="{ active: form.categoryKey === sub.key }"
+                  @tap="!editingReadOnly && selectCategory(sub)"
+                >
+                  <AppIcon :name="catVisual(sub.key).icon" :color="form.categoryKey === sub.key ? '#d64580' : catVisual(sub.key).color" :size="24" />
+                  <text>{{ sub.name }}</text>
+                </view>
+              </view>
+              <view v-else class="sub-cat-empty-wrap">
+                <view
+                  class="sub-cat-chip"
+                  :class="{ active: form.categoryKey === activeGroup.key }"
+                  @tap="!editingReadOnly && selectCategory({ key: activeGroup.key, name: activeGroup.name, emoji: activeGroup.emoji || '🏷️', parentKey: activeGroup.key })"
+                >
+                  <AppIcon :name="catVisual(activeGroup.key).icon" :color="form.categoryKey === activeGroup.key ? '#d64580' : catVisual(activeGroup.key).color" :size="24" />
+                  <text>{{ activeGroup.name }}（直接记入）</text>
+                </view>
+                <text class="sub-cat-empty-tip">可点右上角「+ 新增子类」继续细分</text>
+              </view>
+            </view>
+
+            <view class="form-row">
+              <text class="form-row-label">事项标题</text>
+              <input v-model="form.title" :disabled="editingReadOnly" class="form-row-input" placeholder="例如：午饭、打车、交电费" />
+            </view>
+            <view class="form-row">
+              <text class="form-row-label">记账日期</text>
+              <picker mode="date" :disabled="editingReadOnly" :value="form.entryDate" @change="(e) => (form.entryDate = e.detail.value)">
+                <view class="form-row-picker">
+                  <text>{{ form.entryDate }}</text>
+                  <text v-if="!editingReadOnly" class="iconfont icon-a-icon-down picker-caret"></text>
+                </view>
+              </picker>
+            </view>
+            <view class="form-row">
+              <text class="form-row-label">支付方式</text>
+              <view class="pay-chips">
+                <text
+                  v-for="pm in paymentMethods"
+                  :key="pm"
+                  class="pay-chip"
+                  :class="{ active: form.paymentMethod === pm }"
+                  @tap="!editingReadOnly && (form.paymentMethod = pm)"
+                >{{ pm }}</text>
+              </view>
+            </view>
+            <view class="form-row">
+              <text class="form-row-label">备注</text>
+              <input v-model="form.note" :disabled="editingReadOnly" class="form-row-input" placeholder="可选，记录地点或同行人" />
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view v-if="editingEntryId && !editingReadOnly" class="manual-edit-footer-wrap">
+        <text class="manual-voice-edit-hint">按住语音改此条：可说“日期改今天”“金额改15”“分类改生活用品”</text>
+        <view class="sheet-footer manual-edit-footer">
+          <view class="sheet-btn-delete" @tap="deleteEntry">删除</view>
+          <view
+            class="manual-voice-edit-btn"
+            :class="{ recording: isRecording && manualVoiceEditing }"
+            @touchstart.prevent="$emit('voice-edit-start')"
+            @touchend.prevent="$emit('voice-end')"
+            @touchcancel.prevent="$emit('voice-cancel')"
+          >
+            <AppIcon name="mic" color="#ffffff" :size="28" />
+            <text class="manual-voice-edit-label">
+              {{ isRecording && manualVoiceEditing ? `听你说 ${recordSeconds}s…` : "按住语音改" }}
+            </text>
+          </view>
+          <button
+            class="sheet-btn primary manual-save-btn"
+            :loading="saving"
+            :disabled="saving"
+            @tap="saveEntry"
+          >
+            保存修改
+          </button>
+        </view>
+      </view>
+      <view v-else class="sheet-footer">
+        <button
+          v-if="!editingReadOnly"
+          class="sheet-btn primary"
+          :loading="saving"
+          :disabled="saving"
+          @tap="saveEntry"
+        >
+          确认记账
+        </button>
+        <button v-else class="sheet-btn primary" @tap="handleClose">关闭</button>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+import { computed, ref, watch } from "vue";
+import dayjs from "dayjs";
+import api from "@/api/costSharingApi.js";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  buildCategoryTree,
+  formatDateISO,
+  resolveActiveLedgerBook,
+  resolveCategoryParentKey,
+} from "@/utils/ledger.js";
+
+const props = defineProps({
+  visible: { type: Boolean, default: false },
+  entry: { type: Object, default: null },
+  focusAmount: { type: Boolean, default: false },
+  books: { type: Array, default: () => [] },
+  activeBookId: { type: [Number, String], default: null },
+  selectedDate: { type: String, default: "" },
+  year: { type: Number, required: true },
+  month: { type: Number, required: true },
+  todayISO: { type: String, required: true },
+  expenseCategories: { type: Array, default: () => [] },
+  incomeCategories: { type: Array, default: () => [] },
+  expenseGroups: { type: Array, default: () => [] },
+  incomeGroups: { type: Array, default: () => [] },
+  paymentMethods: { type: Array, default: () => [] },
+  isRecording: { type: Boolean, default: false },
+  manualVoiceEditing: { type: Boolean, default: false },
+  recordSeconds: { type: Number, default: 0 },
+});
+
+const emit = defineEmits([
+  "close",
+  "saved",
+  "deleted",
+  "open-custom-cat",
+  "voice-edit-start",
+  "voice-end",
+  "voice-cancel",
+]);
+
+const saving = ref(false);
+const editingAmount = ref(false);
+const parentKey = ref("cat_food");
+const targetBookId = ref(null);
+const bookPickerOpen = ref(false);
+
+function createEmptyForm(dateStr) {
+  const first = props.expenseCategories[0] || DEFAULT_EXPENSE_CATEGORIES[0];
+  return {
+    type: "EXPENSE",
+    amount: "",
+    categoryKey: first.key,
+    categoryName: first.name,
+    categoryEmoji: first.emoji,
+    title: "",
+    note: "",
+    entryDate: dateStr,
+    paymentMethod: "微信支付",
+    sourceType: "MANUAL",
+  };
+}
+
+const form = ref(createEmptyForm(props.todayISO));
+
+const editingEntryId = computed(() => props.entry?.id ?? null);
+const editingReadOnly = computed(() => Boolean(props.entry?.id && props.entry?.canEdit === false));
+const targetBook = computed(() =>
+  resolveActiveLedgerBook(props.books, targetBookId.value ?? props.activeBookId)
+);
+
+const categoriesForType = (type) => (type === "INCOME" ? props.incomeCategories : props.expenseCategories);
+const groupsForType = (type) => (type === "INCOME" ? props.incomeGroups : props.expenseGroups);
+const catVisual = (key) =>
+  getCategoryVisual(key, [
+    ...props.expenseCategories,
+    ...props.incomeCategories,
+    ...props.expenseGroups,
+    ...props.incomeGroups,
+  ]);
+const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
+
+const categoryTree = computed(() =>
+  buildCategoryTree(form.value.type, categoriesForType(form.value.type), groupsForType(form.value.type))
+);
+const activeGroup = computed(() => {
+  const tree = categoryTree.value;
+  return tree.find((g) => g.key === parentKey.value) || tree[0] || null;
+});
+const categoryBreadcrumb = computed(() => {
+  const gName = activeGroup.value?.name || "";
+  const cName = form.value.categoryName || "";
+  if (!gName || !cName || gName === cName) return cName || gName;
+  return `${gName} · ${cName}`;
+});
+
+watch(
+  () => props.visible,
+  (val) => {
+    if (!val) {
+      editingAmount.value = false;
+      bookPickerOpen.value = false;
+      return;
+    }
+    bookPickerOpen.value = false;
+    if (props.entry) {
+      form.value = {
+        type: props.entry.type || "EXPENSE",
+        amount: String(Number(props.entry.amount || 0).toFixed(2)),
+        categoryKey: props.entry.categoryKey,
+        categoryName: props.entry.categoryName,
+        categoryEmoji: props.entry.categoryEmoji || "📝",
+        title: props.entry.title || "",
+        note: props.entry.note || "",
+        entryDate: props.entry.entryDate || props.todayISO,
+        paymentMethod: props.entry.paymentMethod || "微信支付",
+        sourceType: props.entry.sourceType || "MANUAL",
+      };
+    } else {
+      targetBookId.value = props.activeBookId;
+      const defaultDate =
+        props.selectedDate ||
+        (props.year === dayjs().year() && props.month === dayjs().month() + 1
+          ? props.todayISO
+          : formatDateISO(props.year, props.month, 1));
+      form.value = createEmptyForm(defaultDate);
+    }
+    parentKey.value = resolveCategoryParentKey(
+      form.value.type,
+      form.value.categoryKey,
+      categoriesForType(form.value.type),
+      groupsForType(form.value.type)
+    );
+    editingAmount.value = Boolean(props.focusAmount);
+  },
+  { immediate: true }
+);
+
+const applyVoicePatch = (after) => {
+  if (!after) return;
+  form.value = {
+    ...form.value,
+    type: after.type || form.value.type,
+    amount: String(Number(after.amount || 0).toFixed(2)),
+    categoryKey: after.categoryKey || form.value.categoryKey,
+    categoryName: after.categoryName || form.value.categoryName,
+    categoryEmoji: after.categoryEmoji || form.value.categoryEmoji,
+    title: after.title || form.value.title,
+    note: after.note ?? form.value.note,
+    entryDate: after.entryDate || form.value.entryDate,
+    paymentMethod: after.paymentMethod || form.value.paymentMethod,
+  };
+  parentKey.value = resolveCategoryParentKey(
+    form.value.type,
+    form.value.categoryKey,
+    categoriesForType(form.value.type),
+    groupsForType(form.value.type)
+  );
+};
+
+const applyNewCustomCategory = (created, isGroup, type, name) => {
+  if (!props.visible || form.value.type !== type || !created?.key) return;
+  if (isGroup) {
+    parentKey.value = created.key;
+    selectCategory({
+      key: created.key,
+      name: created.name || name,
+      emoji: created.emoji || "🏷️",
+      parentKey: created.key,
+    });
+  } else {
+    selectCategory(created);
+  }
+};
+
+defineExpose({ applyVoicePatch, applyNewCustomCategory });
+
+const handleClose = () => {
+  editingAmount.value = false;
+  bookPickerOpen.value = false;
+  emit("close");
+};
+
+const pickTargetBook = (bookId) => {
+  targetBookId.value = bookId;
+  bookPickerOpen.value = false;
+};
+
+const switchType = (nextType) => {
+  if (form.value.type === nextType) return;
+  form.value.type = nextType;
+  const first = categoriesForType(nextType)[0];
+  if (first) {
+    selectCategory(first);
+    parentKey.value = resolveCategoryParentKey(
+      nextType,
+      first.key,
+      categoriesForType(nextType),
+      groupsForType(nextType)
+    );
+  }
+};
+
+const selectGroup = (group) => {
+  if (!group) return;
+  parentKey.value = group.key;
+  const children = group.children || [];
+  if (children.length) {
+    if (!children.some((c) => c.key === form.value.categoryKey)) {
+      selectCategory(children[0]);
+    }
+  } else {
+    selectCategory({
+      key: group.key,
+      name: group.name,
+      emoji: group.emoji || "🏷️",
+      parentKey: group.key,
+    });
+  }
+};
+
+const selectCategory = (cat) => {
+  form.value.categoryKey = cat.key;
+  form.value.categoryName = cat.name;
+  form.value.categoryEmoji = cat.emoji;
+  if (cat.parentKey) parentKey.value = cat.parentKey;
+};
+
+const saveEntry = async () => {
+  if (saving.value || editingReadOnly.value) return;
+  const amount = Number(form.value.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    uni.showToast({ title: "请输入大于 0 的金额", icon: "none" });
+    return;
+  }
+  const payload = {
+    type: form.value.type,
+    amount: Number(amount.toFixed(2)),
+    categoryKey: form.value.categoryKey,
+    categoryName: form.value.categoryName,
+    categoryEmoji: form.value.categoryEmoji,
+    title: (form.value.title || form.value.categoryName || "").trim(),
+    note: (form.value.note || "").trim(),
+    entryDate: form.value.entryDate || props.todayISO,
+    paymentMethod: form.value.paymentMethod || "微信支付",
+    sourceType: form.value.sourceType || "MANUAL",
+  };
+  const resolvedTargetId = targetBookId.value ?? props.activeBookId;
+  saving.value = true;
+  try {
+    if (editingEntryId.value) {
+      await api.ledger.update(editingEntryId.value, payload);
+      uni.showToast({ title: "已更新", icon: "success" });
+      emit("saved", { isEdit: true, targetBookId: props.activeBookId });
+    } else {
+      await api.ledger.createBatch([payload], resolvedTargetId);
+      uni.showToast({ title: "记账成功", icon: "success" });
+      emit("saved", { isEdit: false, targetBookId: resolvedTargetId });
+    }
+  } catch (_) {
+  } finally {
+    saving.value = false;
+  }
+};
+
+const deleteEntry = () => {
+  if (!editingEntryId.value || editingReadOnly.value) return;
+  const snapshot = props.entry ? { ...props.entry } : null;
+  uni.showModal({
+    title: "删除记录",
+    content: "确定删除这条记账记录吗？删除后 5 秒内可撤销。",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.delete(editingEntryId.value);
+        emit("deleted", snapshot);
+      } catch (_) {}
+    },
+  });
+};
+</script>
+
+<style lang="scss" scoped>
+@import "./sheet-base.scss";
+
+.target-book-bar {
+  flex-shrink: 0;
+  margin: 14rpx 28rpx 0;
+  padding: 14rpx 20rpx;
+  border-radius: 18rpx;
+  background: #f2f7fb;
+  border: 1rpx solid #dde9f3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12rpx;
+}
+.target-book-bar.shared {
+  background: #eef8f6;
+  border-color: #bfe4dd;
+}
+.target-book-main {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  flex: 1;
+}
+.target-book-label {
+  font-size: 23rpx;
+  color: #64748b;
+  flex-shrink: 0;
+}
+.target-book-name {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.target-book-tag {
+  font-size: 19rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(78, 133, 135, 0.14);
+  color: #3a7577;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.target-book-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  font-size: 23rpx;
+  color: #ff6b9d;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.switch-caret {
+  font-size: 20rpx;
+}
+.target-book-options {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  padding: 12rpx 28rpx 0;
+}
+.target-book-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f4f7fa;
+  border: 1rpx solid #dce7f0;
+  font-size: 23rpx;
+  color: #4b6884;
+}
+.target-book-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+.readonly-banner {
+  flex-shrink: 0;
+  margin: 14rpx 28rpx 0;
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: #f4f8fb;
+  color: #5a7c9a;
+  font-size: 23rpx;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.is-readonly {
+  opacity: 0.85;
+}
+.manual-type-tabs {
+  display: flex;
+  background: #f1f5f9;
+  border-radius: 999rpx;
+  padding: 6rpx;
+  margin-bottom: 20rpx;
+}
+.manual-type-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #5a7c9a;
+}
+.manual-type-tab.active {
+  background: #ff6b9d;
+  color: #fff;
+}
+.manual-type-tab.income.active {
+  background: #1f9d6b;
+  color: #fff;
+}
+.manual-amount-card {
+  display: flex;
+  align-items: center;
+  background: #f8fafc;
+  border: 2rpx solid #e6eef5;
+  border-radius: 20rpx;
+  padding: 18rpx 24rpx;
+  margin-bottom: 22rpx;
+}
+.manual-currency {
+  font-size: 40rpx;
+  font-weight: 800;
+  color: #ff6b9d;
+  margin-right: 12rpx;
+}
+.manual-amount-input {
+  flex: 1;
+  font-size: 44rpx;
+  font-weight: 800;
+  color: #334e68;
+}
+.manual-amount-display {
+  flex: 1;
+  font-size: 44rpx;
+  font-weight: 800;
+  color: #334e68;
+  line-height: 60rpx;
+  min-height: 60rpx;
+}
+.manual-amount-display.empty {
+  color: #b0c0cf;
+  font-weight: 600;
+}
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12rpx;
+  margin-bottom: 24rpx;
+}
+.cat-tile {
+  padding: 16rpx 8rpx;
+  border-radius: 18rpx;
+  background: #f6f9fc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  border: 2rpx solid transparent;
+}
+.cat-tile.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+}
+.cat-icon-badge {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cat-tile-name {
+  font-size: 22rpx;
+  color: #4b6884;
+}
+.sub-cat-panel {
+  margin-top: -10rpx;
+  margin-bottom: 24rpx;
+  padding: 18rpx 18rpx 16rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #fff7fa 0%, #f5f9fd 100%);
+  border: 1.5rpx solid #ffd8e6;
+}
+.sub-cat-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+.sub-cat-panel-title {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #4b6884;
+}
+.sub-cat-add-link {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #d64580;
+}
+.sub-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.sub-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1.5rpx solid #e3ecf4;
+  color: #334e68;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+.sub-cat-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.16);
+}
+.sub-cat-empty-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.sub-cat-empty-tip {
+  font-size: 21rpx;
+  color: #7c95aa;
+}
+.pay-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.pay-chip {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #f1f5f9;
+  font-size: 24rpx;
+  color: #5a7c9a;
+}
+.pay-chip.active {
+  background: #5a7c9a;
+  color: #fff;
+  font-weight: 600;
+}
+.manual-edit-footer-wrap {
+  flex-shrink: 0;
+  background: #ffffff;
+  border-top: 1rpx solid #eef2f6;
+  padding-top: 12rpx;
+}
+.manual-edit-footer {
+  border-top: none;
+  padding: 10rpx 24rpx 22rpx;
+  gap: 12rpx;
+  align-items: center;
+}
+.sheet-btn-delete {
+  flex: 0 0 116rpx;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 27rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.manual-voice-edit-btn {
+  flex: 1.18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 84rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #4b8fb0 0%, #64b0bd 100%);
+  box-shadow: 0 8rpx 18rpx rgba(75, 143, 176, 0.26);
+}
+.manual-voice-edit-btn.recording {
+  background: linear-gradient(135deg, #e04877 0%, #ff6b9d 100%);
+  transform: scale(0.97);
+}
+.manual-voice-edit-label {
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.manual-save-btn {
+  flex: 1;
+  margin: 0;
+  box-shadow: 0 8rpx 18rpx rgba(255, 126, 179, 0.28);
+}
+.manual-voice-edit-hint {
+  display: block;
+  padding: 0 24rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #8fa4b8;
+  line-height: 1.4;
+}
+</style>

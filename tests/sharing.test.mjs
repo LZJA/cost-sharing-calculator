@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { ref } from 'vue';
 function page(file, api, exposed, uni = {}) {
   let load, share;
-  const source = readFileSync(new URL(`../src/pages/${file}/index.vue`, import.meta.url), 'utf8')
+  const relativePath = file === 'companions'
+    ? `../src/subpackages/manage/${file}/index.vue`
+    : `../src/pages/${file}/index.vue`;
+  const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
     .match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, '');
   const deps = { ref, api, uni: { showToast() {}, ...uni }, onLoad: fn => { load=fn; }, onShareAppMessage: fn => { share=fn; } };
   const state = new Function(...Object.keys(deps), `${source}; return {${exposed}};`)(...Object.values(deps));

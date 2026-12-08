@@ -1455,4 +1455,86 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.replacedCount").value(0))
                 .andExpect(jsonPath("$.data.createdEntries.length()").value(1));
     }
+
+    @Test
+    void entriesAndDrilldownSupportServerPaginationAndFullYearQuery() throws Exception {
+        String payload = """
+                {
+                  "entries": [
+                    {"type": "EXPENSE", "amount": 50.00, "categoryKey": "dining", "title": "1月早餐", "entryDate": "2026-01-10"},
+                    {"type": "EXPENSE", "amount": 80.00, "categoryKey": "drink", "title": "3月下午茶", "entryDate": "2026-03-15"},
+                    {"type": "EXPENSE", "amount": 120.00, "categoryKey": "dining", "title": "12月聚餐1", "entryDate": "2026-12-01"},
+                    {"type": "EXPENSE", "amount": 150.00, "categoryKey": "dining", "title": "12月聚餐2", "entryDate": "2026-12-02"},
+                    {"type": "EXPENSE", "amount": 200.00, "categoryKey": "transport", "title": "12月高铁", "entryDate": "2026-12-03"}
+                  ]
+                }
+                """;
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        // 1. 不传 page/pageSize 时保持完全向后兼容：返回当月全部 3 条记录
+        mvc.perform(get("/ledger/entries")
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(3))
+                .andExpect(jsonPath("$.data.totalEntries").value(3))
+                .andExpect(jsonPath("$.data.hasMore").value(false));
+
+        // 2. 传入 page/pageSize 时按页切片，同时仍返回整月汇总金额
+        mvc.perform(get("/ledger/entries")
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("page", "1")
+                        .param("pageSize", "2")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(470.0))
+                .andExpect(jsonPath("$.data.totalEntries").value(3))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.pageSize").value(2))
+                .andExpect(jsonPath("$.data.hasMore").value(true))
+                .andExpect(jsonPath("$.data.entries.length()").value(2));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .param("page", "2")
+                        .param("pageSize", "2")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(1))
+                .andExpect(jsonPath("$.data.hasMore").value(false));
+
+        // 3. 年度下钻单接口：按一级大类 cat_food 一次查出全年 4 条餐饮消费并分页
+        mvc.perform(get("/ledger/entries/drilldown")
+                        .param("year", "2026")
+                        .param("type", "EXPENSE")
+                        .param("categoryKey", "cat_food")
+                        .param("page", "1")
+                        .param("pageSize", "2")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.totalCount").value(4))
+                .andExpect(jsonPath("$.data.totalExpense").value(400.0))
+                .andExpect(jsonPath("$.data.hasMore").value(true))
+                .andExpect(jsonPath("$.data.entries.length()").value(2));
+
+        mvc.perform(get("/ledger/entries/drilldown")
+                        .param("year", "2026")
+                        .param("type", "EXPENSE")
+                        .param("categoryKey", "cat_food")
+                        .param("page", "2")
+                        .param("pageSize", "2")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(2))
+                .andExpect(jsonPath("$.data.hasMore").value(false));
+    }
 }

@@ -589,11 +589,11 @@ const onRuleChange = (event) => {
   ruleIndex.value = Number(event.detail.value);
 };
 
-const viewCompanions = () => uni.navigateTo({ url: `/pages/companions/index?id=${calculator.value.id}` });
+const viewCompanions = () => uni.navigateTo({ url: `/subpackages/manage/companions/index?id=${calculator.value.id}` });
 
 const viewBillList = () => {
   uni.navigateTo({
-    url: `/pages/billList/index?calculatorId=${calculator.value.id}&name=${encodeURIComponent(calculator.value.name || "")}`,
+    url: `/subpackages/manage/billList/index?calculatorId=${calculator.value.id}&name=${encodeURIComponent(calculator.value.name || "")}`,
   });
 };
 

@@ -247,6 +247,7 @@ export default {
     previewBookInvite: (token) => request(`/ledger/invitations/${encodeURIComponent(token)}`),
     acceptBookInvite: (token) => request(`/ledger/invitations/${encodeURIComponent(token)}/accept`, 'POST'),
     getMonth: (params = {}) => request('/ledger/entries', 'GET', params),
+    drilldown: (params = {}) => request('/ledger/entries/drilldown', 'GET', params),
     createBatch: (entries, bookId = null) => request('/ledger/entries', 'POST', bookId != null ? { bookId, entries } : { entries }),
     update: (id, data) => request(`/ledger/entries/${id}`, 'PUT', data),
     delete: (id) => request(`/ledger/entries/${id}`, 'DELETE'),

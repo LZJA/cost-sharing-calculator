@@ -20,7 +20,8 @@ import java.time.LocalDateTime;
         @Index(name = "idx_ledger_account_month", columnList = "account_id,year,month"),
         @Index(name = "idx_ledger_account_date", columnList = "account_id,entry_date"),
         @Index(name = "idx_ledger_book_month", columnList = "book_id,year,month"),
-        @Index(name = "idx_ledger_book_date", columnList = "book_id,entry_date")
+        @Index(name = "idx_ledger_book_date", columnList = "book_id,entry_date"),
+        @Index(name = "idx_ledger_book_ym_date", columnList = "book_id,year,month,entry_date")
 })
 public class LedgerEntry {
 

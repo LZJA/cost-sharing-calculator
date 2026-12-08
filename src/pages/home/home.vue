@@ -168,7 +168,7 @@ const rightInset = ref(16);
 const calculators = ref([]);
 const loadError = ref("");
 const loaded = ref(false);
-const openAccount = () => uni.navigateTo({ url: "/pages/account/index" });
+const openAccount = () => uni.navigateTo({ url: "/subpackages/manage/account/index" });
 
 const hasCustomEmoji = (calculator) => {
   const avatar = String(calculator?.avatar || "").trim();
@@ -207,15 +207,15 @@ const openCalculator = (calculator) => {
 };
 
 const createCalculator = () => {
-  uni.navigateTo({ url: "/pages/calculator/edit" });
+  uni.navigateTo({ url: "/subpackages/manage/calculator/edit" });
 };
 
 const createCalculatorWithAi = () => {
-  uni.navigateTo({ url: "/pages/calculator/edit?ai=1" });
+  uni.navigateTo({ url: "/subpackages/manage/calculator/edit?ai=1" });
 };
 
 const editCalculator = (calculator) => {
-  uni.navigateTo({ url: `/pages/calculator/edit?id=${calculator.id}` });
+  uni.navigateTo({ url: `/subpackages/manage/calculator/edit?id=${calculator.id}` });
 };
 
 // 导航到统计分析页面
@@ -235,7 +235,7 @@ const navigateToStatistics = () => {
 // 图片裁剪
 const cropImage = (imagePath, cardType) => {
   uni.navigateTo({
-    url: `/pages/imageCrop/index?imagePath=${encodeURIComponent(
+    url: `/subpackages/manage/imageCrop/index?imagePath=${encodeURIComponent(
       imagePath,
     )}&cardType=${cardType}`,
     fail: () => {

@@ -25,41 +25,10 @@
       }
     },
     {
-      "path": "pages/imageCrop/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "图片裁剪",
-        "enablePullDownRefresh": false,
-        "disableScroll": true
-      }
-    },
-    {
       "path": "pages/calculator/index",
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "分账计算"
-      }
-    },
-    {
-      "path": "pages/calculator/edit",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "配置分账计算器"
-      }
-    },
-    {
-      "path": "pages/billList/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "账单列表"
-      }
-    },
-    {
-      "path": "pages/companions/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "同伴",
-        "enableShareAppMessage": true
       }
     },
     {
@@ -70,25 +39,10 @@
       }
     },
     {
-      "path": "pages/ledgerMembers/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "账本与成员",
-        "enableShareAppMessage": true
-      }
-    },
-    {
       "path": "pages/ledgerInvite/index",
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "共同记账邀请"
-      }
-    },
-    {
-      "path": "pages/account/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "我的账号"
       }
     }
   ],
@@ -101,6 +55,57 @@
           "style": {
             "navigationStyle": "custom",
             "navigationBarTitleText": "统计分析"
+          }
+        }
+      ]
+    },
+    {
+      "root": "subpackages/manage",
+      "pages": [
+        {
+          "path": "calculator/edit",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "配置分账计算器"
+          }
+        },
+        {
+          "path": "billList/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "账单列表"
+          }
+        },
+        {
+          "path": "companions/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "同伴",
+            "enableShareAppMessage": true
+          }
+        },
+        {
+          "path": "ledgerMembers/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "账本与成员",
+            "enableShareAppMessage": true
+          }
+        },
+        {
+          "path": "account/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "我的账号"
+          }
+        },
+        {
+          "path": "imageCrop/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "图片裁剪",
+            "enablePullDownRefresh": false,
+            "disableScroll": true
           }
         }
       ]
@@ -153,7 +158,7 @@
         "navigationStyle": "custom"
       },
       {
-        "path": "pages/imageCrop/index",
+        "path": "subpackages/manage/imageCrop/index",
         "navigationStyle": "custom",
         "name": "图片裁剪"
       }
