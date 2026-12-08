@@ -1,0 +1,23 @@
+backend/src/main/resources/application.yml
+  s_61ad545c2192cb::t_e6cfe71a358977 19,54-56
+  s_61ad545c2192cb::t_d6bd737fb1c37d 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "53a48faa34eda28ec9faf005661ccdb1e7487244",
+  "prompts": {},
+  "sessions": {
+    "s_61ad545c2192cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25512-fbfe-78a2-99d0-d40e2ad586c3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
