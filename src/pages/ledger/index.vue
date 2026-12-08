@@ -337,7 +337,20 @@
       </view>
       <view v-if="selectedDate" class="selected-date-bar">
         <text class="selected-date-text">已筛日期：{{ selectedDate }}</text>
-        <text class="clear-date-btn" @tap="clearSelectedDate">查看整月</text>
+        <view class="clear-date-pill" @tap="clearSelectedDate">
+          <text>清除筛选</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 明细视图下的单日筛选提示条（切回明细仍可一键清除日期筛选） -->
+    <view v-if="selectedDate && viewMode !== 'calendar'" class="selected-date-banner">
+      <view class="selected-date-left">
+        <AppIcon name="calendar" color="#ff6b9d" :size="26" />
+        <text class="selected-date-text">已筛日期：{{ selectedDate }}</text>
+      </view>
+      <view class="clear-date-pill" @tap="clearSelectedDate">
+        <text>清除筛选</text>
       </view>
     </view>
 
@@ -4255,8 +4268,35 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
 }
-.selected-date-text { font-size: 24rpx; color: #5a7c9a; font-weight: 600; }
-.clear-date-btn { font-size: 24rpx; color: #ff6b9d; font-weight: 600; }
+.selected-date-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16rpx;
+  background: rgba(255, 255, 255, 0.88);
+  border-left: 8rpx solid #ff6b9d;
+  border-radius: 18rpx;
+  padding: 16rpx 20rpx;
+  margin-bottom: 18rpx;
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.08);
+}
+.selected-date-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.selected-date-text { font-size: 24rpx; color: #3c5873; font-weight: 700; }
+.clear-date-pill {
+  flex-shrink: 0;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  border: 1rpx solid rgba(255, 107, 157, 0.28);
+  color: #d64580;
+  font-size: 23rpx;
+  font-weight: 700;
+}
 
 .select-banner {
   display: flex;
