@@ -1,0 +1,75 @@
+src/subpackages/statistics/components/EChartsLine.vue
+  s_e982a31016bb88::t_356e26394ee953 3,10,13,17,23
+src/subpackages/statistics/utils/chartOptions.js
+  s_e982a31016bb88::t_9da288230c8dfc 1-310
+src/subpackages/manage/billList/index.vue
+  s_e982a31016bb88::t_58e86d478466ee 4-5,747,755
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_6e1ded1c661951::t_886a232ad6332a 1718
+  s_6e1ded1c661951::t_8254ae2c9609c0 1542-1544,1547,1549,1553,1558,1562,1567,1570,1574-1575,1579,1584,1588-1589,1593-1594,1601-1602,1605,1607-1609,1611,1618,1623,1625,1633,1636,1639,1648,1662-1663,1665,1667,1682,1686-1687,1691-1692,1694,1703-1704,1706,1711-1712,1719-1722,1737-1738,1740,1753,1756,1765-1766,1768,1770,1774,1780-1783
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_6e1ded1c661951::t_21da8c01d423ee 485-487,489-490,493,495,497,501,503,506,508,511,518,521-522,530-531,534,536,539,541-544,546-550,553,558-562,564
+src/subpackages/statistics/index.vue
+  s_e982a31016bb88::t_e0cd0bc3d5f9b0 4-5,201-203,205-208,323,326-330,507-511,605,714,721,1088
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_6e1ded1c661951::t_f5832a08181d27 256-257,260,266-267,270
+src/api/costSharingApi.js
+  s_6e1ded1c661951::t_5e666bf5ab1ad0 257-258
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntry.java
+  s_6e1ded1c661951::t_83d13bd38b36ae 19-21,88-89
+  s_6e1ded1c661951::t_71738c142030f4 90
+src/subpackages/statistics/components/EChartsBar.vue
+  s_e982a31016bb88::t_5ccc3a98bc3e8f 3,10,13,17,23
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBookService.java
+  s_6e1ded1c661951::t_4f37be1e25cbc2 494
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_6e1ded1c661951::t_6734379e5d85b0 30,120-121,124-125
+src/components/ec-canvas/ec-canvas.vue
+  s_e982a31016bb88::t_b4f1d25f967bc7 28,36,39,79-82,84-86,88,91,96-98,100,108-109,122-126,128,131,151,198-199,213-218,221-224,226,229,232,234-235,237,240-241,243,245,250-255,257-265,272-273,275-278,296-298,303,309,311-313
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerTransferService.java
+  s_6e1ded1c661951::t_76621b8b484662 1-598
+src/subpackages/statistics/components/EChartsPie.vue
+  s_e982a31016bb88::t_5799b75c6e8768 3,10,13,17,23
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_6e1ded1c661951::t_7374c38e0fc817 33-36
+src/pages/ledger/index.vue
+  s_6e1ded1c661951::t_843531fd3050e2 33,37,39-40,42,359,400,452,461-462,465,475-477,479,482-484,486,735-738,740-742,792,968,995-996,1000-1001,1553,1560,1562,1577-1580,1582-1587,1592,1595-1596,1601-1608,1610,1612-1620,1625,1630-1632,2760,2769,2792,2799,2805,2815
+src/pages/ledger/components/LedgerTransferSheet.vue
+  s_6e1ded1c661951::t_cb037a43abadef 1-745
+src/subpackages/statistics/components/EChartsCombo.vue
+  s_e982a31016bb88::t_c82217f0e30e6b 3,10,13,17,23
+backend/src/main/resources/schema.sql
+  s_6e1ded1c661951::t_9e5745d702d66d 185,188
+src/subpackages/statistics/components/ECharts.vue
+  s_e982a31016bb88::t_3f7dbf1018ba10 14,27,30,40-41,57-58,62,65,69-72,83-85,91,105,107-108,112-113,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "5d9bb8c6db2e1c239c1734bb4dffd5a01cefe1c2",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
