@@ -5,7 +5,7 @@
     class="ec-canvas"
     :canvas-id="canvasId"
     :id="canvasId"
-    :style="{ width: width + 'px', height: height + 'px' }"
+    :style="canvasStyle"
     @touchstart="touchStart"
     @touchmove="touchMove"
     @touchend="touchEnd"
@@ -16,7 +16,7 @@
     class="ec-canvas"
     :canvas-id="canvasId"
     :id="canvasId"
-    :style="{ width: width + 'px', height: height + 'px' }"
+    :style="canvasStyle"
     @touchstart="touchStart"
     @touchmove="touchMove"
     @touchend="touchEnd"
@@ -25,7 +25,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, getCurrentInstance } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, getCurrentInstance } from 'vue'
 import WxCanvas from './wx-canvas.js'
 
 const props = defineProps({
@@ -33,9 +33,10 @@ const props = defineProps({
     type: String,
     default: 'ec-canvas'
   },
+  // 0 表示自适应父容器 100% 宽度，避免固定 375px 在卡片内溢出
   width: {
     type: Number,
-    default: 375
+    default: 0
   },
   height: {
     type: Number,
@@ -51,126 +52,155 @@ const props = defineProps({
   }
 })
 
-// 响应式数据
-const isUseNewCanvas = ref(false)
-const canvasNode = ref(null)
-const chart = ref(null)
+const fallbackWidth = ref(0)
 
-// 全局变量
+const canvasStyle = computed(() => {
+  const effectiveWidth = props.width > 0 ? props.width : fallbackWidth.value
+  return {
+    display: 'block',
+    width: effectiveWidth > 0 ? `${effectiveWidth}px` : '100%',
+    height: `${props.height}px`
+  }
+})
+
+const getDefaultCanvasWidth = () => {
+  try {
+    const info = typeof wx !== 'undefined' && typeof wx.getWindowInfo === 'function'
+      ? wx.getWindowInfo()
+      : uni.getSystemInfoSync()
+    const winW = Number(info?.windowWidth || 375)
+    // 扣除页面左右边距(24rpx*2)与卡片内边距(24rpx*2)，保证任意屏宽自适应且不溢出
+    return Math.max(260, Math.floor(winW - 48))
+  } catch (_) {
+    return 320
+  }
+}
+
+// 仅模板需要的状态保持响应式；ECharts 实例与 Canvas 节点绝不放进 Vue ref，避免深度 Proxy 拖垮交互性能
+const isUseNewCanvas = ref(false)
+let canvasNode = null
+let chart = null
 let ctx = null
+let lastMoveTime = 0
+let pendingMoveTimer = null
+let pendingMoveEvent = null
+
+const MOVE_THROTTLE_MS = 32
 const instance = getCurrentInstance()
 
-// 初始化检查是否使用新Canvas
+const getRenderDpr = () => {
+  try {
+    const info = typeof wx !== 'undefined' && typeof wx.getWindowInfo === 'function'
+      ? wx.getWindowInfo()
+      : uni.getSystemInfoSync()
+    const rawDpr = Number(info?.pixelRatio || 2)
+    // 高分屏 3x/3.5x 下 Canvas 2D 像素量翻倍以上，限制在 2 以内兼顾清晰度与帧率
+    return Math.min(Math.max(rawDpr, 1), 2)
+  } catch (_) {
+    return 2
+  }
+}
+
 const checkIsUseNewCanvas = () => {
   if (props.forceUseOldCanvas) return false
-
-  const appBaseInfo = wx.getAppBaseInfo()
-  const SDKVersion = appBaseInfo.SDKVersion
-  const [major, minor, patch] = SDKVersion.split('.').map((n) => parseInt(n, 10))
-
   try {
+    const appBaseInfo = wx.getAppBaseInfo()
+    const SDKVersion = appBaseInfo.SDKVersion
+    const [major, minor, patch] = SDKVersion.split('.').map((n) => parseInt(n, 10))
     if (major > 2) return true
     if (major === 2 && minor > 9) return true
     if (major === 2 && minor === 9 && patch >= 0) return true
-  } catch (e) {
+  } catch (_) {
     return false
   }
   return false
 }
 
-// 初始化
 const init = (callback) => {
-  console.log('[ec-canvas] init 开始, canvasId:', props.canvasId, 'isUseNewCanvas:', isUseNewCanvas.value, 'width:', props.width, 'height:', props.height)
-
-  const appBaseInfo = wx.getAppBaseInfo()
-  const SDKVersion = appBaseInfo.SDKVersion
-  const [major, minor, patch] = SDKVersion.split('.').map((n) => parseInt(n, 10))
-  const isValid = major > 2 || (major === 2 && minor >= 20) || (major === 2 && minor === 20 && patch >= 1)
-
-  console.log('[ec-canvas] 系统版本:', SDKVersion, 'isValid:', isValid)
-
-  if (!isValid) {
-    console.error('微信基础库版本过低，需大于等于 2.9.0 版本。参见：https://github.com/ecomfe/echarts-for-weixin')
-    return
-  }
+  try {
+    const appBaseInfo = wx.getAppBaseInfo()
+    const [major, minor, patch] = appBaseInfo.SDKVersion.split('.').map((n) => parseInt(n, 10))
+    const isValid = major > 2 || (major === 2 && minor > 9) || (major === 2 && minor === 9 && patch >= 0)
+    if (!isValid) {
+      console.error('微信基础库版本过低，需大于等于 2.9.0 版本。')
+      return
+    }
+  } catch (_) {}
 
   const query = uni.createSelectorQuery().in(instance)
+  const dpr = getRenderDpr()
 
   if (isUseNewCanvas.value) {
-    // 新版本
     query
       .select('.ec-canvas')
       .fields({ node: true, size: true })
       .exec((res) => {
-        console.log('[ec-canvas] 新版本 Canvas 查询结果:', res)
-
         if (!res || !res[0] || !res[0].node) {
           console.error('[ec-canvas] 未获取到 canvas 节点')
           return
         }
 
         const node = res[0].node
-        canvasNode.value = node
+        const measuredWidth = Number(res[0].width || 0)
+        const measuredHeight = Number(res[0].height || 0)
+        const renderWidth = measuredWidth >= 40 ? measuredWidth : (props.width > 0 ? props.width : getDefaultCanvasWidth())
+        const renderHeight = measuredHeight >= 40 ? measuredHeight : (props.height || 300)
+        if (measuredWidth < 40 && props.width <= 0) {
+          fallbackWidth.value = renderWidth
+        }
+        canvasNode = node
         const canvasContext = node.getContext('2d')
         const canvas = new WxCanvas(canvasContext, props.canvasId, true, node)
-
         ctx = canvas
 
-        console.log('[ec-canvas] 开始初始化 ECharts, width:', props.width, 'height:', props.height, 'dpr:', wx.getWindowInfo().pixelRatio)
-
         if (typeof callback === 'function') {
-          chart.value = callback(canvas, props.width, props.height, wx.getWindowInfo().pixelRatio)
+          chart = callback(canvas, renderWidth, renderHeight, dpr)
         } else if (props.ec && props.ec.onInit) {
-          chart.value = props.ec.onInit(canvas, props.width, props.height, wx.getWindowInfo().pixelRatio)
+          chart = props.ec.onInit(canvas, renderWidth, renderHeight, dpr)
         }
-
-        console.log('[ec-canvas] ECharts 初始化完成, chart:', chart.value)
       })
   } else {
-    // 旧版本
     query
       .select('.ec-canvas')
       .boundingClientRect((res) => {
-        console.log('[ec-canvas] 旧版本 Canvas 查询结果:', res)
-
         if (!res) {
           console.error('未获取到 canvas 信息')
           return
         }
         const canvasContext = uni.createCanvasContext(props.canvasId, instance)
         const canvas = new WxCanvas(canvasContext, props.canvasId, false)
-
         ctx = canvas
 
-        console.log('[ec-canvas] 开始初始化 ECharts (旧版本), width:', res.width, 'height:', res.height, 'dpr:', wx.getWindowInfo().pixelRatio)
-
-        if (typeof callback === 'function') {
-          chart.value = callback(canvas, res.width, res.height, wx.getWindowInfo().pixelRatio)
-        } else if (props.ec && props.ec.onInit) {
-          chart.value = props.ec.onInit(canvas, res.width, res.height, wx.getWindowInfo().pixelRatio)
+        const measuredWidth = Number(res.width || 0)
+        const measuredHeight = Number(res.height || 0)
+        const renderWidth = measuredWidth >= 40 ? measuredWidth : (props.width > 0 ? props.width : getDefaultCanvasWidth())
+        const renderHeight = measuredHeight >= 40 ? measuredHeight : (props.height || 300)
+        if (measuredWidth < 40 && props.width <= 0) {
+          fallbackWidth.value = renderWidth
         }
-
-        console.log('[ec-canvas] ECharts 初始化完成 (旧版本), chart:', chart.value)
+        if (typeof callback === 'function') {
+          chart = callback(canvas, renderWidth, renderHeight, dpr)
+        } else if (props.ec && props.ec.onInit) {
+          chart = props.ec.onInit(canvas, renderWidth, renderHeight, dpr)
+        }
       })
       .exec()
   }
 }
 
-// Canvas转临时文件路径
 const canvasToTempFilePath = (opt) => {
   if (isUseNewCanvas.value) {
-    // 新版本
     const query = uni.createSelectorQuery().in(instance)
     query
       .select('.ec-canvas')
       .fields({ node: true, size: true })
       .exec((res) => {
-        const node = res[0].node
+        const node = res?.[0]?.node
+        if (!node) return
         opt.canvas = node
         uni.canvasToTempFilePath(opt)
       })
   } else {
-    // 旧版本
     if (!opt.canvasId) {
       opt.canvasId = props.canvasId
     }
@@ -180,127 +210,127 @@ const canvasToTempFilePath = (opt) => {
   }
 }
 
-// 触摸开始
+const getTouchPoint = (touch) => ({
+  zrX: typeof touch?.x === 'number' ? touch.x : (touch?.clientX || 0),
+  zrY: typeof touch?.y === 'number' ? touch.y : (touch?.clientY || 0),
+  preventDefault: () => {},
+  stopPropagation: () => {},
+  stopImmediatePropagation: () => {}
+})
+
+const clearPendingMove = () => {
+  if (pendingMoveTimer) {
+    clearTimeout(pendingMoveTimer)
+    pendingMoveTimer = null
+  }
+  pendingMoveEvent = null
+}
+
 const touchStart = (e) => {
-  console.log('touchStart', e, chart.value)
-  if (chart.value && e.touches && e.touches.length > 0) {
-    const touch = e.touches[0]
-    const handler = chart.value.getZr().handler
-    const eventData = {
-      zrX: touch.x || touch.clientX || 0,
-      zrY: touch.y || touch.clientY || 0,
-      preventDefault: () => {},
-      stopPropagation: () => {},
-      stopImmediatePropagation: () => {}
-    }
-    handler.dispatch('mousedown', eventData)
-    handler.dispatch('mousemove', eventData)
-
-    // 处理手势事件
-    const wrappedEvent = wrapTouch(e)
-    handler.processGesture && handler.processGesture(wrappedEvent, 'start')
-  }
+  if (!chart || !e.touches || !e.touches.length) return
+  clearPendingMove()
+  lastMoveTime = Date.now()
+  const handler = chart.getZr().handler
+  const eventData = getTouchPoint(e.touches[0])
+  handler.dispatch('mousedown', eventData)
+  handler.dispatch('mousemove', eventData)
+  handler.processGesture && handler.processGesture(wrapTouch(e), 'start')
 }
 
-// 触摸移动
+const flushTouchMove = (moveEvent) => {
+  if (!chart || !moveEvent?.touches?.length) return
+  const handler = chart.getZr().handler
+  const eventData = getTouchPoint(moveEvent.touches[0])
+  handler.dispatch('mousemove', eventData)
+  handler.processGesture && handler.processGesture(wrapTouch(moveEvent), 'change')
+}
+
 const touchMove = (e) => {
-  if (chart.value && e.touches && e.touches.length > 0) {
-    const touch = e.touches[0]
-    const handler = chart.value.getZr().handler
-    const eventData = {
-      zrX: touch.x || touch.clientX || 0,
-      zrY: touch.y || touch.clientY || 0,
-      preventDefault: () => {},
-      stopPropagation: () => {},
-      stopImmediatePropagation: () => {}
+  if (!chart || !e.touches || !e.touches.length) return
+  const now = Date.now()
+  const elapsed = now - lastMoveTime
+  if (elapsed >= MOVE_THROTTLE_MS) {
+    lastMoveTime = now
+    clearPendingMove()
+    flushTouchMove(e)
+  } else {
+    pendingMoveEvent = e
+    if (!pendingMoveTimer) {
+      pendingMoveTimer = setTimeout(() => {
+        pendingMoveTimer = null
+        lastMoveTime = Date.now()
+        const latest = pendingMoveEvent
+        pendingMoveEvent = null
+        if (latest) flushTouchMove(latest)
+      }, MOVE_THROTTLE_MS - elapsed)
     }
-    handler.dispatch('mousemove', eventData)
-
-    // 处理手势事件
-    const wrappedEvent = wrapTouch(e)
-    handler.processGesture && handler.processGesture(wrappedEvent, 'change')
   }
 }
 
-// 触摸结束
 const touchEnd = (e) => {
-  if (chart.value) {
-    const touch = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0] : {}
-    const handler = chart.value.getZr().handler
-    const eventData = {
-      zrX: touch.x || touch.clientX || 0,
-      zrY: touch.y || touch.clientY || 0,
-      preventDefault: () => {},
-      stopPropagation: () => {},
-      stopImmediatePropagation: () => {}
-    }
-    //handler.dispatch('mouseup', eventData)
-    handler.dispatch('click', eventData)
-
-    // 处理手势事件
-    const wrappedEvent = wrapTouch(e)
-    handler.processGesture && handler.processGesture(wrappedEvent, 'end')
-  }
+  clearPendingMove()
+  if (!chart) return
+  const touch = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0] : {}
+  const handler = chart.getZr().handler
+  const eventData = getTouchPoint(touch)
+  handler.dispatch('mouseup', eventData)
+  handler.dispatch('click', eventData)
+  handler.processGesture && handler.processGesture(wrapTouch(e), 'end')
 }
 
-// 包装触摸事件
 const wrapTouch = (event) => {
-  // 处理 touches 数组
   if (event.touches && event.touches.length > 0) {
     for (let i = 0; i < event.touches.length; ++i) {
       const touch = event.touches[i]
-      touch.offsetX = touch.x || touch.clientX || 0
-      touch.offsetY = touch.y || touch.clientY || 0
+      touch.offsetX = typeof touch.x === 'number' ? touch.x : (touch.clientX || 0)
+      touch.offsetY = typeof touch.y === 'number' ? touch.y : (touch.clientY || 0)
     }
   }
-
-  // 处理 changedTouches 数组
   if (event.changedTouches && event.changedTouches.length > 0) {
     for (let i = 0; i < event.changedTouches.length; ++i) {
       const touch = event.changedTouches[i]
-      touch.offsetX = touch.x || touch.clientX || 0
-      touch.offsetY = touch.y || touch.clientY || 0
+      touch.offsetX = typeof touch.x === 'number' ? touch.x : (touch.clientX || 0)
+      touch.offsetY = typeof touch.y === 'number' ? touch.y : (touch.clientY || 0)
     }
   }
-
-  // 确保事件对象有必要的方法
-  if (!event.preventDefault) {
-    event.preventDefault = () => {}
-  }
-  if (!event.stopPropagation) {
-    event.stopPropagation = () => {}
-  }
-  if (!event.stopImmediatePropagation) {
-    event.stopImmediatePropagation = () => {}
-  }
-
+  if (!event.preventDefault) event.preventDefault = () => {}
+  if (!event.stopPropagation) event.stopPropagation = () => {}
+  if (!event.stopImmediatePropagation) event.stopImmediatePropagation = () => {}
   return event
 }
 
-// 生命周期
 onMounted(() => {
-  if (!props.ec) {
-    console.warn('组件需绑定 ec 变量，例：<ec-canvas id="mychart-dom-bar" ' + 'canvas-id="mychart-bar" :ec="ec"></ec-canvas>')
-    return
-  }
-
+  if (!props.ec) return
   if (!props.ec.lazyLoad) {
     init()
   }
 })
 
-// 初始化检查
+onBeforeUnmount(() => {
+  clearPendingMove()
+  chart = null
+  canvasNode = null
+  ctx = null
+})
+
 isUseNewCanvas.value = checkIsUseNewCanvas()
 
-// 暴露方法给外部使用
 defineExpose({
   init,
   canvasToTempFilePath
 })
 </script>
 
+<style>
+:host {
+  display: block;
+  width: 100%;
+}
+</style>
+
 <style scoped>
 .ec-canvas {
+  display: block;
   width: 100%;
   height: 100%;
   background: transparent;

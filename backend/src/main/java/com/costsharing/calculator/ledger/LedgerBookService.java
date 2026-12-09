@@ -491,7 +491,7 @@ public class LedgerBookService {
         return new AccessException(410, "邀请已失效，请联系账本创建者重新邀请");
     }
 
-    private void lockBook(Long bookId) {
+    void lockBook(Long bookId) {
         bookRepository.lockById(bookId).orElseThrow(() -> new AccessException(404, "账本不存在或无权访问"));
     }
 }

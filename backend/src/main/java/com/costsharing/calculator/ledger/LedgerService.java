@@ -27,6 +27,7 @@ public class LedgerService {
     private final LedgerTemplateService templateService;
     private final LedgerEntryService entryService;
     private final LedgerStatisticsService statisticsService;
+    private final LedgerTransferService transferService;
 
     public Map<String, Object> categories() {
         return categoryService.categories();
@@ -104,12 +105,24 @@ public class LedgerService {
         entryService.delete(id);
     }
 
+    public LedgerDtos.BatchDeleteResponse batchDelete(LedgerDtos.BatchDeleteRequest request) {
+        return entryService.batchDelete(request);
+    }
+
     public List<LedgerEntry> linkSplitBill(LedgerDtos.LinkBillRequest request) {
         return entryService.linkSplitBill(request);
     }
 
     public LedgerDtos.ApplySplitResultResponse applySplitResult(LedgerDtos.ApplySplitResultRequest request) {
         return entryService.applySplitResult(request);
+    }
+
+    public LedgerDtos.TransferPreviewResponse previewTransfer(LedgerDtos.TransferEntriesRequest request) {
+        return transferService.preview(request);
+    }
+
+    public LedgerDtos.TransferExecuteResponse executeTransfer(LedgerDtos.TransferEntriesRequest request) {
+        return transferService.execute(request);
     }
 
     public LedgerDtos.MonthLedgerResponse getMonthLedger(

@@ -49,6 +49,18 @@ public final class LedgerDtos {
     }
 
     @Data
+    public static class BatchDeleteRequest {
+        @NotEmpty(message = "请选择要删除的记账记录")
+        @Size(max = 200, message = "单次最多批量删除 200 条记录")
+        private List<Long> entryIds;
+    }
+
+    public record BatchDeleteResponse(
+            int deletedCount,
+            int skippedNoPermissionCount
+    ) {}
+
+    @Data
     public static class LinkBillRequest {
         @NotEmpty(message = "请选择要关联的记账记录")
         private List<Long> entryIds;
@@ -467,6 +479,89 @@ public final class LedgerDtos {
             int pageSize,
             boolean hasMore,
             List<LedgerEntry> entries
+    ) {}
+
+    @Data
+    public static class TransferEntriesRequest {
+        @NotNull(message = "缺少源账本 ID")
+        private Long sourceBookId;
+
+        @NotNull(message = "请选择目标账本")
+        private Long targetBookId;
+
+        /**
+         * COPY（默认）：复制到目标账本，源账本保留；MOVE：移动到目标账本，源账本移出。
+         */
+        private String mode = "COPY";
+
+        @NotEmpty(message = "请至少选择一条记账记录")
+        private List<Long> entryIds;
+
+        /**
+         * 流向共享账本时是否同时带入备注（默认 true）。
+         */
+        private Boolean includeNote = Boolean.TRUE;
+
+        /**
+         * execute 时用户明确勾选「仍然转入」的疑似重复条目 ID 列表。
+         */
+        private List<Long> forceEntryIds;
+    }
+
+    public record TransferMatchedEntry(
+            Long id,
+            String title,
+            String categoryName,
+            BigDecimal amount,
+            LocalDate entryDate,
+            String type,
+            String paymentMethod
+    ) {}
+
+    public record TransferPreviewItem(
+            Long entryId,
+            String title,
+            String categoryKey,
+            String categoryName,
+            String type,
+            BigDecimal amount,
+            LocalDate entryDate,
+            String status,
+            String reason,
+            TransferMatchedEntry matchedEntry
+    ) {}
+
+    public record TransferPreviewResponse(
+            Long sourceBookId,
+            String sourceBookName,
+            Long targetBookId,
+            String targetBookName,
+            boolean targetPersonal,
+            String mode,
+            int totalSelected,
+            int readyCount,
+            int exactDuplicateCount,
+            int suspectedDuplicateCount,
+            int blockedCount,
+            BigDecimal readyExpense,
+            BigDecimal readyIncome,
+            List<String> syncCategoryNames,
+            List<String> settledMonthWarnings,
+            List<TransferPreviewItem> items
+    ) {}
+
+    public record TransferExecuteResponse(
+            Long sourceBookId,
+            Long targetBookId,
+            String targetBookName,
+            String mode,
+            int transferredCount,
+            int movedCount,
+            int copiedCount,
+            int skippedExactCount,
+            int skippedSuspectedCount,
+            int blockedCount,
+            int syncedCategoryCount
     ) {}
 
     public record CategoryStat(

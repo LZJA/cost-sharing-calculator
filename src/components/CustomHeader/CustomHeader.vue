@@ -77,7 +77,7 @@ onMounted(() => {
 }
 
 .header-mb {
-  margin-bottom: 60rpx;
+  margin-bottom: 16rpx;
 }
 
 .header-glass {

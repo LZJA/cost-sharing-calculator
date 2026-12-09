@@ -1043,7 +1043,7 @@ onShow(() => { refreshCalculator(); });
 <style lang="scss" scoped>
 .container {
   min-height: 100vh;
-  padding: 16rpx 24rpx 80rpx;
+  padding: 0 24rpx 80rpx;
   box-sizing: border-box;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }

@@ -434,7 +434,7 @@ defineExpose({
 .nav-header {
   display: flex;
   align-items: center;
-  padding: 6rpx 4rpx 12rpx;
+  padding: 0 4rpx 6rpx;
   box-sizing: border-box;
 }
 .header-title-group {
@@ -463,7 +463,7 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   gap: 14rpx;
-  padding: 2rpx 4rpx 22rpx;
+  padding: 0 4rpx 18rpx;
 }
 .account-subtitle {
   flex: 1;

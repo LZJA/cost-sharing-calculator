@@ -2,17 +2,18 @@
   <view class="container">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
-    <view class="header">
+    <view class="nav-header" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }">
       <text class="header-title">统计分析</text>
-      <view class="mode-switch">
-        <view class="mode-tab" :class="{ active: activeDomain === 'ledger' }" @tap="activeDomain = 'ledger'">
-          <AppIcon name="wallet" :color="activeDomain === 'ledger' ? '#ff6b9d' : '#5a7c9a'" :size="28" />
-          <text>记账簿</text>
-        </view>
-        <view class="mode-tab" :class="{ active: activeDomain === 'split' }" @tap="switchToSplitDomain">
-          <AppIcon name="calculator" :color="activeDomain === 'split' ? '#ff6b9d' : '#5a7c9a'" :size="28" />
-          <text>分账账单</text>
-        </view>
+    </view>
+
+    <view class="mode-switch">
+      <view class="mode-tab" :class="{ active: activeDomain === 'ledger' }" @tap="activeDomain = 'ledger'">
+        <AppIcon name="wallet" :color="activeDomain === 'ledger' ? '#ff6b9d' : '#5a7c9a'" :size="28" />
+        <text>记账簿</text>
+      </view>
+      <view class="mode-tab" :class="{ active: activeDomain === 'split' }" @tap="switchToSplitDomain">
+        <AppIcon name="calculator" :color="activeDomain === 'split' ? '#ff6b9d' : '#5a7c9a'" :size="28" />
+        <text>分账账单</text>
       </view>
     </view>
 
@@ -551,6 +552,7 @@ import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
+import { navigationLayout } from "@/utils/navigation.js";
 import {
   budgetStatusColor,
   buildCategoryGroupStatsFallback,
@@ -571,6 +573,8 @@ import { generateMonthlyReportPoster } from "@/utils/ledgerPoster.js";
 const pageInstance = getCurrentInstance();
 
 const statusBarHeight = ref(20);
+const navHeight = ref(44);
+const rightInset = ref(100);
 const activeDomain = ref("ledger");
 const periodType = ref("MONTH");
 const year = ref(dayjs().year());
@@ -1045,11 +1049,25 @@ const goSplit = (calc) => {
   uni.navigateTo({ url: `/pages/calculator/index?id=${calc.id}&fromLedger=1` });
 };
 
+const initTopInset = () => {
+  const apply = (info) => {
+    let capsule;
+    try {
+      capsule = uni.getMenuButtonBoundingClientRect?.() || wx?.getMenuButtonBoundingClientRect?.();
+    } catch (_) {}
+    const layout = navigationLayout(info, capsule, typeof wx !== "undefined");
+    statusBarHeight.value = layout.statusBarHeight;
+    navHeight.value = layout.navHeight;
+    rightInset.value = layout.rightInset;
+  };
+  if (typeof uni.getWindowInfo === "function") {
+    try { apply(uni.getWindowInfo()); return; } catch (_) {}
+  }
+  uni.getSystemInfo({ success: apply, fail: () => apply({ statusBarHeight: 20, windowWidth: 375 }) });
+};
+
 onMounted(() => {
-  uni.getSystemInfo({
-    success: (res) => { statusBarHeight.value = res.statusBarHeight || 20; },
-    fail: () => { statusBarHeight.value = 20; },
-  });
+  initTopInset();
 });
 
 onShow(async () => {
@@ -1066,15 +1084,15 @@ onShow(async () => {
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
 .status-bar { width: 100%; }
-.header {
+.nav-header {
   display: flex;
-  flex-direction: column;
-  gap: 18rpx;
-  padding: 20rpx 0 24rpx;
+  align-items: center;
+  box-sizing: border-box;
 }
-.header-title { font-size: 40rpx; font-weight: 800; color: #3c5873; }
+.header-title { font-size: 38rpx; font-weight: 800; color: #3c5873; }
 .mode-switch {
   display: flex;
+  margin: 10rpx 0 18rpx;
   background: rgba(255, 255, 255, 0.6);
   border-radius: 999rpx;
   padding: 6rpx;

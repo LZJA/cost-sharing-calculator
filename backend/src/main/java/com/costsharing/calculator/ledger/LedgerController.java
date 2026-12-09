@@ -224,6 +224,16 @@ public class LedgerController {
         return ApiResponse.success();
     }
 
+    @PostMapping("/entries/batch-delete")
+    public ApiResponse<LedgerDtos.BatchDeleteResponse> batchDeleteEntries(
+            @Valid @RequestBody LedgerDtos.BatchDeleteRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.batchDelete(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
     @PostMapping("/entries/link-bill")
     public ApiResponse<List<LedgerEntry>> linkSplitBill(@Valid @RequestBody LedgerDtos.LinkBillRequest request) {
         try {
@@ -238,6 +248,26 @@ public class LedgerController {
             @Valid @RequestBody LedgerDtos.ApplySplitResultRequest request) {
         try {
             return ApiResponse.success(ledgerService.applySplitResult(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/entries/transfer/preview")
+    public ApiResponse<LedgerDtos.TransferPreviewResponse> previewTransfer(
+            @Valid @RequestBody LedgerDtos.TransferEntriesRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.previewTransfer(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/entries/transfer/execute")
+    public ApiResponse<LedgerDtos.TransferExecuteResponse> executeTransfer(
+            @Valid @RequestBody LedgerDtos.TransferEntriesRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.executeTransfer(request));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

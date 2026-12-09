@@ -251,8 +251,11 @@ export default {
     createBatch: (entries, bookId = null) => request('/ledger/entries', 'POST', bookId != null ? { bookId, entries } : { entries }),
     update: (id, data) => request(`/ledger/entries/${id}`, 'PUT', data),
     delete: (id) => request(`/ledger/entries/${id}`, 'DELETE'),
+    batchDelete: (entryIds) => request('/ledger/entries/batch-delete', 'POST', { entryIds }),
     linkBill: (data) => request('/ledger/entries/link-bill', 'POST', data),
     applySplitResult: (data) => request('/ledger/entries/apply-split-result', 'POST', data),
+    previewTransfer: (data) => request('/ledger/entries/transfer/preview', 'POST', data),
+    executeTransfer: (data) => request('/ledger/entries/transfer/execute', 'POST', data),
     statistics: (params = {}) => request('/ledger/statistics', 'GET', params)
   },
   ai: {

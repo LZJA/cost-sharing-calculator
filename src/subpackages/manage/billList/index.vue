@@ -1,7 +1,9 @@
 <template>
   <view class="container">
     <!-- 头部 -->
-    <CustomHeader :title="pageTitle" :showBack="true" :showGlass="true" />
+    <view class="header-wrap">
+      <CustomHeader :title="pageTitle" />
+    </view>
 
     <!-- 顶部筛选与统计控制区 -->
     <view class="filter-panel">
@@ -742,10 +744,15 @@ onMounted(() => {
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
 
+.header-wrap {
+  flex-shrink: 0;
+  padding: 0 24rpx;
+}
+
 /* 筛选与汇总控制区 */
 .filter-panel {
   flex-shrink: 0;
-  padding: 16rpx 24rpx 14rpx;
+  padding: 0 24rpx 14rpx;
   display: flex;
   flex-direction: column;
   gap: 14rpx;

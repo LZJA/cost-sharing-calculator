@@ -16,7 +16,9 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @Entity
-@Table(name = "ledger_entries", indexes = {
+@Table(name = "ledger_entries", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_ledger_book_origin", columnNames = {"book_id", "origin_entry_id"})
+}, indexes = {
         @Index(name = "idx_ledger_account_month", columnList = "account_id,year,month"),
         @Index(name = "idx_ledger_account_date", columnList = "account_id,entry_date"),
         @Index(name = "idx_ledger_book_month", columnList = "book_id,year,month"),
@@ -82,6 +84,9 @@ public class LedgerEntry {
 
     @Column(name = "linked_calculator_name", length = 100)
     private String linkedCalculatorName;
+
+    @Column(name = "origin_entry_id")
+    private Long originEntryId;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

@@ -1776,7 +1776,7 @@ onLoad(async (options) => {
 .container {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 16rpx 24rpx 60rpx;
+  padding: 0 24rpx 60rpx;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
 .container.has-sticky-footer {

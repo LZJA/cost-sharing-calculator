@@ -133,6 +133,50 @@ public class LedgerEntryService {
     }
 
     @Transactional
+    public LedgerDtos.BatchDeleteResponse batchDelete(LedgerDtos.BatchDeleteRequest request) {
+        if (request == null || request.getEntryIds() == null || request.getEntryIds().isEmpty()) {
+            throw new IllegalArgumentException("请选择要删除的记账记录");
+        }
+        List<Long> uniqueIds = request.getEntryIds().stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (uniqueIds.isEmpty()) {
+            throw new IllegalArgumentException("请选择要删除的记账记录");
+        }
+        Long accountId = CurrentAccount.id();
+        List<LedgerEntry> found = repository.findAllById(uniqueIds);
+        if (found.isEmpty()) {
+            throw new AccessException(404, "未找到可删除的记账记录");
+        }
+        List<LedgerEntry> deletable = new ArrayList<>();
+        int skippedNoPermission = 0;
+        Map<Long, LedgerBookService.AccessibleBook> accessCache = new HashMap<>();
+
+        for (LedgerEntry entry : found) {
+            try {
+                LedgerBookService.AccessibleBook access = entry.getBookId() != null
+                        ? accessCache.computeIfAbsent(entry.getBookId(), bookService::resolveAccessibleBook)
+                        : support.resolveEntryAccess(entry, accountId);
+                if (access.isOwner() || Objects.equals(entry.getAccountId(), accountId)) {
+                    deletable.add(entry);
+                } else {
+                    skippedNoPermission++;
+                }
+            } catch (AccessException ignored) {
+                skippedNoPermission++;
+            }
+        }
+        if (deletable.isEmpty()) {
+            throw new AccessException(403, "所选记录均为同伴录入，仅记账人本人或账本创建者可删除");
+        }
+        repository.deleteAll(deletable);
+        log.info("记账簿批量删除成功: accountId={}, deleted={}, skipped={}",
+                accountId, deletable.size(), skippedNoPermission);
+        return new LedgerDtos.BatchDeleteResponse(deletable.size(), skippedNoPermission);
+    }
+
+    @Transactional
     public List<LedgerEntry> linkSplitBill(LedgerDtos.LinkBillRequest request) {
         Long accountId = CurrentAccount.id();
         List<LedgerEntry> found = repository.findAllById(request.getEntryIds());

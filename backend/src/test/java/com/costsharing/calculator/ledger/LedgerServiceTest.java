@@ -1537,4 +1537,339 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.entries.length()").value(2))
                 .andExpect(jsonPath("$.data.hasMore").value(false));
     }
+
+    @Test
+    void crossBookTransferSupportsCopyMoveTwoLayerDedupCustomCategorySyncAndSettledMonths() throws Exception {
+        // 1. 获取 A 的个人账本，并创建两个共享账本（sharedA、sharedB），邀请 B 加入 sharedA
+        String booksBody = mvc.perform(get("/ledger/books").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long personalBookId = json.readTree(booksBody).path("data").get(0).path("id").asLong();
+
+        long sharedBookA = json.readTree(mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"name": "合租小家", "icon": "🏠"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asLong();
+
+        long sharedBookB = json.readTree(mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"name": "厦门旅行", "icon": "✈️"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asLong();
+
+        String inviteToken = json.readTree(mvc.perform(post("/ledger/books/" + sharedBookA + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data").path("token").asText();
+        mvc.perform(post("/ledger/invitations/" + inviteToken + "/accept").header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // 2. 在 sharedBookA 创建自定义一级大类「养车」及自定义二级子类「洗车」
+        String customGroupKey = json.readTree(mvc.perform(post("/ledger/categories/custom")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"bookId": %d, "type": "EXPENSE", "level": "GROUP", "name": "养车", "iconName": "car", "color": "#2563eb", "bgColor": "#edf4ff"}
+                                """.formatted(sharedBookA)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data").path("key").asText();
+
+        String customSubKey = json.readTree(mvc.perform(post("/ledger/categories/custom")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"bookId": %d, "type": "EXPENSE", "level": "CATEGORY", "parentKey": "%s", "name": "洗车", "iconName": "sparkles", "color": "#2563eb", "bgColor": "#edf4ff"}
+                                """.formatted(sharedBookA, customGroupKey)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data").path("key").asText();
+
+        // 3. A 在 sharedBookA 录入 2 笔，B 录入 1 笔
+        JsonNode createdA = json.readTree(mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type": "EXPENSE", "amount": 68.00, "categoryKey": "%s", "title": "周末洗车", "note": "小区门口", "entryDate": "2026-12-05", "rawInput": "私人语音原话"},
+                                    {"type": "EXPENSE", "amount": 120.00, "categoryKey": "dining", "title": "烤肉聚餐", "entryDate": "2026-12-06"}
+                                  ]
+                                }
+                                """.formatted(sharedBookA, customSubKey)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data");
+        long entryA1 = createdA.get(0).path("id").asLong();
+        long entryA2 = createdA.get(1).path("id").asLong();
+
+        long entryB1 = json.readTree(mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type": "EXPENSE", "amount": 35.00, "categoryKey": "dining", "title": "小红买水果", "entryDate": "2026-12-06"}
+                                  ]
+                                }
+                                """.formatted(sharedBookA)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data").get(0).path("id").asLong();
+
+        // 4. 在个人账本手录一条同日同金额相似记录（用于触发疑似重复）
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type": "EXPENSE", "amount": 120.00, "categoryKey": "dining", "title": "烤肉聚餐AA", "entryDate": "2026-12-06"}
+                                  ]
+                                }
+                                """.formatted(personalBookId)))
+                .andExpect(status().isOk());
+
+        // 5. 将 sharedBookA 12月标记为已结清（验证：已结清不拦截复制迁移，仅返回提示）
+        mvc.perform(post("/ledger/settlement/mark")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"bookId": %d, "year": 2026, "month": 12, "settled": true}
+                                """.formatted(sharedBookA)))
+                .andExpect(status().isOk());
+
+        // 6. 预览 sharedBookA -> personalBook (COPY)：A1=READY(同步养车+洗车), A2=SUSPECTED_DUPLICATE, B1=BLOCKED
+        mvc.perform(post("/ledger/entries/transfer/preview")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sourceBookId": %d,
+                                  "targetBookId": %d,
+                                  "mode": "COPY",
+                                  "entryIds": [%d, %d, %d]
+                                }
+                                """.formatted(sharedBookA, personalBookId, entryA1, entryA2, entryB1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.readyCount").value(1))
+                .andExpect(jsonPath("$.data.suspectedDuplicateCount").value(1))
+                .andExpect(jsonPath("$.data.blockedCount").value(1))
+                .andExpect(jsonPath("$.data.syncCategoryNames", containsInAnyOrder("养车", "洗车")));
+
+        // 7. 执行 sharedBookA -> personalBook (COPY，不强制导疑似重复)：仅导入 A1 且自动在个人账本创建「养车」「洗车」
+        mvc.perform(post("/ledger/entries/transfer/execute")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sourceBookId": %d,
+                                  "targetBookId": %d,
+                                  "mode": "COPY",
+                                  "entryIds": [%d, %d, %d]
+                                }
+                                """.formatted(sharedBookA, personalBookId, entryA1, entryA2, entryB1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.copiedCount").value(1))
+                .andExpect(jsonPath("$.data.skippedSuspectedCount").value(1))
+                .andExpect(jsonPath("$.data.blockedCount").value(1))
+                .andExpect(jsonPath("$.data.syncedCategoryCount").value(2));
+
+        // 验证个人账本已自动拥有自定义分类「洗车」与一级大类「养车」
+        mvc.perform(get("/ledger/categories")
+                        .param("bookId", String.valueOf(personalBookId))
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expense[*].name", hasItem("洗车")))
+                .andExpect(jsonPath("$.data.expenseGroups[*].name", hasItem("养车")));
+
+        // 8. 再次执行相同 COPY：A1 命中血缘强去重自动跳过；A2 通过 forceEntryIds 强制导入成功
+        mvc.perform(post("/ledger/entries/transfer/execute")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sourceBookId": %d,
+                                  "targetBookId": %d,
+                                  "mode": "COPY",
+                                  "entryIds": [%d, %d],
+                                  "forceEntryIds": [%d]
+                                }
+                                """.formatted(sharedBookA, personalBookId, entryA1, entryA2, entryA2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedCount").value(1))
+                .andExpect(jsonPath("$.data.skippedExactCount").value(1));
+
+        // 9. 反向从个人账本把刚导入的副本导回 sharedBookA：命中血缘强去重，全部自动跳过，绝不重复！
+        JsonNode personalEntries = json.readTree(mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(personalBookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).path("data").path("entries");
+        long copiedA1InPersonal = -1L;
+        for (JsonNode n : personalEntries) {
+            if ("周末洗车".equals(n.path("title").asText())) {
+                copiedA1InPersonal = n.path("id").asLong();
+            }
+        }
+        mvc.perform(post("/ledger/entries/transfer/preview")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sourceBookId": %d,
+                                  "targetBookId": %d,
+                                  "mode": "COPY",
+                                  "entryIds": [%d]
+                                }
+                                """.formatted(personalBookId, sharedBookA, copiedA1InPersonal)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.exactDuplicateCount").value(1))
+                .andExpect(jsonPath("$.data.readyCount").value(0));
+
+        // 10. MOVE 模式遇到目标已存在重复时：不删除原账本记录（保护数据不丢失）
+        mvc.perform(post("/ledger/entries/transfer/execute")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sourceBookId": %d,
+                                  "targetBookId": %d,
+                                  "mode": "MOVE",
+                                  "entryIds": [%d]
+                                }
+                                """.formatted(personalBookId, sharedBookA, copiedA1InPersonal)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.movedCount").value(0))
+                .andExpect(jsonPath("$.data.skippedExactCount").value(1));
+
+        // 11. sharedBookA -> sharedBookB (MOVE)：无重复则原子移出 A、写入 B，且隐私保护清空 rawInput
+        mvc.perform(post("/ledger/entries/transfer/execute")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "sourceBookId": %d,
+                                  "targetBookId": %d,
+                                  "mode": "MOVE",
+                                  "entryIds": [%d],
+                                  "includeNote": false
+                                }
+                                """.formatted(sharedBookA, sharedBookB, entryA1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.movedCount").value(1))
+                .andExpect(jsonPath("$.data.syncedCategoryCount").value(2));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(sharedBookB))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(1))
+                .andExpect(jsonPath("$.data.entries[0].title").value("周末洗车"))
+                .andExpect(jsonPath("$.data.entries[0].categoryName").value("洗车"))
+                .andExpect(jsonPath("$.data.entries[0].note").value(nullValue()))
+                .andExpect(jsonPath("$.data.entries[0].rawInput").value(nullValue()));
+    }
+
+    @Test
+    void batchDeleteRespectsPermissionsInSharedBook() throws Exception {
+        // 创建共享账本并邀请 userB 加入
+        String bookBody = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"name\": \"批量删除测试账本\", \"icon\": \"home\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(bookBody).path("data").path("id").asLong();
+
+        String inviteBody = mvc.perform(post("/ledger/books/" + bookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String inviteToken = json.readTree(inviteBody).path("data").path("token").asText();
+        mvc.perform(post("/ledger/invitations/" + inviteToken + "/accept")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // userA 记 2 笔，userB 记 2 笔
+        String aEntriesBody = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":30.00,"categoryKey":"dining","title":"A午饭","entryDate":"2026-12-01"},
+                                    {"type":"EXPENSE","amount":40.00,"categoryKey":"drink","title":"A奶茶","entryDate":"2026-12-02"}
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long a1 = json.readTree(aEntriesBody).path("data").get(0).path("id").asLong();
+        long a2 = json.readTree(aEntriesBody).path("data").get(1).path("id").asLong();
+
+        String bEntriesBody = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":15.00,"categoryKey":"transport","title":"B打车","entryDate":"2026-12-03"},
+                                    {"type":"EXPENSE","amount":25.00,"categoryKey":"fresh_produce","title":"B买菜","entryDate":"2026-12-04"}
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long b1 = json.readTree(bEntriesBody).path("data").get(0).path("id").asLong();
+        long b2 = json.readTree(bEntriesBody).path("data").get(1).path("id").asLong();
+
+        // 1. 普通成员 userB 尝试只批量删 userA 的记录 -> 403
+        mvc.perform(post("/ledger/entries/batch-delete")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("{\"entryIds\": [" + a1 + "]}"))
+                .andExpect(status().isForbidden());
+
+        // 2. 普通成员 userB 混选自己 b1 与 userA 的 a1 -> 删除 b1，跳过 a1
+        mvc.perform(post("/ledger/entries/batch-delete")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("{\"entryIds\": [" + a1 + ", " + b1 + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletedCount").value(1))
+                .andExpect(jsonPath("$.data.skippedNoPermissionCount").value(1));
+
+        // 3. 账本创建者 userA 批量删除剩余全部记录（含 userB 的 b2）-> 全部删除成功
+        mvc.perform(post("/ledger/entries/batch-delete")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"entryIds\": [" + a1 + ", " + a2 + ", " + b2 + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletedCount").value(3))
+                .andExpect(jsonPath("$.data.skippedNoPermissionCount").value(0));
+
+        // 4. 校验该月流水已清空
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "12")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries.length()").value(0));
+    }
 }

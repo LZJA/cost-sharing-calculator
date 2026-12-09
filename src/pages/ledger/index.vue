@@ -1,5 +1,5 @@
 <template>
-  <view class="container">
+  <view class="container" :class="{ 'select-mode-pad': selectMode }">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
     <!-- 胶囊对齐标题栏：多账本切换器 -->
@@ -30,13 +30,16 @@
           <AppIcon name="chevron-right" color="#5a7c9a" :size="28" :stroke-width="2.4" />
         </view>
       </view>
-      <view v-if="selectMode || !isPersonalBook" class="top-actions">
+      <view class="top-actions">
         <view v-if="selectMode" class="pill-btn active" @tap="toggleSelectMode">
-          退出多选
+          退出
         </view>
-        <view v-else class="pill-btn settle-pill" @tap="openMonthlySettlement">
-          月度结算
-        </view>
+        <template v-else>
+          <view class="pill-btn" @tap="toggleSelectMode">批量管理</view>
+          <view v-if="!isPersonalBook" class="pill-btn settle-pill" @tap="openMonthlySettlement">
+            月度结算
+          </view>
+        </template>
       </view>
     </view>
 
@@ -349,11 +352,11 @@
       </view>
     </view>
 
-    <!-- 多选提示 -->
+    <!-- 批量整理提示 -->
     <view v-if="selectMode" class="select-banner">
-      <text class="select-banner-text">勾选要共同分摊的支出条目（共 {{ selectableExpenseIds.length }} 笔可选）</text>
+      <text class="select-banner-text">勾选流水可转入账本、共同分账或批量删除（共 {{ selectableEntryIds.length }} 笔）</text>
       <text
-        v-if="selectableExpenseIds.length > 0"
+        v-if="selectableEntryIds.length > 0"
         class="select-banner-all"
         @tap="toggleSelectAll"
       >{{ isAllSelected ? "取消全选" : "全选" }}</text>
@@ -394,7 +397,7 @@
                   :class="{ checked: selectMode && isSelected(entry.id) }"
                   @tap="onEntryTap(entry)"
                 >
-                  <view v-if="selectMode && entry.type === 'EXPENSE'" class="check-box" :class="{ on: isSelected(entry.id) }">
+                  <view v-if="selectMode" class="check-box" :class="{ on: isSelected(entry.id) }">
                     {{ isSelected(entry.id) ? "✓" : "" }}
                   </view>
                   <view class="entry-emoji" :style="{ background: catVisual(entry.categoryKey).bg }">
@@ -441,12 +444,12 @@
       </view>
     </view>
 
-    <!-- 多选模式底部操作条 -->
+    <!-- 批量整理底部操作条（双行防拥挤：上行全选+汇总，下行删除/去分账/转入账本） -->
     <view v-if="selectMode" class="bottom-dock select-dock">
-      <view class="select-dock-left">
+      <view class="select-dock-top">
         <view
           class="select-all-trigger"
-          :class="{ disabled: !selectableExpenseIds.length }"
+          :class="{ disabled: !selectableEntryIds.length }"
           @tap="toggleSelectAll"
         >
           <view class="check-box select-all-box" :class="{ on: isAllSelected }">
@@ -454,18 +457,35 @@
           </view>
           <text class="select-all-label">全选</text>
         </view>
-        <view class="select-summary">
-          <text class="select-count">已选 {{ selectedIds.length }}/{{ selectableExpenseIds.length }} 笔</text>
-          <text class="select-total">共 ¥{{ formatMoney(selectedTotalAmount) }}</text>
+        <view class="select-summary-inline">
+          <text class="select-count">已选 {{ selectedIds.length }} 笔</text>
+          <text class="select-total">¥{{ formatMoney(selectedTotalAmount) }}</text>
         </view>
       </view>
-      <button
-        class="dock-primary-btn"
-        :disabled="selectedIds.length === 0"
-        @tap="splitSelectedEntries"
-      >
-        去分账 →
-      </button>
+      <view class="select-dock-actions">
+        <view
+          class="dock-danger-btn"
+          :class="{ disabled: selectedIds.length === 0 || deletingBatch }"
+          @tap="batchDeleteSelectedEntries"
+        >
+          <AppIcon name="trash" color="#e11d48" :size="26" />
+          <text>删除</text>
+        </view>
+        <button
+          class="dock-secondary-btn"
+          :disabled="selectedExpenseEntries.length === 0"
+          @tap="splitSelectedEntries"
+        >
+          去分账
+        </button>
+        <button
+          class="dock-primary-btn"
+          :disabled="selectedIds.length === 0"
+          @tap="openTransferModal"
+        >
+          转入账本
+        </button>
+      </view>
     </view>
 
     <!-- 常规底部悬浮 AI 语音/文字输入栏 -->
@@ -712,6 +732,16 @@
       @create-ai="createCalculatorWithAi"
     />
 
+    <LedgerTransferSheet
+      v-if="transferModalVisible"
+      :visible="transferModalVisible"
+      :source-book="currentBook"
+      :books="books"
+      :entry-ids="selectedIds"
+      @close="transferModalVisible = false"
+      @completed="onTransferCompleted"
+    />
+
     <!-- 离屏海报画布（用于生成月报与 AA 对账单长图） -->
     <canvas
       canvas-id="ledgerPosterCanvas"
@@ -759,6 +789,7 @@ import LedgerManualSheet from "./components/LedgerManualSheet.vue";
 import LedgerSettlementSheet from "./components/LedgerSettlementSheet.vue";
 import LedgerSplitPickerSheet from "./components/LedgerSplitPickerSheet.vue";
 import LedgerTemplateSheet from "./components/LedgerTemplateSheet.vue";
+import LedgerTransferSheet from "./components/LedgerTransferSheet.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";
 import {
@@ -934,6 +965,7 @@ const linkedBillDetail = ref(null);
 const selectMode = ref(false);
 const selectedIds = ref([]);
 const splitModalVisible = ref(false);
+const transferModalVisible = ref(false);
 const pendingSplitEntries = ref([]);
 const calculators = ref([]);
 
@@ -960,20 +992,28 @@ const lastQuickEntry = ref(null);
 const quickSubmittingId = ref(null);
 let quickFeedbackTimer = null;
 
-const selectableExpenseIds = computed(() =>
-  (ledger.value.entries || []).filter((e) => e.type === "EXPENSE").map((e) => e.id)
+const selectableEntryIds = computed(() =>
+  (ledger.value.entries || []).map((e) => e.id)
 );
 const isAllSelected = computed(
   () =>
-    selectableExpenseIds.value.length > 0 &&
-    selectableExpenseIds.value.every((id) => selectedIds.value.includes(id))
+    selectableEntryIds.value.length > 0 &&
+    selectableEntryIds.value.every((id) => selectedIds.value.includes(id))
 );
-const selectedTotalAmount = computed(() => {
+const selectedEntries = computed(() => {
   const idSet = new Set(selectedIds.value);
-  return (ledger.value.entries || [])
-    .filter((e) => idSet.has(e.id))
-    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  return (ledger.value.entries || []).filter((e) => idSet.has(e.id));
 });
+const selectedDeletableEntries = computed(() =>
+  selectedEntries.value.filter((e) => e.canEdit !== false)
+);
+const selectedExpenseEntries = computed(() =>
+  selectedEntries.value.filter((e) => e.type === "EXPENSE")
+);
+const selectedTotalAmount = computed(() =>
+  selectedEntries.value.reduce((sum, e) => sum + Number(e.amount || 0), 0)
+);
+const deletingBatch = ref(false);
 
 const allCategories = computed(() => [...expenseCategories.value, ...incomeCategories.value]);
 const allGroups = computed(() => [...expenseGroups.value, ...incomeGroups.value]);
@@ -1510,16 +1550,16 @@ const handleSwipeClick = (e, entry) => {
   });
 };
 
-// 多选与去分账
+// 多选、跨账本转入与去分账
 const toggleSelectMode = () => {
   selectMode.value = !selectMode.value;
   selectedIds.value = [];
 };
 
 const toggleSelectAll = () => {
-  if (!selectableExpenseIds.value.length) return;
+  if (!selectableEntryIds.value.length) return;
   if (isAllSelected.value) selectedIds.value = [];
-  else selectedIds.value = [...selectableExpenseIds.value];
+  else selectedIds.value = [...selectableEntryIds.value];
 };
 
 const isSelected = (id) => selectedIds.value.includes(id);
@@ -1529,20 +1569,110 @@ const onEntryTap = (entry) => {
     openManualModal(entry);
     return;
   }
-  if (entry.type !== "EXPENSE") {
-    uni.showToast({ title: "仅支出记录支持分账", icon: "none" });
-    return;
-  }
   const idx = selectedIds.value.indexOf(entry.id);
   if (idx >= 0) selectedIds.value.splice(idx, 1);
   else selectedIds.value.push(entry.id);
 };
 
+const openTransferModal = () => {
+  if (!selectedIds.value.length) return;
+  const others = (books.value || []).filter((b) => String(b.id) !== String(currentBook.value?.id));
+  if (!others.length) {
+    uni.showModal({
+      title: "暂无其他账本",
+      content: "新建一个共享账本后，即可将选中的记录复制或移动到目标账本，现在去新建吗？",
+      confirmText: "去新建",
+      cancelText: "稍后",
+      success: (res) => {
+        if (res.confirm) openBookModal(true);
+      },
+    });
+    return;
+  }
+  transferModalVisible.value = true;
+};
+
+const onTransferCompleted = async (res) => {
+  transferModalVisible.value = false;
+  selectMode.value = false;
+  selectedIds.value = [];
+  await loadMonthData();
+
+  const verb = res?.mode === "MOVE" ? "移动" : "复制";
+  const count = Number(res?.transferredCount || 0);
+  const skipped = Number(res?.skippedExactCount || 0) + Number(res?.skippedSuspectedCount || 0);
+  const syncedCats = Number(res?.syncedCategoryCount || 0);
+  const parts = [`已${verb} ${count} 笔到「${res?.targetBookName || "目标账本"}」`];
+  if (skipped > 0) parts.push(`跳过重复 ${skipped} 笔`);
+  if (syncedCats > 0) parts.push(`同步创建 ${syncedCats} 个自定义分类`);
+  const summaryText = parts.join("，");
+
+  if (count > 0 && res?.targetBookId != null) {
+    uni.showModal({
+      title: "转入完成",
+      content: summaryText,
+      cancelText: "留在当前",
+      confirmText: "查看目标账本",
+      confirmColor: "#ff6b9d",
+      success: async (modalRes) => {
+        if (modalRes.confirm) {
+          const target = (books.value || []).find((b) => String(b.id) === String(res.targetBookId));
+          if (target) await switchBook(target);
+        }
+      },
+    });
+  } else {
+    uni.showToast({ title: summaryText, icon: "none", duration: 2500 });
+  }
+};
+
 const splitSelectedEntries = () => {
-  const idSet = new Set(selectedIds.value);
-  const picked = (ledger.value.entries || []).filter((e) => idSet.has(e.id));
-  if (!picked.length) return;
+  const picked = selectedExpenseEntries.value;
+  if (!picked.length) {
+    uni.showToast({ title: "请选择至少一笔支出记录分账", icon: "none" });
+    return;
+  }
   openSplitPicker(picked);
+};
+
+const batchDeleteSelectedEntries = () => {
+  if (!selectedIds.value.length || deletingBatch.value) return;
+  const deletable = selectedDeletableEntries.value;
+  if (!deletable.length) {
+    uni.showToast({ title: "所选记录均由同伴录入，仅本人或创建者可删除", icon: "none" });
+    return;
+  }
+  const skipped = selectedEntries.value.length - deletable.length;
+  const totalAmt = deletable.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const content = skipped > 0
+    ? `已选 ${selectedEntries.value.length} 笔，其中 ${deletable.length} 笔可删除（合计 ¥${formatMoney(totalAmt)}），另有 ${skipped} 笔由同伴录入将自动跳过。确定删除吗？删除后无法恢复。`
+    : `确定删除已选的 ${deletable.length} 笔记录（合计 ¥${formatMoney(totalAmt)}）吗？删除后无法恢复。`;
+
+  uni.showModal({
+    title: "确认批量删除",
+    content,
+    confirmText: "确认删除",
+    confirmColor: "#e11d48",
+    success: async (res) => {
+      if (!res.confirm) return;
+      deletingBatch.value = true;
+      try {
+        const result = await api.ledger.batchDelete(deletable.map((e) => e.id));
+        selectMode.value = false;
+        selectedIds.value = [];
+        await loadMonthData();
+        const delCount = Number(result?.deletedCount ?? deletable.length);
+        const skipCount = Number(result?.skippedNoPermissionCount ?? skipped);
+        const tip = skipCount > 0
+          ? `已删除 ${delCount} 笔，跳过 ${skipCount} 笔他人记录`
+          : `已删除 ${delCount} 笔记录`;
+        uni.showToast({ title: tip, icon: "success" });
+      } catch (_) {
+      } finally {
+        deletingBatch.value = false;
+      }
+    },
+  });
 };
 
 const openSplitPicker = async (entries) => {
@@ -1913,11 +2043,15 @@ onUnmounted(() => {
   padding: 0 24rpx 180rpx;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
+.container.select-mode-pad {
+  padding-bottom: 240rpx;
+}
 .status-bar { width: 100%; }
 .nav-header {
   display: flex;
   align-items: center;
-  padding: 6rpx 0 10rpx;
+  padding: 0 0 6rpx;
+  box-sizing: border-box;
 }
 .nav-title {
   font-size: 38rpx;
@@ -1965,7 +2099,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6rpx 0 18rpx;
+  padding: 4rpx 0 16rpx;
   gap: 12rpx;
   width: 100%;
   box-sizing: border-box;
@@ -2608,24 +2742,77 @@ onUnmounted(() => {
   border-top: 1rpx solid rgba(90, 124, 154, 0.12);
   box-shadow: 0 -8rpx 28rpx rgba(90, 124, 154, 0.1);
 }
-.select-dock { justify-content: space-between; }
-.select-dock-left { display: flex; align-items: center; gap: 20rpx; min-width: 0; }
-.select-all-trigger { display: inline-flex; align-items: center; gap: 10rpx; padding: 10rpx 8rpx; flex-shrink: 0; }
+.select-dock {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12rpx;
+  padding: 14rpx 24rpx 18rpx;
+}
+.select-dock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.select-all-trigger { display: inline-flex; align-items: center; gap: 10rpx; padding: 4rpx 0; flex-shrink: 0; }
 .select-all-trigger.disabled { opacity: 0.45; }
 .select-all-box { margin-top: 0; }
-.select-all-label { font-size: 26rpx; font-weight: 700; color: #334e68; }
-.select-summary { display: flex; flex-direction: column; min-width: 0; }
-.select-count { font-size: 22rpx; color: #7a93aa; }
-.select-total { font-size: 32rpx; font-weight: 800; color: #334e68; }
-.dock-primary-btn {
+.select-all-label { font-size: 25rpx; font-weight: 700; color: #334e68; }
+.select-summary-inline {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  min-width: 0;
+}
+.select-count { font-size: 23rpx; color: #7a93aa; font-weight: 600; }
+.select-total { font-size: 30rpx; font-weight: 800; color: #334e68; font-variant-numeric: tabular-nums; }
+.select-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  width: 100%;
+}
+.dock-danger-btn {
+  flex: 0 0 156rpx;
+  height: 76rpx;
+  border-radius: 999rpx;
+  background: #fff1f2;
+  border: 1rpx solid rgba(225, 29, 72, 0.18);
+  color: #e11d48;
+  font-size: 25rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  transition: transform 0.12s ease;
+}
+.dock-danger-btn:active { transform: scale(0.97); }
+.dock-danger-btn.disabled { opacity: 0.42; pointer-events: none; }
+.dock-secondary-btn {
+  flex: 1;
   margin: 0;
-  padding: 0 38rpx;
-  height: 82rpx;
-  line-height: 82rpx;
+  padding: 0 20rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 999rpx;
+  background: #edf4fa;
+  color: #4b6884;
+  font-size: 25rpx;
+  font-weight: 700;
+  border: none;
+}
+.dock-secondary-btn::after { border: none; }
+.dock-primary-btn {
+  flex: 1.2;
+  margin: 0;
+  padding: 0 24rpx;
+  height: 76rpx;
+  line-height: 76rpx;
   border-radius: 999rpx;
   background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
   color: #fff;
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 700;
   border: none;
 }

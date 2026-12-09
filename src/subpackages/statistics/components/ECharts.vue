@@ -1,6 +1,7 @@
 <template>
-  <view class="echarts-wrap">
+  <view class="echarts-wrap" :style="{ width: width > 0 ? `${width}px` : '100%', height: `${height}px` }">
     <ec-canvas
+      class="echarts-canvas-host"
       :canvas-id="canvasId"
       :width="width"
       :height="height"
@@ -10,27 +11,24 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch } from 'vue'
+import { ref, reactive, watch, onBeforeUnmount } from 'vue'
 import * as echarts from './echarts.min.js'
 import ecCanvas from '@/components/ec-canvas/ec-canvas.vue'
 
 const props = defineProps({
-  // 图表配置选项
   option: {
     type: Object,
     default: () => ({})
   },
-  // 画布标识符
   canvasId: {
     type: String,
     default: () => 'echarts-' + Math.random().toString(36).substring(2, 9)
   },
-  // 画布宽度
+  // 0 表示自适应容器宽度
   width: {
     type: Number,
-    default: 375
+    default: 0
   },
-  // 画布高度
   height: {
     type: Number,
     default: 300
@@ -39,54 +37,39 @@ const props = defineProps({
 
 const emit = defineEmits(['ready', 'click', 'legendselectchanged', 'dataZoom', 'restore', 'finished'])
 
-const echartsInstance = ref(null)
+// 非响应式持有 ECharts 实例，避免 Vue 3 ref() 深度 Proxy 劫持导致重绘与交互卡顿
+let echartsInstance = null
 const isReady = ref(false)
 
-// ECharts 初始化配置
 const ec = reactive({
   onInit: initChart
 })
 
-// 初始化图表
 function initChart(canvas, width, height, dpr) {
-  console.log('初始化 ECharts, canvasId:', props.canvasId, { width, height, dpr })
+  if (echartsInstance) {
+    try {
+      echartsInstance.dispose()
+    } catch (_) {}
+    echartsInstance = null
+  }
 
   const chart = echarts.init(canvas, null, {
-    width: width,
-    height: height,
+    width,
+    height,
     devicePixelRatio: dpr
   })
 
-  // 保存实例
-  echartsInstance.value = chart
+  echartsInstance = chart
   canvas.setChart(chart)
 
-  // 设置初始配置
-  if (props.option) {
+  if (props.option && Object.keys(props.option).length) {
     chart.setOption(props.option, true)
   }
 
-  // 绑定点击事件
-  chart.on('click', (params) => {
-    emit('click', params)
-  })
-
-  // 绑定图例选择事件
-  chart.on('legendselectchanged', (params) => {
-    emit('legendselectchanged', params)
-  })
-
-  // 绑定数据区域缩放事件
-  chart.on('dataZoom', (params) => {
-    emit('dataZoom', params)
-  })
-
-  // 绑定还原事件
-  chart.on('restore', (params) => {
-    emit('restore', params)
-  })
-
-  // 绑定渲染完成事件
+  chart.on('click', (params) => emit('click', params))
+  chart.on('legendselectchanged', (params) => emit('legendselectchanged', params))
+  chart.on('dataZoom', (params) => emit('dataZoom', params))
+  chart.on('restore', (params) => emit('restore', params))
   chart.on('finished', () => {
     isReady.value = true
     emit('finished')
@@ -94,55 +77,65 @@ function initChart(canvas, width, height, dpr) {
 
   isReady.value = true
   emit('ready', chart)
-
-  console.log('ECharts 初始化成功')
   return chart
 }
 
-// 设置图表配置
-const setOption = (option, notMerge = false, lazyUpdate = false) => {
-  if (echartsInstance.value && option) {
-    echartsInstance.value.setOption(option, notMerge, lazyUpdate)
+const setOption = (option, notMerge = true, lazyUpdate = false) => {
+  if (echartsInstance && option && Object.keys(option).length) {
+    echartsInstance.setOption(option, notMerge, lazyUpdate)
   }
 }
 
-// 清除图表
 const clear = () => {
-  if (echartsInstance.value) {
-    echartsInstance.value.clear()
+  if (echartsInstance) {
+    echartsInstance.clear()
   }
 }
 
-// 释放图表实例
 const dispose = () => {
-  if (echartsInstance.value) {
-    echartsInstance.value.dispose()
-    echartsInstance.value = null
+  if (echartsInstance) {
+    try {
+      echartsInstance.dispose()
+    } catch (_) {}
+    echartsInstance = null
     isReady.value = false
   }
 }
 
-// 监听配置变化
+// 浅监听 option 引用变化（computed 每次变更返回新对象），避免 deep: true 递归遍历整棵配置树
 watch(() => props.option, (newOption) => {
-  if (isReady.value && newOption) {
-    setOption(newOption)
+  if (isReady.value && newOption && Object.keys(newOption).length) {
+    setOption(newOption, true)
   }
-}, { deep: true })
+})
+
+onBeforeUnmount(() => {
+  dispose()
+})
 
 defineExpose({
-  echarts: echartsInstance,
+  getChart: () => echartsInstance,
   setOption,
   clear,
   dispose
 })
 </script>
 
+<style>
+:host {
+  display: block;
+  width: 100%;
+}
+</style>
+
 <style lang="scss" scoped>
 .echarts-wrap {
+  display: block;
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
+}
+.echarts-canvas-host {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 </style>

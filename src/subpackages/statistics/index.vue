@@ -1,7 +1,9 @@
 <template>
   <view class="container">
     <!-- 头部 -->
-    <CustomHeader title="统计分析" :showBack="true" :showGlass="true" />
+    <view class="header-wrap">
+      <CustomHeader title="统计分析" />
+    </view>
 
     <!-- 计算器横向胶囊切换（单行不折行，点击自动滚动居中） -->
     <scroll-view
@@ -196,24 +198,14 @@
         </view>
 
         <view class="chart-container">
-          <!-- 折线图 -->
-          <view v-if="activeChartTab === 0" class="chart-wrapper">
-            <EChartsLine :data="lineChartData" />
-          </view>
-
-          <!-- 柱状图 -->
-          <view v-if="activeChartTab === 1" class="chart-wrapper">
-            <EChartsBar :data="barChartData" />
-          </view>
-
-          <!-- 饼图 -->
-          <view v-if="activeChartTab === 2" class="chart-wrapper">
-            <EChartsPie :data="pieChartData" />
-          </view>
-
-          <!-- 组合图 -->
-          <view v-if="activeChartTab === 3" class="chart-wrapper">
-            <EChartsCombo :data="comboChartData" />
+          <!-- 单画布常驻实例：切换趋势/对比/占比/组合时仅更新 option，不再销毁重建原生 Canvas -->
+          <view class="chart-wrapper">
+            <ECharts
+              class="stats-echarts-host"
+              canvas-id="statsMainChart"
+              :option="activeChartOption"
+              :height="300"
+            />
           </view>
         </view>
       </view>
@@ -328,11 +320,14 @@
 import { ref, computed, nextTick, onMounted, getCurrentInstance } from "vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import EChartsLine from "./components/EChartsLine.vue";
-import EChartsBar from "./components/EChartsBar.vue";
-import EChartsPie from "./components/EChartsPie.vue";
-import EChartsCombo from "./components/EChartsCombo.vue";
+import ECharts from "./components/ECharts.vue";
 import ShareReportPoster from "./components/ShareReportPoster.vue";
+import {
+  buildLineChartOption,
+  buildBarChartOption,
+  buildPieChartOption,
+  buildComboChartOption,
+} from "./utils/chartOptions.js";
 
 import {
   fetchStatisticsData,
@@ -502,13 +497,19 @@ const chartTabs = [
   { name: "组合", value: "combo" },
 ];
 const activeChartTab = ref(0);
-const chartKey = ref(0);
 
 // 图表数据
 const lineChartData = ref({});
 const barChartData = ref({});
 const pieChartData = ref({});
 const comboChartData = ref({});
+
+const activeChartOption = computed(() => {
+  if (activeChartTab.value === 1) return buildBarChartOption(barChartData.value);
+  if (activeChartTab.value === 2) return buildPieChartOption(pieChartData.value);
+  if (activeChartTab.value === 3) return buildComboChartOption(comboChartData.value);
+  return buildLineChartOption(lineChartData.value);
+});
 
 // 分享
 const sharePosterVisible = ref(false);
@@ -601,10 +602,9 @@ const switchCalculator = (id, idx) => {
   loadData();
 };
 
-// 切换图表标签
+// 切换图表标签（单画布仅更新 option，无需重建）
 const switchChartTab = (index) => {
   activeChartTab.value = index;
-  chartKey.value++;
 };
 
 // 打开日期区间筛选抽屉
@@ -711,10 +711,14 @@ defineExpose({
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
 }
 
+.header-wrap {
+  padding: 0 24rpx;
+}
+
 .type-tabs-scroll {
   width: 100%;
   white-space: nowrap;
-  padding: 18rpx 0 14rpx;
+  padding: 0 0 14rpx;
   box-sizing: border-box;
 }
 .type-tabs {
@@ -1079,10 +1083,13 @@ defineExpose({
   box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
 }
 .chart-wrapper {
-  min-height: 400rpx;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  display: block;
+  width: 100%;
+  min-height: 600rpx;
+}
+.stats-echarts-host {
+  display: block;
+  width: 100%;
 }
 
 /* 日期区间筛选底部抽屉 */
