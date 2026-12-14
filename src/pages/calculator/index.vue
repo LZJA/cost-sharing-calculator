@@ -92,14 +92,21 @@
       <!-- 天数比例输入区 -->
       <view v-if="config.useStayDays" class="days-card">
         <view class="days-card-head">
-          <AppIcon name="calendar" color="#2f7a78" :size="24" />
-          <text class="days-card-title">天数比例参数</text>
+          <view class="days-card-head-left">
+            <AppIcon name="calendar" color="#2f7a78" :size="24" />
+            <text class="days-card-title">天数比例参数</text>
+          </view>
+          <text
+            class="days-auto-tag"
+            :class="{ resettable: Number(form.totalDays) !== selectedMonthDays }"
+            @tap="syncTotalDaysForPeriod"
+          >{{ Number(form.totalDays) === selectedMonthDays ? `${form.month}月共 ${selectedMonthDays} 天` : `恢复 ${selectedMonthDays} 天` }}</text>
         </view>
         <view class="days-grid">
           <view class="day-field">
             <text class="day-label">{{ dayLabels.total }}</text>
             <view class="day-input-box">
-              <input v-model.number="form.totalDays" type="number" class="day-input" placeholder="如 30" />
+              <input v-model.number="form.totalDays" type="number" class="day-input" :placeholder="String(selectedMonthDays)" />
               <text class="day-unit">天</text>
             </view>
           </view>
@@ -470,20 +477,38 @@ const config = computed(() => calculator.value.config || { fees: [], members: []
 const feeDefinitions = computed(() => getFeeDefinitions(config.value));
 const dayLabels = computed(() => getDayLabels(config.value));
 
+const getDaysInMonth = (year, month) => {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return 30;
+  return new Date(y, m, 0).getDate();
+};
+
 const currentYear = dayjs().year();
+const initialMonth = dayjs().month() + 1;
 const yearOptions = Array.from({ length: Math.min(10, currentYear - 2020 + 1) }, (_, i) => `${currentYear - i}年`);
 const monthOptions = Array.from({ length: 12 }, (_, i) => `${i + 1}月`);
 const yearIndex = ref(0);
-const monthIndex = ref(dayjs().month());
+const monthIndex = ref(initialMonth - 1);
 const ruleIndex = ref(0);
 
 const form = ref({
   year: currentYear,
-  month: dayjs().month() + 1,
-  totalDays: "",
+  month: initialMonth,
+  totalDays: getDaysInMonth(currentYear, initialMonth),
   ownerDays: 0,
   fees: {},
 });
+
+const selectedMonthDays = computed(() => getDaysInMonth(form.value.year, form.value.month));
+const syncTotalDaysForPeriod = () => {
+  const days = getDaysInMonth(form.value.year, form.value.month);
+  form.value.totalDays = days;
+  const ownerDays = Number(form.value.ownerDays);
+  if (Number.isFinite(ownerDays) && ownerDays > days) {
+    form.value.ownerDays = days;
+  }
+};
 
 const resultBill = ref(null);
 const shares = computed(() => resultBill.value?.shares || []);
@@ -567,6 +592,14 @@ const sharePercent = (amount) => {
   if (!totalAmount.value) return "0.0";
   return ((Number(amount || 0) / totalAmount.value) * 100).toFixed(1);
 };
+
+watch(
+  [() => form.value.year, () => form.value.month],
+  () => {
+    syncTotalDaysForPeriod();
+  },
+  { flush: "sync" },
+);
 
 let inputVersion = 0;
 watch([form, ruleIndex], () => {
@@ -1298,13 +1331,33 @@ onShow(() => { refreshCalculator(); });
 .days-card-head {
   display: flex;
   align-items: center;
-  gap: 8rpx;
+  justify-content: space-between;
+  gap: 12rpx;
   margin-bottom: 14rpx;
+}
+.days-card-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
 }
 .days-card-title {
   font-size: 24rpx;
   font-weight: 700;
   color: #2f7a78;
+}
+.days-auto-tag {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #4f8583;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1rpx solid #cde2e0;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+.days-auto-tag.resettable {
+  color: #d64580;
+  background: #fff0f6;
+  border-color: rgba(255, 107, 157, 0.35);
 }
 .days-grid {
   display: grid;

@@ -408,6 +408,86 @@ test("计算失败不展示结果，保存失败则保留预览供重试", async
   assert.equal(preview.errorMessage.value, "保存失败");
 });
 
+test("按天数分账时，月份总天数按选中年月自动计算并随切换和记账带入联动", async () => {
+  const now = dayjs();
+  const currentYear = now.year();
+  const expectedCurrentMonthDays = new Date(currentYear, now.month() + 1, 0).getDate();
+  let lastPayload = null;
+  let onLoadCb = null;
+  const page = setup("src/pages/calculator/index.vue", {
+    api: {
+      calculator: {
+        async getById() {
+          return {
+            id: 7,
+            name: "合租水电",
+            config: {
+              useStayDays: true,
+              fees: [{ key: "water", name: "水费", emoji: "💧" }],
+              members: [],
+              rules: [{ name: "按天数分账" }],
+            },
+          };
+        },
+      },
+      bill: {
+        preview: async (payload) => {
+          lastPayload = payload;
+          return [{ key: "a", amount: 100 }];
+        },
+        save: async () => ({}),
+      },
+    },
+    consumePendingSplitTransfer: (id) => (String(id) === "7"
+      ? { calculatorId: 7, year: 2024, month: 2, fees: { water: "120" }, entryIds: [] }
+      : null),
+    onLoad: (cb) => { onLoadCb = cb; },
+    uni: { showToast() {} },
+  }, "calculator, form, selectedMonthDays, onYearChange, onMonthChange, syncTotalDaysForPeriod, calculateBill, showResult");
+
+  // 初始打开即带出当月总天数
+  assert.equal(page.form.value.totalDays, expectedCurrentMonthDays);
+  assert.equal(page.selectedMonthDays.value, expectedCurrentMonthDays);
+
+  // 从记账簿带入 2024年2月（闰年），自动带出 29 天
+  onLoadCb({ id: "7", fromLedger: "1" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(page.form.value.year, 2024);
+  assert.equal(page.form.value.month, 2);
+  assert.equal(page.form.value.totalDays, 29);
+
+  // 试算请求应带上自动计算的 totalDays
+  page.form.value.ownerDays = 29;
+  await page.calculateBill();
+  assert.equal(lastPayload.totalDays, 29);
+  assert.equal(page.showResult.value, true);
+
+  // 切换年份到 2025年（平年 2月），自动更新为 28 天，并自动截断超出的居住天数且作废旧预览
+  const year2025Idx = currentYear - 2025;
+  if (year2025Idx >= 0) {
+    page.onYearChange({ detail: { value: year2025Idx } });
+    assert.equal(page.form.value.year, 2025);
+    assert.equal(page.form.value.totalDays, 28);
+    assert.equal(page.form.value.ownerDays, 28);
+    assert.equal(page.showResult.value, false);
+  }
+
+  // 切换月份到 4月（30天）和 12月（31天）
+  page.onMonthChange({ detail: { value: 3 } });
+  assert.equal(page.form.value.month, 4);
+  assert.equal(page.form.value.totalDays, 30);
+
+  page.onMonthChange({ detail: { value: 11 } });
+  assert.equal(page.form.value.month, 12);
+  assert.equal(page.form.value.totalDays, 31);
+
+  // 允许手动覆盖，点恢复可一键回到当月天数
+  page.form.value.totalDays = 20;
+  assert.equal(page.form.value.totalDays, 20);
+  page.syncTotalDaysForPeriod();
+  assert.equal(page.form.value.totalDays, 31);
+});
+
 test("确认保存的并发点击只写一次，返回时不覆盖后来修改的金额", async () => {
   let complete;
   let writes = 0;

@@ -219,7 +219,7 @@
         <view class="rank-list">
           <view
             v-for="(member, idx) in stats.memberStats"
-            :key="member.accountId"
+            :key="idx"
             class="rank-item clickable-row member-stat-row"
             :class="{ 'is-selected': isMemberSelected(member.accountId) }"
             @tap="toggleMemberFilter(member.accountId)"
@@ -242,10 +242,7 @@
               <view class="rank-track">
                 <view
                   class="rank-bar"
-                  :style="{
-                    width: (Number(member.expense) > 0 ? Math.max(4, member.expensePercentage) : 0) + '%',
-                    background: barColor(idx),
-                  }"
+                  :style="rankBarStyle(member.expensePercentage, barColor(idx), member.expense)"
                 ></view>
               </view>
               <text v-if="Number(member.income) > 0" class="member-income-sub">
@@ -310,7 +307,7 @@
         <view v-else class="rank-list">
           <view
             v-for="(grp, idx) in activeCategoryGroups"
-            :key="grp.groupKey"
+            :key="idx"
             class="group-rank-block"
           >
             <view
@@ -340,7 +337,7 @@
                 <view class="rank-track">
                   <view
                     class="rank-bar"
-                    :style="{ width: Math.max(4, grp.percentage) + '%', background: barColor(idx) }"
+                    :style="rankBarStyle(grp.percentage, barColor(idx), grp.amount)"
                   ></view>
                 </view>
               </view>
@@ -349,8 +346,8 @@
             <!-- 展开后的二级细分类目消费明细 -->
             <view v-if="isGroupExpanded(grp.groupKey) && grp.children?.length" class="sub-rank-box">
               <view
-                v-for="sub in grp.children"
-                :key="sub.categoryKey"
+                v-for="(sub, subIdx) in grp.children"
+                :key="subIdx"
                 class="sub-rank-row"
                 @tap="openCategoryDrilldown(sub)"
               >
@@ -368,10 +365,7 @@
                   <view class="sub-rank-track">
                     <view
                       class="sub-rank-bar"
-                      :style="{
-                        width: Math.max(4, Number(sub.groupPercentage || 0)) + '%',
-                        background: catVisual(sub.categoryKey).color,
-                      }"
+                      :style="rankBarStyle(sub.groupPercentage, catVisual(sub.categoryKey).color, sub.amount)"
                     ></view>
                   </view>
                 </view>
@@ -394,7 +388,7 @@
           </view>
           <text class="card-hint">可一键去分账</text>
         </view>
-        <view v-for="(entry, idx) in stats.topExpenses.slice(0, 10)" :key="entry.id" class="top-row">
+        <view v-for="(entry, idx) in stats.topExpenses.slice(0, 10)" :key="idx" class="top-row">
           <text class="top-index">{{ idx + 1 }}</text>
           <view class="top-icon-badge" :style="{ background: catVisual(entry.categoryKey).bg }">
             <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="30" />
@@ -656,6 +650,14 @@ const drilldownQuery = ref(null);
 const palette = ["#ff6b9d", "#5b9bd5", "#4cc9a0", "#f6ad55", "#9f7aea", "#f56565", "#38b2ac"];
 const memberBgPalette = ["#e8f6f3", "#fff0f6", "#eef5ff", "#fff6e8", "#f3efff"];
 const barColor = (idx) => palette[idx % palette.length];
+const rankBarStyle = (percentage, color, amount = 1) => {
+  if (Number(amount || 0) <= 0) {
+    return `width:0%;background:${color}`;
+  }
+  const pct = Math.max(0, Math.min(100, Number(percentage || 0)));
+  const width = Math.max(2, pct);
+  return `width:${width}%;background:${color}`;
+};
 const memberAvatarBg = (idx) => memberBgPalette[idx % memberBgPalette.length];
 const catVisual = (key) => getCategoryVisual(key, [
   ...customCategories.value,
