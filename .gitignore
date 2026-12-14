@@ -51,3 +51,8 @@ coverage/
 
 # 其他
 *.local
+
+# 小红书及本地宣传素材
+xhs-images/
+.baoyu-skills/
+cover-image/
