@@ -1,0 +1,22 @@
+.gitignore
+  s_a029db27cbb2a8::t_a1abbda1a5976c 53-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "e001c5fb56030cb4c308e0fa61b70494db23a214",
+  "prompts": {},
+  "sessions": {
+    "s_a029db27cbb2a8": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bb0819c2-138e-4329-bc46-18329db3bac3",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
