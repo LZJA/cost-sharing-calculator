@@ -1,0 +1,95 @@
+backend/src/main/java/com/costsharing/calculator/formula/BillInput.java
+  s_a15ebd6d666593::t_eb4d0650ea6d09 21,24-29,33
+backend/src/main/java/com/costsharing/calculator/formula/CalculatorConfigValidator.java
+  s_a15ebd6d666593::t_d70f1b36db878c 95-108,111-113,116-118,138-141,143,145,148
+  s_a15ebd6d666593::t_4d63abea35fb50 12-13,21-27
+  s_a15ebd6d666593::t_0382667471311d 28
+src/api/costSharingApi.js
+  s_a15ebd6d666593::t_9cfb381877a42d 279-285
+src/utils/ruleEditor.js
+  s_a15ebd6d666593::t_cb062d03f2d948 4-5,15-16
+  s_a15ebd6d666593::t_5cb1e212e5f7ce 47,51-59
+  s_a15ebd6d666593::t_b2da046fd7e382 78
+backend/src/main/java/com/costsharing/calculator/ai/AiDtos.java
+  s_a15ebd6d666593::t_539bf7c216ff89 112-134
+backend/src/test/java/com/costsharing/calculator/ai/AiFeaturesTest.java
+  s_a15ebd6d666593::t_043f7a688ef01c 356-419
+backend/src/main/java/com/costsharing/calculator/ai/AiController.java
+  s_a15ebd6d666593::t_6d49be8ccc034a 27
+  s_a15ebd6d666593::t_a16c739aec58c3 135-178
+backend/src/main/java/com/costsharing/calculator/ai/AiCalculatorConfigService.java
+  s_a15ebd6d666593::t_d3b4c4237a18b3 294,296-303,305-306,308-310,312-313
+  s_a15ebd6d666593::t_6c807dfdf83d72 234,256-258,271-272
+  s_a15ebd6d666593::t_b2ce40e254a117 122-124,126-128
+  s_a15ebd6d666593::t_53cacdafc2f85c 206-208,273
+  s_a15ebd6d666593::t_9a646ea8a700c5 96
+tests/calculator-regressions.test.mjs
+  s_a15ebd6d666593::t_19dd581363ae8b 760-837
+backend/src/main/java/com/costsharing/calculator/formula/CalculatorConfig.java
+  s_a15ebd6d666593::t_2481b3044d7aee 27-31
+backend/src/main/java/com/costsharing/calculator/formula/FormulaEngine.java
+  s_a15ebd6d666593::t_3e77b6ca7599ac 75-146
+backend/src/main/java/com/costsharing/calculator/dto/PreviewRequest.java
+  s_a15ebd6d666593::t_4ee29dd97d6ef5 34-35
+src/subpackages/manage/calculator/edit.vue
+  s_a15ebd6d666593::t_646e5d5a9c56e8 1101-1103
+  s_a15ebd6d666593::t_4cd28f3cec9cfd 1522,1539-1545,1567-1569,1574,1576,1589-1593
+  s_a15ebd6d666593::t_15fc4836e301f1 695-714
+  s_a15ebd6d666593::t_df37dffb3faad9 1322-1325,1337-1340
+  s_a15ebd6d666593::t_68e9e9d758c123 909-910
+  s_a15ebd6d666593::t_75eac26c56c807 1412-1413,1419-1421,1427,1432,1436-1438,1440,1448-1451
+  s_a15ebd6d666593::t_b8041e308afda5 1234,1242-1245
+  s_a15ebd6d666593::t_f18b02bf52dbd8 1365-1368
+  s_a15ebd6d666593::t_d1bb0952b423d6 816-825
+  s_a15ebd6d666593::t_662150458b3f70 339
+  s_a15ebd6d666593::t_f8d3c169512e89 1061
+  s_a15ebd6d666593::t_bcb7e3457e0832 502-505,514-518
+  s_a15ebd6d666593::t_f41ee2b45d76d6 964-966
+src/pages/calculator/index.vue
+  s_a15ebd6d666593::t_5b5a1dc743a0bb 171-195
+  s_a15ebd6d666593::t_237a35d6de9753 493
+  s_a15ebd6d666593::t_471d426a76e22b 1154-1156
+  s_a15ebd6d666593::t_382e544b0ddb73 24-63
+  s_a15ebd6d666593::t_c0507ee3e20824 571,577-586,589-608
+  s_a15ebd6d666593::t_2d396d8ccdb3d1 2197-2286
+  s_a15ebd6d666593::t_12a8cfc65d5169 637-775
+  s_a15ebd6d666593::t_243f5f2b14d610 526
+  s_a15ebd6d666593::t_38762690bbacdc 936-941,947,949
+  s_a15ebd6d666593::t_94d0f911c866c6 609
+backend/src/main/resources/schema.sql
+  s_a15ebd6d666593::t_d4a492a6a40c86 121
+backend/src/main/java/com/costsharing/calculator/service/BillService.java
+  s_a15ebd6d666593::t_3e9a4901d8c378 189-191,209-210
+  s_a15ebd6d666593::t_533074d2cbfbf7 64-66
+backend/src/test/java/com/costsharing/calculator/formula/FormulaEngineTest.java
+  s_a15ebd6d666593::t_4ec308c4a8c0a4 264-280,285-312,317-331
+  s_a15ebd6d666593::t_003b001acc87be 313-316
+  s_a15ebd6d666593::t_4a93e5cb421d5c 281-284
+backend/src/main/java/com/costsharing/calculator/dto/BillRequest.java
+  s_a15ebd6d666593::t_64db56c048adbb 51-53
+src/utils/formula.js
+  s_a15ebd6d666593::t_8b954060dbe4a2 171
+backend/src/main/java/com/costsharing/calculator/ai/AiBillFillService.java
+  s_a15ebd6d666593::t_38b452c328a1b0 1-227
+backend/src/main/java/com/costsharing/calculator/entity/Bill.java
+  s_a15ebd6d666593::t_61078cf36b208d 63-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "e885e7fde8429a83d51a6574844346559ccaac4b",
+  "prompts": {},
+  "sessions": {
+    "s_a15ebd6d666593": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bc0efdb5-a3de-4fc7-acf4-a15fe2fa9dac",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
