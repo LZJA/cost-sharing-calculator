@@ -195,10 +195,7 @@
 
       <!-- 费用项输入区 -->
       <view class="section-head">
-        <view class="section-label-group">
-          <text class="section-label">费用明细</text>
-          <text class="section-action-chip" @tap="copyLastMonthFees">沿用上月</text>
-        </view>
+        <text class="section-label">费用明细</text>
         <text class="section-total">已填合计 ¥{{ enteredFeeTotal.toFixed(2) }}</text>
       </view>
       <view class="fee-list">
@@ -216,6 +213,15 @@
             <view class="fee-name-col">
               <text class="fee-name">{{ fee.name }}</text>
               <text v-if="isPrefilledFee(fee.key)" class="fee-prefill-tag">已带入</text>
+              <text
+                v-else-if="lastFeeAmount(fee.key) != null && !hasFeeValue(fee.key)"
+                class="fee-last-chip clickable"
+                @tap="applySingleLastFee(fee.key)"
+              >{{ lastBillPeriodLabel }} ¥{{ lastFeeAmount(fee.key).toFixed(2) }} · 沿用</text>
+              <text
+                v-else-if="lastFeeAmount(fee.key) != null"
+                class="fee-last-chip"
+              >{{ lastBillPeriodLabel }} ¥{{ lastFeeAmount(fee.key).toFixed(2) }}</text>
             </view>
           </view>
           <view class="fee-input-box">
@@ -872,35 +878,43 @@ const cancelEditBill = () => {
   uni.showToast({ title: "已切换为新增账单", icon: "none" });
 };
 
-const copyLastMonthFees = async () => {
-  if (!calculator.value?.id || typeof api.bill?.getPage !== "function") return;
+const lastBillFeeMap = ref({});
+const lastBillPeriodLabel = ref("上次");
+const lastBillRefLoaded = ref(false);
+
+const hasFeeValue = (feeKey) => {
+  const raw = form.value.fees?.[feeKey];
+  return raw !== undefined && raw !== null && String(raw).trim() !== "";
+};
+const lastFeeAmount = (feeKey) => {
+  const val = lastBillFeeMap.value?.[feeKey];
+  return Number.isFinite(val) && val > 0 ? val : null;
+};
+const loadLastBillReference = async () => {
+  if (!calculator.value?.id || lastBillRefLoaded.value || typeof api.bill?.getPage !== "function") return;
   try {
     const page = await api.bill.getPage({ calculatorId: calculator.value.id, page: 0, size: 1 });
+    lastBillRefLoaded.value = true;
     const latest = page?.content?.[0];
     if (!latest) {
-      uni.showToast({ title: "暂无历史账单可沿用", icon: "none" });
+      lastBillFeeMap.value = {};
       return;
     }
-    const nextFees = {};
-    feeDefinitions.value.forEach((f) => { nextFees[f.key] = ""; });
-    let filledCount = 0;
+    const nextMap = {};
     getBillFees(latest).forEach((f) => {
-      if (f?.key && Object.prototype.hasOwnProperty.call(nextFees, f.key) && Number(f.amount || 0) > 0) {
-        nextFees[f.key] = String(f.amount);
-        filledCount += 1;
+      const amt = Number(f?.amount);
+      if (f?.key && Number.isFinite(amt) && amt > 0) {
+        nextMap[f.key] = amt;
       }
     });
-    if (!filledCount) {
-      uni.showToast({ title: "最近账单与当前费用项无匹配", icon: "none" });
-      return;
-    }
-    form.value.fees = nextFees;
-    if (latest.payers && typeof latest.payers === "object" && Object.keys(latest.payers).length) {
-      form.value.payers = { ...latest.payers };
-      payerMode.value = latest.payers["*"] ? "single" : "perFee";
-    }
-    uni.showToast({ title: `已沿用 ${latest.year}年${latest.month}月 金额`, icon: "success" });
+    lastBillFeeMap.value = nextMap;
+    lastBillPeriodLabel.value = latest.month ? `${latest.month}月` : "上次";
   } catch (_) {}
+};
+const applySingleLastFee = (feeKey) => {
+  const amt = lastFeeAmount(feeKey);
+  if (amt == null) return;
+  form.value.fees = { ...(form.value.fees || {}), [feeKey]: String(amt) };
 };
 
 const toggleTransferPaid = async (transfer) => {
@@ -1247,6 +1261,7 @@ const refreshCalculator = async () => {
       await loadBillForEdit();
     } else {
       applyLedgerTransfer();
+      loadLastBillReference();
     }
   } catch (error) {
     calculator.value = {};
@@ -2283,5 +2298,20 @@ onShow(() => { refreshCalculator(); });
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14rpx;
+}
+
+.fee-last-chip {
+  display: inline-block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #829ab1;
+  line-height: 1.3;
+}
+.fee-last-chip.clickable {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #eaf6f5;
+  color: #2f7a78;
+  font-weight: 700;
 }
 </style>

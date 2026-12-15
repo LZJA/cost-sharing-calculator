@@ -716,7 +716,7 @@ test("按需垫付试算：未选垫付人不生成转账，按项分别垫付�
   assert.equal(transfers[1].amount, 40);
 });
 
-test("沿用上月费用自动回填金额与垫付人，且首页正确分离活跃与已归档计算器", async () => {
+test("按单项展示上次金额参考并仅沿用点击的固定项，且首页正确分离活跃与已归档计算器", async () => {
   const calcPage = setup("src/pages/calculator/index.vue", {
     uni: { showToast() {} },
     api: {
@@ -726,25 +726,33 @@ test("沿用上月费用自动回填金额与垫付人，且首页正确分离�
             id: 5,
             year: 2026,
             month: 11,
-            fees: [{ key: "water", amount: 55 }, { key: "electric", amount: 180 }],
-            payers: { "*": "a" },
+            fees: [{ key: "rent", amount: 3000 }, { key: "water", amount: 55 }, { key: "electric", amount: 180 }],
           }],
         }),
       },
     },
-  }, "calculator, form, copyLastMonthFees, singlePayerKey");
+  }, "calculator, form, loadLastBillReference, lastFeeAmount, applySingleLastFee, lastBillPeriodLabel");
   calcPage.calculator.value = {
     id: 1,
     config: {
-      fees: [{ key: "water", name: "水费" }, { key: "electric", name: "电费" }],
+      fees: [
+        { key: "rent", name: "房租" },
+        { key: "water", name: "水费" },
+        { key: "electric", name: "电费" },
+      ],
       members: [{ key: "a", name: "李子" }, { key: "b", name: "小谢" }],
       rules: [{ name: "默认分账" }],
     },
   };
-  await calcPage.copyLastMonthFees();
-  assert.equal(calcPage.form.value.fees.water, "55");
-  assert.equal(calcPage.form.value.fees.electric, "180");
-  assert.equal(calcPage.singlePayerKey.value, "a");
+  await calcPage.loadLastBillReference();
+  assert.equal(calcPage.lastBillPeriodLabel.value, "11月");
+  assert.equal(calcPage.lastFeeAmount("rent"), 3000);
+  assert.equal(calcPage.lastFeeAmount("water"), 55);
+  // 仅点击沿用房租，不动水费和电费这类动态费用
+  calcPage.applySingleLastFee("rent");
+  assert.equal(calcPage.form.value.fees.rent, "3000");
+  assert.equal(calcPage.form.value.fees.water, undefined);
+  assert.equal(calcPage.form.value.fees.electric, undefined);
 
   const homePage = setup("src/pages/home/home.vue", {
     uni: { showToast() {} },
