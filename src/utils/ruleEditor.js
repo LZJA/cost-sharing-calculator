@@ -1,6 +1,8 @@
 /** 仅用于规则编辑、说明和示例。正式金额仍由后端试算和保存接口计算。 */
 export const DAY_BASIS = "days/totalDays";
 export const DAY_PER_MEMBER = "days/totalDays/memberCount";
+export const MEMBER_DAYS_BASIS = "memberDays";
+export const FIXED_AMOUNT_BASIS = "fixed";
 
 export function allocationRows(step) {
   return (step.type === "transfer" ? step.to : step.shares) || [];
@@ -10,6 +12,8 @@ export function allocationMode(step) {
   const rows = allocationRows(step);
   const samePositiveWeight = rows.length && Number(rows[0].weight ?? 1) > 0 && rows.every((row) => !row.basis && Number(row.weight ?? 1) === Number(rows[0].weight ?? 1));
   const partial = step.type === "share" && step.partial;
+  if (!partial && rows.length && rows.every((row) => row.basis === MEMBER_DAYS_BASIS)) return "memberDays";
+  if (partial && rows.length && rows.every((row) => row.basis === FIXED_AMOUNT_BASIS)) return "fixed";
   if (step.allocationMode === "equal" && !partial && samePositiveWeight) return "equal";
   if (step.allocationMode === "ratio" && !partial && !rows.some((row) => row.basis)) return "ratio";
   if (step.allocationMode === "percent" && partial && !rows.some((row) => row.basis)) return "percent";
@@ -40,10 +44,19 @@ export function setAllocationMode(step, mode, members) {
     step.to = rows.map((row) => ({ member: row.member, weight: mode === "equal" ? 1 : row.weight ?? 1 }));
     return;
   }
-  step.partial = mode === "percent" || mode === "days";
+  step.partial = mode === "percent" || mode === "days" || mode === "fixed";
   if (mode === "days") {
     const first = rows[0];
     step.shares = [{ member: first?.member || members[0]?.key || "", weight: 1, basis: DAY_PER_MEMBER }];
+  } else if (mode === "memberDays") {
+    step.shares = (members.length ? members : rows).map((item) => ({
+      member: item.key || item.member,
+      weight: 1,
+      basis: MEMBER_DAYS_BASIS,
+    }));
+  } else if (mode === "fixed") {
+    const first = rows[0];
+    step.shares = [{ member: first?.member || members[0]?.key || "", weight: 100, basis: FIXED_AMOUNT_BASIS }];
   } else if (mode === "percent") {
     // 用整数百分位分配 100%，避免三等分时出现 99.99% 或 100.01%。
     const weights = rows.map((row) => Math.max(0, Number(row.weight) || 0));
@@ -62,6 +75,7 @@ export function setAllocationMode(step, mode, members) {
 }
 
 export function sampleFraction(step, row, memberCount) {
+  if (row?.basis === FIXED_AMOUNT_BASIS) return 0;
   const effective = (item) => {
     let weight = Math.max(0, Number(item.weight) || 0);
     if (item.basis === DAY_BASIS) weight *= 0.5;

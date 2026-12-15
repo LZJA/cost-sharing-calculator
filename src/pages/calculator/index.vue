@@ -21,6 +21,46 @@
     </view>
 
     <view class="form-container">
+      <!-- 语音/口述快填账单条（仅临时音频流转写，不上传 OSS） -->
+      <view v-if="calculator.id" class="voice-fill-card">
+        <view class="voice-fill-top">
+          <view
+            class="voice-fill-hold-btn"
+            :class="{ recording: voiceRecording, warning: voiceRecording && voiceSeconds >= 45 }"
+            @touchstart.prevent="startVoiceFill"
+            @touchend.prevent="stopVoiceFill"
+            @touchcancel.prevent="cancelVoiceFill"
+          >
+            <AppIcon name="mic" color="#ffffff" :size="26" />
+            <text>{{
+              voiceRecording
+                ? (voiceSeconds >= 45 ? `剩 ${voiceRemaining}s，松开快填` : `正在听 ${voiceSeconds}s，松开快填`)
+                : "按住口述快填金额"
+            }}</text>
+          </view>
+          <view class="voice-fill-text-toggle" @tap="voiceTextOpen = !voiceTextOpen">
+            <text>{{ voiceTextOpen ? "收起文字" : "文字快填" }}</text>
+          </view>
+        </view>
+        <view v-if="voiceTextOpen" class="voice-text-box">
+          <input
+            v-model="voiceTextDraft"
+            class="voice-text-input"
+            maxlength="200"
+            placeholder="如：水费85 电费240 燃气62 住了18天 李子垫付"
+            confirm-type="done"
+            @confirm="submitTextFill"
+          />
+          <button
+            class="voice-text-submit"
+            :loading="voiceParsing"
+            :disabled="voiceParsing || !voiceTextDraft.trim()"
+            @tap="submitTextFill"
+          >快填</button>
+        </view>
+        <text v-if="voiceFillBanner" class="voice-fill-banner">{{ voiceFillBanner }}</text>
+      </view>
+
       <view v-if="editingBillId" class="edit-bill-banner">
         <view class="edit-bill-copy">
           <text class="edit-bill-title">正在编辑历史账单</text>
@@ -122,6 +162,31 @@
             <text class="day-label">{{ dayLabels.counted }}</text>
             <view class="day-input-box">
               <input v-model.number="form.ownerDays" type="number" class="day-input" placeholder="0" />
+              <text class="day-unit">天</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 每人独立入住天数输入区 -->
+      <view v-if="config.useMemberDays && memberDefinitions.length" class="days-card member-days-card">
+        <view class="days-card-head">
+          <view class="days-card-head-left">
+            <AppIcon name="users" color="#2f7a78" :size="24" />
+            <text class="days-card-title">每人入住天数（默认满月 {{ selectedMonthDays }} 天）</text>
+          </view>
+          <text class="days-auto-tag resettable" @tap="resetMemberDaysToFullMonth">全员满月</text>
+        </view>
+        <view class="member-days-grid">
+          <view v-for="m in memberDefinitions" :key="m.key" class="day-field">
+            <text class="day-label">{{ m.emoji ? `${m.emoji} ${m.name}` : m.name }}</text>
+            <view class="day-input-box">
+              <input
+                v-model.number="form.memberDays[m.key]"
+                type="number"
+                class="day-input"
+                :placeholder="String(selectedMonthDays)"
+              />
               <text class="day-unit">天</text>
             </view>
           </view>
@@ -425,6 +490,7 @@ import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import SplitSyncLedgerSheet from "@/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
 import api from "@/api/costSharingApi.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels, buildBillShareText, computeTransfersPreview } from "@/utils/formula.js";
+import { createVoiceRecorder, VOICE_MAX_SECONDS } from "@/utils/voiceRecorder.js";
 import {
   buildSplitPrefill,
   consumePendingSplitTransfer,
@@ -457,6 +523,7 @@ const form = ref({
   month: initialMonth,
   totalDays: getDaysInMonth(currentYear, initialMonth),
   ownerDays: 0,
+  memberDays: {},
   fees: {},
   note: "",
   payers: {},
@@ -501,12 +568,44 @@ const cleanPayersPayload = () => {
 const selectedMonthDays = computed(() => getDaysInMonth(form.value.year, form.value.month));
 const syncTotalDaysForPeriod = () => {
   const days = getDaysInMonth(form.value.year, form.value.month);
+  const prevTotal = Number(form.value.totalDays);
   form.value.totalDays = days;
   const ownerDays = Number(form.value.ownerDays);
   if (Number.isFinite(ownerDays) && ownerDays > days) {
     form.value.ownerDays = days;
   }
+  if (config.value?.useMemberDays && memberDefinitions.value.length) {
+    const next = { ...(form.value.memberDays || {}) };
+    memberDefinitions.value.forEach((m) => {
+      const cur = Number(next[m.key]);
+      if (next[m.key] == null || next[m.key] === "" || !Number.isFinite(cur) || cur === prevTotal || cur > days) {
+        next[m.key] = days;
+      }
+    });
+    form.value.memberDays = next;
+  }
 };
+
+const resetMemberDaysToFullMonth = () => {
+  const days = selectedMonthDays.value;
+  const next = {};
+  memberDefinitions.value.forEach((m) => { next[m.key] = days; });
+  form.value.memberDays = next;
+};
+
+watch(
+  () => memberDefinitions.value.map((m) => m.key).join("|"),
+  () => {
+    if (!config.value?.useMemberDays || !memberDefinitions.value.length) return;
+    const days = selectedMonthDays.value;
+    const next = { ...(form.value.memberDays || {}) };
+    memberDefinitions.value.forEach((m) => {
+      if (next[m.key] == null || next[m.key] === "") next[m.key] = days;
+    });
+    form.value.memberDays = next;
+  },
+  { immediate: true },
+);
 
 const resultBill = ref(null);
 const shares = computed(() => resultBill.value?.shares || []);
@@ -534,6 +633,145 @@ const syncModalVisible = ref(false);
 const expandedShareKeys = ref({});
 const editingBillId = ref(null);
 const editBillLoaded = ref(false);
+
+// 语音/文字快填金额状态
+const voiceRecording = ref(false);
+const voiceSeconds = ref(0);
+const voiceRemaining = ref(60);
+const voiceParsing = ref(false);
+const voiceTextOpen = ref(false);
+const voiceTextDraft = ref("");
+const voiceFillBanner = ref("");
+let voiceRecorder = null;
+
+const applyBillFillResult = async (res) => {
+  if (!res) return;
+  if (res.year) {
+    const yIdx = currentYear - Number(res.year);
+    if (yIdx >= 0 && yIdx < yearOptions.length) {
+      yearIndex.value = yIdx;
+      form.value.year = Number(res.year);
+    }
+  }
+  if (res.month && res.month >= 1 && res.month <= 12) {
+    monthIndex.value = Number(res.month) - 1;
+    form.value.month = Number(res.month);
+  }
+  let filledFeeCount = 0;
+  if (res.fees && typeof res.fees === "object") {
+    const nextFees = { ...(form.value.fees || {}) };
+    Object.entries(res.fees).forEach(([k, v]) => {
+      if (v != null && Number.isFinite(Number(v))) {
+        nextFees[k] = String(Number(v));
+        filledFeeCount += 1;
+      }
+    });
+    form.value.fees = nextFees;
+  }
+  if (config.value.useStayDays && res.days != null) {
+    form.value.ownerDays = Number(res.days);
+  }
+  if (config.value.useMemberDays && res.memberDays && typeof res.memberDays === "object") {
+    const nextDays = { ...(form.value.memberDays || {}) };
+    Object.entries(res.memberDays).forEach(([k, v]) => {
+      if (v != null && Number.isFinite(Number(v))) nextDays[k] = Number(v);
+    });
+    form.value.memberDays = nextDays;
+  }
+  if (res.ruleName && ruleNames.value.length) {
+    const rIdx = ruleNames.value.indexOf(res.ruleName);
+    if (rIdx >= 0) ruleIndex.value = rIdx;
+  }
+  if (res.payers && typeof res.payers === "object" && Object.keys(res.payers).length) {
+    form.value.payers = { ...res.payers };
+    payerMode.value = res.payers["*"] ? "single" : "perFee";
+  }
+  if (res.note) {
+    form.value.note = res.note;
+  }
+  voiceFillBanner.value = res.summary || (res.transcript ? `识别到：「${res.transcript}」` : "");
+  if (filledFeeCount > 0) {
+    await calculateBill();
+  } else {
+    uni.showToast({ title: voiceFillBanner.value || "未识别到具体金额", icon: "none" });
+  }
+};
+
+const getBillVoiceRecorder = () => {
+  if (voiceRecorder || typeof createVoiceRecorder !== "function") return voiceRecorder;
+  voiceRecorder = createVoiceRecorder({
+    onStart: () => {
+      voiceRecording.value = true;
+      voiceSeconds.value = 0;
+      voiceRemaining.value = typeof VOICE_MAX_SECONDS === "number" ? VOICE_MAX_SECONDS : 60;
+    },
+    onTick: (sec, rem) => {
+      voiceSeconds.value = sec;
+      voiceRemaining.value = rem;
+    },
+    onStop: async (tempFilePath) => {
+      voiceRecording.value = false;
+      if (!calculator.value?.id || !api.ai?.voiceParseBill) return;
+      voiceParsing.value = true;
+      try {
+        const res = await api.ai.voiceParseBill(tempFilePath, calculator.value.id, {
+          referenceYear: form.value.year,
+          referenceMonth: form.value.month,
+        });
+        await applyBillFillResult(res);
+      } catch (_) {
+      } finally {
+        voiceParsing.value = false;
+      }
+    },
+    onError: (err) => {
+      voiceRecording.value = false;
+      if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+    },
+  });
+  return voiceRecorder;
+};
+
+const startVoiceFill = async () => {
+  if (voiceParsing.value || !calculator.value?.id) return;
+  const rec = getBillVoiceRecorder();
+  if (!rec) {
+    voiceTextOpen.value = true;
+    uni.showToast({ title: "当前环境请使用文字快填", icon: "none" });
+    return;
+  }
+  try {
+    await rec.start();
+  } catch (err) {
+    voiceRecording.value = false;
+    if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+  }
+};
+const stopVoiceFill = () => { voiceRecorder?.stop(); };
+const cancelVoiceFill = () => {
+  voiceRecorder?.cancel();
+  voiceRecording.value = false;
+};
+
+const submitTextFill = async () => {
+  const text = (voiceTextDraft.value || "").trim();
+  if (!text || voiceParsing.value || !calculator.value?.id || !api.ai?.parseBill) return;
+  voiceParsing.value = true;
+  try {
+    const res = await api.ai.parseBill({
+      calculatorId: calculator.value.id,
+      text,
+      referenceYear: form.value.year,
+      referenceMonth: form.value.month,
+    });
+    voiceTextDraft.value = "";
+    voiceTextOpen.value = false;
+    await applyBillFillResult(res);
+  } catch (_) {
+  } finally {
+    voiceParsing.value = false;
+  }
+};
 
 const hasShareDetails = (share) => Array.isArray(share?.details) && share.details.length > 0;
 const isShareExpanded = (key) => Boolean(expandedShareKeys.value[key]);
@@ -695,13 +933,20 @@ const calculateBill = async () => {
   const version = inputVersion;
   try {
     const payersPayload = cleanPayersPayload();
+    const memberDaysPayload = config.value.useMemberDays
+      ? Object.fromEntries(memberDefinitions.value.map((m) => [
+          m.key,
+          Number.isFinite(Number(form.value.memberDays?.[m.key])) ? Number(form.value.memberDays[m.key]) : selectedMonthDays.value,
+        ]))
+      : null;
     const request = {
       calculatorId: calculator.value.id,
       year: form.value.year,
       month: form.value.month,
       fees: getFeeAmounts(config.value, form.value.fees),
-      totalDays: config.value.useStayDays ? form.value.totalDays : null,
+      totalDays: (config.value.useStayDays || config.value.useMemberDays) ? form.value.totalDays : null,
       days: config.value.useStayDays ? form.value.ownerDays : null,
+      memberDays: memberDaysPayload,
       ruleName,
       note: (form.value.note || "").trim() || null,
       payers: payersPayload,
@@ -905,6 +1150,9 @@ const loadBillForEdit = async () => {
     if (config.value.useStayDays) {
       if (bill.totalDays) form.value.totalDays = Number(bill.totalDays);
       if (bill.ownerDays != null) form.value.ownerDays = Number(bill.ownerDays);
+    }
+    if (config.value.useMemberDays && bill.memberDays && typeof bill.memberDays === "object") {
+      form.value.memberDays = { ...bill.memberDays };
     }
     const nextFees = {};
     feeDefinitions.value.forEach((f) => { nextFees[f.key] = ""; });
@@ -1945,5 +2193,95 @@ onShow(() => { refreshCalculator(); });
   font-size: 20rpx;
   color: #94a3b8;
   flex-shrink: 0;
+}
+
+.voice-fill-card {
+  margin-bottom: 20rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(135deg, #fff4f8 0%, #f0f9ff 100%);
+  border: 1rpx solid rgba(255, 138, 175, 0.32);
+}
+.voice-fill-top {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.voice-fill-hold-btn {
+  flex: 1;
+  height: 70rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  box-shadow: 0 6rpx 16rpx rgba(255, 107, 157, 0.24);
+}
+.voice-fill-hold-btn.recording {
+  background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+}
+.voice-fill-hold-btn.warning {
+  background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+}
+.voice-fill-text-toggle {
+  height: 70rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1rpx solid #dbe6f0;
+  color: #4b6884;
+  font-size: 23rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.voice-text-box {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+.voice-text-input {
+  flex: 1;
+  height: 68rpx;
+  padding: 0 18rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  border: 1rpx solid #dbe6f0;
+  font-size: 24rpx;
+  color: #243b53;
+}
+.voice-text-submit {
+  height: 68rpx;
+  line-height: 68rpx;
+  padding: 0 26rpx;
+  border-radius: 16rpx;
+  background: #4e8587;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+  margin: 0;
+  &::after {
+    border: none;
+  }
+}
+.voice-fill-banner {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.member-days-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx;
 }
 </style>

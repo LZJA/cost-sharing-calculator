@@ -353,4 +353,68 @@ class AiFeaturesTest {
                 .andExpect(jsonPath("$.data.updates[0].after.title").value("坐地铁"))
                 .andExpect(jsonPath("$.data.updates[0].changedFields.length()").value(3));
     }
+
+    @Test
+    void voiceBillFillParsesAmountsDaysPayerAndNoteForCalculator() throws Exception {
+        String calcBody = mvc.perform(post("/calculators")
+                        .header("Authorization", token)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "name": "合租水电",
+                                  "config": {
+                                    "fees": [
+                                      {"key": "water", "name": "水费", "emoji": "💧"},
+                                      {"key": "electric", "name": "电费", "emoji": "⚡"}
+                                    ],
+                                    "members": [
+                                      {"key": "m1", "name": "李子", "emoji": "🍐"},
+                                      {"key": "m2", "name": "小谢", "emoji": "🌸"}
+                                    ],
+                                    "useStayDays": true,
+                                    "dayLabels": {"total": "月份总天数", "counted": "入住天数"},
+                                    "rules": [{
+                                      "name": "默认分账",
+                                      "steps": [
+                                        {"type": "share", "source": "total", "partial": true, "shares": [{"member": "m1", "weight": 1, "basis": "days/totalDays/memberCount"}]},
+                                        {"type": "share", "source": "remainder:total", "partial": false, "shares": [{"member": "m2", "weight": 1}]}
+                                      ]
+                                    }]
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long calcId = json.readTree(calcBody).path("data").path("id").asLong();
+
+        when(aiGateway.transcribeAudio(any(), anyString()))
+                .thenReturn("11月水费85电费240，住了18天，李子垫付，备注含补差价");
+        when(aiGateway.chatJson(anyString(), anyString(), anyDouble(), anyInt()))
+                .thenReturn("""
+                        {
+                          "year": 2026,
+                          "month": 11,
+                          "fees": {"water": 85.00, "electric": 240.00},
+                          "days": 18,
+                          "payers": {"*": "m1"},
+                          "note": "含补差价",
+                          "summary": "已快填：水费 ¥85.00、电费 ¥240.00、入住 18 天"
+                        }
+                        """);
+
+        MockMultipartFile audio = new MockMultipartFile("file", "bill.mp3", "audio/mpeg", "fake-mp3".getBytes());
+        mvc.perform(multipart("/ai/bill/voice-parse")
+                        .file(audio)
+                        .param("calculatorId", String.valueOf(calcId))
+                        .param("referenceYear", "2026")
+                        .param("referenceMonth", "12")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.month").value(11))
+                .andExpect(jsonPath("$.data.fees.water").value(85.0))
+                .andExpect(jsonPath("$.data.fees.electric").value(240.0))
+                .andExpect(jsonPath("$.data.days").value(18))
+                .andExpect(jsonPath("$.data.payers['*']").value("m1"))
+                .andExpect(jsonPath("$.data.note").value("含补差价"));
+    }
 }

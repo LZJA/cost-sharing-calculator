@@ -276,6 +276,13 @@ export default {
       return uploadRequest('/ai/ledger/voice-parse', filePath, formData, '语音识别处理中…')
     },
     generateCalculator: (data) => request('/ai/calculator/generate', 'POST', data),
+    parseBill: (data) => request('/ai/bill/parse', 'POST', data),
+    voiceParseBill: (filePath, calculatorId, options = {}) => {
+      const formData = { calculatorId: String(calculatorId) }
+      if (options?.referenceYear != null) formData.referenceYear = String(options.referenceYear)
+      if (options?.referenceMonth != null) formData.referenceMonth = String(options.referenceMonth)
+      return uploadRequest('/ai/bill/voice-parse', filePath, formData, '正在识别账单金额…')
+    },
     voiceGenerateCalculator: (filePath, context = null) =>
       uploadRequest('/ai/calculator/voice-generate', filePath, context ? { contextJson: JSON.stringify(context) } : {}, '正在解析分账规则…'),
     ledgerInsight: (data = {}) => request('/ai/ledger/insight', 'POST', data)

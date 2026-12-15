@@ -48,6 +48,9 @@ public class BillRequest {
     @Min(value = 0, message = "参与天数不能为负数")
     private Integer days;
 
+    /** 可选：每人独立入住天数映射（memberKey -> days）。 */
+    private Map<String, Integer> memberDays;
+
     private String ruleName;
 
     @Size(max = 300, message = "账单备注不能超过300个字")

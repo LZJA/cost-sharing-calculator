@@ -9,11 +9,21 @@ import java.util.Set;
 public final class CalculatorConfigValidator {
     public static final String STAY_DAYS = "days/totalDays";
     public static final String STAY_DAYS_PER_MEMBER = "days/totalDays/memberCount";
+    public static final String MEMBER_DAYS = "memberDays";
+    public static final String FIXED_AMOUNT = "fixed";
 
     private CalculatorConfigValidator() {}
 
     public static boolean usesStayDays(String basis) {
         return STAY_DAYS.equals(basis) || STAY_DAYS_PER_MEMBER.equals(basis);
+    }
+
+    public static boolean usesMemberDays(String basis) {
+        return MEMBER_DAYS.equals(basis);
+    }
+
+    public static boolean isFixedAmount(String basis) {
+        return FIXED_AMOUNT.equals(basis);
     }
 
     public static void validate(CalculatorConfig config) {
@@ -82,14 +92,30 @@ public final class CalculatorConfigValidator {
                     zeroSource = false;
                 }
             }
+            boolean hasFixed = step.getShares() != null
+                    && step.getShares().stream().anyMatch(s -> s != null && isFixedAmount(s.getBasis()));
+            boolean hasMemberDays = step.getShares() != null
+                    && step.getShares().stream().anyMatch(s -> s != null && usesMemberDays(s.getBasis()));
+            if (hasFixed) {
+                require(Boolean.TRUE.equals(step.getPartial()), "固定金额优先承担步骤必须设置为先分出一部分，剩余金额由后续步骤分摊");
+                require(step.getShares().stream().allMatch(s -> s != null && isFixedAmount(s.getBasis())),
+                        "固定金额步骤中所有成员的份额都必须为固定金额");
+            }
+            if (hasMemberDays) {
+                require(!Boolean.TRUE.equals(step.getPartial()), "按每人入住天数分摊必须全部分完，不能设为只取一部分");
+                require(step.getShares().stream().allMatch(s -> s != null && usesMemberDays(s.getBasis())),
+                        "按每人入住天数分摊时，同一步骤内所有成员都需按各自天数计算");
+            }
             BigDecimal sum = validateShares(config, step.getShares(), keys, true);
             if (Boolean.TRUE.equals(step.getPartial())) {
-                require(sum.compareTo(BigDecimal.valueOf(config.getMembers().size())) <= 0, "只取一部分时，份额合计不能超过 1");
+                if (!hasFixed) {
+                    require(sum.compareTo(BigDecimal.valueOf(config.getMembers().size())) <= 0, "只取一部分时，份额合计不能超过 1");
+                }
                 String origin = StepSources.origin(step);
                 remainders.add(origin);
-                // 固定百分比已经合计 100% 时，不要求再添加一个分配 0 元的步骤。
-                if (zeroSource || (sum.compareTo(BigDecimal.valueOf(config.getMembers().size())) == 0
-                        && step.getShares().stream().noneMatch(share -> usesStayDays(share.getBasis())))) {
+                // 固定百分比已经合计 100% 时，不要求再添加一个分配 0 元的步骤；固定金额扣完后可能有余款，需继续分配。
+                if (!hasFixed && (zeroSource || (sum.compareTo(BigDecimal.valueOf(config.getMembers().size())) == 0
+                        && step.getShares().stream().noneMatch(share -> usesStayDays(share.getBasis()))))) {
                     zeroRemainders.add(origin);
                 }
             } else {
@@ -109,13 +135,17 @@ public final class CalculatorConfigValidator {
             require(share != null && keys.contains(share.getMember()), "规则引用了不存在的人员");
             String basis = share.getBasis();
             boolean days = usesStayDays(basis);
-            require(basis == null || basis.isBlank() || (allowDays && days), "不认识的份额计算方式: " + basis);
+            boolean memberDays = usesMemberDays(basis);
+            boolean fixed = isFixedAmount(basis);
+            require(basis == null || basis.isBlank() || (allowDays && (days || memberDays || fixed)),
+                    "不认识的份额计算方式: " + basis);
             require(!days || Boolean.TRUE.equals(config.getUseStayDays()), "规则按天数比例分摊，请启用天数比例");
+            require(!memberDays || Boolean.TRUE.equals(config.getUseMemberDays()), "规则按每人各自入住天数分摊，请启用每人天数设置");
             BigDecimal weight = share.getWeight();
-            if (weight == null && (days || !allowDays)) weight = BigDecimal.ONE;
+            if (weight == null && (days || memberDays || !allowDays)) weight = BigDecimal.ONE;
             require(weight != null && weight.signum() >= 0, "份额必须为非负数");
             // 用总人数作为共同分母，精确比较部分分摊在住满整月时的最大比例。
-            if (!STAY_DAYS_PER_MEMBER.equals(basis)) {
+            if (!STAY_DAYS_PER_MEMBER.equals(basis) && !fixed) {
                 weight = weight.multiply(BigDecimal.valueOf(config.getMembers().size()));
             }
             sum = sum.add(weight);

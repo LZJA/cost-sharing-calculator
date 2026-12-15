@@ -31,4 +31,6 @@ public class PreviewRequest {
     private Integer ownerDays;
 
     private Integer days;
+
+    private Map<String, Integer> memberDays;
 }

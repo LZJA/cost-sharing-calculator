@@ -168,6 +168,7 @@ export function emptyCalculatorConfig() {
   return {
     fees: [{ key: createFeeKey(), name: "费用", emoji: "💰" }],
     useStayDays: false,
+    useMemberDays: false,
     dayLabels: getDayLabels(null),
     members: [
       { key: first, name: "", emoji: "👤" },

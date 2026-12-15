@@ -24,6 +24,7 @@ public class AiController {
     private final AiGateway aiGateway;
     private final AiLedgerParserService ledgerParserService;
     private final AiCalculatorConfigService calculatorConfigService;
+    private final AiBillFillService billFillService;
     private final AiRateLimiter rateLimiter;
     private final ObjectMapper objectMapper;
 
@@ -128,6 +129,50 @@ public class AiController {
         } catch (Exception e) {
             log.error("语音生成分账配置失败", e);
             return ApiResponse.error("语音生成分账方案失败，请重试");
+        }
+    }
+
+    @PostMapping("/bill/parse")
+    public ApiResponse<AiDtos.BillFillParseResponse> parseBillFill(
+            @Valid @RequestBody AiDtos.BillFillParseRequest request) {
+        try {
+            rateLimiter.checkAndAcquire("bill_parse");
+            return ApiResponse.success(billFillService.parseText(
+                    request.getCalculatorId(),
+                    request.getText(),
+                    request.getReferenceYear(),
+                    request.getReferenceMonth()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (com.costsharing.calculator.auth.AccessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("文本快填分账账单失败", e);
+            return ApiResponse.error("解析失败，请重试");
+        }
+    }
+
+    @PostMapping(value = "/bill/voice-parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<AiDtos.BillFillParseResponse> voiceParseBillFill(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam Long calculatorId,
+            @RequestParam(required = false) Integer referenceYear,
+            @RequestParam(required = false) Integer referenceMonth) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return ApiResponse.error("录音文件不能为空");
+            }
+            rateLimiter.checkAudioSize(file.getSize());
+            rateLimiter.checkAndAcquire("bill_voice_parse");
+            return ApiResponse.success(billFillService.parseVoice(
+                    file.getBytes(), resolveMimeType(file), calculatorId, referenceYear, referenceMonth));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (com.costsharing.calculator.auth.AccessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("语音快填分账账单失败", e);
+            return ApiResponse.error("语音快填失败，请重试");
         }
     }
 

@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS bills (
     gas_bill DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '燃气费',
     total_days INT COMMENT '月份总天数',
     owner_days INT COMMENT '居住天数',
+    member_days JSON COMMENT '可选：每人独立入住天数映射',
     rule_name VARCHAR(50) COMMENT '使用的规则名',
     note VARCHAR(300) COMMENT '账单备注',
     total_amount DECIMAL(10, 2) NOT NULL COMMENT '总费用',

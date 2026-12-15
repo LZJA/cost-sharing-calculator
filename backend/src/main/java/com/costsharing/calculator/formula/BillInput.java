@@ -18,12 +18,18 @@ public class BillInput {
     private Integer totalDays;
     private Integer ownerDays;
     private Map<String, BigDecimal> fees;
+    private Map<String, Integer> memberDays;
 
     public BillInput(BigDecimal water, BigDecimal electric, BigDecimal gas, Integer totalDays, Integer ownerDays) {
-        this(water, electric, gas, totalDays, ownerDays, null);
+        this(water, electric, gas, totalDays, ownerDays, null, null);
+    }
+
+    public BillInput(BigDecimal water, BigDecimal electric, BigDecimal gas,
+                     Integer totalDays, Integer ownerDays, Map<String, BigDecimal> fees) {
+        this(water, electric, gas, totalDays, ownerDays, fees, null);
     }
 
     public BillInput(Map<String, BigDecimal> fees, Integer totalDays, Integer ownerDays) {
-        this(null, null, null, totalDays, ownerDays, fees);
+        this(null, null, null, totalDays, ownerDays, fees, null);
     }
 }

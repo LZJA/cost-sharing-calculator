@@ -61,7 +61,9 @@ public class BillService {
                 request.getElectricBill(),
                 request.getGasBill(),
                 request.getTotalDays(),
-                request.getDays() != null ? request.getDays() : request.getOwnerDays(), request.getFees());
+                request.getDays() != null ? request.getDays() : request.getOwnerDays(),
+                request.getFees(),
+                request.getMemberDays());
         return FormulaEngine.calculate(request.getConfig(), request.getRuleName(), input);
     }
 
@@ -184,7 +186,9 @@ public class BillService {
                 request.getElectricBill(),
                 request.getGasBill(),
                 request.getTotalDays(),
-                request.getDays() != null ? request.getDays() : request.getOwnerDays(), request.getFees());
+                request.getDays() != null ? request.getDays() : request.getOwnerDays(),
+                request.getFees(),
+                request.getMemberDays());
         List<ShareResult> shares = FormulaEngine.calculate(
                 calculator.getConfig(), request.getRuleName(), input);
 
@@ -202,6 +206,8 @@ public class BillService {
         bill.setGasBill(fees.getOrDefault("gas", BigDecimal.ZERO));
         bill.setTotalDays(request.getTotalDays());
         bill.setOwnerDays(input.getOwnerDays());
+        bill.setMemberDays(request.getMemberDays() != null && !request.getMemberDays().isEmpty()
+                ? new LinkedHashMap<>(request.getMemberDays()) : null);
         bill.setRuleName(request.getRuleName());
         bill.setNote(normalizeNote(request.getNote()));
         bill.setTotalAmount(total);

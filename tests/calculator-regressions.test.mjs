@@ -757,3 +757,81 @@ test("沿用上月费用自动回填金额与垫付人，且首页正确分离�
   assert.equal(homePage.activeCalculators.value.length, 1);
   assert.equal(homePage.archivedCalculators.value.length, 1);
 });
+
+test("规则编辑器支持每人独立入住天数与先扣固定金额模式并通过校验", () => {
+  const page = groupedEditor("choosePreset, changeMode, validate, stepError");
+  const rule = page.form.value.config.rules[0];
+  page.choosePreset(rule, "memberDays");
+  assert.equal(page.form.value.config.useMemberDays, true);
+  assert.equal(ruleHelpers.allocationMode(rule.steps[0]), "memberDays");
+  assert.equal(page.validate(), "");
+
+  // 切为自定义并配置“先固定扣 200 元，剩余均摊”
+  page.choosePreset(rule, "custom");
+  rule.steps = [{
+    type: "share",
+    source: "total",
+    sources: ["total"],
+    partial: false,
+    shares: page.form.value.config.members.map((m) => ({ member: m.key, weight: 1, basis: "" })),
+  }];
+  page.changeMode(rule, 0, "fixed");
+  assert.equal(rule.steps[0].partial, true);
+  assert.equal(rule.steps[0].shares[0].basis, "fixed");
+  assert.equal(rule.steps.length, 2);
+  assert.equal(page.stepError(rule.steps[0]), "");
+  assert.equal(page.validate(), "");
+});
+
+test("计算页每人入住天数默认满月随月份联动，且口述快填自动回填并触发试算", async () => {
+  let lastPreviewReq = null;
+  const page = setup("src/pages/calculator/index.vue", {
+    uni: { showToast() {} },
+    api: {
+      ai: {
+        parseBill: async () => ({
+          transcript: "2月水费60电费180，甲住28天乙住14天，甲垫付，备注测试",
+          year: 2025,
+          month: 2,
+          fees: { water: 60, electric: 180 },
+          memberDays: { a: 28, b: 14 },
+          payers: { "*": "a" },
+          note: "备注测试",
+          summary: "已快填：水费 ¥60、电费 ¥180",
+        }),
+      },
+      bill: {
+        preview: async (req) => {
+          lastPreviewReq = req;
+          return [
+            { key: "a", name: "甲", amount: 160 },
+            { key: "b", name: "乙", amount: 80 },
+          ];
+        },
+      },
+    },
+  }, "calculator, form, voiceTextDraft, submitTextFill, showResult, voiceFillBanner, singlePayerKey");
+
+  page.calculator.value = {
+    id: 10,
+    name: "合租水电",
+    config: {
+      useMemberDays: true,
+      fees: [{ key: "water", name: "水费" }, { key: "electric", name: "电费" }],
+      members: [{ key: "a", name: "甲" }, { key: "b", name: "乙" }],
+      rules: [{ name: "按人天" }],
+    },
+  };
+  page.voiceTextDraft.value = "2月水费60电费180，甲住28天乙住14天，甲垫付";
+  await page.submitTextFill();
+
+  assert.equal(page.form.value.year, 2025);
+  assert.equal(page.form.value.month, 2);
+  assert.equal(page.form.value.fees.water, "60");
+  assert.equal(page.form.value.fees.electric, "180");
+  assert.deepEqual(lastPreviewReq.memberDays, { a: 28, b: 14 });
+  assert.equal(page.singlePayerKey.value, "a");
+  assert.equal(page.form.value.note, "备注测试");
+  assert.equal(page.showResult.value, true);
+  assert.match(page.voiceFillBanner.value, /已快填/);
+});

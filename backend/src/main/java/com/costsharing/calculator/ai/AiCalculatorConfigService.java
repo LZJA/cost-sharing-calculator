@@ -93,6 +93,7 @@ public class AiCalculatorConfigService {
                       { "key": "m2", "name": "李四", "emoji": "🌸" }
                     ],
                     "useStayDays": false,
+                    "useMemberDays": false,
                     "dayLabels": { "total": "周期总天数", "counted": "入住天数" },
                     "rules": [
                       {
@@ -118,11 +119,13 @@ public class AiCalculatorConfigService {
                          * 如果前面单选 "water"，余款写 "remainder:water"
                          * 如果前面多选（如 ["water","gas"]），余款按排序拼接 "remainder:group:3:gas5:water"（规则：每个元素写成 `<长度>:<元素>` 排序后拼接，加上 `remainder:group:` 前缀）。为避免出错，能用 "total" 或单项 partial 就优先用单项或 "total"。
                      * partial: boolean。
-                       - false：这一步全部分完（allocationMode 为 "equal" 或 "ratio"）。
-                       - true：这一步只先取走一部分（allocationMode 为 "percent" 或 "days"），剩余费用必须在后续步骤用 "remainder:..." 全部分完！
+                       - false：这一步全部分完（allocationMode 为 "equal"、"ratio" 或 "memberDays"）。
+                         * 当所有成员按各自入住天数加权分摊时：config.useMemberDays 设为 true，partial=false，allocationMode="memberDays"，每个 share 设 basis="memberDays"、weight=1。
+                       - true：这一步只先取走一部分（allocationMode 为 "percent"、"days" 或 "fixed"），剩余费用必须在后续步骤用 "remainder:..." 全部分完！
                          * 当 partial=true 且为百分比时，weight 填小数（如 30% 填 0.3），且所有 shares 的 weight 之和 <= 1。
-                         * 当 partial=true 且按天数折算时，config.useStayDays 必须为 true，且提供非空 dayLabels（total 和 counted）：
-                           - basis="days/totalDays/memberCount" 表示：费用 × 参与天数 ÷ 周期总天数 ÷ 总人数（合租按入住天数均摊最常用！）
+                         * 当 partial=true 且为固定金额优先承担/抵扣时（如“A 先固定出 200 元车位费，剩下再均摊”），allocationMode="fixed"，每个 share 设 basis="fixed"、weight 填人民币金额（如 200）。
+                         * 当 partial=true 且按单人天数折算时，config.useStayDays 必须为 true，且提供非空 dayLabels（total 和 counted）：
+                           - basis="days/totalDays/memberCount" 表示：费用 × 参与天数 ÷ 周期总天数 ÷ 总人数（合租单人按入住天数均摊最常用！）
                            - basis="days/totalDays" 表示：费用 × 参与天数 ÷ 周期总天数
                            - weight 默认填 1。
                      * shares: [{ "member": "m1", "weight": 1, "basis": "" }]（普通分摊 basis 填 "" 或省略）。
@@ -200,6 +203,9 @@ public class AiCalculatorConfigService {
         if (config.getUseStayDays() == null) {
             config.setUseStayDays(false);
         }
+        if (config.getUseMemberDays() == null) {
+            config.setUseMemberDays(false);
+        }
         if (config.getFees() != null) {
             int idx = 1;
             for (FeeConfig fee : config.getFees()) {
@@ -225,6 +231,7 @@ public class AiCalculatorConfigService {
             }
         }
         boolean anyUsesDays = false;
+        boolean anyUsesMemberDays = false;
         if (config.getRules() != null) {
             for (RuleConfig rule : config.getRules()) {
                 if (rule.getSteps() == null) continue;
@@ -246,6 +253,9 @@ public class AiCalculatorConfigService {
                                 if (CalculatorConfigValidator.usesStayDays(share.getBasis())) {
                                     anyUsesDays = true;
                                 }
+                                if (CalculatorConfigValidator.usesMemberDays(share.getBasis())) {
+                                    anyUsesMemberDays = true;
+                                }
                                 if (share.getBasis() != null && share.getBasis().isBlank()) {
                                     share.setBasis(null);
                                 }
@@ -257,6 +267,9 @@ public class AiCalculatorConfigService {
         }
         if (anyUsesDays) {
             config.setUseStayDays(true);
+        }
+        if (anyUsesMemberDays) {
+            config.setUseMemberDays(true);
         }
         if (Boolean.TRUE.equals(config.getUseStayDays())) {
             Map<String, String> labels = new LinkedHashMap<>();
@@ -278,15 +291,26 @@ public class AiCalculatorConfigService {
             for (FeeConfig fee : fees) {
                 sampleFees.put(fee.getKey(), each);
             }
-            Integer totalDays = Boolean.TRUE.equals(config.getUseStayDays()) ? 30 : null;
+            Integer totalDays = (Boolean.TRUE.equals(config.getUseStayDays()) || Boolean.TRUE.equals(config.getUseMemberDays())) ? 30 : null;
             Integer ownerDays = Boolean.TRUE.equals(config.getUseStayDays()) ? 15 : null;
+            Map<String, Integer> sampleMemberDays = null;
+            if (Boolean.TRUE.equals(config.getUseMemberDays()) && config.getMembers() != null) {
+                sampleMemberDays = new LinkedHashMap<>();
+                int[] presets = {30, 20, 10, 15, 25};
+                for (int i = 0; i < config.getMembers().size(); i++) {
+                    sampleMemberDays.put(config.getMembers().get(i).getKey(), presets[i % presets.length]);
+                }
+            }
             List<ShareResult> shares = FormulaEngine.calculate(
-                    config, firstRule.getName(), new BillInput(sampleFees, totalDays, ownerDays));
+                    config, firstRule.getName(),
+                    new BillInput(null, null, null, totalDays, ownerDays, sampleFees, sampleMemberDays));
             BigDecimal total = each.multiply(BigDecimal.valueOf(fees.size()));
+            String daysHint = Boolean.TRUE.equals(config.getUseMemberDays())
+                    ? "（按示例入住天数折算）"
+                    : (ownerDays != null ? "（周期30天、参与15天）" : "");
             String assumption = fees.size() == 1
-                    ? "假设费用 100 元" + (totalDays != null ? "（周期30天、参与15天）" : "")
-                    : "假设每项费用各 100 元，共 " + total.stripTrailingZeros().toPlainString() + " 元"
-                    + (totalDays != null ? "（周期30天、参与15天）" : "");
+                    ? "假设费用 100 元" + daysHint
+                    : "假设每项费用各 100 元，共 " + total.stripTrailingZeros().toPlainString() + " 元" + daysHint;
             return new AiDtos.SamplePreview(firstRule.getName(), total, assumption, shares);
         } catch (Exception e) {
             log.warn("生成 AI 方案示例试算失败: {}", e.getMessage());

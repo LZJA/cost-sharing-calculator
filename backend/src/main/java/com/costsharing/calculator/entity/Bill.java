@@ -60,6 +60,11 @@ public class Bill {
 
     private Integer ownerDays;
 
+    /** 可选：每人独立入住天数映射（memberKey -> days）。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "json")
+    private Map<String, Integer> memberDays;
+
     @Column(length = 50)
     private String ruleName;
 

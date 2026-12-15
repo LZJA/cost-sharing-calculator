@@ -72,6 +72,78 @@ public final class FormulaEngine {
         BigDecimal amount = stepSources.stream().map(source -> feeOf(source, fees, remainders))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         List<ShareConfig> shares = step.getShares();
+        String sourceLabel = describeSources(stepSources, feeNames);
+        String sourceKey = String.join(",", stepSources);
+
+        // 1. 固定金额优先承担/抵扣（partial = true，剩余流向下一步）
+        boolean isFixed = shares.stream().anyMatch(share -> CalculatorConfigValidator.isFixedAmount(share.getBasis()));
+        if (isFixed) {
+            List<BigDecimal> desired = new ArrayList<>();
+            BigDecimal desiredSum = BigDecimal.ZERO;
+            for (ShareConfig share : shares) {
+                BigDecimal val = share.getWeight() == null ? BigDecimal.ZERO : share.getWeight().setScale(2, RoundingMode.HALF_UP);
+                desired.add(val);
+                desiredSum = desiredSum.add(val);
+            }
+            List<BigDecimal> parts;
+            if (desiredSum.signum() == 0 || amount.signum() == 0) {
+                parts = desired.stream().map(v -> new BigDecimal("0.00")).toList();
+            } else if (desiredSum.compareTo(amount) <= 0) {
+                parts = desired;
+            } else {
+                // 实际总费用低于预设固定金额时，按固定金额比例封顶分配，确保费用守恒不出现负数余款。
+                parts = allocate(amount, desired, desiredSum, false);
+            }
+            for (int i = 0; i < shares.size(); i++) {
+                String member = shares.get(i).getMember();
+                BigDecimal part = parts.get(i);
+                amounts.put(member, amounts.get(member).add(part));
+                if (part.signum() != 0) {
+                    detailsByMember.get(member).add(new ShareDetail(sourceLabel, sourceKey, part, "固定承担"));
+                }
+            }
+            remainders.put(StepSources.origin(step), amount.subtract(sum(parts)));
+            return;
+        }
+
+        // 2. 每人独立入住天数加权分摊
+        boolean usesMemberDays = shares.stream().anyMatch(share -> CalculatorConfigValidator.usesMemberDays(share.getBasis()));
+        if (usesMemberDays) {
+            Map<String, Integer> memberDaysMap = input.getMemberDays();
+            List<BigDecimal> weights = new ArrayList<>();
+            List<Integer> resolvedDays = new ArrayList<>();
+            for (ShareConfig share : shares) {
+                Integer d = memberDaysMap == null ? 0 : memberDaysMap.getOrDefault(share.getMember(), 0);
+                if (d == null) d = 0;
+                if (d < 0) {
+                    throw new IllegalArgumentException("成员入住天数不能为负数");
+                }
+                if (input.getTotalDays() != null && input.getTotalDays() > 0 && d > input.getTotalDays()) {
+                    throw new IllegalArgumentException("成员入住天数不能超过当月总天数");
+                }
+                resolvedDays.add(d);
+                BigDecimal baseWeight = share.getWeight() == null ? BigDecimal.ONE : share.getWeight();
+                weights.add(baseWeight.multiply(BigDecimal.valueOf(d)));
+            }
+            BigDecimal weightSum = sum(weights);
+            if (weightSum.signum() == 0) {
+                if (amount.signum() == 0) {
+                    return;
+                }
+                throw new IllegalArgumentException("按每人入住天数分摊时，至少有一位成员的入住天数大于 0");
+            }
+            List<BigDecimal> parts = allocate(amount, weights, weightSum, false);
+            for (int i = 0; i < shares.size(); i++) {
+                String member = shares.get(i).getMember();
+                BigDecimal part = parts.get(i);
+                amounts.put(member, amounts.get(member).add(part));
+                if (part.signum() != 0) {
+                    detailsByMember.get(member).add(new ShareDetail(sourceLabel, sourceKey, part, "住 " + resolvedDays.get(i) + " 天"));
+                }
+            }
+            return;
+        }
+
         boolean usesDays = shares.stream().anyMatch(share -> CalculatorConfigValidator.usesStayDays(share.getBasis()));
         int memberCount = config.getMembers().size();
         BigDecimal commonDenominator = BigDecimal.ONE;
@@ -103,8 +175,6 @@ public final class FormulaEngine {
         BigDecimal denominator = partial ? commonDenominator : sum;
         if (partial && sum.compareTo(denominator) > 0) throw new IllegalArgumentException("只取一部分时，份额合计不能超过 1");
         List<BigDecimal> parts = allocate(amount, weights, denominator, partial);
-        String sourceLabel = describeSources(stepSources, feeNames);
-        String sourceKey = String.join(",", stepSources);
         boolean allEqualWeights = !usesDays && allSameNonZero(weights);
         for (int i = 0; i < shares.size(); i++) {
             ShareConfig share = shares.get(i);

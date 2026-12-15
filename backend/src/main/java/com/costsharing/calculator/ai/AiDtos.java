@@ -109,4 +109,27 @@ public final class AiDtos {
             this(headline, highlights, suggestions, false);
         }
     }
+
+    @Data
+    public static class BillFillParseRequest {
+        @jakarta.validation.constraints.NotNull(message = "缺少计算器 ID")
+        private Long calculatorId;
+        @NotBlank(message = "请说出或输入账单金额信息")
+        private String text;
+        private Integer referenceYear;
+        private Integer referenceMonth;
+    }
+
+    public record BillFillParseResponse(
+            String transcript,
+            Integer year,
+            Integer month,
+            java.util.Map<String, BigDecimal> fees,
+            Integer days,
+            java.util.Map<String, Integer> memberDays,
+            String ruleName,
+            java.util.Map<String, String> payers,
+            String note,
+            String summary
+    ) {}
 }

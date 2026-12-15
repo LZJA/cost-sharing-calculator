@@ -261,6 +261,74 @@ class FormulaEngineTest {
                 .anyMatch(d -> d.getAmount().signum() < 0 && d.getLabel().contains("转出")));
     }
 
+    @Test
+    void memberDaysSplitsProportionallyByEachMembersDays() {
+        CalculatorConfig config = new CalculatorConfig();
+        config.setFees(List.of(new FeeConfig("util", "水电", "⚡")));
+        config.setMembers(List.of(
+                new MemberConfig("a", "张三", "👤"),
+                new MemberConfig("b", "李四", "🌸"),
+                new MemberConfig("c", "王五", "🐻")));
+        config.setUseMemberDays(true);
+        StepConfig step = new StepConfig();
+        step.setType("share");
+        step.setSource("total");
+        step.setPartial(false);
+        step.setShares(List.of(
+                new ShareConfig("a", BigDecimal.ONE, CalculatorConfigValidator.MEMBER_DAYS),
+                new ShareConfig("b", BigDecimal.ONE, CalculatorConfigValidator.MEMBER_DAYS),
+                new ShareConfig("c", BigDecimal.ONE, CalculatorConfigValidator.MEMBER_DAYS)));
+        RuleConfig rule = new RuleConfig();
+        rule.setName("按人天");
+        rule.setSteps(List.of(step));
+        config.setRules(List.of(rule));
+
+        // 30 + 20 + 10 = 60 人天，总计 600 元 -> 300 / 200 / 100
+        BillInput input = new BillInput(null, null, null, 30, null,
+                Map.of("util", new BigDecimal("600")),
+                Map.of("a", 30, "b", 20, "c", 10));
+        List<ShareResult> results = FormulaEngine.calculate(config, "按人天", input);
+        assertEquals(new BigDecimal("300.00"), results.get(0).getAmount());
+        assertEquals(new BigDecimal("200.00"), results.get(1).getAmount());
+        assertEquals(new BigDecimal("100.00"), results.get(2).getAmount());
+        assertEquals("住 30 天", results.get(0).getDetails().get(0).getNote());
+    }
+
+    @Test
+    void fixedAmountDeductionHandlesNormalAndCappedTotal() {
+        CalculatorConfig config = new CalculatorConfig();
+        config.setFees(List.of(new FeeConfig("rent", "房租车位", "🏠")));
+        config.setMembers(List.of(
+                new MemberConfig("a", "张三", "👤"),
+                new MemberConfig("b", "李四", "🌸")));
+        StepConfig fixedStep = new StepConfig();
+        fixedStep.setType("share");
+        fixedStep.setSource("total");
+        fixedStep.setPartial(true);
+        fixedStep.setShares(List.of(
+                new ShareConfig("a", new BigDecimal("200"), CalculatorConfigValidator.FIXED_AMOUNT)));
+        StepConfig restStep = share("remainder:total", false,
+                new ShareConfig("a", BigDecimal.ONE),
+                new ShareConfig("b", BigDecimal.ONE));
+        RuleConfig rule = new RuleConfig();
+        rule.setName("先扣车位");
+        rule.setSteps(List.of(fixedStep, restStep));
+        config.setRules(List.of(rule));
+
+        // 1. 总额 1000：张三先固定承担 200，剩余 800 两人平分各 400 -> 张三 600，李四 400
+        List<ShareResult> normal = FormulaEngine.calculate(config, "先扣车位",
+                new BillInput(Map.of("rent", new BigDecimal("1000")), null, null));
+        assertEquals(new BigDecimal("600.00"), normal.get(0).getAmount());
+        assertEquals(new BigDecimal("400.00"), normal.get(1).getAmount());
+        assertEquals("固定承担", normal.get(0).getDetails().get(0).getNote());
+
+        // 2. 总额仅 120（低于固定 200）：张三封顶 120，李四 0，费用守恒不出现负数
+        List<ShareResult> capped = FormulaEngine.calculate(config, "先扣车位",
+                new BillInput(Map.of("rent", new BigDecimal("120")), null, null));
+        assertEquals(new BigDecimal("120.00"), capped.get(0).getAmount());
+        assertEquals(new BigDecimal("0.00"), capped.get(1).getAmount());
+    }
+
     private static ShareConfig one() {
         return new ShareConfig("owner", BigDecimal.ONE);
     }

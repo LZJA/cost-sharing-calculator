@@ -336,6 +336,7 @@
               <text class="summary-chip">{{ form.config.members.length }} 位参与人</text>
               <text class="summary-chip teal">{{ form.config.fees.length }} 项费用</text>
               <text v-if="form.config.useStayDays" class="summary-chip pink">已启用天数折算</text>
+              <text v-if="form.config.useMemberDays" class="summary-chip pink">已启用每人天数</text>
             </view>
             <text class="subtle-link-inline" @tap="goWizardStep(1)">修改人员/费用 ›</text>
           </view>
@@ -498,6 +499,10 @@
                       <text class="choice-title">按份数分</text>
                       <text class="choice-desc">如 1 份 : 2 份</text>
                     </view>
+                    <view class="choice-card" :class="{ selected: allocationMode(step) === 'memberDays' }" @tap="changeMode(activeRule, stepIndex, 'memberDays')">
+                      <text class="choice-title">按每人天数</text>
+                      <text class="choice-desc">按各自入住天数加权分</text>
+                    </view>
                   </template>
                   <template v-else>
                     <view class="choice-card" :class="{ selected: allocationMode(step) === 'percent' }" @tap="changeMode(activeRule, stepIndex, 'percent')">
@@ -506,7 +511,11 @@
                     </view>
                     <view class="choice-card" :class="{ selected: allocationMode(step) === 'days' }" @tap="changeMode(activeRule, stepIndex, 'days')">
                       <text class="choice-title">按天数折算</text>
-                      <text class="choice-desc">按参与天数计算金额</text>
+                      <text class="choice-desc">单人按参与天数折算</text>
+                    </view>
+                    <view class="choice-card" :class="{ selected: allocationMode(step) === 'fixed' }" @tap="changeMode(activeRule, stepIndex, 'fixed')">
+                      <text class="choice-title">先扣固定金额</text>
+                      <text class="choice-desc">如先固定出 ¥200，余款再分</text>
                     </view>
                   </template>
                 </view>
@@ -683,6 +692,26 @@
                 </view>
               </view>
 
+              <!-- 固定金额先扣模式 -->
+              <view v-if="allocationMode(step) === 'fixed'" class="allocation-field">
+                <view class="allocation-copy">
+                  <text class="field-label">优先固定承担</text>
+                  <text class="field-tip">账单低于该金额时按实际封顶，剩余金额在下一步分</text>
+                </view>
+                <view class="number-box">
+                  <text class="number-unit">¥</text>
+                  <input v-model.number="share.weight" type="digit" class="number-input" placeholder="200" />
+                </view>
+              </view>
+
+              <!-- 按每人各自天数模式 -->
+              <view v-if="allocationMode(step) === 'memberDays'" class="allocation-field">
+                <view class="allocation-copy">
+                  <text class="field-label">按本人入住天数加权</text>
+                  <text class="field-tip">记账时可分别为每位成员填实际入住天数</text>
+                </view>
+              </view>
+
               <!-- 天数折算模式 -->
               <template v-if="allocationMode(step) === 'days' || allocationMode(step) === 'custom'">
                 <text class="field-label">承担金额怎么算？</text>
@@ -784,6 +813,16 @@
             </view>
           </view>
 
+          <view v-if="form.config.useMemberDays" class="preview-inputs-grid">
+            <view v-for="member in form.config.members" :key="member.key" class="preview-fee-item">
+              <text class="preview-fee-label">{{ member.emoji || "👤" }} {{ member.name || "成员" }}（天数）</text>
+              <view class="preview-money-box">
+                <input v-model.number="preview.memberDays[member.key]" type="number" class="preview-money-input" placeholder="30" />
+                <text class="preview-currency">天</text>
+              </view>
+            </view>
+          </view>
+
           <button class="btn trial-button" :loading="previewLoading" :disabled="previewLoading" @tap="runPreview">
             {{ previewLoading ? "正在试算…" : "试算分摊金额" }}
           </button>
@@ -867,6 +906,8 @@ import {
   stepSourceOptions,
   DAY_BASIS,
   DAY_PER_MEMBER,
+  MEMBER_DAYS_BASIS,
+  FIXED_AMOUNT_BASIS,
   CALCULATOR_AVATARS,
   MEMBER_EMOJIS,
   FEE_EMOJIS,
@@ -920,8 +961,9 @@ const calculatorTemplates = CALCULATOR_TEMPLATES;
 const allocationPresets = [
   { value: "equal", icon: "scale", label: "大家平均分", description: "选好参与人，每个人一样多" },
   { value: "ratio", icon: "chart-bar", label: "按份数分", description: "如 1 份和 2 份，按 1:2 分摊" },
-  { value: "days", icon: "calendar", label: "先按天数，再分余款", description: "一人按天数算，其他人分余款" },
-  { value: "custom", icon: "sliders", label: "自定义安排", description: "每项费用分别设，或替人分担" },
+  { value: "days", icon: "calendar", label: "单人按天，余款再分", description: "一人按天数算，其他人分余款" },
+  { value: "memberDays", icon: "users", label: "每人各自天数", description: "按各自实际入住天数加权分" },
+  { value: "custom", icon: "sliders", label: "自定义安排", description: "按项设、先扣定额或替人分担" },
 ];
 
 const activeRule = computed(() => {
@@ -1016,7 +1058,7 @@ const rulePreset = (rule) => {
   const steps = rule.steps || [];
   if (steps.length === 1 && steps[0].type === "share" && singleSource(steps[0]) === "total" && !steps[0].partial) {
     const mode = allocationMode(steps[0]);
-    if (["equal", "ratio"].includes(mode)) return mode;
+    if (["equal", "ratio", "memberDays"].includes(mode)) return mode;
   }
   if (
     steps.length === 2
@@ -1055,6 +1097,9 @@ const choosePreset = (rule, preset) => {
     if (preset === "days") {
       form.value.config.useStayDays = true;
       addRemainderStep(rule, 0);
+    }
+    if (preset === "memberDays") {
+      form.value.config.useMemberDays = true;
     }
   };
   const hasSpecialSetup = rule.steps.length > 1
@@ -1186,7 +1231,7 @@ const addMember = () => {
     const rows = rule.steps.flatMap(allocationRows);
     const allSelected = form.value.config.members.every((member) => rows.some((row) => row.member === member.key));
     if (!allSelected) return [];
-    if (["equal", "ratio"].includes(preset)) return [rule.steps[0].shares];
+    if (["equal", "ratio", "memberDays"].includes(preset)) return [rule.steps[0].shares];
     if (preset === "days") return [rule.steps[1].shares];
     return [];
   });
@@ -1194,7 +1239,10 @@ const addMember = () => {
   const nextEmoji = MEMBER_EMOJIS.find((e) => !usedEmojis.has(e)) || MEMBER_EMOJIS[form.value.config.members.length % MEMBER_EMOJIS.length];
   const member = { key: createMemberKey(), name: "", emoji: nextEmoji };
   form.value.config.members.push(member);
-  targets.forEach((rows) => rows.push({ member: member.key, weight: 1, basis: "" }));
+  targets.forEach((rows) => {
+    const basis = rows[0]?.basis === MEMBER_DAYS_BASIS ? MEMBER_DAYS_BASIS : "";
+    rows.push({ member: member.key, weight: 1, basis });
+  });
 };
 const removeMember = (index) => {
   if (form.value.config.members.length <= 2) {
@@ -1271,8 +1319,10 @@ const toggleParticipant = (step, key) => {
   } else {
     rows.push({
       member: key,
-      weight: mode === "percent" ? 0 : 1,
-      basis: mode === "days" ? DAY_PER_MEMBER : "",
+      weight: mode === "percent" ? 0 : (mode === "fixed" ? 100 : 1),
+      basis: mode === "days"
+        ? DAY_PER_MEMBER
+        : (mode === "memberDays" ? MEMBER_DAYS_BASIS : (mode === "fixed" ? FIXED_AMOUNT_BASIS : "")),
     });
   }
   if (mode === "equal") rows.forEach((row) => { row.weight = 1; row.basis = ""; });
@@ -1284,8 +1334,10 @@ const selectAllParticipants = (step) => {
     if (!rows.some((row) => row.member === member.key)) {
       rows.push({
         member: member.key,
-        weight: mode === "percent" ? 0 : 1,
-        basis: mode === "days" ? DAY_PER_MEMBER : "",
+        weight: mode === "percent" ? 0 : (mode === "fixed" ? 100 : 1),
+        basis: mode === "days"
+          ? DAY_PER_MEMBER
+          : (mode === "memberDays" ? MEMBER_DAYS_BASIS : (mode === "fixed" ? FIXED_AMOUNT_BASIS : "")),
       });
     }
   });
@@ -1309,6 +1361,10 @@ const changeMode = (rule, index, mode) => {
   allocationRows(step).forEach((row) => percentageDrafts.value.delete(row));
   if (mode === "days") {
     form.value.config.useStayDays = true;
+    addRemainderStep(rule, index);
+  } else if (mode === "memberDays") {
+    form.value.config.useMemberDays = true;
+  } else if (mode === "fixed") {
     addRemainderStep(rule, index);
   }
 };
@@ -1353,27 +1409,35 @@ const modeExplanation = (step) => {
   const mode = allocationMode(step);
   if (mode === "equal") return "选好参与人即可，每个人承担一样多。";
   if (mode === "ratio") return "这里填的是份数，不是金额。例如 1 份和 2 份，分别承担三分之一和三分之二。";
+  if (mode === "memberDays") return "记账时填入每位成员各自入住天数，自动按个人天数占比加权分摊（默认满月，只改出差/请假的人即可）。";
+  if (mode === "fixed") return "选中的成员先各自固定承担指定金额（如车位费 ¥200），剩余金额在后续步骤分配；若当月账单低于固定额则按实际封顶。";
   if (mode === "percent") return "直接填写百分数，例如填 50 就是承担 50%，不需要输入 0.5。合计不足 100% 时，需继续分配剩余费用。";
   if (mode === "days") return `按「${dayLabels.value.counted} / ${dayLabels.value.total}」计算，剩余费用在下一步分配。`;
   return "这一步保留了原来的组合规则。下方可逐人调整份数和天数方式，也可选择上面的分法重新设置。";
 };
 const personExample = (step, row) => {
+  const mode = allocationMode(step);
+  if (mode === "fixed") return `优先固定承担 ¥${Number(row.weight || 0).toFixed(2)}，剩余费用流入下一步分配`;
+  if (mode === "memberDays") return "按本人实际入住天数 ÷ 参与人总人天比例承担";
   const ratio = sampleFraction(step, row, form.value.config.members.length);
   const percent = percentText(ratio);
   if (step.type === "transfer") return `对方原先承担 100 元时，这一步替其承担约 ${(100 * Number(step.ratio || 0) * ratio).toFixed(2)} 元（分担部分的 ${percent}%）。`;
   const days = row.basis ? "，假设参与半个周期" : "";
   const target = step.type === "transfer" ? "待分担金额" : "本笔费用";
-  const shares = allocationMode(step) === "ratio" ? `${row.weight ?? "待填"} 份 / 共 ${totalWeight(step)} 份，` : "";
+  const shares = mode === "ratio" ? `${row.weight ?? "待填"} 份 / 共 ${totalWeight(step)} 份，` : "";
   return `${shares}占 ${percent}% · ${target} 100 元时${days}，约承担 ${(ratio * 100).toFixed(2)} 元`;
 };
 const stepError = (step) => {
   const rows = allocationRows(step);
+  const mode = allocationMode(step);
   const partial = step.type === "share" && step.partial;
   if (!rows.length) return "请至少选择一位参与人";
   if (step.type === "transfer" && (step.ratio == null || !Number.isFinite(Number(step.ratio)) || step.ratio < 0 || step.ratio > 1)) return "请填写 0% 到 100% 之间的分担比例";
-  if (rows.some((row) => row.weight == null || row.weight === "" || !Number.isFinite(Number(row.weight)) || row.weight < 0)) return "请为每位参与人填写有效的份数或比例";
+  if (rows.some((row) => row.weight == null || row.weight === "" || !Number.isFinite(Number(row.weight)) || row.weight < 0)) {
+    return mode === "fixed" ? "请填写有效的非负固定金额" : "请为每位参与人填写有效的份数或比例";
+  }
   if (!partial && totalWeight(step) <= 0) return "承担份数合计必须大于 0";
-  if (partial) {
+  if (partial && mode !== "fixed") {
     const max = rows.reduce((sum, row) => sum + Number(row.weight) / (row.basis === DAY_PER_MEMBER ? form.value.config.members.length : 1), 0);
     if (max > 1 + 1e-9) return "承担比例合计不能超过 100%";
   }
@@ -1381,7 +1445,10 @@ const stepError = (step) => {
 };
 const allocationSummary = (step) => {
   if (step.type === "transfer") return `将 ${memberName(step.from)} 已分配金额的 ${percentText(step.ratio)}% 转由下方人员承担`;
-  if (allocationMode(step) === "equal") return `${allocationRows(step).length} 人平均分，每人承担 ${percentText(1 / Math.max(1, allocationRows(step).length))}%`;
+  const mode = allocationMode(step);
+  if (mode === "equal") return `${allocationRows(step).length} 人平均分，每人承担 ${percentText(1 / Math.max(1, allocationRows(step).length))}%`;
+  if (mode === "memberDays") return `${allocationRows(step).length} 人按各自实际入住天数加权分完`;
+  if (mode === "fixed") return `优先固定扣除 ¥${totalWeight(step).toFixed(2)}，剩余金额由后续步骤分配`;
   if (!step.partial) return `共 ${totalWeight(step)} 份，按份数分完整笔费用`;
   if (allocationRows(step).some((row) => row.basis)) return "按天数先计算这一步，剩余费用继续安排";
   const percent = Number((totalWeight(step) * 100).toFixed(6));
@@ -1452,7 +1519,7 @@ const changeStepType = (step, value) => {
   }
 };
 
-const preview = ref({ fees: {}, totalDays: 30, ownerDays: 15 });
+const preview = ref({ fees: {}, totalDays: 30, ownerDays: 15, memberDays: {} });
 const previewRuleIndex = ref(0);
 const previewResult = ref([]);
 const previewError = ref("");
@@ -1468,6 +1535,13 @@ const previewSharePct = (amount) => {
 watch(() => form.value.config.fees.map((fee) => fee.key).join("|"), () => {
   const keys = form.value.config.fees.map((fee) => fee.key);
   if (keys.length && !keys.some((key) => preview.value.fees[key] !== undefined)) preview.value.fees[keys[0]] = 100;
+}, { immediate: true });
+watch(() => form.value.config.members.map((m) => m.key).join("|"), () => {
+  const next = { ...(preview.value.memberDays || {}) };
+  form.value.config.members.forEach((m, idx) => {
+    if (next[m.key] == null) next[m.key] = idx === 0 ? 30 : Math.max(10, 30 - idx * 10);
+  });
+  preview.value.memberDays = next;
 }, { immediate: true });
 let previewVersion = 0;
 watch([() => form.value.config, preview, previewRuleIndex], () => {
@@ -1490,12 +1564,16 @@ const runPreview = async () => {
   const version = previewVersion;
   try {
     const ruleName = form.value.config.rules[previewRuleIndex.value]?.name;
+    const memberDaysPayload = form.value.config.useMemberDays
+      ? Object.fromEntries(form.value.config.members.map((m) => [m.key, Number(preview.value.memberDays?.[m.key] ?? 30)]))
+      : null;
     const result = await api.bill.preview({
       config: form.value.config,
       ruleName,
       fees: getFeeAmounts(form.value.config, preview.value.fees),
-      totalDays: form.value.config.useStayDays ? preview.value.totalDays : null,
+      totalDays: (form.value.config.useStayDays || form.value.config.useMemberDays) ? preview.value.totalDays : null,
       days: form.value.config.useStayDays ? preview.value.ownerDays : null,
+      memberDays: memberDaysPayload,
     });
     if (version === previewVersion) previewResult.value = result;
   } catch (error) {
@@ -1508,7 +1586,11 @@ const runPreview = async () => {
 const fillSampleAndPreview = () => {
   const nextFees = {};
   form.value.config.fees.forEach((fee) => { nextFees[fee.key] = 100; });
-  preview.value = { fees: nextFees, totalDays: 30, ownerDays: 15 };
+  const nextMemberDays = {};
+  form.value.config.members.forEach((m, idx) => {
+    nextMemberDays[m.key] = idx === 0 ? 30 : Math.max(10, 30 - idx * 10);
+  });
+  preview.value = { fees: nextFees, totalDays: 30, ownerDays: 15, memberDays: nextMemberDays };
   previewRuleIndex.value = activeRuleIndex.value;
   runPreview();
 };

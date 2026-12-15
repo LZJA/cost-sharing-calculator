@@ -24,6 +24,11 @@ public class CalculatorConfig {
      */
     private Boolean useStayDays = false;
 
+    /**
+     * 为 true 时计算页为每位成员展示独立入住天数输入，支持按各自人天比例分摊。
+     */
+    private Boolean useMemberDays = false;
+
     /** 通用天数输入的显示名称，旧配置可省略。 */
     private Map<String, String> dayLabels;
 
