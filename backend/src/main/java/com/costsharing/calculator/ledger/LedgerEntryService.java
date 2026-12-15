@@ -275,11 +275,13 @@ public class LedgerEntryService {
             }
         }
 
-        // 4. 防重复同步校验：若目标账本已存在该 billId 的其他已同步记录，则拒绝重复写入
-        List<LedgerEntry> existingLinked = repository.findByBookIdAndLinkedBillId(book.getId(), request.getBillId());
-        boolean alreadySynced = existingLinked.stream().anyMatch(e -> !toDeleteIds.contains(e.getId()));
-        if (alreadySynced) {
-            throw new IllegalArgumentException("该分账账单已同步到「" + book.getName() + "」，请勿重复写入");
+        // 4. 防重复同步校验：仅当关联了已保存分账单时，若目标账本已存在该 billId 的其他已同步记录则拒绝重复写入
+        if (request.getBillId() != null) {
+            List<LedgerEntry> existingLinked = repository.findByBookIdAndLinkedBillId(book.getId(), request.getBillId());
+            boolean alreadySynced = existingLinked.stream().anyMatch(e -> !toDeleteIds.contains(e.getId()));
+            if (alreadySynced) {
+                throw new IllegalArgumentException("该分账账单已同步到「" + book.getName() + "」，请勿重复写入");
+            }
         }
 
         // 5. 解析目标分类、日期、标题与支付方式

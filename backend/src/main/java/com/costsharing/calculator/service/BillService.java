@@ -9,25 +9,48 @@ import com.costsharing.calculator.formula.BillInput;
 import com.costsharing.calculator.formula.FormulaEngine;
 import com.costsharing.calculator.formula.FeeCatalog;
 import com.costsharing.calculator.formula.ShareResult;
+import com.costsharing.calculator.ledger.LedgerBookMember;
+import com.costsharing.calculator.ledger.LedgerBookMemberRepository;
+import com.costsharing.calculator.ledger.LedgerBookRepository;
+import com.costsharing.calculator.ledger.LedgerEntryRepository;
 import com.costsharing.calculator.repository.BillRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class BillService {
 
     private final BillRepository billRepository;
     private final CalculatorService calculatorService;
+    private final LedgerEntryRepository ledgerEntryRepository;
+    private final LedgerBookRepository ledgerBookRepository;
+    private final LedgerBookMemberRepository ledgerBookMemberRepository;
+
+    @Autowired
+    public BillService(BillRepository billRepository,
+                       CalculatorService calculatorService,
+                       LedgerEntryRepository ledgerEntryRepository,
+                       LedgerBookRepository ledgerBookRepository,
+                       LedgerBookMemberRepository ledgerBookMemberRepository) {
+        this.billRepository = billRepository;
+        this.calculatorService = calculatorService;
+        this.ledgerEntryRepository = ledgerEntryRepository;
+        this.ledgerBookRepository = ledgerBookRepository;
+        this.ledgerBookMemberRepository = ledgerBookMemberRepository;
+    }
+
+    /** 兼容轻量单元测试构造。 */
+    BillService(BillRepository billRepository, CalculatorService calculatorService) {
+        this(billRepository, calculatorService, null, null, null);
+    }
 
     public List<ShareResult> preview(PreviewRequest request) {
         BillInput input = new BillInput(
@@ -42,6 +65,70 @@ public class BillService {
     @Transactional
     public Bill calculateAndSave(BillRequest request) {
         Calculator calculator = calculatorService.getById(request.getCalculatorId());
+        Bill bill = new Bill();
+        bill.setCalculatorId(calculator.getId());
+        bill.setCreatedBy(CurrentAccount.id());
+        applyBillData(bill, calculator, request);
+
+        log.info("保存账单: calculatorId={}, {}-{}, total={}",
+                calculator.getId(), request.getYear(), request.getMonth(), bill.getTotalAmount());
+        Bill saved = billRepository.save(bill);
+        enrichBills(List.of(saved), calculator);
+        return saved;
+    }
+
+    @Transactional
+    public Bill updateBill(Long id, BillRequest request) {
+        Bill bill = billRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
+        Calculator calculator = calculatorService.getById(bill.getCalculatorId());
+        if (request.getCalculatorId() != null && !Objects.equals(request.getCalculatorId(), bill.getCalculatorId())) {
+            throw new IllegalArgumentException("不能修改账单所属的计算器");
+        }
+        Long currentAccountId = CurrentAccount.id();
+        boolean isOwner = "OWNER".equals(calculator.getCurrentRole());
+        boolean isCreator = bill.getCreatedBy() != null && Objects.equals(bill.getCreatedBy(), currentAccountId);
+        if (!isOwner && !isCreator) {
+            throw new AccessException(403, "仅账单创建人或计算器创建者可编辑账单");
+        }
+        applyBillData(bill, calculator, request);
+
+        log.info("更新账单: id={}, calculatorId={}, {}-{}, total={}",
+                bill.getId(), calculator.getId(), request.getYear(), request.getMonth(), bill.getTotalAmount());
+        Bill saved = billRepository.save(bill);
+        enrichBills(List.of(saved), calculator);
+        return saved;
+    }
+
+    public Bill getBillById(Long id) {
+        Bill bill = billRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
+        Calculator calculator = calculatorService.getById(bill.getCalculatorId());
+        enrichBills(List.of(bill), calculator);
+        return bill;
+    }
+
+    public Page<Bill> getBillsPage(Long calculatorId, Integer year, Integer month,
+                                   Integer startYear, Integer startMonth,
+                                   Integer endYear, Integer endMonth,
+                                   int page, int size) {
+        Calculator calculator = calculatorService.getById(calculatorId);
+        Page<Bill> result = billRepository.findByCalculatorAndRange(
+                calculatorId, year, month, startYear, startMonth, endYear, endMonth,
+                PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size))));
+        enrichBills(result.getContent(), calculator);
+        return result;
+    }
+
+    @Transactional
+    public void deleteBill(Long id) {
+        Bill bill = billRepository.findById(id).orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
+        calculatorService.requireOwner(bill.getCalculatorId());
+        billRepository.delete(bill);
+        log.info("删除账单: id={}", id);
+    }
+
+    private void applyBillData(Bill bill, Calculator calculator, BillRequest request) {
         BillInput input = new BillInput(
                 request.getWaterBill(),
                 request.getElectricBill(),
@@ -54,10 +141,6 @@ public class BillService {
         Map<String, BigDecimal> fees = FeeCatalog.amounts(calculator.getConfig(), input);
         BigDecimal total = fees.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        Bill bill = new Bill();
-        bill.setCalculatorId(calculator.getId());
-        bill.setCreatedBy(CurrentAccount.id());
-        bill.setCanDelete("OWNER".equals(calculator.getCurrentRole()));
         bill.setYear(request.getYear());
         bill.setMonth(request.getMonth());
         bill.setFees(FeeCatalog.snapshot(calculator.getConfig(), fees));
@@ -67,38 +150,50 @@ public class BillService {
         bill.setTotalDays(request.getTotalDays());
         bill.setOwnerDays(input.getOwnerDays());
         bill.setRuleName(request.getRuleName());
+        bill.setNote(normalizeNote(request.getNote()));
         bill.setTotalAmount(total);
         bill.setShares(shares);
-
-        log.info("保存账单: calculatorId={}, {}-{}, total={}",
-                calculator.getId(), request.getYear(), request.getMonth(), total);
-        return billRepository.save(bill);
     }
 
-    public Bill getBillById(Long id) {
-        Bill bill = billRepository.findById(id)
-                .orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
-        Calculator calculator = calculatorService.getById(bill.getCalculatorId());
-        bill.setCanDelete("OWNER".equals(calculator.getCurrentRole()));
-        return bill;
+    private static String normalizeNote(String note) {
+        if (note == null) return null;
+        String trimmed = note.trim();
+        if (trimmed.isEmpty()) return null;
+        return trimmed.length() > 300 ? trimmed.substring(0, 300) : trimmed;
     }
 
-    public Page<Bill> getBillsPage(Long calculatorId, Integer year, Integer month,
-                                   Integer startYear, Integer startMonth,
-                                   Integer endYear, Integer endMonth,
-                                   int page, int size) {
-        Calculator calculator = calculatorService.getById(calculatorId);
-        return billRepository.findByCalculatorAndRange(
-                calculatorId, year, month, startYear, startMonth, endYear, endMonth,
-                PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size))))
-                .map(bill -> { bill.setCanDelete("OWNER".equals(calculator.getCurrentRole())); return bill; });
-    }
+    private void enrichBills(List<Bill> bills, Calculator calculator) {
+        if (bills == null || bills.isEmpty()) return;
+        Long currentAccountId = CurrentAccount.id();
+        boolean isOwner = "OWNER".equals(calculator.getCurrentRole());
+        Map<Long, List<Long>> syncedByBill = new HashMap<>();
 
-    @Transactional
-    public void deleteBill(Long id) {
-        Bill bill = billRepository.findById(id).orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
-        calculatorService.requireOwner(bill.getCalculatorId());
-        billRepository.delete(bill);
-        log.info("删除账单: id={}", id);
+        if (ledgerEntryRepository != null && ledgerBookRepository != null && ledgerBookMemberRepository != null && currentAccountId != null) {
+            List<Long> billIds = bills.stream().map(Bill::getId).filter(Objects::nonNull).toList();
+            if (!billIds.isEmpty()) {
+                Set<Long> accessibleBookIds = new LinkedHashSet<>();
+                ledgerBookRepository.findFirstByOwnerIdAndPersonalTrueOrderByIdAsc(currentAccountId)
+                        .ifPresent(book -> accessibleBookIds.add(book.getId()));
+                for (LedgerBookMember member : ledgerBookMemberRepository.findByAccountIdOrderByJoinedAtAscIdAsc(currentAccountId)) {
+                    if (member.getBookId() != null) accessibleBookIds.add(member.getBookId());
+                }
+                if (!accessibleBookIds.isEmpty()) {
+                    List<Object[]> pairs = ledgerEntryRepository.findSyncedBookPairs(billIds, accessibleBookIds);
+                    for (Object[] pair : pairs) {
+                        if (pair == null || pair.length < 2 || pair[0] == null || pair[1] == null) continue;
+                        Long bId = ((Number) pair[0]).longValue();
+                        Long bookId = ((Number) pair[1]).longValue();
+                        syncedByBill.computeIfAbsent(bId, k -> new ArrayList<>()).add(bookId);
+                    }
+                }
+            }
+        }
+
+        for (Bill bill : bills) {
+            bill.setCanDelete(isOwner);
+            bill.setCanEdit(isOwner || (bill.getCreatedBy() != null && Objects.equals(bill.getCreatedBy(), currentAccountId)));
+            List<Long> synced = bill.getId() != null ? syncedByBill.get(bill.getId()) : null;
+            bill.setSyncedBookIds(synced != null ? synced : Collections.emptyList());
+        }
     }
 }

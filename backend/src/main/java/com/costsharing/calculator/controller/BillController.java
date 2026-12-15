@@ -46,6 +46,20 @@ public class BillController {
         }
     }
 
+    @PutMapping("/{id}")
+    public ApiResponse<Bill> updateBill(@PathVariable Long id, @Valid @RequestBody BillRequest request) {
+        try {
+            return ApiResponse.success(billService.updateBill(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (com.costsharing.calculator.auth.AccessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("更新账单失败", e);
+            return ApiResponse.error("更新账单失败，请稍后重试");
+        }
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<Bill> getBillById(@PathVariable Long id) {
         try {

@@ -1872,4 +1872,34 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.entries.length()").value(0));
     }
+
+    @Test
+    void applySplitResultWithoutBillIdWritesToLedgerDirectly() throws Exception {
+        String personalBody = mvc.perform(get("/ledger/books").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long personalBookId = json.readTree(personalBody).path("data").get(0).path("id").asLong();
+
+        mvc.perform(post("/ledger/entries/apply-split-result")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "calculatorName": "临时聚餐分账",
+                                  "title": "周末火锅分账",
+                                  "categoryKey": "dining",
+                                  "entryDate": "2026-12-15",
+                                  "paymentMethod": "微信支付",
+                                  "billTotalAmount": 240.00,
+                                  "allocations": [
+                                    { "accountId": %d, "amount": 80.00, "sourceMemberNames": "小李" }
+                                  ]
+                                }
+                                """.formatted(personalBookId, accountA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.createdEntries.length()").value(1))
+                .andExpect(jsonPath("$.data.createdEntries[0].amount").value(80.0))
+                .andExpect(jsonPath("$.data.createdEntries[0].linkedBillId").value(nullValue()));
+    }
 }

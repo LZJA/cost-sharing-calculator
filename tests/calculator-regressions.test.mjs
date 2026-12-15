@@ -602,3 +602,92 @@ for (const count of [8, 20]) {
     });
   }
 }
+
+test("buildBillShareText 生成完整微信群对账文案含构成明细、转账与备注", () => {
+  const text = configHelpers.buildBillShareText({
+    year: 2026,
+    month: 12,
+    ruleName: "默认分账",
+    totalDays: 31,
+    ownerDays: 15,
+    totalAmount: 300,
+    note: "含上月电费补差",
+    fees: [
+      { key: "water", name: "水费", emoji: "💧", amount: 60 },
+      { key: "electric", name: "电费", emoji: "⚡", amount: 240 },
+    ],
+    shares: [
+      {
+        key: "a",
+        name: "李子",
+        amount: 100,
+        details: [
+          { label: "水费", amount: 20, note: "均摊" },
+          { label: "电费", amount: 80, note: "按比例" },
+        ],
+      },
+      { key: "b", name: "小谢", amount: 200 },
+    ],
+    transfers: [{ fromName: "小谢", toName: "李子", amount: 200, paid: false }],
+  }, { calculatorName: "合租水电" });
+  assert.match(text, /【合租水电 · 2026年12月分账明细】/);
+  assert.match(text, /水费：¥60\.00/);
+  assert.match(text, /李子：¥100\.00（水费¥20\.00 \+ 电费¥80\.00）/);
+  assert.match(text, /小谢 → 李子：¥200\.00/);
+  assert.match(text, /备注：含上月电费补差/);
+});
+
+test("试算预览未保存时可直接打开同步弹窗，且同月已有账单保存时弹窗提示", async () => {
+  let modalPrompted = false;
+  let modalConfirm = false;
+  let savedCount = 0;
+  let updatedPayload = null;
+  const page = setup("src/pages/calculator/index.vue", {
+    uni: {
+      showToast() {},
+      showModal: ({ title, success }) => {
+        modalPrompted = true;
+        assert.match(title, /本月已有/);
+        success({ confirm: modalConfirm });
+      },
+    },
+    api: {
+      bill: {
+        preview: async () => [{ key: "a", name: "甲", amount: 100, details: [{ label: "房租", amount: 100, note: "均摊" }] }],
+        getPage: async () => ({ totalElements: 1, content: [{ id: 88, totalAmount: 99 }] }),
+        save: async (req) => { savedCount += 1; return { id: 99, ...req, shares: [{ key: "a", name: "甲", amount: 100 }], totalAmount: 100 }; },
+        update: async (id, req) => { updatedPayload = { id, req }; return { id, ...req, shares: [{ key: "a", name: "甲", amount: 100 }], totalAmount: 100 }; },
+      },
+    },
+  }, "calculator, form, calculateBill, saveBill, openSyncModal, syncModalVisible, ensureBillSavedForSync, editingBillId, hasSaved");
+
+  page.calculator.value = { id: 1, name: "测试", config: { fees: [{ key: "rent", name: "房租", emoji: "🏠" }], members: [], rules: [{ name: "默认分账" }] } };
+  page.form.value.fees.rent = "100";
+  page.form.value.note = "12月房租";
+  await page.calculateBill();
+
+  // 未保存时就能打开同步弹窗
+  page.openSyncModal();
+  assert.equal(page.syncModalVisible.value, true);
+
+  // 同月重复保存：用户点取消不落库
+  modalConfirm = false;
+  await page.saveBill();
+  assert.equal(modalPrompted, true);
+  assert.equal(savedCount, 0);
+
+  // 用户点继续保存，通过 ensureBillSavedForSync 一步落库
+  modalConfirm = true;
+  const saved = await page.ensureBillSavedForSync();
+  assert.equal(savedCount, 1);
+  assert.equal(saved.id, 99);
+  assert.equal(page.hasSaved.value, true);
+
+  // 编辑模式调用 update 而非 save
+  page.editingBillId.value = 88;
+  page.form.value.note = "更正备注";
+  await page.calculateBill();
+  await page.saveBill();
+  assert.equal(updatedPayload.id, 88);
+  assert.equal(updatedPayload.req.note, "更正备注");
+});

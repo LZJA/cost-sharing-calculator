@@ -87,12 +87,15 @@
                 <view class="bill-title-wrap">
                   <text class="bill-date">{{ formatDate(bill.year, bill.month) }}</text>
                   <text v-if="bill.ruleName" class="bill-rule-tag">{{ bill.ruleName }}</text>
+                  <text v-if="bill.syncedBookIds?.length" class="bill-synced-tag">已同步</text>
                 </view>
                 <view class="bill-total-wrap">
                   <text class="bill-total">¥{{ formatMoney(bill.totalAmount) }}</text>
                   <text class="bill-detail-arrow">详情 ›</text>
                 </view>
               </view>
+
+              <text v-if="bill.note" class="bill-note-preview">备注：{{ bill.note }}</text>
 
               <view class="bill-details">
                 <view v-for="fee in getBillFees(bill)" :key="fee.key" class="detail-item">
@@ -241,6 +244,11 @@
 
         <scroll-view class="detail-scroll" scroll-y>
           <view class="detail-scroll-inner">
+            <view v-if="detailBill.note" class="detail-note-box">
+              <text class="detail-note-label">备注：</text>
+              <text class="detail-note-text">{{ detailBill.note }}</text>
+            </view>
+
             <text class="sheet-section-label">费用明细</text>
             <view class="detail-box">
               <view v-for="fee in getBillFees(detailBill)" :key="fee.key" class="detail-modal-row">
@@ -252,24 +260,68 @@
               </view>
             </view>
 
-            <text v-if="billShares(detailBill).length" class="sheet-section-label">成员分摊明细</text>
+            <text v-if="billShares(detailBill).length" class="sheet-section-label">成员分摊明细（点击可展开构成）</text>
             <view v-if="billShares(detailBill).length" class="detail-box">
               <view
                 v-for="(share, idx) in billShares(detailBill)"
                 :key="share.key || share.name || idx"
-                class="detail-share-row"
+                class="detail-share-block"
+                @tap="toggleDetailShare(share, idx)"
               >
-                <view class="detail-share-left">
-                  <view class="detail-share-avatar">
-                    <text v-if="share.emoji">{{ share.emoji }}</text>
-                    <text v-else>{{ share.name ? [...share.name][0] : "友" }}</text>
+                <view class="detail-share-row">
+                  <view class="detail-share-left">
+                    <view class="detail-share-avatar">
+                      <text v-if="share.emoji">{{ share.emoji }}</text>
+                      <text v-else>{{ share.name ? [...share.name][0] : "友" }}</text>
+                    </view>
+                    <view>
+                      <view class="detail-share-name-row">
+                        <text class="detail-share-name">{{ share.name }}</text>
+                        <text v-if="share.details?.length" class="detail-share-toggle">
+                          {{ isDetailShareExpanded(share, idx) ? "收起 ▲" : "明细 ▾" }}
+                        </text>
+                      </view>
+                      <text class="detail-share-pct">占总费用 {{ sharePercent(detailBill, share.amount) }}%</text>
+                    </view>
                   </view>
-                  <view>
-                    <text class="detail-share-name">{{ share.name }}</text>
-                    <text class="detail-share-pct">占总费用 {{ sharePercent(detailBill, share.amount) }}%</text>
+                  <text class="detail-share-amt">¥{{ formatMoney(share.amount) }}</text>
+                </view>
+                <view
+                  v-if="share.details?.length && isDetailShareExpanded(share, idx)"
+                  class="detail-breakdown-box"
+                >
+                  <view
+                    v-for="(d, dIdx) in share.details"
+                    :key="dIdx"
+                    class="detail-breakdown-line"
+                  >
+                    <text class="detail-breakdown-label">
+                      {{ d.label }}{{ d.note ? `（${d.note}）` : "" }}
+                    </text>
+                    <text class="detail-breakdown-amt" :class="{ negative: Number(d.amount || 0) < 0 }">
+                      {{ Number(d.amount || 0) < 0 ? `-¥${Math.abs(Number(d.amount)).toFixed(2)}` : `¥${formatMoney(d.amount)}` }}
+                    </text>
                   </view>
                 </view>
-                <text class="detail-share-amt">¥{{ formatMoney(share.amount) }}</text>
+              </view>
+            </view>
+
+            <view class="detail-quick-actions">
+              <view v-if="detailBill.canEdit" class="detail-quick-pill" @tap="editDetailBill">
+                <AppIcon name="edit" color="#4b6884" :size="24" />
+                <text>编辑账单</text>
+              </view>
+              <view
+                class="detail-quick-pill sync"
+                :class="{ synced: detailBill.syncedBookIds?.length }"
+                @tap="openDetailSyncSheet"
+              >
+                <AppIcon name="wallet" :color="detailBill.syncedBookIds?.length ? '#15803d' : '#d64580'" :size="24" />
+                <text>{{ detailBill.syncedBookIds?.length ? `已同步(${detailBill.syncedBookIds.length}) · 再同步` : "同步到记账簿" }}</text>
+              </view>
+              <view class="detail-quick-pill" @tap="copyDetailBillText">
+                <AppIcon name="file-text" color="#4b6884" :size="24" />
+                <text>复制文案</text>
               </view>
             </view>
           </view>
@@ -286,6 +338,16 @@
       </view>
     </view>
 
+    <SplitSyncLedgerSheet
+      :visible="syncSheetVisible"
+      :bill="syncTargetBill"
+      :calculator-id="calculatorId"
+      :calculator-name="calculatorDisplayName"
+      :synced-book-ids="syncTargetBill?.syncedBookIds || []"
+      @close="syncSheetVisible = false"
+      @synced="handleBillSynced"
+    />
+
     <SharePoster ref="sharePosterRef" :data="posterData" />
   </view>
 </template>
@@ -294,10 +356,11 @@
 import { ref, computed, onMounted, nextTick, getCurrentInstance } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
-import { getBillFees } from "@/utils/formula.js";
+import { getBillFees, buildBillShareText } from "@/utils/formula.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
+import SplitSyncLedgerSheet from "@/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
 
 const swipeOptions = ref([
   {
@@ -320,8 +383,12 @@ const quickPresets = [
 ];
 
 const calculatorId = ref("");
+const calculatorDisplayName = ref("");
 const loadError = ref("");
 const pageTitle = ref("账单列表");
+const expandedDetailShares = ref({});
+const syncSheetVisible = ref(false);
+const syncTargetBill = ref(null);
 
 const billList = ref([]);
 const currentPage = ref(0);
@@ -471,10 +538,16 @@ const isDraftFullYear = (y) =>
 const posterData = computed(() => {
   const bill = posterTargetBill.value;
   if (!bill) {
-    return { month: "", fees: [], shares: [], totalAmount: "0.00" };
+    return { year: "", month: "", calculatorName: "", ruleName: "", note: "", fees: [], shares: [], totalAmount: "0.00" };
   }
   return {
+    year: bill.year,
     month: bill.month,
+    calculatorName: calculatorDisplayName.value || pageTitle.value,
+    ruleName: bill.ruleName || "",
+    totalDays: bill.totalDays,
+    ownerDays: bill.ownerDays,
+    note: bill.note || "",
     fees: getBillFees(bill),
     shares: billShares(bill).map((share) => ({
       ...share,
@@ -692,11 +765,61 @@ const handleSwipeClick = (e, bill) => {
 
 const viewBillDetail = (bill) => {
   if (!bill) return;
+  expandedDetailShares.value = {};
   detailBill.value = bill;
 };
 
 const closeDetailModal = () => {
   detailBill.value = null;
+};
+
+const detailShareKey = (share, idx) => String(share?.key || share?.name || idx);
+const isDetailShareExpanded = (share, idx) => Boolean(expandedDetailShares.value[detailShareKey(share, idx)]);
+const toggleDetailShare = (share, idx) => {
+  if (!share?.details?.length) return;
+  const k = detailShareKey(share, idx);
+  expandedDetailShares.value = {
+    ...expandedDetailShares.value,
+    [k]: !expandedDetailShares.value[k],
+  };
+};
+
+const editDetailBill = () => {
+  if (!detailBill.value?.id) return;
+  const billId = detailBill.value.id;
+  detailBill.value = null;
+  uni.navigateTo({
+    url: `/pages/calculator/index?id=${calculatorId.value}&editBillId=${billId}`,
+  });
+};
+
+const openDetailSyncSheet = () => {
+  if (!detailBill.value) return;
+  syncTargetBill.value = detailBill.value;
+  syncSheetVisible.value = true;
+};
+
+const handleBillSynced = (payload) => {
+  if (!syncTargetBill.value?.id || payload?.bookId == null) return;
+  const billId = syncTargetBill.value.id;
+  const nextIds = [...new Set([...(syncTargetBill.value.syncedBookIds || []), payload.bookId])];
+  syncTargetBill.value = { ...syncTargetBill.value, syncedBookIds: nextIds };
+  if (detailBill.value?.id === billId) {
+    detailBill.value = { ...detailBill.value, syncedBookIds: nextIds };
+  }
+  billList.value = billList.value.map((b) => (b.id === billId ? { ...b, syncedBookIds: nextIds } : b));
+};
+
+const copyDetailBillText = () => {
+  if (!detailBill.value) return;
+  const text = buildBillShareText(detailBill.value, { calculatorName: calculatorDisplayName.value || pageTitle.value });
+  if (!text) return;
+  uni.setClipboardData({
+    data: text,
+    success: () => {
+      uni.showToast({ title: "对账文案已复制", icon: "success" });
+    },
+  });
 };
 
 const openDetailPoster = () => {
@@ -724,6 +847,7 @@ onMounted(() => {
   try {
     decodedName = decodeURIComponent(calculatorName);
   } catch {}
+  calculatorDisplayName.value = decodedName || "";
   pageTitle.value = decodedName ? `${decodedName}账单` : "历史账单";
 
   activePreset.value = "last12";
@@ -1412,5 +1536,109 @@ onMounted(() => {
 
 .sheet-btn[disabled] {
   opacity: 0.45;
+}
+
+.bill-synced-tag {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.bill-note-preview {
+  display: block;
+  margin-bottom: 12rpx;
+  font-size: 22rpx;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-note-box {
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: #f8fafc;
+  border: 1rpx solid #e2e8f0;
+  margin-bottom: 18rpx;
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+.detail-note-label {
+  font-weight: 700;
+  color: #475569;
+}
+.detail-note-text {
+  color: #334155;
+}
+
+.detail-share-block {
+  border-bottom: 1rpx solid #f1f5f9;
+}
+.detail-share-block:last-child {
+  border-bottom: none;
+}
+.detail-share-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.detail-share-toggle {
+  font-size: 19rpx;
+  color: #d64580;
+  background: #fff0f6;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  font-weight: 600;
+}
+.detail-breakdown-box {
+  padding: 4rpx 0 14rpx 76rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.detail-breakdown-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 22rpx;
+}
+.detail-breakdown-label {
+  color: #64748b;
+}
+.detail-breakdown-amt {
+  font-weight: 700;
+  color: #334155;
+}
+.detail-breakdown-amt.negative {
+  color: #16a34a;
+}
+
+.detail-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+.detail-quick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+.detail-quick-pill.sync {
+  background: #fff1f5;
+  color: #d64580;
+}
+.detail-quick-pill.sync.synced {
+  background: #f0fdf4;
+  color: #15803d;
 }
 </style>

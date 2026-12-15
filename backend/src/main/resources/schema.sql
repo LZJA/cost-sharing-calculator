@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS bills (
     total_days INT COMMENT '月份总天数',
     owner_days INT COMMENT '居住天数',
     rule_name VARCHAR(50) COMMENT '使用的规则名',
+    note VARCHAR(300) COMMENT '账单备注',
     total_amount DECIMAL(10, 2) NOT NULL COMMENT '总费用',
     shares JSON NOT NULL COMMENT '每人金额，含当时的名字和头像',
     fees JSON COMMENT '自定义费用明细，含当时的名称、头像和金额；旧账为空时使用原三列',

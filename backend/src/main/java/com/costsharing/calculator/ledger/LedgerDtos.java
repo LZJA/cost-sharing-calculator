@@ -91,7 +91,7 @@ public final class LedgerDtos {
     public static class ApplySplitResultRequest {
         private Long bookId;
 
-        @NotNull(message = "缺少分账账单 ID")
+        /** 可选：不传表示仅写入记账本，不关联特定历史分账单。 */
         private Long billId;
 
         private Long calculatorId;

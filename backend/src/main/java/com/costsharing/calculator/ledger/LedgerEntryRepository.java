@@ -30,6 +30,9 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     List<LedgerEntry> findByBookIdAndLinkedBillId(Long bookId, Long linkedBillId);
 
+    @Query("SELECT DISTINCT e.linkedBillId, e.bookId FROM LedgerEntry e WHERE e.linkedBillId IN :billIds AND e.bookId IN :bookIds")
+    List<Object[]> findSyncedBookPairs(@Param("billIds") Collection<Long> billIds, @Param("bookIds") Collection<Long> bookIds);
+
     List<LedgerEntry> findByBookIdAndOriginEntryIdIn(Long bookId, Collection<Long> originEntryIds);
 
     List<LedgerEntry> findByBookIdAndAccountIdAndEntryDateIn(Long bookId, Long accountId, Collection<LocalDate> entryDates);

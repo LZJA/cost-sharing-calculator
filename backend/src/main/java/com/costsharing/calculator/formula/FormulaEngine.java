@@ -21,14 +21,33 @@ public final class FormulaEngine {
         Map<String, BigDecimal> fees = FeeCatalog.amounts(config, input);
         RuleConfig rule = findRule(config, ruleName);
         Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-        config.getMembers().forEach(member -> amounts.put(member.getKey(), new BigDecimal("0.00")));
+        Map<String, List<ShareDetail>> detailsByMember = new LinkedHashMap<>();
+        Map<String, String> memberNames = new LinkedHashMap<>();
+        config.getMembers().forEach(member -> {
+            amounts.put(member.getKey(), new BigDecimal("0.00"));
+            detailsByMember.put(member.getKey(), new ArrayList<>());
+            memberNames.put(member.getKey(), member.getName());
+        });
+        Map<String, String> feeNames = new LinkedHashMap<>();
+        FeeCatalog.definitions(config).forEach(fee -> feeNames.put(fee.getKey(), fee.getName().trim()));
         Map<String, BigDecimal> remainders = new LinkedHashMap<>();
         for (StepConfig step : rule.getSteps()) {
-            if ("share".equals(step.getType())) applyShare(step, config, input, fees, amounts, remainders);
-            else applyTransfer(step, amounts);
+            if ("share".equals(step.getType())) {
+                applyShare(step, config, input, fees, feeNames, amounts, detailsByMember, remainders);
+            } else {
+                applyTransfer(step, memberNames, amounts, detailsByMember);
+            }
         }
-        List<ShareResult> results = config.getMembers().stream().map(member -> new ShareResult(
-                member.getKey(), member.getName(), member.getEmoji(), amounts.get(member.getKey()))).toList();
+        List<ShareResult> results = config.getMembers().stream().map(member -> {
+            List<ShareDetail> memberDetails = detailsByMember.get(member.getKey());
+            return new ShareResult(
+                    member.getKey(),
+                    member.getName(),
+                    member.getEmoji(),
+                    amounts.get(member.getKey()),
+                    memberDetails.isEmpty() ? null : List.copyOf(memberDetails)
+            );
+        }).toList();
         BigDecimal total = fees.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal distributed = amounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         if (distributed.compareTo(total) != 0) throw new IllegalArgumentException("分摊金额合计与总费用不一致，请检查规则");
@@ -45,9 +64,12 @@ public final class FormulaEngine {
     }
 
     private static void applyShare(StepConfig step, CalculatorConfig config, BillInput input,
-                                   Map<String, BigDecimal> fees,
-                                   Map<String, BigDecimal> amounts, Map<String, BigDecimal> remainders) {
-        BigDecimal amount = StepSources.of(step).stream().map(source -> feeOf(source, fees, remainders))
+                                   Map<String, BigDecimal> fees, Map<String, String> feeNames,
+                                   Map<String, BigDecimal> amounts,
+                                   Map<String, List<ShareDetail>> detailsByMember,
+                                   Map<String, BigDecimal> remainders) {
+        List<String> stepSources = StepSources.of(step);
+        BigDecimal amount = stepSources.stream().map(source -> feeOf(source, fees, remainders))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         List<ShareConfig> shares = step.getShares();
         boolean usesDays = shares.stream().anyMatch(share -> CalculatorConfigValidator.usesStayDays(share.getBasis()));
@@ -81,26 +103,99 @@ public final class FormulaEngine {
         BigDecimal denominator = partial ? commonDenominator : sum;
         if (partial && sum.compareTo(denominator) > 0) throw new IllegalArgumentException("只取一部分时，份额合计不能超过 1");
         List<BigDecimal> parts = allocate(amount, weights, denominator, partial);
+        String sourceLabel = describeSources(stepSources, feeNames);
+        String sourceKey = String.join(",", stepSources);
+        boolean allEqualWeights = !usesDays && allSameNonZero(weights);
         for (int i = 0; i < shares.size(); i++) {
-            String member = shares.get(i).getMember();
-            amounts.put(member, amounts.get(member).add(parts.get(i)));
+            ShareConfig share = shares.get(i);
+            String member = share.getMember();
+            BigDecimal part = parts.get(i);
+            amounts.put(member, amounts.get(member).add(part));
+            if (part.signum() != 0) {
+                String note = describeShareNote(share, input, allEqualWeights, partial);
+                detailsByMember.get(member).add(new ShareDetail(sourceLabel, sourceKey, part, note));
+            }
         }
         if (partial) {
             remainders.put(StepSources.origin(step), amount.subtract(sum(parts)));
         }
     }
 
-    private static void applyTransfer(StepConfig step, Map<String, BigDecimal> amounts) {
+    private static void applyTransfer(StepConfig step, Map<String, String> memberNames,
+                                      Map<String, BigDecimal> amounts,
+                                      Map<String, List<ShareDetail>> detailsByMember) {
         BigDecimal ratio = step.getRatio() == null ? BigDecimal.ONE : step.getRatio();
         BigDecimal moved = amounts.get(step.getFrom()).multiply(ratio).setScale(2, RoundingMode.HALF_UP);
         List<BigDecimal> weights = step.getTo().stream()
                 .map(receiver -> receiver.getWeight() == null ? BigDecimal.ONE : receiver.getWeight()).toList();
         List<BigDecimal> parts = allocate(moved, weights, sum(weights), false);
         amounts.put(step.getFrom(), amounts.get(step.getFrom()).subtract(moved));
+        String fromName = memberNames.getOrDefault(step.getFrom(), step.getFrom());
+        String toNames = step.getTo().stream()
+                .map(receiver -> memberNames.getOrDefault(receiver.getMember(), receiver.getMember()))
+                .distinct()
+                .reduce((a, b) -> a + "、" + b)
+                .orElse("");
+        if (moved.signum() != 0) {
+            detailsByMember.get(step.getFrom()).add(new ShareDetail(
+                    "转出分担",
+                    "transfer:out:" + step.getFrom(),
+                    moved.negate(),
+                    toNames.isEmpty() ? "转出" : "转由" + toNames + "分担"
+            ));
+        }
         for (int i = 0; i < step.getTo().size(); i++) {
             String member = step.getTo().get(i).getMember();
-            amounts.put(member, amounts.get(member).add(parts.get(i)));
+            BigDecimal part = parts.get(i);
+            amounts.put(member, amounts.get(member).add(part));
+            if (part.signum() != 0) {
+                detailsByMember.get(member).add(new ShareDetail(
+                        "替" + fromName + "分担",
+                        "transfer:in:" + step.getFrom(),
+                        part,
+                        "分担转入"
+                ));
+            }
         }
+    }
+
+    private static String describeSources(List<String> sources, Map<String, String> feeNames) {
+        List<String> labels = new ArrayList<>();
+        for (String source : sources) {
+            if ("total".equals(source)) {
+                labels.add("全部费用");
+            } else if (source.startsWith("remainder:")) {
+                String origin = source.substring("remainder:".length());
+                if ("total".equals(origin) || origin.contains(",")) {
+                    labels.add("剩余费用");
+                } else {
+                    labels.add(feeNames.getOrDefault(origin, origin) + "剩余");
+                }
+            } else {
+                labels.add(feeNames.getOrDefault(source, source));
+            }
+        }
+        return String.join("、", labels);
+    }
+
+    private static String describeShareNote(ShareConfig share, BillInput input, boolean allEqualWeights, boolean partial) {
+        if (CalculatorConfigValidator.usesStayDays(share.getBasis())) {
+            return "按天数 " + input.getOwnerDays() + "/" + input.getTotalDays() + "天";
+        }
+        if (allEqualWeights && !partial) {
+            return "均摊";
+        }
+        return "按比例";
+    }
+
+    private static boolean allSameNonZero(List<BigDecimal> weights) {
+        BigDecimal first = null;
+        for (BigDecimal w : weights) {
+            if (w.signum() <= 0) return false;
+            if (first == null) first = w;
+            else if (first.compareTo(w) != 0) return false;
+        }
+        return first != null;
     }
 
     /** 先向下取整到分，再按小数余数从大到小补分；余数相同按配置顺序。 */

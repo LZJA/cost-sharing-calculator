@@ -383,6 +383,18 @@ public class LedgerBookService {
         return memberRepository.findByBookIdOrderByJoinedAtAscIdAsc(bookId);
     }
 
+    /** 查询账号可访问的所有账本 ID（只读，不触发写操作）。 */
+    public Set<Long> findAccessibleBookIds(Long accountId) {
+        if (accountId == null) return Collections.emptySet();
+        Set<Long> ids = new LinkedHashSet<>();
+        bookRepository.findFirstByOwnerIdAndPersonalTrueOrderByIdAsc(accountId)
+                .ifPresent(book -> ids.add(book.getId()));
+        for (LedgerBookMember member : memberRepository.findByAccountIdOrderByJoinedAtAscIdAsc(accountId)) {
+            if (member.getBookId() != null) ids.add(member.getBookId());
+        }
+        return ids;
+    }
+
     private List<LedgerDtos.BookSummary> toBookSummaries(List<LedgerBook> books, Long currentAccountId) {
         if (books.isEmpty()) return List.of();
         List<Long> bookIds = books.stream().map(LedgerBook::getId).toList();

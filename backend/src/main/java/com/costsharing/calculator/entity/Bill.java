@@ -35,6 +35,10 @@ public class Bill {
 
     @Transient private boolean canDelete;
 
+    @Transient private boolean canEdit;
+
+    @Transient private List<Long> syncedBookIds;
+
     @Column(nullable = false)
     private Integer year;
 
@@ -56,6 +60,9 @@ public class Bill {
 
     @Column(length = 50)
     private String ruleName;
+
+    @Column(length = 300)
+    private String note;
 
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;

@@ -48,6 +48,63 @@ export function getDayLabels(config) {
   };
 }
 
+/** 生成适合直接粘贴到微信群的对账文本。 */
+export function buildBillShareText(bill, options = {}) {
+  if (!bill) return "";
+  const calcName = String(options.calculatorName || bill.calculatorName || "分账账单").trim();
+  const period = bill.year && bill.month
+    ? `${bill.year}年${bill.month}月`
+    : (bill.month ? `${bill.month}月` : "本次");
+  const lines = [`【${calcName} · ${period}分账明细】`];
+  const meta = [];
+  if (bill.ruleName) meta.push(`方案：${bill.ruleName}`);
+  if (bill.totalDays) meta.push(`天数：${bill.ownerDays ?? 0}/${bill.totalDays}天`);
+  if (meta.length) lines.push(meta.join(" | "));
+
+  const fees = getBillFees(bill).filter((f) => Number(f?.amount || 0) > 0);
+  if (fees.length) {
+    lines.push("—— 费用明细 ——");
+    fees.forEach((f) => {
+      lines.push(`${f.emoji || "·"} ${f.name}：¥${Number(f.amount || 0).toFixed(2)}`);
+    });
+  }
+  lines.push(`合计：¥${Number(bill.totalAmount || 0).toFixed(2)}`);
+
+  const shares = Array.isArray(bill.shares) ? bill.shares : [];
+  if (shares.length) {
+    lines.push("—— 每人应付 ——");
+    shares.forEach((s) => {
+      const amt = Number(s?.amount || 0).toFixed(2);
+      const base = `${s.name}：¥${amt}`;
+      const details = Array.isArray(s?.details) ? s.details.filter((d) => Number(d?.amount || 0) !== 0) : [];
+      if (details.length > 1) {
+        const sub = details.map((d) => {
+          const val = Number(d.amount || 0);
+          return `${d.label}${val < 0 ? "-" : ""}¥${Math.abs(val).toFixed(2)}`;
+        }).join(" + ").replace(/\+ ([^¥]*)-¥/g, "- $1¥");
+        lines.push(`${base}（${sub}）`);
+      } else {
+        lines.push(base);
+      }
+    });
+  }
+
+  const transfers = Array.isArray(bill.transfers) ? bill.transfers : [];
+  if (transfers.length) {
+    lines.push("—— 转账指引 ——");
+    transfers.forEach((t) => {
+      const done = t.paid ? "（已结清）" : "";
+      lines.push(`${t.fromName} → ${t.toName}：¥${Number(t.amount || 0).toFixed(2)}${done}`);
+    });
+  }
+
+  const note = String(bill.note || "").trim();
+  if (note) {
+    lines.push(`备注：${note}`);
+  }
+  return lines.join("\n");
+}
+
 export function emptyCalculatorConfig() {
   const first = createMemberKey();
   const second = createMemberKey();

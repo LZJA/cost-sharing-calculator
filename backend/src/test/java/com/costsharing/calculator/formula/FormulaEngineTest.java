@@ -233,6 +233,34 @@ class FormulaEngineTest {
         got.values().forEach(value -> org.junit.jupiter.api.Assertions.assertTrue(value.signum() >= 0));
     }
 
+    @Test
+    void shareDetailsExplainBreakdownAndSumToMemberTotal() {
+        List<ShareResult> liziShares = FormulaEngine.calculate(DefaultConfigs.lizi(), "默认分账",
+                input("100", "100", "100", 30, 15));
+        for (ShareResult share : liziShares) {
+            org.junit.jupiter.api.Assertions.assertNotNull(share.getDetails());
+            BigDecimal detailSum = share.getDetails().stream()
+                    .map(ShareDetail::getAmount)
+                    .reduce(new BigDecimal("0.00"), BigDecimal::add);
+            assertEquals(share.getAmount(), detailSum);
+        }
+        ShareResult owner = liziShares.stream().filter(s -> "owner".equals(s.getKey())).findFirst().orElseThrow();
+        assertEquals("按天数 15/30天", owner.getDetails().get(0).getNote());
+
+        List<ShareResult> geziShares = FormulaEngine.calculate(DefaultConfigs.gezi(), "特殊分账",
+                input("40", "60", "20", null, null));
+        for (ShareResult share : geziShares) {
+            org.junit.jupiter.api.Assertions.assertNotNull(share.getDetails());
+            BigDecimal detailSum = share.getDetails().stream()
+                    .map(ShareDetail::getAmount)
+                    .reduce(new BigDecimal("0.00"), BigDecimal::add);
+            assertEquals(share.getAmount(), detailSum);
+        }
+        ShareResult chengzi = geziShares.stream().filter(s -> "chengzi".equals(s.getKey())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertTrue(chengzi.getDetails().stream()
+                .anyMatch(d -> d.getAmount().signum() < 0 && d.getLabel().contains("转出")));
+    }
+
     private static ShareConfig one() {
         return new ShareConfig("owner", BigDecimal.ONE);
     }

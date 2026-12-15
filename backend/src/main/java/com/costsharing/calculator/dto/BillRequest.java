@@ -49,4 +49,7 @@ public class BillRequest {
     private Integer days;
 
     private String ruleName;
+
+    @Size(max = 300, message = "账单备注不能超过300个字")
+    private String note;
 }

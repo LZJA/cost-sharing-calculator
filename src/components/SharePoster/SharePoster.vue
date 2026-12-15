@@ -9,7 +9,8 @@
         :style="{ width: canvasWidth + 'px', height: canvasHeight + 'px' }"
       ></canvas>
       <view class="btn-group">
-        <button class="btn save-btn" @click="saveImage">保存到相册</button>
+        <button class="btn copy-btn" @click="copyText">复制文字</button>
+        <button class="btn save-btn" @click="saveImage">保存相册</button>
         <button class="btn share-btn" @click="shareToWeChat">分享好友</button>
       </view>
     </view>
@@ -18,7 +19,7 @@
 
 <script setup>
 import { computed, ref, nextTick, getCurrentInstance } from "vue";
-import { getBillFees } from "@/utils/formula.js";
+import { getBillFees, buildBillShareText } from "@/utils/formula.js";
 
 const props = defineProps({
   data: {
@@ -30,11 +31,22 @@ const props = defineProps({
 const emit = defineEmits(["close"]);
 
 const visible = ref(false);
-const canvasWidth = ref(300);
-const canvasHeight = computed(() => Math.max(500,
-  290 + (getBillFees(props.data).length + (props.data.shares || []).length) * 30));
-const tempFilePath = ref("");
+const canvasWidth = ref(320);
 
+const activeFees = computed(() => getBillFees(props.data));
+const activeShares = computed(() => (Array.isArray(props.data?.shares) ? props.data.shares : []));
+const activeTransfers = computed(() => (Array.isArray(props.data?.transfers) ? props.data.transfers : []));
+
+const canvasHeight = computed(() => {
+  const feeCount = Math.max(1, activeFees.value.length);
+  const shareCount = Math.max(1, activeShares.value.length);
+  const transferExtra = activeTransfers.value.length ? (44 + activeTransfers.value.length * 26) : 0;
+  const noteExtra = props.data?.note ? 36 : 0;
+  const metaExtra = (props.data?.ruleName || props.data?.totalDays) ? 24 : 0;
+  return Math.max(520, 310 + metaExtra + feeCount * 28 + shareCount * 32 + transferExtra + noteExtra);
+});
+
+const tempFilePath = ref("");
 const instance = getCurrentInstance();
 
 const show = async () => {
@@ -49,104 +61,201 @@ const close = () => {
   emit("close");
 };
 
+const copyText = () => {
+  const text = buildBillShareText(props.data, { calculatorName: props.data?.calculatorName });
+  if (!text) return;
+  uni.setClipboardData({
+    data: text,
+    success: () => {
+      uni.showToast({ title: "对账文案已复制", icon: "success" });
+    },
+  });
+};
+
+const clipText = (text, maxChars = 18) => {
+  const s = String(text || "").trim();
+  return s.length > maxChars ? `${s.slice(0, maxChars - 1)}…` : s;
+};
+
 const drawPoster = () => {
   const ctx = uni.createCanvasContext("shareCanvas", instance);
   const w = canvasWidth.value;
   const h = canvasHeight.value;
-  const { month, shares, totalAmount } = props.data;
+  const { year, month, calculatorName, ruleName, totalDays, ownerDays, totalAmount, note } = props.data;
+  const fees = activeFees.value;
+  const shares = activeShares.value;
+  const transfers = activeTransfers.value;
+  const totalNum = Number(totalAmount || 0);
 
-  // Background
+  // 柔和渐变背景
   const gradient = ctx.createLinearGradient(0, 0, w, h);
   gradient.addColorStop(0, "#a8edea");
-  gradient.addColorStop(0.5, "#fed6e3");
+  gradient.addColorStop(0.55, "#fed6e3");
   gradient.addColorStop(1, "#ffecd2");
   ctx.setFillStyle(gradient);
   ctx.fillRect(0, 0, w, h);
 
-  // White Card
-  ctx.setFillStyle("rgba(255, 255, 255, 0.9)");
-  ctx.setShadow(0, 10, 20, "rgba(0, 0, 0, 0.1)");
-  const padding = 20;
-  const cardY = 60;
-  const cardH = h - cardY - 50;
-  roundRect(ctx, padding, cardY, w - padding * 2, cardH, 15);
-  ctx.fill();
-  ctx.setShadow(0, 0, 0, "transparent"); // Reset shadow
-
-  // Title
-  ctx.setFontSize(24);
-  ctx.setFillStyle("#5a7c9a");
+  // 顶部标题
+  ctx.setFontSize(19);
+  ctx.setFillStyle("#2f4f6f");
   ctx.setTextAlign("center");
-  ctx.fillText("费用分摊结果", w / 2, 40);
+  ctx.fillText(clipText(calculatorName || "费用分摊结果", 14), w / 2, 34);
 
-  // Content
-  let y = cardY + 40;
-  const leftX = padding + 20;
-  const rightX = w - padding - 20;
-  const lineHeight = 30;
+  // 主白卡
+  const pad = 16;
+  const cardY = 50;
+  const cardW = w - pad * 2;
+  const cardH = h - cardY - 34;
+  ctx.setFillStyle("rgba(255, 255, 255, 0.96)");
+  ctx.setShadow(0, 8, 18, "rgba(47, 79, 111, 0.12)");
+  roundRect(ctx, pad, cardY, cardW, cardH, 16);
+  ctx.fill();
+  ctx.setShadow(0, 0, 0, "transparent");
+
+  const leftX = pad + 18;
+  const rightX = w - pad - 18;
+  let y = cardY + 30;
+
+  // 账期 + 总金额顶栏
+  const periodLabel = year && month ? `${year}年${month}月账单` : (month ? `${month}月账单` : "本次分账账单");
+  ctx.setFontSize(16);
+  ctx.setFillStyle("#1e3a5f");
+  ctx.setTextAlign("left");
+  ctx.fillText(periodLabel, leftX, y);
 
   ctx.setFontSize(18);
-  ctx.setFillStyle("#3e627f");
-  ctx.setTextAlign("left");
+  ctx.setFillStyle("#ff5d8f");
+  ctx.setTextAlign("right");
+  ctx.fillText(`¥${totalNum.toFixed(2)}`, rightX, y);
+  y += 22;
 
-  ctx.fillText(month ? `${month}月账单` : "本次账单", leftX, y);
-
-  y += lineHeight + 10;
-
-  // Bills
-  const drawRow = (label, value, color = "#6b7c93", isBold = false) => {
-    ctx.setFontSize(14);
-    ctx.setFillStyle("#6b7c93");
+  // 方案与天数元信息
+  const metaParts = [];
+  if (ruleName) metaParts.push(ruleName);
+  if (totalDays) metaParts.push(`参与 ${ownerDays ?? 0}/${totalDays} 天`);
+  if (metaParts.length) {
+    ctx.setFontSize(11);
+    ctx.setFillStyle("#64748b");
     ctx.setTextAlign("left");
-    ctx.fillText(label, leftX, y);
+    ctx.fillText(clipText(metaParts.join(" · "), 30), leftX, y);
+    y += 20;
+  }
 
-    ctx.setFontSize(isBold ? 16 : 14);
-    ctx.setFillStyle(color);
+  // 分隔线
+  ctx.setStrokeStyle("#e8eef4");
+  ctx.setLineWidth(1);
+  ctx.beginPath();
+  ctx.moveTo(leftX, y - 6);
+  ctx.lineTo(rightX, y - 6);
+  ctx.stroke();
+  y += 14;
+
+  // 账单明细区
+  ctx.setFontSize(12);
+  ctx.setFillStyle("#94a3b8");
+  ctx.setTextAlign("left");
+  ctx.fillText("账单明细", leftX, y);
+  y += 22;
+
+  fees.forEach((fee) => {
+    ctx.setFontSize(13);
+    ctx.setFillStyle("#475569");
+    ctx.setTextAlign("left");
+    ctx.fillText(clipText(`${fee.emoji || "💰"} ${fee.name}`, 16), leftX, y);
+
+    ctx.setFontSize(13);
+    ctx.setFillStyle("#1e293b");
     ctx.setTextAlign("right");
-    ctx.fillText(value, rightX, y);
-    y += lineHeight;
-  };
-
-  getBillFees(props.data).forEach((fee) => {
-    drawRow(`${fee.emoji || '💰'} ${fee.name}`, `${Number(fee.amount).toFixed(2)} 元`);
+    ctx.fillText(`¥${Number(fee.amount || 0).toFixed(2)}`, rightX, y);
+    y += 26;
   });
 
-  // Divider
-  y -= 10;
-  ctx.setStrokeStyle("#e0e0e0");
-  ctx.setLineDash([5, 5]);
+  // 虚线分隔
+  ctx.setStrokeStyle("#e2e8f0");
+  ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(leftX, y);
-  ctx.lineTo(rightX, y);
+  ctx.moveTo(leftX, y - 8);
+  ctx.lineTo(rightX, y - 8);
   ctx.stroke();
   ctx.setLineDash([]);
-  y += 30;
+  y += 14;
 
-  // Result
-  drawRow("💵 总费用", `${totalAmount} 元`, "#ff6b9d", true);
-
-  y += 10;
-  const rows = shares || [];
-  const boxStartY = y - 30;
-  const boxHeight = lineHeight * (rows.length + 1) + 20;
-  ctx.setFillStyle("#fff5f5");
-  roundRect(ctx, leftX - 10, boxStartY, rightX - leftX + 20, boxHeight, 8);
+  // 分摊结果卡片块
+  const boxTop = y - 14;
+  const boxH = 26 + shares.length * 30 + 8;
+  ctx.setFillStyle("#fff5f8");
+  roundRect(ctx, leftX - 8, boxTop, rightX - leftX + 16, boxH, 10);
   ctx.fill();
 
-  ctx.setFontSize(14);
-  ctx.setFillStyle("#3e627f");
+  ctx.setFontSize(12);
+  ctx.setFillStyle("#d64580");
   ctx.setTextAlign("left");
-  ctx.fillText("💫 分摊结果：", leftX, y);
-  y += lineHeight;
+  ctx.fillText("成员分摊结果", leftX, y + 4);
+  y += 28;
 
-  rows.forEach((share) => {
-    drawRow(`${share.emoji || ""} ${share.name}`.trim(), `${share.amount} 元`, "#5a7c9a", true);
+  shares.forEach((share) => {
+    const amt = Number(share.amount || 0);
+    const pct = totalNum > 0 ? ((amt / totalNum) * 100).toFixed(1) : "0.0";
+    ctx.setFontSize(14);
+    ctx.setFillStyle("#1e3a5f");
+    ctx.setTextAlign("left");
+    ctx.fillText(clipText(`${share.emoji || ""} ${share.name}`.trim(), 12), leftX, y);
+
+    ctx.setFontSize(11);
+    ctx.setFillStyle("#94a3b8");
+    ctx.setTextAlign("right");
+    ctx.fillText(`${pct}%`, rightX - 74, y);
+
+    ctx.setFontSize(15);
+    ctx.setFillStyle("#ff5d8f");
+    ctx.setTextAlign("right");
+    ctx.fillText(`¥${amt.toFixed(2)}`, rightX, y);
+    y += 30;
   });
 
-  // Footer
-  ctx.setFontSize(12);
-  ctx.setFillStyle("#999");
+  // 转账指引（如有）
+  if (transfers.length) {
+    y += 12;
+    const tBoxTop = y - 14;
+    const tBoxH = 24 + transfers.length * 24 + 8;
+    ctx.setFillStyle("#f0fdf9");
+    roundRect(ctx, leftX - 8, tBoxTop, rightX - leftX + 16, tBoxH, 10);
+    ctx.fill();
+
+    ctx.setFontSize(12);
+    ctx.setFillStyle("#0f766e");
+    ctx.setTextAlign("left");
+    ctx.fillText("转账指引", leftX, y + 2);
+    y += 24;
+
+    transfers.forEach((t) => {
+      ctx.setFontSize(12);
+      ctx.setFillStyle("#334155");
+      ctx.setTextAlign("left");
+      ctx.fillText(clipText(`${t.fromName} → ${t.toName}`, 16), leftX, y);
+
+      ctx.setFontSize(13);
+      ctx.setFillStyle(t.paid ? "#16a34a" : "#0f766e");
+      ctx.setTextAlign("right");
+      ctx.fillText(`¥${Number(t.amount || 0).toFixed(2)}${t.paid ? " 已收" : ""}`, rightX, y);
+      y += 24;
+    });
+  }
+
+  // 备注（如有）
+  if (note) {
+    y += 10;
+    ctx.setFontSize(11);
+    ctx.setFillStyle("#64748b");
+    ctx.setTextAlign("left");
+    ctx.fillText(clipText(`备注：${note}`, 28), leftX, y);
+  }
+
+  // 底部水印
+  ctx.setFontSize(11);
+  ctx.setFillStyle("rgba(47, 79, 111, 0.55)");
   ctx.setTextAlign("center");
+  ctx.fillText("分账计算器 · 清晰对账", w / 2, h - 12);
 
   ctx.draw(false, () => {
     uni.canvasToTempFilePath(
@@ -178,42 +287,27 @@ const roundRect = (ctx, x, y, w, h, r) => {
 
 const saveImage = () => {
   if (!tempFilePath.value) {
-    uni.showToast({
-      title: "图片生成中...",
-      icon: "none",
-    });
+    uni.showToast({ title: "图片生成中...", icon: "none" });
     return;
   }
   uni.saveImageToPhotosAlbum({
     filePath: tempFilePath.value,
     success: () => {
-      uni.showToast({
-        title: "已保存到相册",
-        icon: "success",
-      });
+      uni.showToast({ title: "已保存到相册", icon: "success" });
       close();
     },
     fail: (err) => {
       console.error("保存失败", err);
-      uni.showToast({
-        title: "保存失败，请检查权限",
-        icon: "none",
-      });
+      uni.showToast({ title: "保存失败，请检查权限", icon: "none" });
     },
   });
 };
 
 const shareToWeChat = () => {
   if (!tempFilePath.value) {
-    uni.showToast({
-      title: "图片生成中...",
-      icon: "none",
-    });
+    uni.showToast({ title: "图片生成中...", icon: "none" });
     return;
   }
-  // 使用 wx.showShareImageMenu 直接分享图片
-  // 这个 API 会唤起分享菜单，用户可以选择发送给朋友
-  // 发送出去的是图片预览形式，而不是文件
   wx.showShareImageMenu({
     path: tempFilePath.value,
     needShowEntrance: false,
@@ -222,8 +316,7 @@ const shareToWeChat = () => {
     },
     fail: (err) => {
       console.error("分享失败", err);
-      // 如果 API 不支持或失败，降级提示
-      if (err.errMsg.indexOf("cancel") === -1) {
+      if (err.errMsg && err.errMsg.indexOf("cancel") === -1) {
         uni.showModal({
           title: "提示",
           content: "分享失败，请尝试保存到相册后手动分享",
@@ -234,9 +327,7 @@ const shareToWeChat = () => {
   });
 };
 
-defineExpose({
-  show,
-});
+defineExpose({ show });
 </script>
 
 <style lang="scss" scoped>
@@ -267,38 +358,49 @@ defineExpose({
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-height: 90vh;
+  max-height: 92vh;
   overflow-y: auto;
 }
 
 .btn-group {
   flex-shrink: 0;
-  margin-top: 30rpx;
+  margin-top: 26rpx;
   display: flex;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .canvas {
   flex-shrink: 0;
+  border-radius: 16rpx;
+  overflow: hidden;
 }
 
 .btn {
-  font-size: 28rpx;
-  padding: 10rpx 40rpx;
-  border-radius: 40rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  padding: 0 28rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 38rpx;
   border: none;
+  margin: 0;
   &::after {
     border: none;
   }
 }
 
+.copy-btn {
+  background: rgba(255, 255, 255, 0.94);
+  color: #3e627f;
+}
+
 .save-btn {
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
   color: #fff;
 }
 
 .share-btn {
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+  background: linear-gradient(135deg, #38b2ac 0%, #56ccf2 100%);
   color: #fff;
 }
 </style>

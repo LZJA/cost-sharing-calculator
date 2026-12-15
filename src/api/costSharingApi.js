@@ -216,6 +216,7 @@ export default {
   bill: {
     preview: (data) => request('/bills/preview', 'POST', data),
     save: (data) => request('/bills', 'POST', data),
+    update: (id, data) => request(`/bills/${id}`, 'PUT', data),
     getById: (id) => request(`/bills/${id}`),
     getPage: (params = {}) => request('/bills', 'GET', params),
     delete: (id) => request(`/bills/${id}`, 'DELETE')
