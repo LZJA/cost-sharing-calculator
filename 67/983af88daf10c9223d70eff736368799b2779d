@@ -1,0 +1,85 @@
+src/pages/calculator/index.vue
+  s_a15ebd6d666593::t_4629e158e017eb 427
+  s_a15ebd6d666593::t_d06bd4099271f4 437
+  s_a15ebd6d666593::t_08b95fd51ede0f 632-633,637-687,697,707,712-715,719,721
+  s_a15ebd6d666593::t_bf2262ed262ec2 918-924
+  s_a15ebd6d666593::t_77fe7b2b0c2c40 133-136
+  s_a15ebd6d666593::t_9d929be9eec006 325-358
+  s_a15ebd6d666593::t_02d553a533ca86 1774-1948
+  s_a15ebd6d666593::t_b32dceaf21d00f 187-231
+  s_a15ebd6d666593::t_6d43f5a2152703 513-515
+  s_a15ebd6d666593::t_37269e8ff30e9c 462,464-499
+  s_a15ebd6d666593::t_72a1aa56b1312e 867,877
+backend/src/main/java/com/costsharing/calculator/service/CalculatorService.java
+  s_a15ebd6d666593::t_6f073bba833d04 76-118
+  s_a15ebd6d666593::t_5ef3212a26887e 43-44
+backend/src/main/java/com/costsharing/calculator/dto/BillRequest.java
+  s_a15ebd6d666593::t_504d3e946ac1a5 55-57
+backend/src/main/java/com/costsharing/calculator/service/BillService.java
+  s_a15ebd6d666593::t_b27a01d3a3b6d1 118-125,128,134-172,193-195,199,209-211
+  s_a15ebd6d666593::t_4376e648ccb4b5 9-10,14
+src/subpackages/manage/billList/index.vue
+  s_a15ebd6d666593::t_a5f3c080e19b6e 606
+  s_a15ebd6d666593::t_7061e585cef359 433-441
+  s_a15ebd6d666593::t_bc6aa081e9f6dd 98-102
+  s_a15ebd6d666593::t_0223f2ccbae169 750
+  s_a15ebd6d666593::t_d1cd1c9a8c8f84 1729-1807
+  s_a15ebd6d666593::t_7f6d43cf07a07b 43-49
+  s_a15ebd6d666593::t_d3c4f614762d8b 321-349
+  s_a15ebd6d666593::t_50eba0581eba17 865-897
+src/api/costSharingApi.js
+  s_a15ebd6d666593::t_b3dd55905acd97 206-208
+  s_a15ebd6d666593::t_4a12892a1c5519 225
+backend/src/main/java/com/costsharing/calculator/formula/TransferCalculator.java
+  s_a15ebd6d666593::t_865abb1c93fe9f 1-129
+backend/src/main/java/com/costsharing/calculator/controller/BillController.java
+  s_a15ebd6d666593::t_b7c3881c538908 81,86-100
+backend/src/main/java/com/costsharing/calculator/controller/CalculatorController.java
+  s_a15ebd6d666593::t_a14be85908cf4c 55-85
+backend/src/main/java/com/costsharing/calculator/repository/BillRepository.java
+  s_a15ebd6d666593::t_4cdd29ab08ab68 19,33
+backend/src/main/java/com/costsharing/calculator/entity/Bill.java
+  s_a15ebd6d666593::t_b1ac6a8da7ebdc 80-92
+  s_a15ebd6d666593::t_3a143c65808413 3,16
+src/utils/formula.js
+  s_a15ebd6d666593::t_0df1f65a03c72e 108-164
+backend/src/main/java/com/costsharing/calculator/formula/BillTransfer.java
+  s_a15ebd6d666593::t_04c753a18fa77a 1-23
+backend/src/main/java/com/costsharing/calculator/repository/CalculatorRepository.java
+  s_a15ebd6d666593::t_c91846f48354ea 14
+tests/calculator-regressions.test.mjs
+  s_a15ebd6d666593::t_cb52ad857172db 694-759
+backend/src/main/resources/schema.sql
+  s_a15ebd6d666593::t_d80bf991985c49 126-128
+  s_a15ebd6d666593::t_a4f217c896ee31 96-97
+src/pages/home/home.vue
+  s_a15ebd6d666593::t_1829189497476e 60,71,74,97,120-121,129-154,157-167,173
+  s_a15ebd6d666593::t_32bce4f2b94eed 990-1083
+  s_a15ebd6d666593::t_d172c0c6d124ca 183
+  s_a15ebd6d666593::t_e4526e62170fad 202-204,207-254
+  s_a15ebd6d666593::t_29a2c5674b7061 10
+  s_a15ebd6d666593::t_f16f3795ec0f42 255
+backend/src/main/java/com/costsharing/calculator/entity/Calculator.java
+  s_a15ebd6d666593::t_804996c4a9a2c7 43-46
+backend/src/test/java/com/costsharing/calculator/service/BillServiceTest.java
+  s_a15ebd6d666593::t_fe4c022db56067 105-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "67983af88daf10c9223d70eff736368799b2779d",
+  "prompts": {},
+  "sessions": {
+    "s_a15ebd6d666593": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bc0efdb5-a3de-4fc7-acf4-a15fe2fa9dac",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
