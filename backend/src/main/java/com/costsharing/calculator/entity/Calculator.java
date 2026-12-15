@@ -40,6 +40,10 @@ public class Calculator {
     @Column(nullable = false)
     private Boolean enableBackground = true;
 
+    private Boolean archived = false;
+
+    private Boolean pinned = false;
+
     private Long ownerId;
 
     @Transient private String currentRole;

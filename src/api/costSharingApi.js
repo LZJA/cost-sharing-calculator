@@ -203,6 +203,9 @@ export default {
     getById: (id) => request(`/calculators/${id}`),
     create: (data) => request('/calculators', 'POST', data),
     update: (id, data) => request(`/calculators/${id}`, 'PUT', data),
+    archive: (id, archived) => request(`/calculators/${id}/archive`, 'POST', { archived }),
+    pin: (id, pinned) => request(`/calculators/${id}/pin`, 'POST', { pinned }),
+    duplicate: (id) => request(`/calculators/${id}/duplicate`, 'POST'),
     delete: (id) => request(`/calculators/${id}`, 'DELETE')
   },
   companion: {
@@ -219,6 +222,7 @@ export default {
     update: (id, data) => request(`/bills/${id}`, 'PUT', data),
     getById: (id) => request(`/bills/${id}`),
     getPage: (params = {}) => request('/bills', 'GET', params),
+    updateTransferStatus: (id, data) => request(`/bills/${id}/transfers/status`, 'POST', data),
     delete: (id) => request(`/bills/${id}`, 'DELETE')
   },
   ledger: {

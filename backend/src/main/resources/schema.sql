@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS calculators (
     avatar VARCHAR(10) COMMENT '头像（emoji）',
     background LONGTEXT COMMENT '背景图片',
     enable_background BOOLEAN NOT NULL DEFAULT TRUE COMMENT '是否启用背景图',
+    archived BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已归档隐藏',
+    pinned BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否置顶显示',
     legacy_key VARCHAR(10) UNIQUE COMMENT '旧数据来源：lizi 或 gezi，新建的为空',
     config JSON NOT NULL COMMENT '人员、输入项和分账规则',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -121,6 +123,9 @@ CREATE TABLE IF NOT EXISTS bills (
     total_amount DECIMAL(10, 2) NOT NULL COMMENT '总费用',
     shares JSON NOT NULL COMMENT '每人金额，含当时的名字和头像',
     fees JSON COMMENT '自定义费用明细，含当时的名称、头像和金额；旧账为空时使用原三列',
+    payers JSON COMMENT '可选：垫付人映射（* 或 feeKey -> memberKey）',
+    transfers JSON COMMENT '可选：净转账清单与逐条已收状态',
+    unsettled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否存在未结清转账',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     INDEX idx_bill_calculator_month (calculator_id, year, month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通用账单';

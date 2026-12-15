@@ -102,4 +102,54 @@ class BillServiceTest {
         calculator.setCurrentRole("MEMBER");
         assertThrows(AccessException.class, () -> service.updateBill(10L, req));
     }
+
+    @Test
+    void optionalPayersComputeMinimalTransfersAndToggleSettlementStatus() {
+        var repository = mock(BillRepository.class);
+        var calculators = mock(CalculatorService.class);
+        var service = new BillService(repository, calculators);
+        var calculator = new Calculator();
+        calculator.setId(1L);
+        calculator.setCurrentRole("OWNER");
+        calculator.setConfig(DefaultConfigs.lizi());
+
+        when(calculators.getById(1L)).thenReturn(calculator);
+        when(repository.save(any())).thenAnswer(invocation -> {
+            Bill b = invocation.getArgument(0);
+            if (b.getId() == null) b.setId(20L);
+            return b;
+        });
+
+        // 1. 不指定垫付人：transfers 为空，unsettled 为 false（零打扰）
+        var reqNoPayer = new BillRequest();
+        reqNoPayer.setCalculatorId(1L);
+        reqNoPayer.setYear(2026);
+        reqNoPayer.setMonth(12);
+        reqNoPayer.setFees(Map.of("water", new BigDecimal("100"), "electric", new BigDecimal("100"), "gas", new BigDecimal("100")));
+        reqNoPayer.setTotalDays(30);
+        reqNoPayer.setDays(15);
+        Bill noPayerBill = service.calculateAndSave(reqNoPayer);
+        assertNull(noPayerBill.getTransfers());
+        assertEquals(Boolean.FALSE, noPayerBill.getUnsettled());
+
+        // 2. 指定房主垫付整单：房主应付 50，垫付 300 -> 其余两人各转 125 给房主
+        reqNoPayer.setPayers(Map.of("*", "owner"));
+        Bill tracked = service.calculateAndSave(reqNoPayer);
+        assertNotNull(tracked.getTransfers());
+        assertEquals(2, tracked.getTransfers().size());
+        assertEquals(Boolean.TRUE, tracked.getUnsettled());
+        assertTrue(tracked.getTransfers().stream().allMatch(t ->
+                "owner".equals(t.getToKey()) && new BigDecimal("125.00").compareTo(t.getAmount()) == 0 && !t.isPaid()));
+
+        // 3. 逐条勾选已收与一键全员已收
+        when(repository.findById(20L)).thenReturn(java.util.Optional.of(tracked));
+        String firstId = tracked.getTransfers().get(0).getId();
+        Bill afterFirst = service.updateTransferStatus(20L, firstId, true, null);
+        assertEquals(Boolean.TRUE, afterFirst.getUnsettled());
+        assertEquals(1, afterFirst.getTransfers().stream().filter(BillTransfer::isPaid).count());
+
+        Bill afterAll = service.updateTransferStatus(20L, null, null, true);
+        assertEquals(Boolean.FALSE, afterAll.getUnsettled());
+        assertTrue(afterAll.getTransfers().stream().allMatch(BillTransfer::isPaid));
+    }
 }

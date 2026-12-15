@@ -52,4 +52,7 @@ public class BillRequest {
 
     @Size(max = 300, message = "账单备注不能超过300个字")
     private String note;
+
+    /** 可选：垫付人映射（"*" 或 feeKey -> memberKey）。为空表示不跟踪收款。 */
+    private Map<String, String> payers;
 }

@@ -52,6 +52,37 @@ public class CalculatorController {
         }
     }
 
+    @PostMapping("/{id}/archive")
+    public ApiResponse<Calculator> setArchived(@PathVariable Long id,
+                                               @RequestBody(required = false) java.util.Map<String, Object> body) {
+        try {
+            boolean archived = body != null && Boolean.TRUE.equals(body.get("archived"));
+            return ApiResponse.success(calculatorService.setArchived(id, archived));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/{id}/pin")
+    public ApiResponse<Calculator> setPinned(@PathVariable Long id,
+                                             @RequestBody(required = false) java.util.Map<String, Object> body) {
+        try {
+            boolean pinned = body != null && Boolean.TRUE.equals(body.get("pinned"));
+            return ApiResponse.success(calculatorService.setPinned(id, pinned));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/{id}/duplicate")
+    public ApiResponse<Calculator> duplicate(@PathVariable Long id) {
+        try {
+            return ApiResponse.success(calculatorService.duplicate(id));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         try {

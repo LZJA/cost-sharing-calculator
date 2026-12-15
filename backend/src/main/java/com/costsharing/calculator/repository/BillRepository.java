@@ -16,6 +16,7 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
     @Query("SELECT b FROM Bill b WHERE b.calculatorId = :calculatorId AND " +
            "(:year IS NULL OR b.year = :year) AND " +
            "(:month IS NULL OR b.month = :month) AND " +
+           "(:unsettledOnly = false OR b.unsettled = true) AND " +
            "((:startYear IS NULL AND :startMonth IS NULL) OR " +
            " (b.year > :startYear OR (b.year = :startYear AND b.month >= :startMonth))) AND " +
            "((:endYear IS NULL AND :endMonth IS NULL) OR " +
@@ -29,6 +30,7 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
             @Param("startMonth") Integer startMonth,
             @Param("endYear") Integer endYear,
             @Param("endMonth") Integer endMonth,
+            @Param("unsettledOnly") boolean unsettledOnly,
             Pageable pageable
     );
 }

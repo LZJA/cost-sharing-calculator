@@ -78,11 +78,26 @@ public class BillController {
             @RequestParam(required = false) Integer startMonth,
             @RequestParam(required = false) Integer endYear,
             @RequestParam(required = false) Integer endMonth,
+            @RequestParam(defaultValue = "false") boolean unsettledOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         try {
             return ApiResponse.success(billService.getBillsPage(
-                    calculatorId, year, month, startYear, startMonth, endYear, endMonth, page, size));
+                    calculatorId, year, month, startYear, startMonth, endYear, endMonth, unsettledOnly, page, size));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/{id}/transfers/status")
+    public ApiResponse<Bill> updateTransferStatus(
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, Object> body) {
+        try {
+            String transferId = body != null && body.get("transferId") != null ? String.valueOf(body.get("transferId")) : null;
+            Boolean paid = body != null && body.get("paid") instanceof Boolean b ? b : null;
+            Boolean markAllPaid = body != null && body.get("markAllPaid") instanceof Boolean b ? b : null;
+            return ApiResponse.success(billService.updateTransferStatus(id, transferId, paid, markAllPaid));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

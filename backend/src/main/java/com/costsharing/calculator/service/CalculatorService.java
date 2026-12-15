@@ -40,6 +40,8 @@ public class CalculatorService {
 
     private Calculator withRole(Calculator calculator) {
         calculator.setCurrentRole(Objects.equals(calculator.getOwnerId(), CurrentAccount.id()) ? "OWNER" : "MEMBER");
+        if (calculator.getArchived() == null) calculator.setArchived(false);
+        if (calculator.getPinned() == null) calculator.setPinned(false);
         return calculator;
     }
 
@@ -68,6 +70,49 @@ public class CalculatorService {
         apply(calculator, request);
         log.info("更新计算器: id={}, name={}", id, calculator.getName());
         return calculatorRepository.save(calculator);
+    }
+
+    @Transactional
+    public Calculator setArchived(Long id, boolean archived) {
+        Calculator calculator = requireOwner(id);
+        calculator.setArchived(archived);
+        if (archived) {
+            calculator.setPinned(false);
+        }
+        log.info("切换计算器归档状态: id={}, archived={}", id, archived);
+        return withRole(calculatorRepository.save(calculator));
+    }
+
+    @Transactional
+    public Calculator setPinned(Long id, boolean pinned) {
+        Calculator calculator = requireOwner(id);
+        if (pinned && Boolean.TRUE.equals(calculator.getArchived())) {
+            throw new IllegalArgumentException("已归档的计算器请先恢复后再置顶");
+        }
+        calculator.setPinned(pinned);
+        log.info("切换计算器置顶状态: id={}, pinned={}", id, pinned);
+        return withRole(calculatorRepository.save(calculator));
+    }
+
+    @Transactional
+    public Calculator duplicate(Long id) {
+        Calculator source = getById(id);
+        Calculator copy = new Calculator();
+        copy.setOwnerId(CurrentAccount.id());
+        copy.setCurrentRole("OWNER");
+        String baseName = source.getName() == null ? "分账计算器" : source.getName().trim();
+        String copyName = baseName + "（副本）";
+        if (copyName.length() > 100) copyName = copyName.substring(0, 100);
+        copy.setName(copyName);
+        copy.setDescription(source.getDescription());
+        copy.setAvatar(source.getAvatar());
+        copy.setBackground(null);
+        copy.setEnableBackground(false);
+        copy.setArchived(false);
+        copy.setPinned(false);
+        copy.setConfig(source.getConfig());
+        log.info("复制计算器: sourceId={}, newName={}", id, copyName);
+        return withRole(calculatorRepository.save(copy));
     }
 
     @Transactional

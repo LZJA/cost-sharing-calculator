@@ -130,7 +130,10 @@
 
       <!-- 费用项输入区 -->
       <view class="section-head">
-        <text class="section-label">费用明细</text>
+        <view class="section-label-group">
+          <text class="section-label">费用明细</text>
+          <text class="section-action-chip" @tap="copyLastMonthFees">沿用上月</text>
+        </view>
         <text class="section-total">已填合计 ¥{{ enteredFeeTotal.toFixed(2) }}</text>
       </view>
       <view class="fee-list">
@@ -177,6 +180,51 @@
             @tap="ruleIndex = idx"
           >
             {{ name }}
+          </view>
+        </view>
+      </view>
+
+      <!-- 按需垫付人选择（默认不指定、不跟踪收款，零打扰） -->
+      <view v-if="memberDefinitions.length >= 2" class="payer-section">
+        <view class="section-head">
+          <text class="section-label">垫付人（选填 · 默认不跟踪收款）</text>
+          <text
+            v-if="feeDefinitions.length > 1"
+            class="section-action-link"
+            @tap="togglePayerMode"
+          >{{ payerMode === 'perFee' ? '改回整单垫付' : '按项分别指定' }}</text>
+        </view>
+        <view v-if="payerMode === 'single'" class="payer-chips">
+          <view
+            class="payer-chip"
+            :class="{ active: !singlePayerKey }"
+            @tap="setSinglePayer('')"
+          >不指定</view>
+          <view
+            v-for="m in memberDefinitions"
+            :key="m.key"
+            class="payer-chip"
+            :class="{ active: singlePayerKey === m.key }"
+            @tap="setSinglePayer(m.key)"
+          >{{ m.emoji ? `${m.emoji} ${m.name}` : m.name }}</view>
+        </view>
+        <view v-else class="per-fee-payers">
+          <view v-for="fee in feeDefinitions" :key="fee.key" class="per-fee-payer-row">
+            <text class="per-fee-payer-name">{{ fee.emoji || '💰' }} {{ fee.name }}</text>
+            <view class="per-fee-payer-chips">
+              <text
+                class="mini-payer-chip"
+                :class="{ active: !form.payers[fee.key] }"
+                @tap="setFeePayer(fee.key, '')"
+              >不指定</text>
+              <text
+                v-for="m in memberDefinitions"
+                :key="m.key"
+                class="mini-payer-chip"
+                :class="{ active: form.payers[fee.key] === m.key }"
+                @tap="setFeePayer(fee.key, m.key)"
+              >{{ m.name }}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -274,6 +322,40 @@
           </view>
         </view>
 
+        <!-- 按需转账指引与收款状态（仅在指定了垫付人时出现） -->
+        <view v-if="resultTransfers.length" class="transfers-box">
+          <view class="transfers-head">
+            <view class="transfers-title-row">
+              <text class="transfers-title">转账指引</text>
+              <text v-if="hasSaved" class="transfers-progress" :class="{ settled: allTransfersPaid }">
+                {{ allTransfersPaid ? '✓ 已全部结清' : `待收 ${unpaidTransferCount} 笔` }}
+              </text>
+            </view>
+            <text
+              v-if="hasSaved && !allTransfersPaid"
+              class="mark-all-paid-btn"
+              @tap="markAllTransfersPaid"
+            >一键全员已收</text>
+          </view>
+          <view class="transfers-list">
+            <view v-for="t in resultTransfers" :key="t.id" class="transfer-row" :class="{ paid: t.paid }">
+              <view class="transfer-left">
+                <text class="transfer-text">{{ t.fromName }} → {{ t.toName }}</text>
+                <text class="transfer-amt">¥{{ Number(t.amount || 0).toFixed(2) }}</text>
+              </view>
+              <view
+                v-if="hasSaved"
+                class="transfer-status-pill"
+                :class="{ paid: t.paid }"
+                @tap="toggleTransferPaid(t)"
+              >
+                {{ t.paid ? '✓ 已收' : '标记已收' }}
+              </view>
+              <text v-else class="transfer-preview-hint">保存后可勾选已收</text>
+            </view>
+          </view>
+        </view>
+
         <view class="result-actions">
           <button
             class="btn btn-primary"
@@ -342,7 +424,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import SplitSyncLedgerSheet from "@/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
 import api from "@/api/costSharingApi.js";
-import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels, buildBillShareText } from "@/utils/formula.js";
+import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels, buildBillShareText, computeTransfersPreview } from "@/utils/formula.js";
 import {
   buildSplitPrefill,
   consumePendingSplitTransfer,
@@ -352,6 +434,7 @@ import {
 const calculator = ref({});
 const config = computed(() => calculator.value.config || { fees: [], members: [], rules: [], useStayDays: false });
 const feeDefinitions = computed(() => getFeeDefinitions(config.value));
+const memberDefinitions = computed(() => Array.isArray(config.value?.members) ? config.value.members : []);
 const dayLabels = computed(() => getDayLabels(config.value));
 
 const getDaysInMonth = (year, month) => {
@@ -376,7 +459,44 @@ const form = ref({
   ownerDays: 0,
   fees: {},
   note: "",
+  payers: {},
 });
+const payerMode = ref("single");
+const singlePayerKey = computed(() => form.value.payers?.["*"] || "");
+
+const setSinglePayer = (memberKey) => {
+  form.value.payers = memberKey ? { "*": memberKey } : {};
+};
+const setFeePayer = (feeKey, memberKey) => {
+  const next = { ...(form.value.payers || {}) };
+  delete next["*"];
+  if (memberKey) next[feeKey] = memberKey;
+  else delete next[feeKey];
+  form.value.payers = next;
+};
+const togglePayerMode = () => {
+  if (payerMode.value === "single") {
+    const cur = singlePayerKey.value;
+    const next = {};
+    if (cur) {
+      feeDefinitions.value.forEach((f) => { next[f.key] = cur; });
+    }
+    form.value.payers = next;
+    payerMode.value = "perFee";
+  } else {
+    const values = Object.values(form.value.payers || {}).filter(Boolean);
+    const first = values.length ? values[0] : "";
+    form.value.payers = first ? { "*": first } : {};
+    payerMode.value = "single";
+  }
+};
+const cleanPayersPayload = () => {
+  const cleaned = {};
+  Object.entries(form.value.payers || {}).forEach(([k, v]) => {
+    if (k && v) cleaned[k] = v;
+  });
+  return Object.keys(cleaned).length ? cleaned : null;
+};
 
 const selectedMonthDays = computed(() => getDaysInMonth(form.value.year, form.value.month));
 const syncTotalDaysForPeriod = () => {
@@ -390,6 +510,9 @@ const syncTotalDaysForPeriod = () => {
 
 const resultBill = ref(null);
 const shares = computed(() => resultBill.value?.shares || []);
+const resultTransfers = computed(() => (Array.isArray(resultBill.value?.transfers) ? resultBill.value.transfers : []));
+const unpaidTransferCount = computed(() => resultTransfers.value.filter((t) => !t.paid).length);
+const allTransfersPaid = computed(() => resultTransfers.value.length > 0 && unpaidTransferCount.value === 0);
 const calculating = ref(false);
 const saving = ref(false);
 const hasSaved = ref(false);
@@ -506,7 +629,60 @@ const viewBillList = () => {
 const cancelEditBill = () => {
   editingBillId.value = null;
   form.value.note = "";
+  form.value.payers = {};
+  payerMode.value = "single";
   uni.showToast({ title: "已切换为新增账单", icon: "none" });
+};
+
+const copyLastMonthFees = async () => {
+  if (!calculator.value?.id || typeof api.bill?.getPage !== "function") return;
+  try {
+    const page = await api.bill.getPage({ calculatorId: calculator.value.id, page: 0, size: 1 });
+    const latest = page?.content?.[0];
+    if (!latest) {
+      uni.showToast({ title: "暂无历史账单可沿用", icon: "none" });
+      return;
+    }
+    const nextFees = {};
+    feeDefinitions.value.forEach((f) => { nextFees[f.key] = ""; });
+    let filledCount = 0;
+    getBillFees(latest).forEach((f) => {
+      if (f?.key && Object.prototype.hasOwnProperty.call(nextFees, f.key) && Number(f.amount || 0) > 0) {
+        nextFees[f.key] = String(f.amount);
+        filledCount += 1;
+      }
+    });
+    if (!filledCount) {
+      uni.showToast({ title: "最近账单与当前费用项无匹配", icon: "none" });
+      return;
+    }
+    form.value.fees = nextFees;
+    if (latest.payers && typeof latest.payers === "object" && Object.keys(latest.payers).length) {
+      form.value.payers = { ...latest.payers };
+      payerMode.value = latest.payers["*"] ? "single" : "perFee";
+    }
+    uni.showToast({ title: `已沿用 ${latest.year}年${latest.month}月 金额`, icon: "success" });
+  } catch (_) {}
+};
+
+const toggleTransferPaid = async (transfer) => {
+  if (!hasSaved.value || !resultBill.value?.id || !transfer?.id || typeof api.bill?.updateTransferStatus !== "function") return;
+  try {
+    const updated = await api.bill.updateTransferStatus(resultBill.value.id, {
+      transferId: transfer.id,
+      paid: !transfer.paid,
+    });
+    resultBill.value = updated;
+  } catch (_) {}
+};
+
+const markAllTransfersPaid = async () => {
+  if (!hasSaved.value || !resultBill.value?.id || typeof api.bill?.updateTransferStatus !== "function") return;
+  try {
+    const updated = await api.bill.updateTransferStatus(resultBill.value.id, { markAllPaid: true });
+    resultBill.value = updated;
+    uni.showToast({ title: "已全部标记结清", icon: "success" });
+  } catch (_) {}
 };
 
 const calculateBill = async () => {
@@ -518,6 +694,7 @@ const calculateBill = async () => {
   const ruleName = config.value.rules[ruleIndex.value]?.name;
   const version = inputVersion;
   try {
+    const payersPayload = cleanPayersPayload();
     const request = {
       calculatorId: calculator.value.id,
       year: form.value.year,
@@ -527,15 +704,21 @@ const calculateBill = async () => {
       days: config.value.useStayDays ? form.value.ownerDays : null,
       ruleName,
       note: (form.value.note || "").trim() || null,
+      payers: payersPayload,
     };
     const results = await api.bill.preview({ ...request, config: config.value });
     if (version === inputVersion) {
       previewRequest.value = request;
+      const feeRows = feeDefinitions.value.map((fee) => ({ ...fee, amount: request.fees[fee.key] }));
+      const previewTransfers = typeof computeTransfersPreview === "function"
+        ? computeTransfersPreview(results, feeRows, payersPayload)
+        : [];
       resultBill.value = {
         ...request,
         id: editingBillId.value ? Number(editingBillId.value) : null,
-        fees: feeDefinitions.value.map((fee) => ({ ...fee, amount: request.fees[fee.key] })),
+        fees: feeRows,
         shares: results,
+        transfers: previewTransfers,
         totalAmount: Number(results.reduce((sum, share) => sum + share.amount, 0).toFixed(2)),
       };
       expandedShareKeys.value = {};
@@ -681,7 +864,7 @@ const copyShareText = () => {
 const posterData = computed(() => ({
   year: resultBill.value?.year,
   month: resultBill.value?.month,
-  calculatorName: calculator.value?.name || "费用分摊对账单",
+  calculatorName: calculator.value?.name || "费用分摊结果",
   ruleName: resultBill.value?.ruleName || "",
   totalDays: resultBill.value?.totalDays,
   ownerDays: resultBill.value?.ownerDays,
@@ -691,6 +874,7 @@ const posterData = computed(() => ({
     ...share,
     amount: Number(share.amount || 0).toFixed(2),
   })),
+  transfers: resultTransfers.value,
   totalAmount: totalAmount.value.toFixed(2),
 }));
 
@@ -731,6 +915,13 @@ const loadBillForEdit = async () => {
     });
     form.value.fees = nextFees;
     form.value.note = bill.note || "";
+    if (bill.payers && typeof bill.payers === "object" && Object.keys(bill.payers).length) {
+      form.value.payers = { ...bill.payers };
+      payerMode.value = bill.payers["*"] ? "single" : "perFee";
+    } else {
+      form.value.payers = {};
+      payerMode.value = "single";
+    }
     if (bill.ruleName && ruleNames.value.length) {
       const rIdx = ruleNames.value.indexOf(bill.ruleName);
       if (rIdx >= 0) ruleIndex.value = rIdx;
@@ -1579,5 +1770,180 @@ onShow(() => { refreshCalculator(); });
 }
 .poster-button.half {
   flex: 1;
+}
+
+.section-label-group {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.section-action-chip {
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: #eaf6f5;
+  color: #2f7a78;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.section-action-link {
+  font-size: 22rpx;
+  color: #4b6884;
+  font-weight: 600;
+}
+
+.payer-section {
+  margin-top: 24rpx;
+}
+.payer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.payer-chip {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: #f4f7fb;
+  border: 1.5rpx solid #e2eaf2;
+  color: #526a82;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+.payer-chip.active {
+  background: #fff0f6;
+  border-color: #ff6b9d;
+  color: #d64580;
+  font-weight: 700;
+}
+.per-fee-payers {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 20rpx;
+  background: #f8fafc;
+  border: 1rpx solid #e6eef5;
+}
+.per-fee-payer-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.per-fee-payer-name {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.per-fee-payer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+.mini-payer-chip {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1rpx solid #dbe6f0;
+  color: #5a7c9a;
+  font-size: 21rpx;
+  font-weight: 600;
+}
+.mini-payer-chip.active {
+  background: #ff6b9d;
+  border-color: #ff6b9d;
+  color: #ffffff;
+}
+
+.transfers-box {
+  margin: 10rpx 22rpx 0;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: #f0fdf9;
+  border: 1rpx solid #c7f0e4;
+}
+.transfers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+}
+.transfers-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.transfers-title {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: #0f766e;
+}
+.transfers-progress {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.transfers-progress.settled {
+  background: #dcfce7;
+  color: #15803d;
+}
+.mark-all-paid-btn {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #0f766e;
+  text-decoration: underline;
+}
+.transfers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.transfer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 12rpx 14rpx;
+  border-radius: 14rpx;
+  background: #ffffff;
+}
+.transfer-row.paid {
+  opacity: 0.72;
+}
+.transfer-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  min-width: 0;
+}
+.transfer-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #1e293b;
+}
+.transfer-amt {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #0f766e;
+}
+.transfer-status-pill {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 21rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.transfer-status-pill.paid {
+  background: #dcfce7;
+  color: #15803d;
+}
+.transfer-preview-hint {
+  font-size: 20rpx;
+  color: #94a3b8;
+  flex-shrink: 0;
 }
 </style>

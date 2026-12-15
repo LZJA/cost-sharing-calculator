@@ -40,6 +40,13 @@
               />
               <text>{{ activePreset === "custom" ? shortCustomRangeText : "自定义" }}</text>
             </view>
+            <view
+              class="preset-chip unsettled-chip"
+              :class="{ active: unsettledOnly }"
+              @tap="toggleUnsettledOnly"
+            >
+              <text>仅看待收</text>
+            </view>
           </view>
         </scroll-view>
 
@@ -88,6 +95,11 @@
                   <text class="bill-date">{{ formatDate(bill.year, bill.month) }}</text>
                   <text v-if="bill.ruleName" class="bill-rule-tag">{{ bill.ruleName }}</text>
                   <text v-if="bill.syncedBookIds?.length" class="bill-synced-tag">已同步</text>
+                  <text
+                    v-if="bill.transfers?.length"
+                    class="bill-settle-tag"
+                    :class="{ settled: !bill.unsettled }"
+                  >{{ bill.unsettled ? `待收 ${billUnpaidCount(bill)} 笔` : "已结清" }}</text>
                 </view>
                 <view class="bill-total-wrap">
                   <text class="bill-total">¥{{ formatMoney(bill.totalAmount) }}</text>
@@ -306,6 +318,35 @@
               </view>
             </view>
 
+            <view v-if="detailBill.transfers?.length" class="detail-transfers-section">
+              <view class="detail-transfers-head">
+                <text class="sheet-section-label no-mb">转账与收款状态</text>
+                <text
+                  v-if="detailBill.unsettled"
+                  class="detail-mark-all-btn"
+                  @tap="markAllDetailTransfersPaid"
+                >一键全员已收</text>
+              </view>
+              <view class="detail-box">
+                <view
+                  v-for="t in detailBill.transfers"
+                  :key="t.id"
+                  class="detail-transfer-row"
+                  :class="{ paid: t.paid }"
+                >
+                  <view class="detail-transfer-left">
+                    <text class="detail-transfer-names">{{ t.fromName }} → {{ t.toName }}</text>
+                    <text class="detail-transfer-amt">¥{{ formatMoney(t.amount) }}</text>
+                  </view>
+                  <view
+                    class="detail-transfer-pill"
+                    :class="{ paid: t.paid }"
+                    @tap="toggleDetailTransferPaid(t)"
+                  >{{ t.paid ? "✓ 已收" : "标记已收" }}</view>
+                </view>
+              </view>
+            </view>
+
             <view class="detail-quick-actions">
               <view v-if="detailBill.canEdit" class="detail-quick-pill" @tap="editDetailBill">
                 <AppIcon name="edit" color="#4b6884" :size="24" />
@@ -389,6 +430,15 @@ const pageTitle = ref("账单列表");
 const expandedDetailShares = ref({});
 const syncSheetVisible = ref(false);
 const syncTargetBill = ref(null);
+const unsettledOnly = ref(false);
+
+const billUnpaidCount = (bill) =>
+  (Array.isArray(bill?.transfers) ? bill.transfers : []).filter((t) => !t.paid).length;
+
+const toggleUnsettledOnly = () => {
+  unsettledOnly.value = !unsettledOnly.value;
+  reloadFromFirstPage();
+};
 
 const billList = ref([]);
 const currentPage = ref(0);
@@ -553,6 +603,7 @@ const posterData = computed(() => {
       ...share,
       amount: formatMoney(share.amount),
     })),
+    transfers: Array.isArray(bill.transfers) ? bill.transfers : [],
     totalAmount: formatMoney(bill.totalAmount),
   };
 });
@@ -696,6 +747,7 @@ const loadBills = async () => {
       calculatorId: calculatorId.value,
       page: currentPage.value,
       size: pageSize.value,
+      unsettledOnly: unsettledOnly.value ? true : undefined,
     };
     if (filterParams.value.startYear && filterParams.value.startMonth) {
       query.startYear = filterParams.value.startYear;
@@ -808,6 +860,39 @@ const handleBillSynced = (payload) => {
     detailBill.value = { ...detailBill.value, syncedBookIds: nextIds };
   }
   billList.value = billList.value.map((b) => (b.id === billId ? { ...b, syncedBookIds: nextIds } : b));
+};
+
+const applyUpdatedBill = (updated) => {
+  if (!updated?.id) return;
+  if (detailBill.value?.id === updated.id) {
+    detailBill.value = updated;
+  }
+  if (unsettledOnly.value && !updated.unsettled) {
+    billList.value = billList.value.filter((b) => b.id !== updated.id);
+    totalElements.value = Math.max(0, totalElements.value - 1);
+  } else {
+    billList.value = billList.value.map((b) => (b.id === updated.id ? updated : b));
+  }
+};
+
+const toggleDetailTransferPaid = async (transfer) => {
+  if (!detailBill.value?.id || !transfer?.id) return;
+  try {
+    const updated = await api.bill.updateTransferStatus(detailBill.value.id, {
+      transferId: transfer.id,
+      paid: !transfer.paid,
+    });
+    applyUpdatedBill(updated);
+  } catch (_) {}
+};
+
+const markAllDetailTransfersPaid = async () => {
+  if (!detailBill.value?.id) return;
+  try {
+    const updated = await api.bill.updateTransferStatus(detailBill.value.id, { markAllPaid: true });
+    applyUpdatedBill(updated);
+    uni.showToast({ title: "已全部标记结清", icon: "success" });
+  } catch (_) {}
 };
 
 const copyDetailBillText = () => {
@@ -1639,6 +1724,85 @@ onMounted(() => {
 }
 .detail-quick-pill.sync.synced {
   background: #f0fdf4;
+  color: #15803d;
+}
+
+.unsettled-chip.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%) !important;
+  color: #ffffff !important;
+}
+
+.bill-settle-tag {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.bill-settle-tag.settled {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.detail-transfers-section {
+  margin-top: 20rpx;
+}
+.detail-transfers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+.sheet-section-label.no-mb {
+  margin-bottom: 0;
+}
+.detail-mark-all-btn {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #0f766e;
+  text-decoration: underline;
+}
+.detail-transfer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #f1f5f9;
+}
+.detail-transfer-row:last-child {
+  border-bottom: none;
+}
+.detail-transfer-row.paid {
+  opacity: 0.72;
+}
+.detail-transfer-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+.detail-transfer-names {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #1e293b;
+}
+.detail-transfer-amt {
+  font-size: 27rpx;
+  font-weight: 800;
+  color: #0f766e;
+}
+.detail-transfer-pill {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.detail-transfer-pill.paid {
+  background: #dcfce7;
   color: #15803d;
 }
 </style>

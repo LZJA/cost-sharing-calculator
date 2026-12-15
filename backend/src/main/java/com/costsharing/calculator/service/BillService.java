@@ -6,9 +6,12 @@ import com.costsharing.calculator.dto.PreviewRequest;
 import com.costsharing.calculator.entity.Bill;
 import com.costsharing.calculator.entity.Calculator;
 import com.costsharing.calculator.formula.BillInput;
+import com.costsharing.calculator.formula.BillTransfer;
+import com.costsharing.calculator.formula.FeeAmount;
 import com.costsharing.calculator.formula.FormulaEngine;
 import com.costsharing.calculator.formula.FeeCatalog;
 import com.costsharing.calculator.formula.ShareResult;
+import com.costsharing.calculator.formula.TransferCalculator;
 import com.costsharing.calculator.ledger.LedgerBookMember;
 import com.costsharing.calculator.ledger.LedgerBookMemberRepository;
 import com.costsharing.calculator.ledger.LedgerBookRepository;
@@ -112,12 +115,59 @@ public class BillService {
                                    Integer startYear, Integer startMonth,
                                    Integer endYear, Integer endMonth,
                                    int page, int size) {
+        return getBillsPage(calculatorId, year, month, startYear, startMonth, endYear, endMonth, false, page, size);
+    }
+
+    public Page<Bill> getBillsPage(Long calculatorId, Integer year, Integer month,
+                                   Integer startYear, Integer startMonth,
+                                   Integer endYear, Integer endMonth,
+                                   boolean unsettledOnly,
+                                   int page, int size) {
         Calculator calculator = calculatorService.getById(calculatorId);
         Page<Bill> result = billRepository.findByCalculatorAndRange(
-                calculatorId, year, month, startYear, startMonth, endYear, endMonth,
+                calculatorId, year, month, startYear, startMonth, endYear, endMonth, unsettledOnly,
                 PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size))));
         enrichBills(result.getContent(), calculator);
         return result;
+    }
+
+    @Transactional
+    public Bill updateTransferStatus(Long id, String transferId, Boolean paid, Boolean markAllPaid) {
+        Bill bill = billRepository.findById(id)
+                .orElseThrow(() -> new AccessException(404, "账单不存在或无权访问"));
+        Calculator calculator = calculatorService.getById(bill.getCalculatorId());
+        List<BillTransfer> current = bill.getTransfers();
+        if (current == null || current.isEmpty()) {
+            throw new IllegalArgumentException("该账单未开启垫付收款跟踪");
+        }
+        String nowIso = java.time.Instant.now().toString();
+        List<BillTransfer> updated = new ArrayList<>(current.size());
+        boolean matched = false;
+        for (BillTransfer item : current) {
+            BillTransfer copy = new BillTransfer(
+                    item.getId(), item.getFromKey(), item.getFromName(),
+                    item.getToKey(), item.getToName(), item.getAmount(),
+                    item.isPaid(), item.getPaidAt());
+            if (markAllPaid != null) {
+                copy.setPaid(markAllPaid);
+                copy.setPaidAt(markAllPaid ? (copy.getPaidAt() != null ? copy.getPaidAt() : nowIso) : null);
+                matched = true;
+            } else if (transferId != null && transferId.equals(item.getId())) {
+                boolean nextPaid = Boolean.TRUE.equals(paid);
+                copy.setPaid(nextPaid);
+                copy.setPaidAt(nextPaid ? nowIso : null);
+                matched = true;
+            }
+            updated.add(copy);
+        }
+        if (!matched) {
+            throw new IllegalArgumentException("找不到对应的转账记录");
+        }
+        bill.setTransfers(updated);
+        bill.setUnsettled(TransferCalculator.hasUnsettled(updated));
+        Bill saved = billRepository.save(bill);
+        enrichBills(List.of(saved), calculator);
+        return saved;
     }
 
     @Transactional
@@ -140,10 +190,13 @@ public class BillService {
 
         Map<String, BigDecimal> fees = FeeCatalog.amounts(calculator.getConfig(), input);
         BigDecimal total = fees.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<FeeAmount> feeSnapshots = FeeCatalog.snapshot(calculator.getConfig(), fees);
+        Map<String, String> normalizedPayers = TransferCalculator.normalizePayers(request.getPayers(), calculator.getConfig());
+        List<BillTransfer> transfers = TransferCalculator.compute(shares, feeSnapshots, normalizedPayers, bill.getTransfers());
 
         bill.setYear(request.getYear());
         bill.setMonth(request.getMonth());
-        bill.setFees(FeeCatalog.snapshot(calculator.getConfig(), fees));
+        bill.setFees(feeSnapshots);
         bill.setWaterBill(fees.getOrDefault("water", BigDecimal.ZERO));
         bill.setElectricBill(fees.getOrDefault("electric", BigDecimal.ZERO));
         bill.setGasBill(fees.getOrDefault("gas", BigDecimal.ZERO));
@@ -153,6 +206,9 @@ public class BillService {
         bill.setNote(normalizeNote(request.getNote()));
         bill.setTotalAmount(total);
         bill.setShares(shares);
+        bill.setPayers(normalizedPayers);
+        bill.setTransfers(transfers.isEmpty() ? null : transfers);
+        bill.setUnsettled(TransferCalculator.hasUnsettled(transfers));
     }
 
     private static String normalizeNote(String note) {

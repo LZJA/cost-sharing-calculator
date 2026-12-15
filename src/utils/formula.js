@@ -105,6 +105,63 @@ export function buildBillShareText(bill, options = {}) {
   return lines.join("\n");
 }
 
+/** 前端即时试算最小净转账方案（与后端 TransferCalculator 保持完全一致）。 */
+export function computeTransfersPreview(shares, fees, payers) {
+  if (!payers || typeof payers !== "object" || !Object.keys(payers).length) return [];
+  if (!Array.isArray(shares) || !shares.length || !Array.isArray(fees)) return [];
+  const names = new Map();
+  const netCents = new Map();
+  shares.forEach((s) => {
+    if (!s?.key) return;
+    names.set(s.key, s.name || s.key);
+    netCents.set(s.key, -Math.round(Number(s.amount || 0) * 100));
+  });
+  const defaultPayer = payers["*"] || "";
+  let paidTotal = 0;
+  fees.forEach((f) => {
+    const cents = Math.round(Number(f?.amount || 0) * 100);
+    if (cents <= 0) return;
+    const payer = payers[f.key] || defaultPayer;
+    if (!payer || !netCents.has(payer)) return;
+    netCents.set(payer, netCents.get(payer) + cents);
+    paidTotal += cents;
+  });
+  if (paidTotal <= 0) return [];
+
+  const creditors = [];
+  const debtors = [];
+  netCents.forEach((val, key) => {
+    if (val > 0) creditors.push({ key, cents: val });
+    else if (val < 0) debtors.push({ key, cents: -val });
+  });
+  creditors.sort((a, b) => b.cents - a.cents);
+  debtors.sort((a, b) => b.cents - a.cents);
+
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const move = Math.min(debtors[i].cents, creditors[j].cents);
+    if (move > 0) {
+      transfers.push({
+        id: `${debtors[i].key}->${creditors[j].key}`,
+        fromKey: debtors[i].key,
+        fromName: names.get(debtors[i].key) || debtors[i].key,
+        toKey: creditors[j].key,
+        toName: names.get(creditors[j].key) || creditors[j].key,
+        amount: Number((move / 100).toFixed(2)),
+        paid: false,
+        paidAt: null,
+      });
+    }
+    debtors[i].cents -= move;
+    creditors[j].cents -= move;
+    if (debtors[i].cents === 0) i += 1;
+    if (creditors[j].cents === 0) j += 1;
+  }
+  return transfers;
+}
+
 export function emptyCalculatorConfig() {
   const first = createMemberKey();
   const second = createMemberKey();

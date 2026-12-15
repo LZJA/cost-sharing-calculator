@@ -691,3 +691,69 @@ test("试算预览未保存时可直接打开同步弹窗，且同月已有账�
   assert.equal(updatedPayload.id, 88);
   assert.equal(updatedPayload.req.note, "更正备注");
 });
+
+test("按需垫付试算：未选垫付人不生成转账，按项分别垫付自动抵消净额", () => {
+  const shares = [
+    { key: "a", name: "李子", amount: 100 },
+    { key: "b", name: "小谢", amount: 100 },
+    { key: "c", name: "大头", amount: 100 },
+  ];
+  const fees = [
+    { key: "water", name: "水费", amount: 60 },
+    { key: "electric", name: "电费", amount: 240 },
+  ];
+  assert.deepEqual(configHelpers.computeTransfersPreview(shares, fees, null), []);
+  assert.deepEqual(configHelpers.computeTransfersPreview(shares, fees, {}), []);
+
+  // 李子垫付电费 240（净收 +140），小谢垫付水费 60（净付 -40），大头未垫付（净付 -100）
+  const transfers = configHelpers.computeTransfersPreview(shares, fees, { electric: "a", water: "b" });
+  assert.equal(transfers.length, 2);
+  assert.equal(transfers[0].fromKey, "c");
+  assert.equal(transfers[0].toKey, "a");
+  assert.equal(transfers[0].amount, 100);
+  assert.equal(transfers[1].fromKey, "b");
+  assert.equal(transfers[1].toKey, "a");
+  assert.equal(transfers[1].amount, 40);
+});
+
+test("沿用上月费用自动回填金额与垫付人，且首页正确分离活跃与已归档计算器", async () => {
+  const calcPage = setup("src/pages/calculator/index.vue", {
+    uni: { showToast() {} },
+    api: {
+      bill: {
+        getPage: async () => ({
+          content: [{
+            id: 5,
+            year: 2026,
+            month: 11,
+            fees: [{ key: "water", amount: 55 }, { key: "electric", amount: 180 }],
+            payers: { "*": "a" },
+          }],
+        }),
+      },
+    },
+  }, "calculator, form, copyLastMonthFees, singlePayerKey");
+  calcPage.calculator.value = {
+    id: 1,
+    config: {
+      fees: [{ key: "water", name: "水费" }, { key: "electric", name: "电费" }],
+      members: [{ key: "a", name: "李子" }, { key: "b", name: "小谢" }],
+      rules: [{ name: "默认分账" }],
+    },
+  };
+  await calcPage.copyLastMonthFees();
+  assert.equal(calcPage.form.value.fees.water, "55");
+  assert.equal(calcPage.form.value.fees.electric, "180");
+  assert.equal(calcPage.singlePayerKey.value, "a");
+
+  const homePage = setup("src/pages/home/home.vue", {
+    uni: { showToast() {} },
+    api: { calculator: {} },
+  }, "calculators, activeCalculators, archivedCalculators");
+  homePage.calculators.value = [
+    { id: 1, name: "现租合租", archived: false, pinned: true },
+    { id: 2, name: "旧房合租", archived: true, pinned: false },
+  ];
+  assert.equal(homePage.activeCalculators.value.length, 1);
+  assert.equal(homePage.archivedCalculators.value.length, 1);
+});

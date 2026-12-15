@@ -1,5 +1,6 @@
 package com.costsharing.calculator.entity;
 
+import com.costsharing.calculator.formula.BillTransfer;
 import com.costsharing.calculator.formula.ShareResult;
 import com.costsharing.calculator.formula.FeeAmount;
 import jakarta.persistence.*;
@@ -12,6 +13,7 @@ import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 通用账单。每人金额记在 shares 里，并带上当时的名字，改名不影响旧账。
@@ -74,6 +76,19 @@ public class Bill {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "json")
     private List<ShareResult> shares;
+
+    /** 可选：垫付人映射（"*" 表示整单由一人垫付，或按费用 key 分别指定垫付人）。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "json")
+    private Map<String, String> payers;
+
+    /** 可选：基于垫付人算出的净转账清单及逐条收款状态。未指定垫付人时为空。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "json")
+    private List<BillTransfer> transfers;
+
+    /** 是否存在未结清转账（仅当指定了垫付人且仍有未收项时为 true）。 */
+    private Boolean unsettled = false;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

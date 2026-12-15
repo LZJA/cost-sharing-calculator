@@ -7,7 +7,7 @@
     <view class="nav-header" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }">
       <view class="header-title-group">
         <text class="header-title">分账计算</text>
-        <text v-if="loaded && calculators.length" class="header-count-pill">{{ calculators.length }} 个计算器</text>
+        <text v-if="loaded && activeCalculators.length" class="header-count-pill">{{ activeCalculators.length }} 个计算器</text>
       </view>
     </view>
 
@@ -57,7 +57,7 @@
     </view>
 
     <view v-if="loadError" class="account-error" @tap="loadCardData">{{ loadError }} · 点击重试</view>
-    <view v-else-if="loaded && !calculators.length" class="empty-calculators">
+    <view v-else-if="loaded && !activeCalculators.length && !archivedCalculators.length" class="empty-calculators">
       <view class="empty-icon-ring">
         <AppIcon name="calculator" color="#ff6b9d" :size="48" />
       </view>
@@ -68,10 +68,10 @@
     <!-- 现代化计算器卡片列表 -->
     <view class="cards-container">
       <view
-        v-for="calculator in calculators"
+        v-for="calculator in activeCalculators"
         :key="calculator.id"
         class="card"
-        :class="{ 'has-bg': calculator.background && calculator.enableBackground }"
+        :class="{ 'has-bg': calculator.background && calculator.enableBackground, pinned: calculator.pinned }"
         @click="openCalculator(calculator)"
       >
         <image
@@ -94,6 +94,7 @@
           <view class="card-info">
             <view class="card-title-row">
               <text class="card-title">{{ calculator.name }}</text>
+              <text v-if="calculator.pinned" class="role-pill pin-pill">置顶</text>
               <text
                 class="role-pill"
                 :class="calculator.currentRole === 'OWNER' ? 'owner' : 'shared'"
@@ -116,8 +117,8 @@
             <text class="card-enter-text">开始分账</text>
             <text class="iconfont icon-a-icon-right card-enter-arrow"></text>
           </view>
-          <view v-if="calculator.currentRole === 'OWNER'" class="card-actions">
-            <view class="card-action-pill" @tap.stop="editCalculator(calculator)">
+          <view class="card-actions">
+            <view v-if="calculator.currentRole === 'OWNER'" class="card-action-pill" @tap.stop="editCalculator(calculator)">
               <AppIcon
                 name="edit"
                 :color="calculator.background && calculator.enableBackground ? '#ffffff' : '#5a7c9a'"
@@ -125,21 +126,51 @@
               />
               <text class="card-action-label">编辑</text>
             </view>
-            <view class="card-action-pill" @tap.stop="editBackground(calculator.id)">
-              <AppIcon
-                name="image"
-                :color="calculator.background && calculator.enableBackground ? '#ffffff' : '#5a7c9a'"
-                :size="24"
-              />
-              <text class="card-action-label">换背景</text>
+            <view class="card-action-pill" @tap.stop="openCalculatorMenu(calculator)">
+              <text class="card-action-label">更多 ⋯</text>
             </view>
           </view>
         </view>
       </view>
     </view>
 
+    <!-- 已归档计算器折叠区（历史账单与报表随时可查，首页保持清爽） -->
+    <view v-if="archivedCalculators.length" class="archived-section">
+      <view class="archived-toggle-bar" @tap="archivedExpanded = !archivedExpanded">
+        <text class="archived-toggle-title">已归档计算器（{{ archivedCalculators.length }}）</text>
+        <text class="archived-toggle-arrow">{{ archivedExpanded ? "收起 ▲" : "展开 ▾" }}</text>
+      </view>
+      <view v-if="archivedExpanded" class="archived-list">
+        <view
+          v-for="calc in archivedCalculators"
+          :key="calc.id"
+          class="archived-card"
+          @tap="openCalculator(calc)"
+        >
+          <view class="archived-card-left">
+            <text class="archived-card-emoji">{{ hasCustomEmoji(calc) ? calc.avatar : "📦" }}</text>
+            <view class="archived-card-copy">
+              <text class="archived-card-name">{{ calc.name }}</text>
+              <text class="archived-card-sub">已归档 · 点开仍可查看历史账单与报表</text>
+            </view>
+          </view>
+          <view class="archived-card-actions">
+            <text
+              v-if="calc.currentRole === 'OWNER'"
+              class="archived-restore-btn"
+              @tap.stop="toggleArchiveCalculator(calc, false)"
+            >恢复</text>
+            <text
+              class="archived-copy-btn"
+              @tap.stop="duplicateCalculator(calc)"
+            >复制</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- 底部轻提示 -->
-    <view v-if="calculators.length" class="footer-tip">
+    <view v-if="activeCalculators.length" class="footer-tip">
       <view class="tip-row">
         <AppIcon name="lightbulb" color="#7c95aa" :size="26" />
         <text class="tip-text">点开卡片填金额试算，确认后再保存成账单</text>
@@ -149,7 +180,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, getCurrentInstance } from "vue";
+import { computed, ref, onMounted, getCurrentInstance } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
@@ -168,7 +199,59 @@ const rightInset = ref(16);
 const calculators = ref([]);
 const loadError = ref("");
 const loaded = ref(false);
+const archivedExpanded = ref(false);
+const activeCalculators = computed(() => calculators.value.filter((c) => !c?.archived));
+const archivedCalculators = computed(() => calculators.value.filter((c) => Boolean(c?.archived)));
 const openAccount = () => uni.navigateTo({ url: "/subpackages/manage/account/index" });
+
+const togglePinCalculator = async (calc) => {
+  if (!calc?.id) return;
+  try {
+    const nextPinned = !calc.pinned;
+    await api.calculator.pin(calc.id, nextPinned);
+    uni.showToast({ title: nextPinned ? "已置顶" : "已取消置顶", icon: "success" });
+    await loadCardData();
+  } catch (_) {}
+};
+
+const toggleArchiveCalculator = async (calc, archived) => {
+  if (!calc?.id) return;
+  try {
+    await api.calculator.archive(calc.id, archived);
+    uni.showToast({ title: archived ? "已归档隐藏" : "已恢复到列表", icon: "success" });
+    await loadCardData();
+  } catch (_) {}
+};
+
+const duplicateCalculator = async (calc) => {
+  if (!calc?.id) return;
+  try {
+    const created = await api.calculator.duplicate(calc.id);
+    uni.showToast({ title: `已复制「${created?.name || "副本"}」`, icon: "success" });
+    await loadCardData();
+  } catch (_) {}
+};
+
+const openCalculatorMenu = (calc) => {
+  if (!calc?.id) return;
+  const isOwner = calc.currentRole === "OWNER";
+  const actions = isOwner
+    ? [
+        { label: calc.pinned ? "取消置顶" : "置顶显示", run: () => togglePinCalculator(calc) },
+        { label: "复制为新计算器", run: () => duplicateCalculator(calc) },
+        { label: "更换卡片背景", run: () => editBackground(calc.id) },
+        { label: "归档隐藏（保留历史账单）", run: () => toggleArchiveCalculator(calc, true) },
+      ]
+    : [
+        { label: "复制为我的计算器", run: () => duplicateCalculator(calc) },
+      ];
+  uni.showActionSheet({
+    itemList: actions.map((a) => a.label),
+    success: (res) => {
+      actions[res.tapIndex]?.run();
+    },
+  });
+};
 
 const hasCustomEmoji = (calculator) => {
   const avatar = String(calculator?.avatar || "").trim();
@@ -903,5 +986,99 @@ defineExpose({
   font-size: 23rpx;
   color: #6b859c;
   font-weight: 500;
+}
+
+.role-pill.pin-pill {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.archived-section {
+  margin: 24rpx 0 12rpx;
+}
+.archived-toggle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 24rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+}
+.archived-toggle-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #5a7c9a;
+}
+.archived-toggle-arrow {
+  font-size: 22rpx;
+  color: #7c95aa;
+  font-weight: 600;
+}
+.archived-list {
+  margin-top: 14rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.archived-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1rpx solid rgba(226, 232, 240, 0.9);
+}
+.archived-card-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  min-width: 0;
+  flex: 1;
+}
+.archived-card-emoji {
+  font-size: 38rpx;
+  flex-shrink: 0;
+}
+.archived-card-copy {
+  min-width: 0;
+}
+.archived-card-name {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archived-card-sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #94a3b8;
+}
+.archived-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.archived-restore-btn,
+.archived-copy-btn {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.archived-restore-btn {
+  background: #eaf6f5;
+  color: #2f7a78;
+}
+.archived-copy-btn {
+  background: #f1f5f9;
+  color: #475569;
 }
 </style>
