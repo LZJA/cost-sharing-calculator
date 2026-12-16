@@ -5,7 +5,8 @@
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "记账簿",
-        "enableShareAppMessage": true
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
       }
     },
     {
@@ -21,7 +22,9 @@
       "path": "pages/statistics/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "统计分析"
+        "navigationBarTitleText": "统计分析",
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
       }
     },
     {
@@ -113,7 +116,7 @@
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "解放小脑瓜",
+    "navigationBarTitleText": "小脑瓜共享记账分账",
     "navigationBarBackgroundColor": "#a8edea",
     "backgroundColor": "#f5f5f5"
   },

@@ -1,7 +1,7 @@
 {
-  "name": "解放小脑瓜",
+  "name": "小脑瓜共享记账分账",
   "appid": "wx443fb670b28db0aa",
-  "description": "水电燃气费用均摊计算器",
+  "description": "支持语音快速记账、个人私密与情侣家庭室友多人共享记账本、月度预算及图表统计，还可一键合租水电燃气、聚餐旅行AA分账并自动回写账本。",
   "versionName": "1.0.0",
   "versionCode": "100",
   "transformPx": false,

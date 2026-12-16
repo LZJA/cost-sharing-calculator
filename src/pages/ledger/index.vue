@@ -774,7 +774,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { onShareAppMessage, onShow } from "@dcloudio/uni-app";
+import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
@@ -2025,8 +2025,13 @@ onShow(async () => {
 });
 
 onShareAppMessage(() => ({
-  title: "记账簿 · 一起轻松记账与分账",
+  title: "小脑瓜共享记账分账 · 语音记账与多人分账",
   path: "/pages/ledger/index",
+}));
+
+onShareTimeline(() => ({
+  title: "小脑瓜共享记账分账 · 语音记账与多人分账",
+  query: "",
 }));
 
 onUnmounted(() => {

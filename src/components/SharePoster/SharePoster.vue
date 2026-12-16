@@ -255,7 +255,7 @@ const drawPoster = () => {
   ctx.setFontSize(11);
   ctx.setFillStyle("rgba(47, 79, 111, 0.55)");
   ctx.setTextAlign("center");
-  ctx.fillText("分账计算器 · 清晰对账", w / 2, h - 12);
+  ctx.fillText("小脑瓜共享记账分账 · 清晰对账", w / 2, h - 12);
 
   ctx.draw(false, () => {
     uni.canvasToTempFilePath(

@@ -460,7 +460,7 @@ onShow(() => {
 // 页面分享配置
 const onShareAppMessage = () => {
   return {
-    title: "分账计算器",
+    title: "小脑瓜共享记账分账 · 轻松分摊共同开支",
     desc: "自定义费用、人员和分摊规则，轻松记录每一笔共同开支！",
     path: "/pages/home/home",
     imageUrl: "",
@@ -476,7 +476,7 @@ const onShareAppMessage = () => {
 // 分享到朋友圈
 const onShareTimeline = () => {
   return {
-    title: "分账计算器 - 轻松分摊共同开支",
+    title: "小脑瓜共享记账分账 · 语音记账与AA分账",
     query: "",
     imageUrl: "",
     success: function (res) {

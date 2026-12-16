@@ -70,7 +70,7 @@ onShareAppMessage((event) => {
   if (event.from === 'button' && link.value && Date.parse(link.value.expiresAt) > Date.now()) return {
     title: '邀请你一起分账记账', path: `/pages/invitation/index?token=${encodeURIComponent(link.value.token)}`
   };
-  return { title: '分账计算器', path: '/pages/home/home' };
+  return { title: '小脑瓜共享记账分账', path: '/pages/home/home' };
 });
 </script>
 <style scoped lang="scss">

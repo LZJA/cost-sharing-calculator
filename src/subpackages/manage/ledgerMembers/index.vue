@@ -333,7 +333,7 @@ onShareAppMessage((event) => {
       path: `/pages/ledgerInvite/index?token=${encodeURIComponent(link.value.token)}`,
     };
   }
-  return { title: "记账簿 · 一起轻松记账", path: "/pages/ledger/index" };
+  return { title: "小脑瓜共享记账分账 · 一起轻松记账", path: "/pages/ledger/index" };
 });
 </script>
 

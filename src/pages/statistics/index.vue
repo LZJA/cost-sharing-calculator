@@ -541,7 +541,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, onMounted, ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
@@ -1077,6 +1077,16 @@ onShow(async () => {
   await Promise.all([loadCategories(), loadStatistics()]);
   if (activeDomain.value === "split") loadCalculators();
 });
+
+onShareAppMessage(() => ({
+  title: "小脑瓜共享记账分账 · 收支统计与消费洞察",
+  path: "/pages/statistics/index",
+}));
+
+onShareTimeline(() => ({
+  title: "小脑瓜共享记账分账 · 收支统计与消费洞察",
+  query: "",
+}));
 </script>
 
 <style lang="scss" scoped>
