@@ -1,0 +1,30 @@
+scripts/submit-wx-pages.mjs
+  s_a15ebd6d666593::t_fec8fb28f96941 1-104
+package.json
+  s_a15ebd6d666593::t_a2d0456c9428d6 9-10
+src/sitemap.json
+  s_a15ebd6d666593::t_73e922dd396102 1-21
+src/manifest.json
+  s_a15ebd6d666593::t_70cabf81c731bd 30
+scripts/check-mp-release.mjs
+  s_a15ebd6d666593::t_dd6337b7cc89c6 1,14-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "8110c653804d4ee49d276f076994b4ebaa0042b8",
+  "prompts": {},
+  "sessions": {
+    "s_a15ebd6d666593": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bc0efdb5-a3de-4fc7-acf4-a15fe2fa9dac",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
