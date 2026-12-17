@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const directory = new URL('../dist/build/mp-weixin/', import.meta.url);
@@ -11,5 +11,8 @@ const config = JSON.parse(readFileSync(configPath, 'utf8'));
 if (config.appid !== 'wx443fb670b28db0aa') throw new Error('发行包 AppID 与项目不符');
 config.setting = { ...config.setting, urlCheck: true };
 writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n');
-console.log('发行包检查通过：公网接口、AppID 正确，已开启域名校验。');
+const appJson = JSON.parse(readFileSync(new URL('app.json', directory), 'utf8'));
+if (appJson.sitemapLocation !== 'sitemap.json') throw new Error('发行包 app.json 缺少 sitemapLocation 配置');
+if (!existsSync(new URL('sitemap.json', directory))) throw new Error('发行包缺少 sitemap.json');
+console.log('发行包检查通过：公网接口、AppID、sitemap.json 正确，已开启域名校验。');
 console.log(`上传目录：${fileURLToPath(directory)}`);

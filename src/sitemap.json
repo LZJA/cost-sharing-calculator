@@ -1,0 +1,21 @@
+{
+  "desc": "仅允许微信搜索收录无参核心入口页，屏蔽需要参数或涉及个人私密数据的子页面",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "pages/ledger/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/home/home"
+    },
+    {
+      "action": "allow",
+      "page": "pages/statistics/index"
+    },
+    {
+      "action": "disallow",
+      "page": "*"
+    }
+  ]
+}

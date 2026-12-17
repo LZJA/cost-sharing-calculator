@@ -27,6 +27,7 @@
   "quickapp": {},
   "mp-weixin": {
     "appid": "wx443fb670b28db0aa",
+    "sitemapLocation": "sitemap.json",
     "setting": {
       "urlCheck": false,
       "es6": true,
