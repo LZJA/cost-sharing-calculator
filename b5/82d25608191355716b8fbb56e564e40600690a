@@ -1,0 +1,105 @@
+backend/src/main/java/com/costsharing/calculator/reminder/UserReminderPreference.java
+  s_e982a31016bb88::t_026188063c014d 1-68
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryService.java
+  s_e982a31016bb88::t_90a48a304d2c05 5,8,14,35,107,363,369-390
+  s_e982a31016bb88::t_f59d80e634866d 391-392
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_e982a31016bb88::t_5531d9081f8fea 9,28-30
+  s_e982a31016bb88::t_091b73971eda7c 31
+backend/src/main/java/com/costsharing/calculator/reminder/SharedLedgerEntriesCreatedEvent.java
+  s_e982a31016bb88::t_a28c34f14afa89 1-19
+backend/src/main/java/com/costsharing/calculator/reminder/SchedulingConfig.java
+  s_e982a31016bb88::t_8df228613aa956 1-11
+backend/src/main/java/com/costsharing/calculator/reminder/WechatSubscribeClient.java
+  s_e982a31016bb88::t_66b0f2340f8b1c 1-181
+src/App.vue
+  s_e982a31016bb88::t_a844b5301a8b9c 3,22,24,28
+backend/src/main/java/com/costsharing/calculator/reminder/UserReminderPreferenceRepository.java
+  s_e982a31016bb88::t_3366f2e53d6efa 1-17
+backend/src/main/java/com/costsharing/calculator/analytics/InternalAdminAnalyticsController.java
+  s_e982a31016bb88::t_7f6f44fb53a0ae 47,50,57
+  s_e982a31016bb88::t_066ab20c21c54a 1-46,48-49,51-56,58-60
+backend/src/test/java/com/costsharing/calculator/analytics/AnalyticsControllerTest.java
+  s_e982a31016bb88::t_e02d394fbb9845 36,38
+  s_e982a31016bb88::t_667570d7c2f71e 53
+  s_e982a31016bb88::t_45e949888d00fa 1-31,33-35,37,39-52,54-129
+  s_e982a31016bb88::t_ccb02637799f98 32
+backend/src/test/java/com/costsharing/calculator/reminder/ReminderServiceTest.java
+  s_e982a31016bb88::t_4b6b70920b521f 1-271
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsDtos.java
+  s_e982a31016bb88::t_ec15e731256e68 1-125
+backend/src/main/resources/schema.sql
+  s_e982a31016bb88::t_df1f51d3d1bb26 278-294
+  s_e982a31016bb88::t_364240ad243a73 277,295-315
+src/utils/icons.js
+  s_e982a31016bb88::t_0bdb5cea6fa5b9 31
+src/pages/home/home.vue
+  s_e982a31016bb88::t_34dc8d76c0382f 186,458
+backend/src/main/java/com/costsharing/calculator/reminder/ReminderService.java
+  s_e982a31016bb88::t_43c7c0ea60a256 1-452
+src/pages/ledger/components/LedgerReminderSheet.vue
+  s_e982a31016bb88::t_6a1de1abccaa3c 1-444
+src/utils/reminders.js
+  s_e982a31016bb88::t_3337843d4fe194 1-82
+tests/ledger-ai.test.mjs
+  s_e982a31016bb88::t_fc0a7e5de6136c 43
+  s_e982a31016bb88::t_1ce12e2e7d0b01 1029-1078
+  s_e982a31016bb88::t_3ac87c5090334d 1013-1027
+  s_e982a31016bb88::t_2eefca74a99e20 1028
+backend/src/main/java/com/costsharing/calculator/reminder/ReminderDtos.java
+  s_e982a31016bb88::t_56159850abe446 1-48
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsController.java
+  s_e982a31016bb88::t_dc3dd45c68a907 1-23,25-28
+  s_e982a31016bb88::t_a083cfce630d57 24
+backend/src/main/java/com/costsharing/calculator/reminder/ReminderController.java
+  s_e982a31016bb88::t_10668102aaa733 25,31
+  s_e982a31016bb88::t_703908ac9fb4f9 1-24,26-30,32-33
+backend/src/main/resources/application.yml
+  s_e982a31016bb88::t_7fec5dd0321c16 52-55
+  s_e982a31016bb88::t_ca478354735e66 56-63
+src/pages/ledgerInvite/index.vue
+  s_e982a31016bb88::t_4a61fde63b2cf0 69-71,92-94
+  s_e982a31016bb88::t_adcdc0caaebdd2 44
+src/api/costSharingApi.js
+  s_e982a31016bb88::t_58670d52f4d8d8 82-91,299-301
+  s_e982a31016bb88::t_d5afcb3ba90472 302-306
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsEventRepository.java
+  s_e982a31016bb88::t_ceb571849555b9 1-13
+src/pages/ledger/index.vue
+  s_e982a31016bb88::t_cbeb8152f85175 957,1396,1407,1477,1482,1499-1501,1580-1582,1616-1618,1633,1639,1646-1648,1742,1752-1765,1768-1774,1791-1795,1817,1835-1839,2131,2242-2247,2300,2337,2357,2425,2431-2444,2446-2452,2458-2462,2471,2488
+  s_e982a31016bb88::t_76e9d1618e5be9 50-53,201-213,787-794,916,958-964,1091-1093,1158,1195-1206,1381,2135-2185,2477,2637-2653
+src/pages/statistics/index.vue
+  s_e982a31016bb88::t_6fe15d566ccb3f 547,1078
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsEvent.java
+  s_e982a31016bb88::t_91d077aaac2d13 1-50
+backend/src/main/java/com/costsharing/calculator/auth/AuthInterceptor.java
+  s_e982a31016bb88::t_130950201677b7 13
+src/utils/analytics.js
+  s_e982a31016bb88::t_a03a7075cc412d 1
+  s_e982a31016bb88::t_af87da3d8c15e8 2-125
+src/pages/calculator/index.vue
+  s_e982a31016bb88::t_7ba44299d5be80 1057-1066,1105-1111,1304
+  s_e982a31016bb88::t_1467e4e0cd441a 499,1303
+  s_e982a31016bb88::t_eb63b024e6aeb9 1305-1306
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsService.java
+  s_e982a31016bb88::t_0efa5fbd331dfd 1-753
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "b582d25608191355716b8fbb56e564e40600690a",
+  "prompts": {},
+  "sessions": {
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
