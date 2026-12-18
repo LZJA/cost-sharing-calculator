@@ -1,0 +1,121 @@
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_ff58a10f51137c::t_4664ac0f874815 146-153,161-168,181-185,198-201
+  s_e52b7c1efcb553::t_ca5d74433f90e5 202
+src/pages/calculator/components/LedgerAllocationSheet.vue
+  s_ff58a10f51137c::t_230cf1611884c0 1-770
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryShare.java
+  s_ff58a10f51137c::t_4aa04ff1967aed 1-22
+backend/src/main/java/com/costsharing/calculator/service/BillService.java
+  s_ff58a10f51137c::t_dae7b9d9f51079 199-205,222
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryService.java
+  s_ff58a10f51137c::t_8ca1f4b5de250a 13,18,123,126-129,271-274,276-278,280-281,293-296,299,304,307-309,344-354,356-360,365-372,374-380,382-420,422-452,455,477,500-516,529-531,539,546,548-549,564,566-631,676-683,692-693,700,707,713-714,716-717,736,777-784,794,804,809-812,818
+  s_e52b7c1efcb553::t_858f7c9aee5475 203-204,229,279,282-292,314,355,361-364,381,421,517-528,532-538,540-545,547,550-563,565
+  s_ff58a10f51137c::t_729e4e82750410 313,315-323
+src/pages/ledger/index.vue
+  s_e52b7c1efcb553::t_0f03740c3c8659 1102,1276
+  s_e52b7c1efcb553::t_b83f6730ee614a 993
+  s_ff58a10f51137c::t_bf0a9f6c16c018 75-79,247-289,559-566,570-572,584,587,1038,1094-1101,1103-1143,1340,1446-1449,1606-1608,1616-1622,2483,2485,2490-2494,3301-3379
+  s_e52b7c1efcb553::t_8794955f0c537c 3427
+src/pages/ledger/components/LedgerTransferSheet.vue
+  s_e52b7c1efcb553::t_0f03740c3c8659 72-75,255-258
+  s_e52b7c1efcb553::t_f8558aa1123165 259
+src/utils/formula.js
+  s_ff58a10f51137c::t_665e8c78affc6a 108-113,121,123-140
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBudgetService.java
+  s_ff58a10f51137c::t_857ec921a68a62 115-116,119,189,204-205,207
+  s_e52b7c1efcb553::t_0f03740c3c8659 196-197,199,202-203,234
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerTransferService.java
+  s_ff58a10f51137c::t_18a8b0216b0f0f 42-44,80,85,87,104,170-171,193-195,216,220,225-234,240-244,286-287,291-293,329,331-332,337-351,354,356,361-374,376,381,386,388,391-392
+src/utils/ledgerPoster.js
+  s_e52b7c1efcb553::t_0f03740c3c8659 188,201,206-207
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerSupport.java
+  s_ff58a10f51137c::t_eb5590634c5215 202-203
+  s_e52b7c1efcb553::t_0f03740c3c8659 165,197-198
+  s_ff58a10f51137c::t_3bf631554d3165 24-25,57-66,68-78,80,84-97,114,117-119,122-123,125-131,133-135,137-158,163-164,173-175,177-182,185,193-196,290-333,335-339,342
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_ff58a10f51137c::t_2654959c988c68 153-154,156,173-174,177,194-195,198,284-285,287
+src/pages/ledger/components/LedgerLinkedBillSheet.vue
+  s_ff58a10f51137c::t_2c71e29db6b7c7 20-35,39,46,55,62,66-73,182-205
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_ff58a10f51137c::t_d076d70feea9cf 38
+src/pages/statistics/index.vue
+  s_ff58a10f51137c::t_1a878189e39c17 96-100,207,214-235,239-240,256,258,263,266-268,420,423,533,537,606,629-630,632-680,898-905,913,988,1011,1045,1262-1273
+  s_e52b7c1efcb553::t_0f03740c3c8659 631
+src/utils/ledger.js
+  s_ff58a10f51137c::t_f0e44e9b08d166 281-289,291,307
+  s_ff58a10f51137c::t_8687ade0df7ab4 577-598,602-607,614-618,621,623,626,630-633,639,654-658,660-665,667-668,671,674,678-681,683,688-705,720,730-731,737,761,764-765,767,771-772,783-993,996-1001,1339,1343,1352,1354,1358-1360
+  s_e52b7c1efcb553::t_0f03740c3c8659 642-643,1313,1351,1353,1356,1361,1408,1808,1818
+  s_e52b7c1efcb553::t_858f7c9aee5475 599-601,608-613,994-995
+  s_e52b7c1efcb553::t_27bf92d3c21dd1 1002,1355
+backend/src/main/java/com/costsharing/calculator/dto/BillRequest.java
+  s_ff58a10f51137c::t_8e716bb69bc5a0 61-63
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntry.java
+  s_ff58a10f51137c::t_ba310a8c4744da 7,9,14-15,92-101,124-133,136-177
+  s_e52b7c1efcb553::t_858f7c9aee5475 134-135
+backend/src/main/java/com/costsharing/calculator/entity/Bill.java
+  s_ff58a10f51137c::t_f45cf94c1b001a 90-94
+src/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue
+  s_ff58a10f51137c::t_9be33aa8a04a82 14-16,99,101-105,111-112,183,204-215,218,222-223,229,231,267,287,315,356-363,451,481,558,572-584,598-602,615-621,627-628
+  s_e52b7c1efcb553::t_7fb0ab4e09c13d 100,224
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_e52b7c1efcb553::t_0f03740c3c8659 237-238,249,434
+  s_ff58a10f51137c::t_b100e0887ade99 15,119-130,140-151,233-236,239-248,250-251
+tests/ledger-ai.test.mjs
+  s_ff58a10f51137c::t_8ee52ed408b236 26-32,814,828,832-834,1090-1273,1279,1285,1288,1296
+  s_e52b7c1efcb553::t_7f3ca66a51a505 1274-1278,1280-1284,1286-1287,1289-1295
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerStatisticsService.java
+  s_ff58a10f51137c::t_93b0f1af8baa74 40-45,55,64-65,72-73,101-103,108,112,128-133,156-157,159-165,186-187,192-193,195-197,209,212,214,231-232,256-259,271-272,277-278,280-282,290,293,295,312-313,334-337,348-349,358,379,385-386,392,404,416,438,455,460,463-465,469-485
+backend/src/main/resources/schema.sql
+  s_ff58a10f51137c::t_c245e69b36accf 128,193-195
+src/pages/ledger/components/LedgerSettlementSheet.vue
+  s_e52b7c1efcb553::t_0f03740c3c8659 18,37-38,41,187-189
+  s_e52b7c1efcb553::t_cc8cf36bb1e9ee 190
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerExcelBuilder.java
+  s_ff58a10f51137c::t_e9d550b36993d4 83-86,90,139-144
+src/pages/calculator/index.vue
+  s_ff58a10f51137c::t_e3b563615dc6cd 1224-1229,1233-1238
+  s_e52b7c1efcb553::t_858f7c9aee5475 91,102,115,133,986,989,1026-1027,1079-1080,1208,1349
+  s_ff58a10f51137c::t_49fdd639afbe82 85-90,92-101,103-110,112-114,116-122,124-126,128-129,131-132,134-136,138-140,305,308-327,329-350,551-561,568-570,591,599-603,605,629-631,641,644-646,649-670,672,676,684,701,708-718,777-778,947-985,988,990-1025,1028-1040,1047-1078,1081-1084,1142,1206-1207,1209-1223,1239,1247-1253,1271,1278,1347-1348,1375,1503-1512,1516,1569-1571,1577-1593,1727,1731-1736,1741-1742,1748-1749,1751-1856,1860,1865,1867-1868,1870-1885,1887-1888,1890-1893,1895-1898,1900-1901,1903-1906,1908-1920,1922-1923,1925-1931,1933-1937
+  s_e52b7c1efcb553::t_17838b449f75d5 137,987,1750
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_ff58a10f51137c::t_5c98089723d852 1364-1365,1389-1398,1406,1416-1418,1909-2095,2102-2103,2106,2109,2113,2118,2142
+  s_e52b7c1efcb553::t_e1787111670c32 1288,2096-2101,2104-2105,2107-2108,2110-2112,2114-2117,2119-2141,2143-2148
+backend/src/main/java/com/costsharing/calculator/formula/TransferCalculator.java
+  s_ff58a10f51137c::t_0966104ae70101 44-79,83,85-87,100-118
+backend/src/test/java/com/costsharing/calculator/service/BillServiceTest.java
+  s_e52b7c1efcb553::t_8e13b8d88a40ce 135-144
+src/pages/ledger/components/LedgerSplitPickerSheet.vue
+  s_e52b7c1efcb553::t_d289de923014f4 85-88
+src/pages/ledger/components/sheet-base.scss
+  s_e52b7c1efcb553::t_624513ae597a6c 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "0c8fb4ef00840222a09ab2aaaa97be2df425af0c",
+  "prompts": {},
+  "sessions": {
+    "s_e52b7c1efcb553": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2735e-1d34-7cf1-961a-1248ab348f05",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_ff58a10f51137c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c58a7fcf-7054-40b5-8818-5e95f3266677",
+        "model": "gemini-4-carbon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
