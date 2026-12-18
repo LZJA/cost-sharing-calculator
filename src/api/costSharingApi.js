@@ -79,6 +79,16 @@ function transport(url, method = 'GET', data = null, token = '') {
 }
 
 // 冷启动重新确认当前微信身份，避免开发者工具切换账号时沿用旧缓存。
+async function silentPost(url, data = null) {
+  try {
+    const token = uni.getStorageSync(TOKEN_KEY)
+    if (!token) return null
+    return await transport(url, 'POST', data, token)
+  } catch (_) {
+    return null
+  }
+}
+
 export function startAccountSession() {
   uni.removeStorageSync(TOKEN_KEY)
 }
@@ -286,5 +296,13 @@ export default {
     voiceGenerateCalculator: (filePath, context = null) =>
       uploadRequest('/ai/calculator/voice-generate', filePath, context ? { contextJson: JSON.stringify(context) } : {}, '正在解析分账规则…'),
     ledgerInsight: (data = {}) => request('/ai/ledger/insight', 'POST', data)
+  },
+  analytics: {
+    sendEvents: (events) => silentPost('/analytics/events', { events })
+  },
+  reminders: {
+    getPreferences: () => request('/reminders/preferences'),
+    updatePreferences: (data) => request('/reminders/preferences', 'PUT', data),
+    reportSubscribe: (results) => request('/reminders/subscribe-report', 'POST', { results })
   }
 }

@@ -47,6 +47,10 @@
           退出
         </view>
         <template v-else>
+          <view class="pill-btn reminder-icon-btn" :class="{ active: hasActiveReminder }" @tap="openReminderModal">
+            <AppIcon name="bell" :color="hasActiveReminder ? '#ffffff' : '#5a7c9a'" :size="26" />
+            <text v-if="hasActiveReminder" class="reminder-dot active"></text>
+          </view>
           <view class="pill-btn" @tap="toggleSelectMode">批量管理</view>
           <view v-if="!isPersonalBook" class="pill-btn settle-pill" @tap="openMonthlySettlement">
             月度结算
@@ -191,6 +195,19 @@
       <view class="nudge-actions">
         <view class="nudge-cta" @tap="enterSplitSelectFromNudge">去分账</view>
         <text class="nudge-close" @tap="dismissCurrentNudge('shared_split_nudge')">✕</text>
+      </view>
+    </view>
+
+    <view v-else-if="showReminderNudgeBanner" class="nudge-banner reminder-nudge">
+      <view class="nudge-main" @tap="openReminderModal">
+        <AppIcon name="bell" color="#2f7a78" :size="26" />
+        <text class="nudge-text">
+          {{ isPersonalBook ? "怕忘记记账？开个每晚提醒（已记账不打扰）" : "开启同伴入账提醒，共享账本新动态第一时间知道" }}
+        </text>
+      </view>
+      <view class="nudge-actions">
+        <view class="nudge-cta teal" @tap="quickSubscribeFromBanner">一键开启</view>
+        <text class="nudge-close" @tap="dismissCurrentNudge('reminder_nudge')">✕</text>
       </view>
     </view>
 
@@ -767,6 +784,14 @@
       @saved="onBudgetSaved"
     />
 
+    <LedgerReminderSheet
+      v-if="reminderModalVisible"
+      :visible="reminderModalVisible"
+      :preferences="reminderPrefs"
+      @close="reminderModalVisible = false"
+      @updated="onReminderUpdated"
+    />
+
     <LedgerTemplateSheet
       v-if="templateModalVisible"
       :visible="templateModalVisible"
@@ -888,6 +913,7 @@ import LedgerAiDraftSheet from "./components/LedgerAiDraftSheet.vue";
 import LedgerAiUpdateSheet from "./components/LedgerAiUpdateSheet.vue";
 import LedgerBookSheet from "./components/LedgerBookSheet.vue";
 import LedgerBudgetSheet from "./components/LedgerBudgetSheet.vue";
+import LedgerReminderSheet from "./components/LedgerReminderSheet.vue";
 import LedgerCustomCategorySheet from "./components/LedgerCustomCategorySheet.vue";
 import LedgerExportSheet from "./components/LedgerExportSheet.vue";
 import LedgerLinkedBillSheet from "./components/LedgerLinkedBillSheet.vue";
@@ -928,6 +954,14 @@ import {
 } from "@/utils/ledger.js";
 import { generateAaSettlementPoster, generateMonthlyReportPoster } from "@/utils/ledgerPoster.js";
 import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS, createVoiceRecorder } from "@/utils/voiceRecorder.js";
+import { trackEvent } from "@/utils/analytics.js";
+import {
+  DEFAULT_DAILY_TEMPLATE_ID,
+  DEFAULT_PARTNER_TEMPLATE_ID,
+  countAcceptedTemplates,
+  createDefaultReminderPrefs,
+  requestWechatSubscribe,
+} from "@/utils/reminders.js";
 
 const pageInstance = getCurrentInstance();
 const ENTRY_PAGE_STEP = 40;
@@ -1054,6 +1088,9 @@ const aaSettlement = ref(null);
 const settlementMonthEntries = ref([]);
 
 const budgetModalVisible = ref(false);
+const reminderModalVisible = ref(false);
+const reminderPrefs = ref(createDefaultReminderPrefs());
+const reminderPrefsLoaded = ref(false);
 
 const templateModalVisible = ref(false);
 const templatePreselectPending = ref(false);
@@ -1118,6 +1155,7 @@ const dismissedNudgeState = ref({
   solo_invite: false,
   budget_nudge: isNudgeDismissed("budget_nudge"),
   shared_split_nudge: isNudgeDismissed("shared_split_nudge"),
+  reminder_nudge: isNudgeDismissed("reminder_nudge"),
 });
 
 const ledgerStreak = computed(() =>
@@ -1153,6 +1191,18 @@ const showSharedSplitNudgeBanner = computed(() =>
   !isPersonalBook.value &&
   unsplitSharedExpenseCount.value >= 3 &&
   !dismissedNudgeState.value.shared_split_nudge
+);
+const hasActiveReminder = computed(() =>
+  (Boolean(reminderPrefs.value?.dailyReminderEnabled) && Number(reminderPrefs.value?.dailyQuota || 0) > 0) ||
+  (Boolean(reminderPrefs.value?.partnerNotifyEnabled) && Number(reminderPrefs.value?.partnerQuota || 0) > 0)
+);
+const showReminderNudgeBanner = computed(() =>
+  loaded.value &&
+  reminderPrefsLoaded.value &&
+  !selectMode.value &&
+  !hasActiveReminder.value &&
+  Number(ledger.value?.entryCount || 0) >= 2 &&
+  !dismissedNudgeState.value.reminder_nudge
 );
 const showDockTextTip = computed(() =>
   loaded.value &&
@@ -1328,7 +1378,7 @@ const switchBook = async (book) => {
   quickInviteLink.value = null;
   dismissedNudgeState.value.solo_invite = false;
   bookModalVisible.value = false;
-  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent()]);
+  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
 };
 
 const generateQuickBookInvite = async (targetBook) => {
@@ -1343,6 +1393,7 @@ const generateQuickBookInvite = async (targetBook) => {
         bookId: bookObj.id,
         bookName: bookObj.name || "共享账本",
       };
+      trackEvent("invite_action", { page: "ledger", bookId: bookObj.id, props: { step: "generate", target: "book" } });
       uni.showToast({ title: "邀请已生成，点发给好友", icon: "none" });
     }
   } catch (err) {
@@ -1353,6 +1404,7 @@ const generateQuickBookInvite = async (targetBook) => {
 };
 
 const onBookCreated = async (created) => {
+  trackEvent("book_created", { page: "ledger", bookId: created?.id, props: { personal: false } });
   activeBookId.value = created.id;
   setActiveLedgerBookId(created.id);
   selectedMemberId.value = null;
@@ -1422,10 +1474,12 @@ const celebrateLedgerSave = (savedCount = 1, { showBar = true } = {}) => {
 const focusTextQuickInput = () => {
   inputMode.value = "text";
   dismissCurrentNudge("dock_text_tip");
+  trackEvent("input_mode_switch", { page: "ledger", bookId: activeBookId.value, props: { to: "text" } });
 };
 
 const tryQuickSample = (sampleText) => {
   if (!sampleText) return;
+  trackEvent("empty_sample_click", { page: "ledger", bookId: activeBookId.value, props: { sample: sampleText } });
   inputMode.value = "text";
   aiTextInput.value = sampleText;
   dismissCurrentNudge("dock_text_tip");
@@ -1442,6 +1496,9 @@ const enterSplitSelectFromNudge = () => {
 const selectMemberFilter = (accountId) => {
   selectedMemberId.value = String(selectedMemberId.value) === String(accountId) ? null : accountId;
   selectedIds.value = [];
+  if (selectedMemberId.value != null) {
+    trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "member" } });
+  }
   loadMonthData();
 };
 
@@ -1520,6 +1577,9 @@ const selectFilterGroup = (groupKey, idx = -1) => {
     const targetIdx = idx >= 0 ? idx : filterGroupOptions.value.findIndex((g) => g.key === nextKey);
     scrollCatFilterToCenter(targetIdx >= 0 ? `cat-filter-idx-${targetIdx}` : "cat-filter-all");
   }
+  if (nextKey) {
+    trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "category" } });
+  }
   loadMonthData();
 };
 
@@ -1553,6 +1613,9 @@ const setFilterType = (val) => {
 
 const toggleCalendarDate = (dateStr) => {
   selectedDate.value = selectedDate.value === dateStr ? "" : dateStr;
+  if (selectedDate.value) {
+    trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "calendar" } });
+  }
   loadMonthData();
 };
 
@@ -1567,17 +1630,22 @@ const toggleInputMode = () => {
   if (inputMode.value === "text") {
     dismissCurrentNudge("dock_text_tip");
   }
+  trackEvent("input_mode_switch", { page: "ledger", bookId: activeBookId.value, props: { to: inputMode.value } });
 };
 
 const handleVoiceStart = async () => {
   draftVoiceAppending.value = false;
   manualVoiceEditing.value = false;
+  trackEvent("voice_start", { page: "ledger", bookId: activeBookId.value, props: { context: "home" } });
   try {
     recordSeconds.value = 0;
     recordRemaining.value = VOICE_MAX_SECONDS;
     await recorder.start();
   } catch (err) {
     isRecording.value = false;
+    const msg = String(err?.message || "");
+    const reason = /权限|拒绝|授权|麦克风/.test(msg) ? "mic_denied" : "recorder_err";
+    trackEvent("voice_fail", { page: "ledger", bookId: activeBookId.value, props: { reason } });
     if (err?.message) uni.showToast({ title: err.message, icon: "none" });
   }
 };
@@ -1671,6 +1739,7 @@ const submitTextAiParse = async () => {
     uni.showToast({ title: "请输入要记账或修改的一句话", icon: "none" });
     return;
   }
+  const t0 = Date.now();
   try {
     const result = await api.ai.parseLedger({
       text,
@@ -1680,9 +1749,29 @@ const submitTextAiParse = async () => {
       year: year.value,
       month: month.value,
     });
+    const itemCount = result?.action === "UPDATE"
+      ? (result?.updates?.length || 0)
+      : (result?.entries?.length || 0);
+    trackEvent("parse_result", {
+      page: "ledger",
+      bookId: activeBookId.value,
+      props: {
+        channel: "TEXT",
+        ok: itemCount > 0,
+        durationMs: Date.now() - t0,
+        itemCount,
+        action: result?.action || "CREATE",
+      },
+    });
     aiTextInput.value = "";
     presentParseResult(result);
-  } catch (_) {}
+  } catch (_) {
+    trackEvent("parse_result", {
+      page: "ledger",
+      bookId: activeBookId.value,
+      props: { channel: "TEXT", ok: false, durationMs: Date.now() - t0 },
+    });
+  }
 };
 
 const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1 }) => {
@@ -1699,6 +1788,11 @@ const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1 }) => {
     selectedDate.value = "";
   }
   await loadMonthData();
+  trackEvent("entry_saved", {
+    page: "ledger",
+    bookId: activeBookId.value,
+    props: { source: inputMode.value === "text" ? "TEXT" : "VOICE", count: savedCount, bookType: isPersonalBook.value ? "personal" : "shared" },
+  });
   celebrateLedgerSave(savedCount);
 };
 
@@ -1720,6 +1814,7 @@ const openManualModal = (entry = null, options = {}) => {
   editingEntryObj.value = entry || null;
   manualFocusAmount.value = Boolean(options?.focusAmount);
   manualModalVisible.value = true;
+  trackEvent("manual_modal_open", { page: "ledger", bookId: activeBookId.value, props: { isEdit: Boolean(entry) } });
 };
 
 const closeManualModal = () => {
@@ -1737,6 +1832,11 @@ const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1 }) => {
   }
   await loadMonthData();
   if (!isEdit) {
+    trackEvent("entry_saved", {
+      page: "ledger",
+      bookId: activeBookId.value,
+      props: { source: "MANUAL", count: savedCount, bookType: isPersonalBook.value ? "personal" : "shared" },
+    });
     celebrateLedgerSave(savedCount);
   }
 };
@@ -2028,7 +2128,59 @@ const openBudgetModal = () => {
 
 const onBudgetSaved = async () => {
   budgetModalVisible.value = false;
+  trackEvent("budget_saved", { page: "ledger", bookId: activeBookId.value, props: { hasBudget: true } });
   await loadMonthData();
+};
+
+// 微信一次性订阅提醒
+const loadReminderPrefsSilent = async () => {
+  try {
+    const res = await api.reminders.getPreferences();
+    if (res) {
+      reminderPrefs.value = { ...createDefaultReminderPrefs(), ...res };
+      reminderPrefsLoaded.value = true;
+    }
+  } catch (_) {}
+};
+
+const openReminderModal = () => {
+  reminderModalVisible.value = true;
+  loadReminderPrefsSilent();
+};
+
+const onReminderUpdated = (updated) => {
+  if (updated) {
+    reminderPrefs.value = { ...createDefaultReminderPrefs(), ...updated };
+    reminderPrefsLoaded.value = true;
+  }
+};
+
+const quickSubscribeFromBanner = () => {
+  const dailyId = reminderPrefs.value?.dailyTemplateId || DEFAULT_DAILY_TEMPLATE_ID;
+  const partnerId = reminderPrefs.value?.partnerTemplateId || DEFAULT_PARTNER_TEMPLATE_ID;
+  const ids = isPersonalBook.value ? [dailyId] : [dailyId, partnerId];
+  requestWechatSubscribe(ids).then(async (subRes) => {
+    const accepted = subRes.ok ? countAcceptedTemplates(subRes.results, ids) : 0;
+    if (typeof trackEvent === "function") {
+      trackEvent("subscribe_action", {
+        page: "ledger",
+        bookId: activeBookId.value,
+        props: { scene: "nudge_banner", acceptedCount: accepted, requestedCount: ids.length, result: accepted > 0 ? "accept" : "reject" },
+        immediate: true,
+      });
+    }
+    if (accepted > 0) {
+      try {
+        const updated = await api.reminders.reportSubscribe(subRes.results);
+        onReminderUpdated(updated);
+        uni.showToast({ title: accepted > 1 ? "已开启两项微信提醒" : "已开启每晚记账提醒", icon: "success" });
+      } catch (err) {
+        uni.showToast({ title: err?.message || "同步订阅状态失败", icon: "none" });
+      }
+    } else {
+      openReminderModal();
+    }
+  });
 };
 
 // 快捷模板 & 一点即记
@@ -2087,6 +2239,12 @@ const quickRecordFromTemplate = async (tpl) => {
     try { uni.vibrateShort({ type: "light" }); } catch (_) {}
     await loadMonthData();
     const first = Array.isArray(created) ? created[0] : null;
+    trackEvent("quick_template_used", { page: "ledger", bookId: activeBookId.value, props: { recurring: false } });
+    trackEvent("entry_saved", {
+      page: "ledger",
+      bookId: activeBookId.value,
+      props: { source: "QUICK_TPL", count: 1, bookType: isPersonalBook.value ? "personal" : "shared" },
+    });
     celebrateLedgerSave(1, { showBar: !first?.id });
     if (first?.id) showQuickFeedback(first);
   } catch (_) {
@@ -2139,6 +2297,7 @@ const onTemplatesChanged = async () => {
 
 const onTemplatesApplied = async () => {
   templateModalVisible.value = false;
+  trackEvent("quick_template_used", { page: "ledger", bookId: activeBookId.value, props: { recurring: true } });
   await Promise.all([loadTemplatesSilent(), loadMonthData()]);
 };
 
@@ -2175,6 +2334,7 @@ const handleExportExcel = async (scope) => {
       return;
     }
     exportModalVisible.value = false;
+    trackEvent("export_triggered", { page: "ledger", bookId: activeBookId.value, props: { exportType: "excel" } });
     await exportExcelFile(res.filename, res.base64Content);
   } catch (_) {}
 };
@@ -2194,6 +2354,7 @@ const handleGenerateMonthPoster = async () => {
       stats,
       periodLabel: `${year.value}年${month.value}月`,
     });
+    trackEvent("export_triggered", { page: "ledger", bookId: activeBookId.value, props: { exportType: "month_poster" } });
   } catch (_) {
     uni.showToast({ title: "生成长图失败，请重试", icon: "none" });
   } finally {
@@ -2261,18 +2422,44 @@ onMounted(() => {
       manualVoiceEditing.value = false;
       isRecording.value = false;
       try {
+        const t0 = Date.now();
         const opts = { year: year.value, month: month.value };
         if (forManualEdit && editingEntryObj.value?.id) {
           opts.targetEntryId = editingEntryObj.value.id;
         }
         const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, opts);
+        const itemCount = result?.action === "UPDATE"
+          ? (result?.updates?.length || 0)
+          : (result?.entries?.length || 0);
+        trackEvent("parse_result", {
+          page: "ledger",
+          bookId: activeBookId.value,
+          props: {
+            channel: "VOICE",
+            ok: itemCount > 0,
+            durationMs: Date.now() - t0,
+            itemCount,
+            action: result?.action || "CREATE",
+          },
+        });
         presentParseResult(result, appending, forManualEdit);
-      } catch (_) {}
+      } catch (_) {
+        trackEvent("parse_result", {
+          page: "ledger",
+          bookId: activeBookId.value,
+          props: { channel: "VOICE", ok: false },
+        });
+      }
     },
     onError: (err) => {
       isRecording.value = false;
       draftVoiceAppending.value = false;
       manualVoiceEditing.value = false;
+      const msg = String(err?.message || "");
+      const reason = /权限|拒绝|授权|麦克风/.test(msg)
+        ? "mic_denied"
+        : (/太短|过短/.test(msg) ? "too_short" : "recorder_err");
+      trackEvent("voice_fail", { page: "ledger", bookId: activeBookId.value, props: { reason } });
       uni.showToast({ title: err?.message || "录音失败", icon: "none" });
     },
   });
@@ -2281,12 +2468,13 @@ onMounted(() => {
 onShow(async () => {
   const prevBookId = activeBookId.value;
   await loadBooks();
+  trackEvent("page_view", { page: "ledger", bookId: activeBookId.value });
   if (String(prevBookId) !== String(activeBookId.value)) {
     selectedMemberId.value = null;
     selectedDate.value = "";
     filterCategoryKey.value = "";
   }
-  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent()]);
+  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
 });
 
 onShareAppMessage((event) => {
@@ -2297,6 +2485,7 @@ onShareAppMessage((event) => {
     invite?.token &&
     Date.parse(invite.expiresAt) > Date.now()
   ) {
+    trackEvent("invite_action", { page: "ledger", bookId: invite.bookId, props: { step: "share", target: "book" } });
     return {
       title: `邀请你加入「${invite.bookName || currentBook.value?.name || "共享账本"}」一起记账`,
       path: `/pages/ledgerInvite/index?token=${encodeURIComponent(invite.token)}`,
@@ -2444,6 +2633,23 @@ onUnmounted(() => {
   background: linear-gradient(135deg, #fff0f6 0%, #e9f7f4 100%);
   color: #d64580;
   border: 1rpx solid rgba(255, 107, 157, 0.35);
+}
+.reminder-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12rpx 14rpx;
+}
+.reminder-dot {
+  position: absolute;
+  top: 8rpx;
+  right: 8rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 2rpx #ffffff;
 }
 
 .history-month-bar {

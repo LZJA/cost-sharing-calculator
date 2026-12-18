@@ -496,6 +496,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import SplitSyncLedgerSheet from "@/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
 import api from "@/api/costSharingApi.js";
+import { trackEvent } from "@/utils/analytics.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels, buildBillShareText, computeTransfersPreview } from "@/utils/formula.js";
 import { createVoiceRecorder, VOICE_MAX_SECONDS } from "@/utils/voiceRecorder.js";
 import {
@@ -1053,6 +1054,16 @@ const saveBill = async (options = {}) => {
     if (version === inputVersion) {
       resultBill.value = bill;
       hasSaved.value = true;
+      if (typeof trackEvent === "function") {
+        trackEvent("calculator_saved", {
+          page: "calculator",
+          props: {
+            fromLedger: Boolean(fromLedger.value),
+            feeCount: feeDefinitions.value.length,
+            memberCount: (config.value?.members || []).length,
+          },
+        });
+      }
       syncedBookName.value = "";
       syncedBookIds.value = Array.isArray(bill.syncedBookIds) ? [...bill.syncedBookIds] : [];
       if (editingBillId.value) {
@@ -1091,6 +1102,13 @@ const closeSyncModal = () => {
 };
 
 const handleSyncedToLedger = (payload) => {
+  if (typeof trackEvent === "function") {
+    trackEvent("split_sync_saved", {
+      page: "calculator",
+      bookId: payload?.bookId ?? null,
+      props: { replaceSource: Boolean(payload?.replacedSource) },
+    });
+  }
   if (payload?.replacedSource) {
     syncSourceEntryIds.value = [];
     syncSourceEntries.value = [];
@@ -1282,7 +1300,10 @@ onLoad((options) => {
   }
   refreshCalculator();
 });
-onShow(() => { refreshCalculator(); });
+onShow(() => {
+  if (typeof trackEvent === "function") trackEvent("page_view", { page: "calculator" });
+  refreshCalculator();
+});
 </script>
 
 <style lang="scss" scoped>

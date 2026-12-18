@@ -1,5 +1,6 @@
 <script>
 import { startAccountSession } from "@/api/costSharingApi.js";
+import { flushAnalytics, trackAppOpen } from "@/utils/analytics.js";
 export default {
   onLaunch: async function () {
     startAccountSession();
@@ -18,11 +19,13 @@ export default {
       }
     });
   },
-  onShow: function () {
+  onShow: function (options) {
     console.log("App Show");
+    trackAppOpen(options?.scene);
   },
   onHide: function () {
     console.log("App Hide");
+    flushAnalytics();
   },
 };
 </script>

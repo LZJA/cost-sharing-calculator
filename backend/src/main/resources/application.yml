@@ -49,6 +49,18 @@ ai:
     per-day: ${AI_RATE_LIMIT_PER_DAY:120}
     max-audio-bytes: ${AI_MAX_AUDIO_BYTES:5242880}
 
+analytics:
+  internal-admin-key: ${INTERNAL_ADMIN_KEY:}
+  test-account-ids: ${ANALYTICS_TEST_ACCOUNT_IDS:1,7}
+
+wechat:
+  subscribe:
+    daily-template-id: ${WECHAT_SUBSCRIBE_DAILY_TEMPLATE_ID:CvUvTT4ecdTn-vAZBYq-Y16NoxGlmdqeHrpr9fmg7Us}
+    partner-template-id: ${WECHAT_SUBSCRIBE_PARTNER_TEMPLATE_ID:1I4jZoiqd5arV8BkgsoM4URgmFb47hg3tqXfY37wzJA}
+    miniprogram-state: ${WECHAT_SUBSCRIBE_MP_STATE:formal}
+    partner-cooldown-minutes: ${WECHAT_SUBSCRIBE_PARTNER_COOLDOWN_MINUTES:30}
+    scheduling-enabled: ${WECHAT_SUBSCRIBE_SCHEDULING_ENABLED:true}
+
 logging:
   level:
     com.costsharing.calculator: INFO

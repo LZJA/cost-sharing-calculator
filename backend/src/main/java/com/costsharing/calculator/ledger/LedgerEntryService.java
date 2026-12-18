@@ -2,13 +2,16 @@ package com.costsharing.calculator.ledger;
 
 import com.costsharing.calculator.auth.AccessException;
 import com.costsharing.calculator.auth.CurrentAccount;
+import com.costsharing.calculator.reminder.SharedLedgerEntriesCreatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -29,6 +32,7 @@ public class LedgerEntryService {
     private final LedgerBudgetService budgetService;
     private final LedgerTemplateService templateService;
     private final LedgerSupport support;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 查询当前用户在目标账本中可编辑的候选流水（优先当前查看月份，按界面展示顺序倒序），供 AI 语音/文字改账定位目标记录。
@@ -100,6 +104,7 @@ public class LedgerEntryService {
         }
         List<LedgerEntry> saved = repository.saveAll(entries);
         support.enrichEntries(saved, access, accountId, customs);
+        publishSharedEntriesEventIfNeeded(access.book(), accountId, saved);
         log.info("记账簿批量入账成功: bookId={}, accountId={}, count={}", access.book().getId(), accountId, saved.size());
         return saved;
     }
@@ -355,9 +360,34 @@ public class LedgerEntryService {
 
         List<LedgerEntry> saved = repository.saveAll(created);
         support.enrichEntries(saved, access, currentAccountId, customs);
+        publishSharedEntriesEventIfNeeded(book, currentAccountId, saved);
         log.info("分账结果回写记账本成功: bookId={}, billId={}, replaced={}, created={}",
                 book.getId(), request.getBillId(), toDelete.size(), saved.size());
         return new LedgerDtos.ApplySplitResultResponse(book.getId(), book.getName(), toDelete.size(), saved);
+    }
+
+    private void publishSharedEntriesEventIfNeeded(LedgerBook book, Long actorAccountId, List<LedgerEntry> saved) {
+        if (book == null || book.isPersonal() || saved == null || saved.isEmpty()) {
+            return;
+        }
+        BigDecimal total = saved.stream()
+                .map(LedgerEntry::getAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        String actorName = CurrentAccount.account() != null
+                ? CurrentAccount.account().getDisplayName()
+                : saved.get(0).getRecorderName();
+        String firstTitle = saved.get(0).getTitle();
+        eventPublisher.publishEvent(new SharedLedgerEntriesCreatedEvent(
+                book.getId(),
+                book.getName(),
+                actorAccountId,
+                actorName,
+                saved.size(),
+                total,
+                firstTitle,
+                LocalDateTime.now(LedgerSupport.CHINA_ZONE)
+        ));
     }
 
     @Transactional

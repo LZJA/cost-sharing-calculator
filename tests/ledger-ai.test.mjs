@@ -40,6 +40,7 @@ import {
   getBookVisual,
 } from "../src/utils/icons.js";
 import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS } from "../src/utils/voiceRecorder.js";
+import { sanitizeAnalyticsProps } from "../src/utils/analytics.js";
 
 test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类主题映射", () => {
   const activeUri = getSvgIconDataUri("calendar", "#ff6b9d");
@@ -1006,6 +1007,72 @@ test("留存辅助函数：空态示例、共享场景模板、连续记账天�
     assert.equal(isNudgeDismissed("budget_nudge"), false);
     dismissNudge("budget_nudge");
     assert.equal(isNudgeDismissed("budget_nudge"), true);
+  } finally {
+    globalThis.uni = prevUni;
+  }
+
+  // 埋点属性脱敏：剥离敏感明文字段，仅保留合法结构化属性
+  assert.deepEqual(
+    sanitizeAnalyticsProps({
+      scene: 1001,
+      channel: "TEXT",
+      ok: true,
+      durationMs: 650,
+      note: "不应上报",
+      rawInput: "买咖啡25",
+      title: "隐私标题",
+      openid: "secret",
+    }),
+    { scene: 1001, channel: "TEXT", ok: true, durationMs: 650 },
+  );
+});
+
+test("微信一次性订阅辅助函数正确格式化时间、统计授权结果并同步触发弹窗", async () => {
+  const {
+    DEFAULT_DAILY_TEMPLATE_ID,
+    DEFAULT_PARTNER_TEMPLATE_ID,
+    formatRemindTime,
+    normalizeSubscribeResults,
+    countAcceptedTemplates,
+    requestWechatSubscribe,
+  } = await import("../src/utils/reminders.js");
+
+  assert.equal(DEFAULT_DAILY_TEMPLATE_ID, "CvUvTT4ecdTn-vAZBYq-Y16NoxGlmdqeHrpr9fmg7Us");
+  assert.equal(DEFAULT_PARTNER_TEMPLATE_ID, "1I4jZoiqd5arV8BkgsoM4URgmFb47hg3tqXfY37wzJA");
+  assert.equal(formatRemindTime(21, 5), "21:05");
+  assert.equal(formatRemindTime(8, 0), "08:00");
+
+  const normalized = normalizeSubscribeResults(
+    {
+      errMsg: "requestSubscribeMessage:ok",
+      [DEFAULT_DAILY_TEMPLATE_ID]: "accept",
+      [DEFAULT_PARTNER_TEMPLATE_ID]: "reject",
+    },
+    [DEFAULT_DAILY_TEMPLATE_ID, DEFAULT_PARTNER_TEMPLATE_ID],
+  );
+  assert.deepEqual(normalized, {
+    [DEFAULT_DAILY_TEMPLATE_ID]: "accept",
+    [DEFAULT_PARTNER_TEMPLATE_ID]: "reject",
+  });
+  assert.equal(countAcceptedTemplates(normalized, [DEFAULT_DAILY_TEMPLATE_ID, DEFAULT_PARTNER_TEMPLATE_ID]), 1);
+
+  const prevUni = globalThis.uni;
+  let capturedIds = null;
+  globalThis.uni = {
+    requestSubscribeMessage: ({ tmplIds, success }) => {
+      capturedIds = tmplIds;
+      success({
+        errMsg: "requestSubscribeMessage:ok",
+        [DEFAULT_DAILY_TEMPLATE_ID]: "accept",
+        [DEFAULT_PARTNER_TEMPLATE_ID]: "accept",
+      });
+    },
+  };
+  try {
+    const res = await requestWechatSubscribe([DEFAULT_DAILY_TEMPLATE_ID, DEFAULT_PARTNER_TEMPLATE_ID]);
+    assert.equal(res.ok, true);
+    assert.deepEqual(capturedIds, [DEFAULT_DAILY_TEMPLATE_ID, DEFAULT_PARTNER_TEMPLATE_ID]);
+    assert.equal(countAcceptedTemplates(res.results, capturedIds), 2);
   } finally {
     globalThis.uni = prevUni;
   }

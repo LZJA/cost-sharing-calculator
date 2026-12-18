@@ -183,6 +183,7 @@
 import { computed, ref, onMounted, getCurrentInstance } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
+import { trackEvent } from "@/utils/analytics.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import {
   uploadImageWithCompress,
@@ -454,6 +455,7 @@ onMounted(() => {
 
 // 从配置页返回时刷新列表
 onShow(() => {
+  trackEvent("page_view", { page: "home" });
   loadCardData();
 });
 

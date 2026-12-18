@@ -41,6 +41,7 @@ import { ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import api from "@/api/costSharingApi.js";
+import { trackEvent } from "@/utils/analytics.js";
 import { setActiveLedgerBookId } from "@/utils/ledger.js";
 
 const token = ref("");
@@ -65,6 +66,9 @@ const load = async () => {
     ]);
     invitation.value = preview;
     displayName.value = account?.displayName === "微信用户" ? "" : (account?.displayName || "");
+    if (typeof trackEvent === "function") {
+      trackEvent("invite_action", { page: "ledgerInvite", bookId: preview?.bookId ?? null, props: { step: "preview", target: "book" } });
+    }
   } catch (e) {
     error.value = e?.message || "邀请已失效，请联系账本创建者重新邀请";
   }
@@ -85,6 +89,9 @@ const accept = async () => {
   try {
     await api.auth.rename(displayName.value.trim());
     const result = await api.ledger.acceptBookInvite(token.value);
+    if (typeof trackEvent === "function") {
+      trackEvent("invite_action", { page: "ledgerInvite", bookId: result?.bookId || invitation.value.bookId, props: { step: "accept", target: "book" }, immediate: true });
+    }
     setActiveLedgerBookId(result?.bookId || invitation.value.bookId);
     uni.showToast({ title: "已加入共享账本", icon: "success" });
     setTimeout(() => goLedger(), 350);

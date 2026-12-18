@@ -544,6 +544,7 @@ import { computed, getCurrentInstance, onMounted, ref } from "vue";
 import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
+import { trackEvent } from "@/utils/analytics.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";
@@ -1074,6 +1075,7 @@ onMounted(() => {
 
 onShow(async () => {
   await Promise.all([loadCurrentAccount(), loadBooks()]);
+  trackEvent("page_view", { page: "statistics", bookId: activeBookId.value });
   await Promise.all([loadCategories(), loadStatistics()]);
   if (activeDomain.value === "split") loadCalculators();
 });

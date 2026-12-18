@@ -275,6 +275,45 @@ CREATE TABLE IF NOT EXISTS ledger_settlements (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='共享账本月度AA清算记录';
 
 -- ============================================
+-- 小程序埋点行为事件表（活跃度 / 漏斗 / 功能热力）
+-- ============================================
+CREATE TABLE IF NOT EXISTS analytics_events (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    account_id BIGINT NOT NULL COMMENT '用户账号ID',
+    session_id VARCHAR(64) COMMENT '单次打开会话ID',
+    event_name VARCHAR(64) NOT NULL COMMENT '埋点事件名',
+    page VARCHAR(64) COMMENT '所属页面',
+    book_id BIGINT COMMENT '关联账本ID（可选）',
+    props_json TEXT COMMENT '脱敏后的结构化属性JSON',
+    client_version VARCHAR(32) COMMENT '客户端版本',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上报时间',
+    INDEX idx_ae_created_event (created_at, event_name),
+    INDEX idx_ae_account_created (account_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='小程序埋点事件';
+
+-- ============================================
+-- 微信一次性订阅消息提醒偏好与配额表
+-- ============================================
+CREATE TABLE IF NOT EXISTS user_reminder_preferences (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    account_id BIGINT NOT NULL UNIQUE COMMENT '用户账号ID',
+    daily_reminder_enabled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否开启每日晚间记账提醒',
+    daily_remind_hour INT NOT NULL DEFAULT 21 COMMENT '每日提醒小时（6-23）',
+    daily_remind_minute INT NOT NULL DEFAULT 0 COMMENT '每日提醒分钟（0-59）',
+    daily_quota INT NOT NULL DEFAULT 0 COMMENT '每日提醒剩余一次性订阅次数',
+    last_daily_sent_date DATE NULL COMMENT '最近一次每日提醒发送日期',
+    partner_notify_enabled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否开启共享账本同伴入账提醒',
+    partner_quota INT NOT NULL DEFAULT 0 COMMENT '同伴动态提醒剩余一次性订阅次数',
+    last_partner_sent_at TIMESTAMP NULL COMMENT '最近一次同伴动态提醒发送时间',
+    last_error_code INT NULL COMMENT '最近一次微信发送错误码',
+    last_error_msg VARCHAR(200) NULL COMMENT '最近一次微信发送错误信息',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_urp_daily_active (daily_reminder_enabled, daily_quota),
+    INDEX idx_urp_partner_active (partner_notify_enabled, partner_quota)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='微信订阅消息提醒偏好';
+
+-- ============================================
 -- 查询语句示例
 -- ============================================
 
