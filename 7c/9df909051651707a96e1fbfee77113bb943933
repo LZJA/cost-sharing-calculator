@@ -1,0 +1,28 @@
+src/pages/calculator/index.vue
+  s_b0415fb29cae74::t_7f20aefaab7f43 23-35,315,318,323,325,709,1181-1184,1332-1357
+  s_b0415fb29cae74::t_a52aefbd953338 1358
+src/pages/ledgerInvite/index.vue
+  s_b0415fb29cae74::t_dbabe322233119 29,32-43,165-169
+  s_b0415fb29cae74::t_ba77c845839774 170
+src/pages/invitation/index.vue
+  s_b0415fb29cae74::t_4723d18f0f7a46 12-23,41,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "7c9df909051651707a96e1fbfee77113bb943933",
+  "prompts": {},
+  "sessions": {
+    "s_b0415fb29cae74": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f7a76c1d-b350-4a8c-8c51-94adda8295b1",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
