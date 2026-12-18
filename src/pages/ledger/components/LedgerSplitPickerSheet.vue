@@ -82,17 +82,10 @@ const isDefaultCalculator = (calcId) =>
 const splitPreviewText = (calc) => {
   if (!props.entries?.length || !calc) return "";
   const prefill = buildSplitPrefill(props.entries, calc);
-  const byFee = new Map();
-  (prefill.allocations || []).forEach((item) => {
-    if (!item?.feeKey) return;
-    const prev = byFee.get(item.feeKey) || { name: item.feeName, amount: 0 };
-    prev.amount = Number((prev.amount + Number(item.amount || 0)).toFixed(2));
-    byFee.set(item.feeKey, prev);
-  });
-  const parts = Array.from(byFee.values())
-    .filter((x) => x.amount > 0)
-    .map((x) => `${x.name} ¥${formatMoney(x.amount)}`);
-  return parts.length ? `自动填入：${parts.join(" · ")}` : "";
+  const parts = [];
+  if (prefill.matchedCount) parts.push(`已归类 ${prefill.matchedCount} 笔 ¥${formatMoney(prefill.assignedAmount)}`);
+  if (prefill.unmatchedCount) parts.push(`待确认 ${prefill.unmatchedCount} 笔 ¥${formatMoney(prefill.unassignedAmount)}`);
+  return parts.join(" · ");
 };
 </script>
 

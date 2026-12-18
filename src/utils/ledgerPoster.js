@@ -185,7 +185,7 @@ export async function generateAaSettlementPoster({ canvasId, instance, settlemen
 
   ctx.setFillStyle("#2c3e50");
   ctx.setFontSize(20);
-  ctx.fillText(`${settlement?.bookName || "共享账本"} · AA 对账单`, 20, 40);
+  ctx.fillText(`${settlement?.bookName || "共享账本"} · ${settlement?.hasSplitShares ? "分账" : "AA"} 对账单`, 20, 40);
   ctx.setFillStyle("#5a7c9a");
   ctx.setFontSize(12);
   const statusText = settlement?.settled ? "本月已结清" : "待结清";
@@ -198,12 +198,13 @@ export async function generateAaSettlementPoster({ canvasId, instance, settlemen
   ctx.setFillStyle("#7a8da0");
   ctx.setFontSize(12);
   ctx.fillText("本月总支出", 30, 102);
-  ctx.fillText("人均应付", 195, 102);
+  ctx.fillText(settlement?.hasSplitShares ? "需转账合计" : "人均应付", 195, 102);
   ctx.setFillStyle("#2c3e50");
   ctx.setFontSize(22);
   ctx.fillText(`¥${formatMoney(settlement?.totalExpense)}`, 30, 134);
   ctx.setFillStyle("#ff6b9d");
-  ctx.fillText(`¥${formatMoney(settlement?.perPersonAmount)}`, 195, 134);
+  const transferTotal = (settlement?.transfers || []).reduce((sum, t) => sum + Number(t.amount), 0);
+  ctx.fillText(`¥${formatMoney(settlement?.hasSplitShares ? transferTotal : settlement?.perPersonAmount)}`, 195, 134);
 
   // 成员垫付卡片
   let y = 178;

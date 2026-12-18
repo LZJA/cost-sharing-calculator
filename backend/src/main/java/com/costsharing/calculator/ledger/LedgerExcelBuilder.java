@@ -80,11 +80,14 @@ public final class LedgerExcelBuilder {
         BigDecimal totalIncome = BigDecimal.ZERO;
         for (LedgerEntry e : entries) {
             boolean isIncome = LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType());
-            BigDecimal amt = (e.getAmount() == null ? BigDecimal.ZERO : e.getAmount()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal baseAmt = isIncome
+                    ? e.getAmount()
+                    : (e.getEffectiveAmount() != null ? e.getEffectiveAmount() : e.effectiveBookAmount());
+            BigDecimal amt = (baseAmt == null ? BigDecimal.ZERO : baseAmt).setScale(2, RoundingMode.HALF_UP);
             if (isIncome) totalIncome = totalIncome.add(amt);
             else totalExpense = totalExpense.add(amt);
 
-            String splitStatus = e.getLinkedBillId() != null
+            String splitStatus = (e.getLinkedBillId() != null || e.hasSplitShares())
                     ? ("已分账" + (e.getLinkedCalculatorName() != null ? "(" + e.getLinkedCalculatorName() + ")" : ""))
                     : "未分账";
 
@@ -133,8 +136,12 @@ public final class LedgerExcelBuilder {
         BigDecimal totalExpense = BigDecimal.ZERO;
         BigDecimal totalIncome = BigDecimal.ZERO;
         for (LedgerEntry e : entries) {
-            BigDecimal amt = e.getAmount() == null ? BigDecimal.ZERO : e.getAmount();
-            if (LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType())) totalIncome = totalIncome.add(amt);
+            boolean isIncome = LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType());
+            BigDecimal raw = isIncome
+                    ? e.getAmount()
+                    : (e.getEffectiveAmount() != null ? e.getEffectiveAmount() : e.effectiveBookAmount());
+            BigDecimal amt = raw == null ? BigDecimal.ZERO : raw;
+            if (isIncome) totalIncome = totalIncome.add(amt);
             else totalExpense = totalExpense.add(amt);
         }
         BigDecimal balance = totalIncome.subtract(totalExpense);

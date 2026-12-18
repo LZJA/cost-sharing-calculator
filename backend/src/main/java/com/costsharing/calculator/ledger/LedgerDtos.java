@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 记账簿请求与响应数据结构（含多账本、共享邀请与成员统计）。
@@ -115,6 +116,18 @@ public final class LedgerDtos {
 
         private List<Long> replaceSourceEntryIds;
 
+        /** 可选：来源流水 ID -> 计算器费用项 key（用于不同费用项不同分摊比例时的精细原位拆解）。 */
+        private Map<Long, String> entryFeeKeys;
+
+        /** 可选：来源流水 ID -> 计算器费用项名称（用于流水上标记归属的费用类型）。 */
+        private Map<Long, String> entryFeeNames;
+
+        /** 可选：费用项 key -> (账本成员 accountId -> 该成员在该费用项上实际承担金额)。 */
+        private Map<String, Map<Long, BigDecimal>> feeMemberAmounts;
+
+        /** 可选：跨账本同步（如从共享账本同步到个人账本）且携带来源流水时，是否按原流水类目与日期逐笔写入实担明细。 */
+        private Boolean preserveDetailsInTarget;
+
         @Valid
         @NotEmpty(message = "请至少将一位分账成员对应到账本成员")
         private List<SplitAllocationItem> allocations;
@@ -124,8 +137,18 @@ public final class LedgerDtos {
             Long bookId,
             String bookName,
             int replacedCount,
-            List<LedgerEntry> createdEntries
-    ) {}
+            List<LedgerEntry> createdEntries,
+            int updatedInPlaceCount,
+            List<LedgerEntry> updatedEntries
+    ) {
+        public ApplySplitResultResponse(
+                Long bookId,
+                String bookName,
+                int replacedCount,
+                List<LedgerEntry> createdEntries) {
+            this(bookId, bookName, replacedCount, createdEntries, 0, List.of());
+        }
+    }
 
     @Data
     public static class CreateBookRequest {
@@ -207,8 +230,25 @@ public final class LedgerDtos {
             BigDecimal expense,
             BigDecimal income,
             int count,
-            double expensePercentage
-    ) {}
+            double expensePercentage,
+            BigDecimal paidExpense,
+            int paidCount,
+            double paidPercentage,
+            BigDecimal netSettlement,
+            boolean hasSplitShares
+    ) {
+        public MemberStat(
+                Long accountId,
+                String displayName,
+                String role,
+                BigDecimal expense,
+                BigDecimal income,
+                int count,
+                double expensePercentage) {
+            this(accountId, displayName, role, expense, income, count, expensePercentage,
+                    expense, count, expensePercentage, BigDecimal.ZERO.setScale(2), false);
+        }
+    }
 
     public record DailySummary(
             String date,
@@ -391,6 +431,7 @@ public final class LedgerDtos {
             BigDecimal totalExpense,
             int participantCount,
             BigDecimal perPersonAmount,
+            boolean hasSplitShares,
             List<SettlementMemberBalance> memberBalances,
             List<SettlementTransfer> transfers,
             boolean settled,

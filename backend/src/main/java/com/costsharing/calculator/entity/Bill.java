@@ -87,6 +87,11 @@ public class Bill {
     @Column(columnDefinition = "json")
     private Map<String, String> payers;
 
+    /** 可选：按成员直接汇总的先行垫付金额（memberKey -> amount，适配共享账本多人交替垫付）。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "paid_amounts", columnDefinition = "json")
+    private Map<String, BigDecimal> paidAmounts;
+
     /** 可选：基于垫付人算出的净转账清单及逐条收款状态。未指定垫付人时为空。 */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "json")

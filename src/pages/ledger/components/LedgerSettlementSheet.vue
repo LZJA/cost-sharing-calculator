@@ -15,7 +15,7 @@
 
       <view class="settle-mode-tabs">
         <view class="settle-mode-tab" :class="{ active: settlementTab === 'aa' }" @tap="settlementTab = 'aa'">
-          极简 AA 清算
+          {{ aaSettlement?.hasSplitShares ? "按实际承担结算" : "极简 AA 清算" }}
         </view>
         <view class="settle-mode-tab" :class="{ active: settlementTab === 'calculator' }" @tap="settlementTab = 'calculator'">
           按计算器分账
@@ -34,10 +34,11 @@
                     <text class="aa-kpi-val">¥{{ formatMoney(aaSettlement.totalExpense) }}</text>
                   </view>
                   <view class="aa-kpi">
-                    <text class="aa-kpi-label">人均应付（{{ aaSettlement.participantCount }}人）</text>
-                    <text class="aa-kpi-val accent">¥{{ formatMoney(aaSettlement.perPersonAmount) }}</text>
+                    <text class="aa-kpi-label">{{ aaSettlement.hasSplitShares ? "需转账合计" : "人均应付" }}</text>
+                    <text class="aa-kpi-val accent">¥{{ formatMoney(aaSettlement.hasSplitShares ? transferTotal : aaSettlement.perPersonAmount) }}</text>
                   </view>
                 </view>
+                <text v-if="aaSettlement.hasSplitShares" class="aa-member-sub">按已分账的实际份额算差额，未分账支出暂由垫付人承担。</text>
                 <view v-if="aaSettlement.settled" class="aa-settled-badge">
                   <AppIcon name="check-circle" color="#16a34a" :size="24" />
                   <text>已结清 · {{ aaSettlement.settledByName || "成员" }}于 {{ aaSettlement.settledAt || "本月" }}确认</text>
@@ -182,6 +183,10 @@ const props = defineProps({
   monthEntries: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
 });
+
+const transferTotal = computed(() =>
+  (props.aaSettlement?.transfers || []).reduce((sum, transfer) => sum + Number(transfer.amount), 0)
+);
 
 const emit = defineEmits(["close", "updated-aa", "export-poster", "enter-select", "confirm-split", "create-ai"]);
 

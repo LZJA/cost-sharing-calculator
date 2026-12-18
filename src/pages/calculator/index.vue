@@ -82,27 +82,62 @@
       </view>
 
       <view v-if="ledgerBanner" class="ledger-banner">
-        <view class="ledger-banner-row">
-          <AppIcon name="sparkles" color="#d64580" :size="26" />
-          <text class="ledger-banner-title">{{ ledgerBanner }}</text>
-        </view>
-        <view v-if="ledgerAllocations.length && feeDefinitions.length > 1" class="ledger-alloc-list">
-          <picker
-            v-for="(item, idx) in ledgerAllocations"
-            :key="`${item.entryId || idx}-${idx}`"
-            mode="selector"
-            :range="feeOptionNames"
-            :value="feeOptionIndex(item.feeKey)"
-            @change="onAllocationFeeChange(idx, $event)"
+        <view class="ledger-banner-head">
+          <view class="ledger-banner-row">
+            <AppIcon name="sparkles" color="#d64580" :size="26" />
+            <text class="ledger-banner-title">{{ ledgerBanner }}</text>
+          </view>
+          <view
+            v-if="ledgerAllocations.length"
+            class="ledger-review-trigger"
+            @tap="openAllocationModal('ALL')"
           >
-            <view class="ledger-alloc-chip" :class="{ fallback: !item.matched }">
-              <text class="alloc-src">{{ item.title }} ¥{{ Number(item.amount || 0).toFixed(2) }}</text>
-              <text class="alloc-arrow">→</text>
-              <text class="alloc-dst">{{ item.feeName }}</text>
-              <text class="iconfont icon-a-icon-down alloc-caret"></text>
-            </view>
-          </picker>
+            <text>明细复核</text>
+            <text class="iconfont icon-a-icon-right review-arrow"></text>
+          </view>
         </view>
+
+        <!-- 待确认归类优先高亮提醒（不静默塞入首项，防漏防错） -->
+        <view
+          v-if="allocationSummary.unassignedGroup.count > 0"
+          class="ledger-unassigned-card"
+          @tap="openAllocationModal(UNASSIGNED_KEY)"
+        >
+          <view class="unassigned-left">
+            <text class="unassigned-badge">⚠️ 待确认 {{ allocationSummary.unassignedGroup.count }} 笔</text>
+            <text class="unassigned-desc">共 ¥{{ allocationSummary.unassignedGroup.amount.toFixed(2) }} 暂未计入分账</text>
+          </view>
+          <text class="unassigned-cta">去选归属 ›</text>
+        </view>
+
+        <!-- 智能归类汇总网格：无论 10 笔还是 300 笔，首屏固定高度整洁展示，点击查看/调整对应明细 -->
+        <view
+          v-if="allocationSummary.activeFeeGroups.length"
+          class="ledger-group-grid"
+        >
+          <view
+            v-for="grp in allocationSummary.activeFeeGroups"
+            :key="grp.feeKey"
+            class="ledger-group-card"
+            @tap="openAllocationModal(grp.feeKey)"
+          >
+            <view class="grp-top">
+              <text class="grp-name">{{ grp.emoji ? `${grp.emoji} ` : "" }}{{ grp.feeName }}</text>
+              <text class="grp-count">{{ grp.count }}笔 ›</text>
+            </view>
+            <text class="grp-amount">¥{{ grp.amount.toFixed(2) }}</text>
+          </view>
+        </view>
+
+        <view
+          v-if="allocationSummary.excludedGroup.count > 0"
+          class="ledger-excluded-bar"
+          @tap="openAllocationModal(EXCLUDED_KEY)"
+        >
+          <text>本次不分 {{ allocationSummary.excludedGroup.count }} 笔 · ¥{{ allocationSummary.excludedGroup.amount.toFixed(2) }}</text>
+          <text class="excluded-link">查看 ›</text>
+        </view>
+
         <text v-if="ledgerMappingHint" class="ledger-banner-sub">{{ ledgerMappingHint }}</text>
       </view>
 
@@ -267,17 +302,52 @@
         </view>
       </view>
 
-      <!-- 按需垫付人选择（默认不指定、不跟踪收款，零打扰） -->
+      <!-- 按需垫付人选择（支持从共享账本流水自动汇总每人垫付，也支持手动指定） -->
       <view v-if="memberDefinitions.length >= 2" class="payer-section">
         <view class="section-head">
-          <text class="section-label">垫付人（选填 · 默认不跟踪收款）</text>
-          <text
-            v-if="feeDefinitions.length > 1"
-            class="section-action-link"
-            @tap="togglePayerMode"
-          >{{ payerMode === 'perFee' ? '改回整单垫付' : '按项分别指定' }}</text>
+          <text class="section-label">
+            {{ payerMode === 'ledgerAuto' ? '垫付金额（已从记账流水自动汇总）' : '垫付人（选填 · 默认不跟踪收款）' }}
+          </text>
+          <view class="payer-mode-links">
+            <text
+              v-if="payerMode !== 'ledgerAuto' && autoPaidSummary.length > 0"
+              class="section-action-link teal"
+              @tap="restoreAutoLedgerPayers"
+            >恢复自动汇总</text>
+            <text
+              v-if="payerMode === 'ledgerAuto'"
+              class="section-action-link"
+              @tap="switchFromAutoToManualPayer"
+            >改手动指定</text>
+            <text
+              v-else-if="feeDefinitions.length > 1"
+              class="section-action-link"
+              @tap="togglePayerMode"
+            >{{ payerMode === 'perFee' ? '改回整单垫付' : '按项分别指定' }}</text>
+          </view>
         </view>
-        <view v-if="payerMode === 'single'" class="payer-chips">
+
+        <view v-if="payerMode === 'ledgerAuto'" class="auto-paid-card">
+          <view class="auto-paid-list">
+            <view v-for="m in memberDefinitions" :key="m.key" class="auto-paid-item">
+              <view class="auto-paid-member">
+                <text class="auto-paid-name">{{ m.emoji ? `${m.emoji} ${m.name}` : m.name }}</text>
+                <text v-if="autoPaidCountFor(m.key) > 0" class="auto-paid-cnt">{{ autoPaidCountFor(m.key) }}笔</text>
+              </view>
+              <view class="auto-paid-input-wrap">
+                <text class="auto-paid-prefix">已垫 ¥</text>
+                <input
+                  v-model="form.paidAmounts[m.key]"
+                  type="digit"
+                  class="auto-paid-input"
+                  placeholder="0.00"
+                />
+              </view>
+            </view>
+          </view>
+          <text class="auto-paid-tip">算完后将自动抵消各自垫付，给出最少转账平账指引</text>
+        </view>
+        <view v-else-if="payerMode === 'single'" class="payer-chips">
           <view
             class="payer-chip"
             :class="{ active: !singlePayerKey }"
@@ -478,14 +548,26 @@
       </view>
     </view>
 
+    <!-- 归类费用明细复核弹窗 -->
+    <LedgerAllocationSheet
+      :visible="allocModalVisible"
+      :allocations="ledgerAllocations"
+      :fee-definitions="feeDefinitions"
+      :initial-fee-key="allocModalInitialFeeKey"
+      @close="allocModalVisible = false"
+      @change-single="handleSingleAllocationChange"
+      @change-batch="handleBatchAllocationChange"
+    />
+
     <!-- 分账结果回写记账簿弹窗（复用组件） -->
     <SplitSyncLedgerSheet
       :visible="syncModalVisible"
       :bill="resultBill"
       :calculator-id="calculator.id"
       :calculator-name="calculator.name || ''"
-      :source-entry-ids="syncSourceEntryIds"
-      :source-entries="syncSourceEntries"
+      :source-entry-ids="includedSourceEntryIds"
+      :source-entries="includedSourceEntries"
+      :source-allocations="includedLedgerAllocations"
       :source-book-id="syncSourceBookId"
       :synced-book-ids="resultBill?.syncedBookIds || syncedBookIds"
       :allow-save-bill-option="!hasSaved"
@@ -506,6 +588,7 @@ import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "@/components/SharePoster/SharePoster.vue";
 import SplitSyncLedgerSheet from "@/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
+import LedgerAllocationSheet from "./components/LedgerAllocationSheet.vue";
 import api from "@/api/costSharingApi.js";
 import { trackEvent } from "@/utils/analytics.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels, buildBillShareText, computeTransfersPreview } from "@/utils/formula.js";
@@ -513,7 +596,13 @@ import { createVoiceRecorder, VOICE_MAX_SECONDS } from "@/utils/voiceRecorder.js
 import {
   buildSplitPrefill,
   consumePendingSplitTransfer,
+  EXCLUDED_FEE_KEY,
+  groupFeeAllocations,
+  inferCalculatorPaidAmounts,
+  loadSplitSyncMemory,
+  saveFeeMatchMemory,
   summarizeFeeAllocations,
+  UNASSIGNED_FEE_KEY,
 } from "@/utils/ledger.js";
 
 const calculator = ref({});
@@ -537,6 +626,9 @@ const yearIndex = ref(0);
 const monthIndex = ref(initialMonth - 1);
 const ruleIndex = ref(0);
 
+const UNASSIGNED_KEY = typeof UNASSIGNED_FEE_KEY === "string" ? UNASSIGNED_FEE_KEY : "__UNASSIGNED__";
+const EXCLUDED_KEY = typeof EXCLUDED_FEE_KEY === "string" ? EXCLUDED_FEE_KEY : "__EXCLUDED__";
+
 const form = ref({
   year: currentYear,
   month: initialMonth,
@@ -546,14 +638,42 @@ const form = ref({
   fees: {},
   note: "",
   payers: {},
+  paidAmounts: {},
 });
 const payerMode = ref("single");
+const autoPaidSummary = ref([]);
+const sourceBookMembers = ref([]);
+const currentMeInfo = ref(null);
 const singlePayerKey = computed(() => form.value.payers?.["*"] || "");
 
+const autoPaidCountFor = (memberKey) => {
+  const hit = autoPaidSummary.value.find((item) => item.memberKey === memberKey);
+  return hit ? hit.count : 0;
+};
+
+const switchFromAutoToManualPayer = () => {
+  form.value.paidAmounts = {};
+  form.value.payers = {};
+  payerMode.value = "single";
+};
+
+const restoreAutoLedgerPayers = () => {
+  if (!autoPaidSummary.value.length) return;
+  const nextPaid = {};
+  autoPaidSummary.value.forEach((item) => {
+    if (item.amount > 0) nextPaid[item.memberKey] = item.amount.toFixed(2);
+  });
+  form.value.payers = {};
+  form.value.paidAmounts = nextPaid;
+  payerMode.value = "ledgerAuto";
+};
+
 const setSinglePayer = (memberKey) => {
+  form.value.paidAmounts = {};
   form.value.payers = memberKey ? { "*": memberKey } : {};
 };
 const setFeePayer = (feeKey, memberKey) => {
+  form.value.paidAmounts = {};
   const next = { ...(form.value.payers || {}) };
   delete next["*"];
   if (memberKey) next[feeKey] = memberKey;
@@ -561,6 +681,7 @@ const setFeePayer = (feeKey, memberKey) => {
   form.value.payers = next;
 };
 const togglePayerMode = () => {
+  form.value.paidAmounts = {};
   if (payerMode.value === "single") {
     const cur = singlePayerKey.value;
     const next = {};
@@ -577,9 +698,21 @@ const togglePayerMode = () => {
   }
 };
 const cleanPayersPayload = () => {
+  if (payerMode.value === "ledgerAuto") return null;
   const cleaned = {};
   Object.entries(form.value.payers || {}).forEach(([k, v]) => {
     if (k && v) cleaned[k] = v;
+  });
+  return Object.keys(cleaned).length ? cleaned : null;
+};
+const cleanPaidAmountsPayload = () => {
+  if (payerMode.value !== "ledgerAuto") return null;
+  const cleaned = {};
+  Object.entries(form.value.paidAmounts || {}).forEach(([k, v]) => {
+    const num = Number(v);
+    if (k && Number.isFinite(num) && num > 0) {
+      cleaned[k] = Number(num.toFixed(2));
+    }
   });
   return Object.keys(cleaned).length ? cleaned : null;
 };
@@ -641,8 +774,9 @@ const sharePosterRef = ref(null);
 const ledgerBanner = ref("");
 const ledgerMappingHint = ref("");
 const ledgerAllocations = ref([]);
+const allocModalVisible = ref(false);
+const allocModalInitialFeeKey = ref("ALL");
 const prefilledFeeKeys = ref({});
-const linkedLedgerEntryIds = ref([]);
 const syncSourceEntryIds = ref([]);
 const syncSourceEntries = ref([]);
 const syncSourceBookId = ref(null);
@@ -802,11 +936,6 @@ const toggleShareDetails = (share) => {
   };
 };
 
-const feeOptionNames = computed(() => feeDefinitions.value.map((f) => f.name || "未命名费用"));
-const feeOptionIndex = (feeKey) => {
-  const idx = feeDefinitions.value.findIndex((f) => f.key === feeKey);
-  return idx >= 0 ? idx : 0;
-};
 const isPrefilledFee = (feeKey) => Boolean(prefilledFeeKeys.value[feeKey] && Number(form.value.fees?.[feeKey] || 0) > 0);
 const refreshPrefilledMarkers = (feeMap) => {
   const next = {};
@@ -815,21 +944,144 @@ const refreshPrefilledMarkers = (feeMap) => {
   });
   prefilledFeeKeys.value = next;
 };
-const onAllocationFeeChange = (idx, event) => {
-  const targetFee = feeDefinitions.value[Number(event?.detail?.value)];
-  if (!targetFee || !ledgerAllocations.value[idx]) return;
-  const nextAllocations = ledgerAllocations.value.map((item, i) => (
-    i === idx
-      ? { ...item, feeKey: targetFee.key, feeName: targetFee.name, matched: true }
-      : item
-  ));
+const allocationSummary = computed(() => {
+  if (typeof groupFeeAllocations === "function") {
+    return groupFeeAllocations(ledgerAllocations.value, feeDefinitions.value);
+  }
+  const active = [];
+  let total = 0;
+  ledgerAllocations.value.forEach((a) => { total += Number(a?.amount || 0); });
+  return {
+    feeGroups: [],
+    activeFeeGroups: active,
+    unassignedGroup: { feeKey: UNASSIGNED_KEY, count: 0, amount: 0 },
+    excludedGroup: { feeKey: EXCLUDED_KEY, count: 0, amount: 0 },
+    includedCount: ledgerAllocations.value.length,
+    includedAmount: total,
+    totalCount: ledgerAllocations.value.length,
+    totalAmount: total,
+  };
+});
+
+const includedLedgerAllocations = computed(() =>
+  ledgerAllocations.value.filter(
+    (item) => item && item.feeKey && item.feeKey !== UNASSIGNED_KEY && item.feeKey !== EXCLUDED_KEY
+  )
+);
+
+const includedSourceEntryIds = computed(() => {
+  if (!ledgerAllocations.value.length) return syncSourceEntryIds.value;
+  return includedLedgerAllocations.value.map((a) => a.entryId).filter((id) => id != null);
+});
+
+const includedSourceEntries = computed(() => {
+  if (!ledgerAllocations.value.length) return syncSourceEntries.value;
+  const idSet = new Set(includedSourceEntryIds.value.map((id) => String(id)));
+  return syncSourceEntries.value.filter((e) => e?.id != null && idSet.has(String(e.id)));
+});
+
+const updateLedgerBannerAndHint = () => {
+  if (!ledgerAllocations.value.length) return;
+  const sum = allocationSummary.value;
+  if (sum.totalCount > 0) {
+    ledgerBanner.value = `已归入 ${sum.includedCount}/${sum.totalCount} 笔 · ¥${sum.includedAmount.toFixed(2)}`;
+  }
+  if (feeDefinitions.value.length) {
+    if (sum.unassignedGroup.count > 0) {
+      ledgerMappingHint.value = `有 ${sum.unassignedGroup.count} 笔未能自动识别，点击上方「待确认」或任意费用卡片可复核明细`;
+    } else {
+      ledgerMappingHint.value = "已智能汇总填入各费用框，点击任意归类卡片可查看或批量调整对应明细";
+    }
+  }
+};
+
+const refreshAutoPaidFromLedger = (activateIfMatched = false) => {
+  if (typeof inferCalculatorPaidAmounts !== "function" || !ledgerAllocations.value.length || memberDefinitions.value.length < 2) {
+    return false;
+  }
+  const savedMem = typeof loadSplitSyncMemory === "function" && syncSourceBookId.value != null
+    ? loadSplitSyncMemory(calculator.value?.id, syncSourceBookId.value)?.memberMapping
+    : null;
+  const inferred = inferCalculatorPaidAmounts({
+    allocations: ledgerAllocations.value,
+    calculatorMembers: memberDefinitions.value,
+    bookMembers: sourceBookMembers.value,
+    savedMemberMapping: savedMem,
+    currentAccountId: currentMeInfo.value?.id ?? null,
+    currentUserName: currentMeInfo.value?.displayName || "",
+  });
+  if (inferred.matchedEntryCount > 0 && inferred.unmatchedEntryCount === 0) {
+    autoPaidSummary.value = inferred.summaryItems;
+    if (activateIfMatched || payerMode.value === "ledgerAuto") {
+      const nextPaid = {};
+      Object.entries(inferred.paidAmounts).forEach(([k, v]) => {
+        nextPaid[k] = Number(v).toFixed(2);
+      });
+      form.value.payers = {};
+      form.value.paidAmounts = nextPaid;
+      payerMode.value = "ledgerAuto";
+    }
+    return true;
+  }
+  autoPaidSummary.value = [];
+  if (payerMode.value === "ledgerAuto") {
+    form.value.paidAmounts = {};
+    payerMode.value = "single";
+  }
+  return false;
+};
+
+const openAllocationModal = (feeKey = "ALL") => {
+  allocModalInitialFeeKey.value = feeKey || "ALL";
+  allocModalVisible.value = true;
+};
+
+const applyAllocationUpdates = (updater) => {
+  const nextAllocations = updater(ledgerAllocations.value);
   ledgerAllocations.value = nextAllocations;
   if (typeof summarizeFeeAllocations === "function") {
     const nextFees = summarizeFeeAllocations(nextAllocations, feeDefinitions.value);
     form.value.fees = { ...form.value.fees, ...nextFees };
     refreshPrefilledMarkers(nextFees);
   }
-  ledgerMappingHint.value = "点击上方标签可调整账单归属，金额也可在下方输入框微调";
+  updateLedgerBannerAndHint();
+  refreshAutoPaidFromLedger(false);
+};
+
+const resolveFeeTargetMeta = (feeKey) => {
+  if (feeKey === EXCLUDED_KEY) {
+    return { key: EXCLUDED_KEY, name: "本次不分", matched: false };
+  }
+  if (feeKey === UNASSIGNED_KEY) {
+    return { key: UNASSIGNED_KEY, name: "待确认归类", matched: false };
+  }
+  const hit = feeDefinitions.value.find((f) => f.key === feeKey);
+  return hit ? { key: hit.key, name: hit.name, matched: true } : null;
+};
+
+const handleSingleAllocationChange = ({ index, feeKey }) => {
+  const meta = resolveFeeTargetMeta(feeKey);
+  if (!meta || !ledgerAllocations.value[index]) return;
+  const targetItem = ledgerAllocations.value[index];
+  if (meta.matched && typeof saveFeeMatchMemory === "function" && targetItem?.title) {
+    saveFeeMatchMemory(calculator.value?.id, targetItem.title, meta.key);
+  }
+  applyAllocationUpdates((list) =>
+    list.map((item, i) => (i === index ? { ...item, feeKey: meta.key, feeName: meta.name, matched: meta.matched } : item))
+  );
+};
+
+const handleBatchAllocationChange = ({ indices, feeKey }) => {
+  const meta = resolveFeeTargetMeta(feeKey);
+  if (!meta || !Array.isArray(indices) || !indices.length) return;
+  const idxSet = new Set(indices);
+  if (meta.matched && typeof saveFeeMatchMemory === "function") {
+    const titles = indices.map((idx) => ledgerAllocations.value[idx]?.title).filter(Boolean);
+    saveFeeMatchMemory(calculator.value?.id, titles, meta.key);
+  }
+  applyAllocationUpdates((list) =>
+    list.map((item, i) => (idxSet.has(i) ? { ...item, feeKey: meta.key, feeName: meta.name, matched: meta.matched } : item))
+  );
 };
 
 const ruleNames = computed(() => config.value.rules.map((rule) => rule.name));
@@ -887,6 +1139,7 @@ const cancelEditBill = () => {
   editingBillId.value = null;
   form.value.note = "";
   form.value.payers = {};
+  form.value.paidAmounts = {};
   payerMode.value = "single";
   uni.showToast({ title: "已切换为新增账单", icon: "none" });
 };
@@ -950,9 +1203,40 @@ const markAllTransfersPaid = async () => {
   } catch (_) {}
 };
 
+const confirmUnassignedBeforeCalculate = async () => {
+  const pending = allocationSummary.value?.unassignedGroup;
+  if (!pending || pending.count <= 0 || typeof uni.showModal !== "function") {
+    return "proceed";
+  }
+  return await new Promise((resolve) => {
+    uni.showModal({
+      title: "还有待确认归类的账单",
+      content: `有 ${pending.count} 笔账单（共 ¥${pending.amount.toFixed(2)}）尚未指定费用类型，暂未计入本次分账。要先指定归属，还是本次跳过这几笔？`,
+      confirmText: "去选归属",
+      cancelText: "本次跳过",
+      confirmColor: "#ff6b9d",
+      success: (res) => resolve(res?.confirm ? "review" : "proceed"),
+      fail: () => resolve("proceed"),
+    });
+  });
+};
+
+const hasPendingUnassigned = () =>
+  Boolean(
+    allocationSummary.value?.unassignedGroup?.count > 0
+      && typeof uni.showModal === "function"
+  );
+
 const calculateBill = async () => {
   if (calculating.value || saving.value || !calculator.value.id) return;
   if (showResult.value && hasSaved.value) return;
+  if (hasPendingUnassigned()) {
+    const unassignedDecision = await confirmUnassignedBeforeCalculate();
+    if (unassignedDecision === "review" || calculating.value || saving.value) {
+      if (unassignedDecision === "review") openAllocationModal(UNASSIGNED_KEY);
+      return;
+    }
+  }
   calculating.value = true;
   errorMessage.value = "";
   showResult.value = false;
@@ -960,6 +1244,13 @@ const calculateBill = async () => {
   const version = inputVersion;
   try {
     const payersPayload = cleanPayersPayload();
+    const paidAmountsPayload = cleanPaidAmountsPayload();
+    if (payerMode.value === "ledgerAuto") {
+      const paidCents = Object.values(paidAmountsPayload || {}).reduce((n, v) => n + Math.round(v * 100), 0);
+      if (paidCents !== Math.round(enteredFeeTotal.value * 100)) {
+        throw new Error(`垫付合计 ¥${(paidCents / 100).toFixed(2)}，与费用合计 ¥${enteredFeeTotal.value.toFixed(2)} 不一致，请核对后再算。`);
+      }
+    }
     const memberDaysPayload = config.value.useMemberDays
       ? Object.fromEntries(memberDefinitions.value.map((m) => [
           m.key,
@@ -977,13 +1268,14 @@ const calculateBill = async () => {
       ruleName,
       note: (form.value.note || "").trim() || null,
       payers: payersPayload,
+      paidAmounts: paidAmountsPayload,
     };
     const results = await api.bill.preview({ ...request, config: config.value });
     if (version === inputVersion) {
       previewRequest.value = request;
       const feeRows = feeDefinitions.value.map((fee) => ({ ...fee, amount: request.fees[fee.key] }));
       const previewTransfers = typeof computeTransfersPreview === "function"
-        ? computeTransfersPreview(results, feeRows, payersPayload)
+        ? computeTransfersPreview(results, feeRows, payersPayload, paidAmountsPayload)
         : [];
       resultBill.value = {
         ...request,
@@ -1052,10 +1344,9 @@ const saveBill = async (options = {}) => {
       ? await api.bill.update(editingBillId.value, previewRequest.value)
       : await api.bill.save(previewRequest.value);
 
-    if (linkedLedgerEntryIds.value.length && api.ledger?.linkBill) {
-      const entryIds = [...linkedLedgerEntryIds.value];
-      linkedLedgerEntryIds.value = [];
-      api.ledger.linkBill({
+    if (includedSourceEntryIds.value.length && api.ledger?.linkBill) {
+      const entryIds = [...includedSourceEntryIds.value];
+      await api.ledger.linkBill({
         entryIds,
         billId: bill.id,
         calculatorId: calculator.value.id,
@@ -1081,7 +1372,7 @@ const saveBill = async (options = {}) => {
         uni.showToast({ title: "账单已更新", icon: "success" });
       }
       // 若本次是从记账簿带着原垫付流水跳转而来，保存后直接弹出「同步实际支出到记账簿」确认卡
-      if (!options.skipAutoSyncPopup && syncSourceEntryIds.value.length && api.ledger?.books && api.ledger?.applySplitResult) {
+      if (!options.skipAutoSyncPopup && includedSourceEntryIds.value.length && api.ledger?.books && api.ledger?.applySplitResult) {
         openSyncModal();
       } else if (!editingBillId.value && !options.skipAutoSyncPopup) {
         uni.showToast({ title: "已保存，可点下方同步到记账簿", icon: "none", duration: 2400 });
@@ -1119,10 +1410,6 @@ const handleSyncedToLedger = (payload) => {
       bookId: payload?.bookId ?? null,
       props: { replaceSource: Boolean(payload?.replacedSource) },
     });
-  }
-  if (payload?.replacedSource) {
-    syncSourceEntryIds.value = [];
-    syncSourceEntries.value = [];
   }
   if (payload?.savedBill?.id) {
     resultBill.value = payload.savedBill;
@@ -1213,10 +1500,20 @@ const loadBillForEdit = async () => {
     });
     form.value.fees = nextFees;
     form.value.note = bill.note || "";
-    if (bill.payers && typeof bill.payers === "object" && Object.keys(bill.payers).length) {
+    if (bill.paidAmounts && typeof bill.paidAmounts === "object" && Object.keys(bill.paidAmounts).length) {
+      const nextPaid = {};
+      Object.entries(bill.paidAmounts).forEach(([k, v]) => {
+        if (Number(v) > 0) nextPaid[k] = Number(v).toFixed(2);
+      });
+      form.value.paidAmounts = nextPaid;
+      form.value.payers = {};
+      payerMode.value = "ledgerAuto";
+    } else if (bill.payers && typeof bill.payers === "object" && Object.keys(bill.payers).length) {
+      form.value.paidAmounts = {};
       form.value.payers = { ...bill.payers };
       payerMode.value = bill.payers["*"] ? "single" : "perFee";
     } else {
+      form.value.paidAmounts = {};
       form.value.payers = {};
       payerMode.value = "single";
     }
@@ -1269,23 +1566,31 @@ const applyLedgerTransfer = () => {
   refreshPrefilledMarkers(nextFees);
 
   ledgerAllocations.value = Array.isArray(resolved.allocations) ? resolved.allocations : [];
-  linkedLedgerEntryIds.value = Array.isArray(resolved.entryIds) && resolved.entryIds.length
-    ? resolved.entryIds
-    : (Array.isArray(payload.entryIds) ? payload.entryIds : []);
-  syncSourceEntryIds.value = [...linkedLedgerEntryIds.value];
+  syncSourceEntryIds.value = Array.isArray(resolved.entryIds) && resolved.entryIds.length
+    ? [...resolved.entryIds]
+    : (Array.isArray(payload.entryIds) ? [...payload.entryIds] : []);
   syncSourceEntries.value = Array.isArray(resolved.entries) && resolved.entries.length
     ? resolved.entries
     : (Array.isArray(payload.entries) ? payload.entries : []);
   syncSourceBookId.value = resolved.sourceBookId ?? payload.sourceBookId ?? syncSourceEntries.value[0]?.bookId ?? null;
   ledgerBanner.value = resolved.summary || payload.summary || "已从记账簿自动带入金额";
-  if (ledgerAllocations.value.length && feeDefinitions.value.length > 1) {
-    ledgerMappingHint.value = resolved.unmatchedCount > 0
-      ? "部分账单暂归入默认费用项，点击上方标签可切换归属输入框"
-      : "已自动对应填入各费用输入框，点击上方标签可调整归属";
-  } else {
-    ledgerMappingHint.value = resolved.matchedDetails?.length
-      ? `自动匹配：${resolved.matchedDetails.join("；")}（可手动微调）`
-      : "";
+  updateLedgerBannerAndHint();
+
+  const matchedImmediately = refreshAutoPaidFromLedger(true);
+  if (!matchedImmediately && syncSourceBookId.value != null && api.ledger?.books) {
+    Promise.all([
+      api.ledger.books().catch(() => []),
+      api.auth?.me ? api.auth.me().catch(() => null) : Promise.resolve(null),
+    ]).then(([booksList, me]) => {
+      if (me) currentMeInfo.value = me;
+      const hitBook = Array.isArray(booksList)
+        ? booksList.find((b) => String(b?.id) === String(syncSourceBookId.value))
+        : null;
+      if (Array.isArray(hitBook?.members)) {
+        sourceBookMembers.value = hitBook.members;
+      }
+      refreshAutoPaidFromLedger(true);
+    });
   }
 };
 const refreshCalculator = async () => {
@@ -1419,66 +1724,217 @@ onShow(() => {
 .ledger-banner {
   margin-bottom: 20rpx;
   padding: 18rpx 20rpx;
-  border-radius: 20rpx;
+  border-radius: 22rpx;
   background: linear-gradient(135deg, #fff3f8 0%, #f0f9ff 100%);
   border: 1rpx solid rgba(255, 154, 184, 0.42);
+}
+.ledger-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
 }
 .ledger-banner-row {
   display: flex;
   align-items: center;
   gap: 8rpx;
+  min-width: 0;
+  flex: 1;
 }
 .ledger-banner-title {
   font-size: 25rpx;
   font-weight: 700;
   color: #d64580;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+.ledger-review-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(214, 69, 128, 0.32);
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #d64580;
+  flex-shrink: 0;
+}
+.review-arrow {
+  font-size: 20rpx;
+}
+.ledger-unassigned-card {
+  margin-top: 14rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 18rpx;
+  background: #fffbeb;
+  border: 1.5rpx solid #f59e0b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.unassigned-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+.unassigned-badge {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: #b45309;
+}
+.unassigned-desc {
+  font-size: 21rpx;
+  color: #92400e;
+}
+.unassigned-cta {
+  font-size: 22rpx;
+  font-weight: 800;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+.ledger-group-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.ledger-group-card {
+  padding: 12rpx 16rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1rpx solid rgba(255, 107, 157, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.grp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+.grp-name {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #334e68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grp-count {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #64748b;
+  flex-shrink: 0;
+}
+.grp-amount {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #d64580;
+}
+.ledger-excluded-bar {
+  margin-top: 10rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 14rpx;
+  background: rgba(241, 245, 249, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 20rpx;
+  color: #64748b;
+}
+.excluded-link {
+  font-weight: 700;
+  color: #475569;
+  flex-shrink: 0;
 }
 .ledger-banner-sub {
   display: block;
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   font-size: 21rpx;
   color: #5a7c9a;
   line-height: 1.45;
 }
-.ledger-alloc-list {
+.payer-mode-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx;
-  margin-top: 12rpx;
+  align-items: center;
+  gap: 14rpx;
 }
-.ledger-alloc-chip {
-  display: inline-flex;
+.section-action-link.teal {
+  color: #0f766e;
+}
+.auto-paid-card {
+  padding: 16rpx 18rpx;
+  border-radius: 20rpx;
+  background: #f2f9f8;
+  border: 1rpx solid #cde2e0;
+}
+.auto-paid-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.auto-paid-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+.auto-paid-member {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.auto-paid-name {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #243b53;
+}
+.auto-paid-cnt {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #2f7a78;
+  background: #dcf2ef;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+}
+.auto-paid-input-wrap {
+  display: flex;
   align-items: center;
   gap: 6rpx;
-  padding: 6rpx 14rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1.5rpx solid rgba(255, 107, 157, 0.35);
+  padding: 0 16rpx;
+  height: 62rpx;
+  border-radius: 14rpx;
+  background: #ffffff;
+  border: 1rpx solid #cde2e0;
+  width: 240rpx;
+}
+.auto-paid-prefix {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #2f7a78;
+  flex-shrink: 0;
+}
+.auto-paid-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 27rpx;
+  font-weight: 800;
+  color: #243b53;
+  text-align: right;
+}
+.auto-paid-tip {
+  display: block;
+  margin-top: 12rpx;
   font-size: 21rpx;
-  line-height: 1.3;
-}
-.ledger-alloc-chip.fallback {
-  border-color: #f59e0b;
-  background: #fffbeb;
-}
-.alloc-src {
-  color: #334e68;
-  font-weight: 600;
-}
-.alloc-arrow {
-  color: #9cb0c2;
-  font-weight: 700;
-}
-.alloc-dst {
-  color: #d64580;
-  font-weight: 700;
-}
-.ledger-alloc-chip.fallback .alloc-dst {
-  color: #b45309;
-}
-.alloc-caret {
-  font-size: 18rpx;
-  color: #d64580;
+  color: #4f8583;
 }
 .fee-row.prefilled {
   border-color: rgba(255, 107, 157, 0.45);

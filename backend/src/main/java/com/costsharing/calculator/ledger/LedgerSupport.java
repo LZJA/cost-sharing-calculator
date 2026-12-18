@@ -21,6 +21,8 @@ public class LedgerSupport {
 
     public static final ZoneId CHINA_ZONE = ZoneId.of("Asia/Shanghai");
     public static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    public static final String VIEW_BORNE = "BORNE";
+    public static final String VIEW_PAID = "PAID";
 
     private final LedgerBookService bookService;
     private final LedgerCustomCategoryRepository customCategoryRepository;
@@ -52,12 +54,47 @@ public class LedgerSupport {
             LedgerBookService.AccessibleBook access,
             Long currentAccountId,
             List<LedgerCustomCategory> customs) {
+        enrichEntries(entries, access, currentAccountId, customs, null, VIEW_BORNE);
+    }
+
+    public void enrichEntries(
+            List<LedgerEntry> entries,
+            LedgerBookService.AccessibleBook access,
+            Long currentAccountId,
+            List<LedgerCustomCategory> customs,
+            Long scopedMemberId,
+            String memberView) {
         if (entries == null || entries.isEmpty()) return;
-        Set<Long> accountIds = entries.stream().map(LedgerEntry::getAccountId).collect(Collectors.toSet());
+        Set<Long> accountIds = new HashSet<>();
+        for (LedgerEntry entry : entries) {
+            if (entry.getAccountId() != null) accountIds.add(entry.getAccountId());
+            if (entry.getSplitShares() != null) {
+                for (LedgerEntryShare s : entry.getSplitShares()) {
+                    if (s != null && s.getAccountId() != null) {
+                        accountIds.add(s.getAccountId());
+                    }
+                }
+            }
+        }
         Map<Long, String> names = bookService.resolveAccountNames(accountIds);
+        String normalizedView = normalizeMemberView(memberView);
         for (LedgerEntry entry : entries) {
             entry.setRecorderName(names.getOrDefault(entry.getAccountId(), "微信用户"));
             entry.setCanEdit(access.isOwner() || Objects.equals(entry.getAccountId(), currentAccountId));
+            if (entry.getSplitShares() != null) {
+                for (LedgerEntryShare s : entry.getSplitShares()) {
+                    if (s != null && s.getAccountId() != null) {
+                        String latestName = names.get(s.getAccountId());
+                        if (latestName != null && !latestName.isBlank()) {
+                            s.setDisplayName(latestName);
+                        }
+                    }
+                }
+            }
+            entry.setEffectiveAmount(resolveEntryAmountForView(entry, scopedMemberId, normalizedView));
+            entry.setMyShareAmount(currentAccountId != null
+                    ? entry.shareAmountFor(currentAccountId)
+                    : entry.effectiveBookAmount());
             LedgerCategoryCatalog.ParentGroup parent = LedgerCategoryCatalog.resolveParentGroup(
                     entry.getType(), entry.getCategoryKey(), entry.getCategoryName(), customs);
             entry.setParentCategoryKey(parent.key());
@@ -74,28 +111,58 @@ public class LedgerSupport {
                     ? LedgerBookMember.ROLE_OWNER : LedgerBookMember.ROLE_MEMBER);
         }
 
+        // bucket: [0]=borneExpense, [1]=income, [2]=borneCount, [3]=paidExpense, [4]=paidCount
         Map<Long, BigDecimal[]> statsByAccount = new LinkedHashMap<>();
         for (Long accId : roleMap.keySet()) {
-            statsByAccount.put(accId, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            statsByAccount.put(accId, new BigDecimal[]{
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO
+            });
         }
 
-        BigDecimal totalExpense = BigDecimal.ZERO;
+        BigDecimal totalBorneExpense = BigDecimal.ZERO;
+        BigDecimal totalPaidExpense = BigDecimal.ZERO;
         for (LedgerEntry entry : entries) {
-            Long accId = entry.getAccountId();
-            roleMap.putIfAbsent(accId, "FORMER");
-            BigDecimal[] bucket = statsByAccount.computeIfAbsent(
-                    accId, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            Long payerId = entry.getAccountId();
+            roleMap.putIfAbsent(payerId, "FORMER");
+            BigDecimal[] payerBucket = statsByAccount.computeIfAbsent(payerId, k -> new BigDecimal[]{
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO
+            });
+            BigDecimal rawAmt = entry.getAmount() == null ? BigDecimal.ZERO : entry.getAmount();
+
             if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
-                bucket[1] = bucket[1].add(entry.getAmount());
+                payerBucket[1] = payerBucket[1].add(rawAmt);
+                payerBucket[2] = payerBucket[2].add(BigDecimal.ONE);
+                payerBucket[4] = payerBucket[4].add(BigDecimal.ONE);
             } else {
-                bucket[0] = bucket[0].add(entry.getAmount());
-                totalExpense = totalExpense.add(entry.getAmount());
+                payerBucket[3] = payerBucket[3].add(rawAmt);
+                payerBucket[4] = payerBucket[4].add(BigDecimal.ONE);
+                totalPaidExpense = totalPaidExpense.add(rawAmt);
+
+                if (entry.hasSplitShares()) {
+                    for (LedgerEntryShare share : entry.getSplitShares()) {
+                        if (share == null || share.getAccountId() == null || share.getAmount() == null) continue;
+                        if (share.getAmount().signum() <= 0) continue;
+                        Long shareAccId = share.getAccountId();
+                        roleMap.putIfAbsent(shareAccId, "FORMER");
+                        BigDecimal[] shareBucket = statsByAccount.computeIfAbsent(shareAccId, k -> new BigDecimal[]{
+                                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO
+                        });
+                        shareBucket[0] = shareBucket[0].add(share.getAmount());
+                        shareBucket[2] = shareBucket[2].add(BigDecimal.ONE);
+                        totalBorneExpense = totalBorneExpense.add(share.getAmount());
+                    }
+                } else {
+                    payerBucket[0] = payerBucket[0].add(rawAmt);
+                    payerBucket[2] = payerBucket[2].add(BigDecimal.ONE);
+                    totalBorneExpense = totalBorneExpense.add(rawAmt);
+                }
             }
-            bucket[2] = bucket[2].add(BigDecimal.ONE);
         }
 
         Map<Long, String> names = bookService.resolveAccountNames(statsByAccount.keySet());
-        BigDecimal finalTotalExpense = totalExpense;
+        BigDecimal finalBorneTotal = totalBorneExpense;
+        BigDecimal finalPaidTotal = totalPaidExpense;
+        boolean hasSplitShares = entries.stream().anyMatch(LedgerEntry::hasSplitShares);
 
         return statsByAccount.entrySet().stream()
                 .map(e -> {
@@ -103,11 +170,19 @@ public class LedgerSupport {
                     BigDecimal expense = scale(e.getValue()[0]);
                     BigDecimal income = scale(e.getValue()[1]);
                     int count = e.getValue()[2].intValue();
-                    double pct = finalTotalExpense.signum() > 0
+                    BigDecimal paidExpense = scale(e.getValue()[3]);
+                    int paidCount = e.getValue()[4].intValue();
+                    double pct = finalBorneTotal.signum() > 0
                             ? expense.multiply(BigDecimal.valueOf(100))
-                            .divide(finalTotalExpense, 1, RoundingMode.HALF_UP)
+                            .divide(finalBorneTotal, 1, RoundingMode.HALF_UP)
                             .doubleValue()
                             : 0.0;
+                    double paidPct = finalPaidTotal.signum() > 0
+                            ? paidExpense.multiply(BigDecimal.valueOf(100))
+                            .divide(finalPaidTotal, 1, RoundingMode.HALF_UP)
+                            .doubleValue()
+                            : 0.0;
+                    BigDecimal netSettlement = scale(paidExpense.subtract(expense));
                     return new LedgerDtos.MemberStat(
                             accId,
                             names.getOrDefault(accId, "微信用户"),
@@ -115,11 +190,17 @@ public class LedgerSupport {
                             expense,
                             income,
                             count,
-                            pct
+                            pct,
+                            paidExpense,
+                            paidCount,
+                            paidPct,
+                            netSettlement,
+                            hasSplitShares
                     );
                 })
                 .sorted(Comparator
-                        .comparing(LedgerDtos.MemberStat::expense).reversed()
+                        .comparing(LedgerDtos.MemberStat::expense, Comparator.reverseOrder())
+                        .thenComparing(LedgerDtos.MemberStat::paidExpense, Comparator.reverseOrder())
                         .thenComparing(m -> !LedgerBookMember.ROLE_OWNER.equals(m.role())))
                 .toList();
     }
@@ -206,10 +287,59 @@ public class LedgerSupport {
         return transfers;
     }
 
+    public static String normalizeMemberView(String raw) {
+        if (raw != null && VIEW_PAID.equalsIgnoreCase(raw.trim())) {
+            return VIEW_PAID;
+        }
+        return VIEW_BORNE;
+    }
+
+    public static List<LedgerEntry> scopeEntriesForMember(
+            List<LedgerEntry> entries, Long memberId, String memberView) {
+        if (entries == null || entries.isEmpty() || memberId == null) {
+            return entries == null ? List.of() : entries;
+        }
+        String mode = normalizeMemberView(memberView);
+        if (VIEW_PAID.equals(mode)) {
+            return entries.stream()
+                    .filter(e -> Objects.equals(e.getAccountId(), memberId))
+                    .toList();
+        }
+        return entries.stream()
+                .filter(e -> e.involvesMember(memberId))
+                .toList();
+    }
+
+    public static BigDecimal resolveEntryAmountForView(
+            LedgerEntry entry, Long memberId, String memberView) {
+        if (entry == null || entry.getAmount() == null) {
+            return scale(BigDecimal.ZERO);
+        }
+        if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
+            return (memberId == null || Objects.equals(entry.getAccountId(), memberId))
+                    ? scale(entry.getAmount())
+                    : scale(BigDecimal.ZERO);
+        }
+        if (memberId == null) {
+            return entry.effectiveBookAmount();
+        }
+        if (VIEW_PAID.equals(normalizeMemberView(memberView))) {
+            return Objects.equals(entry.getAccountId(), memberId)
+                    ? scale(entry.getAmount())
+                    : scale(BigDecimal.ZERO);
+        }
+        return entry.shareAmountFor(memberId);
+    }
+
     public static BigDecimal sumByType(List<LedgerEntry> entries, String type) {
+        return sumByType(entries, type, null, VIEW_BORNE);
+    }
+
+    public static BigDecimal sumByType(List<LedgerEntry> entries, String type, Long memberId, String memberView) {
+        if (entries == null || entries.isEmpty()) return BigDecimal.ZERO;
         return entries.stream()
                 .filter(e -> type.equals(e.getType()))
-                .map(LedgerEntry::getAmount)
+                .map(e -> resolveEntryAmountForView(e, memberId, memberView))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 

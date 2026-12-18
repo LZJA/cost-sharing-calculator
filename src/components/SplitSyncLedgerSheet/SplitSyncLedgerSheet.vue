@@ -11,7 +11,9 @@
           <text class="sync-sheet-sub">
             {{
               sourceEntryIds.length
-                ? "核对成员归属后写入实际承担，并可自动替换原垫付记录"
+                ? (bookMatchesSource
+                  ? "保留全部原始记账明细、日期与分类，在原流水上记录各成员实际承担份额"
+                  : "可将本人分账实担份额按原消费日期与类目同步到所选账本")
                 : "将本次分账结果按成员实际承担写入所选账本"
             }}
           </text>
@@ -94,13 +96,20 @@
             </view>
 
             <view class="sync-preview-bar" :class="{ empty: !aggregatedPreview.length }">
-              <text v-if="aggregatedPreview.length" class="sync-preview-text">
+              <text v-if="aggregatedPreview.length && isInPlaceAttribution" class="sync-preview-text">
+                {{ previewText }}。更新 {{ sourceEntryIds.length }} 笔的承担份额，原明细和分类保留。
+              </text>
+              <text v-else-if="aggregatedPreview.length && isCrossBookPreserveDetails" class="sync-preview-text">
+                按原类目与日期同步实担明细到「{{ activeBook?.name }}」：{{ previewText }}（共 ¥{{ previewTotal }}）
+              </text>
+              <text v-else-if="aggregatedPreview.length" class="sync-preview-text">
                 将写入 {{ aggregatedPreview.length }} 条支出：{{ previewText }}（共 ¥{{ previewTotal }}）
               </text>
               <text v-else class="sync-preview-text">请至少为一位分账成员选择对应的账本成员</text>
             </view>
 
-            <!-- 3. 归类与描述 -->
+            <!-- 3. 归类与描述（仅在新建汇总记录时展示；原位挂载或按原明细同步时自动沿用每笔原分类与原日期） -->
+            <template v-if="!isInPlaceAttribution && !isCrossBookPreserveDetails">
             <text class="sync-section-label">账单分类与描述</text>
             <view class="sync-field-box">
               <text class="sync-field-label">事项标题</text>
@@ -171,6 +180,7 @@
                 </picker>
               </view>
             </view>
+            </template>
 
             <!-- 4. 未保存试算时：是否同时保存为分账历史账单 -->
             <view v-if="allowSaveBillOption && !bill?.id" class="sync-replace-card save-bill-card">
@@ -191,24 +201,34 @@
               />
             </view>
 
-            <!-- 5. 替换原垫付记录开关（有来源记账记录时显示） -->
-            <view v-if="sourceEntryIds.length" class="sync-replace-card">
+            <!-- 5. 原位挂载 / 跨账本保留原明细模式提示与开关 -->
+            <view v-if="sourceEntryIds.length && bookMatchesSource" class="sync-replace-card in-place-card">
               <view class="sync-replace-copy">
                 <text class="sync-replace-title">
-                  替换原垫付记录（{{ sourceEntryIds.length }} 笔 · ¥{{ sourceTotal.toFixed(2) }}）
+                  ✓ 保留原 {{ sourceEntryIds.length }} 笔记账明细与类目（共 ¥{{ sourceTotal.toFixed(2) }}）
+                </text>
+                <text class="sync-replace-desc">
+                  按原日期和分类统计消费，点成员可对比实际承担和垫付金额。
+                </text>
+              </view>
+            </view>
+            <view v-else-if="sourceEntryIds.length && !bookMatchesSource" class="sync-replace-card">
+              <view class="sync-replace-copy">
+                <text class="sync-replace-title">
+                  按原消费日期与类目逐笔同步（{{ sourceEntryIds.length }} 笔）
                 </text>
                 <text class="sync-replace-desc">
                   {{
-                    bookMatchesSource
-                      ? "开启后自动冲销原垫付流水，避免总支出与预算重复统计；原分账明细仍可点击查看"
-                      : "当前已切换为其他账本，如需同时删除来源账本原垫付记录可手动开启"
+                    form.preserveDetailsInTarget
+                      ? "开启后将实担份额按每笔原日期、原分类写入目标账本（自动去重，保留完整分类统计）"
+                      : "每位对应成员写入 1 条分账汇总记录"
                   }}
                 </text>
               </view>
               <switch
-                :checked="form.replaceSource"
+                :checked="form.preserveDetailsInTarget"
                 color="#ff6b9d"
-                @change="(e) => (form.replaceSource = e.detail.value)"
+                @change="(e) => (form.preserveDetailsInTarget = e.detail.value)"
               />
             </view>
           </view>
@@ -244,6 +264,7 @@ import {
   aggregateSplitAllocations,
   buildCategoryTree,
   buildInitialSplitMemberMapping,
+  buildPerFeeMemberAllocations,
   buildSplitSyncTitle,
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_EXPENSE_GROUPS,
@@ -263,6 +284,7 @@ const props = defineProps({
   calculatorName: { type: String, default: "" },
   sourceEntryIds: { type: Array, default: () => [] },
   sourceEntries: { type: Array, default: () => [] },
+  sourceAllocations: { type: Array, default: () => [] },
   sourceBookId: { type: [Number, String], default: null },
   syncedBookIds: { type: Array, default: () => [] },
   allowSaveBillOption: { type: Boolean, default: false },
@@ -290,7 +312,7 @@ const form = ref({
   categoryName: "其他支出",
   entryDate: dayjs().format("YYYY-MM-DD"),
   paymentMethod: "微信支付",
-  replaceSource: true,
+  preserveDetailsInTarget: true,
   saveBillTogether: true,
 });
 
@@ -329,6 +351,14 @@ const activeBookMembers = computed(() => {
 
 const bookMatchesSource = computed(() =>
   props.sourceBookId != null && selectedBookId.value != null && String(props.sourceBookId) === String(selectedBookId.value)
+);
+
+const isInPlaceAttribution = computed(() =>
+  props.sourceEntryIds.length > 0 && (bookMatchesSource.value || props.sourceBookId == null)
+);
+
+const isCrossBookPreserveDetails = computed(() =>
+  props.sourceEntryIds.length > 0 && !bookMatchesSource.value && props.sourceBookId != null && Boolean(form.value.preserveDetailsInTarget)
 );
 
 const sourceTotal = computed(() =>
@@ -418,6 +448,7 @@ const applyContextForBook = async (book) => {
     if (res?.expenseGroups?.length) grps = res.expenseGroups;
     if (res?.paymentMethods?.length) paymentMethods.value = res.paymentMethods;
   } catch (_) {}
+  if (String(selectedBookId.value) !== String(book.id)) return;
   categories.value = cats;
   groups.value = grps;
 
@@ -447,8 +478,7 @@ const applyContextForBook = async (book) => {
     parentKey.value = resolveCategoryParentKey("EXPENSE", matchedCat.key, cats, grps);
   }
 
-  form.value.replaceSource = props.sourceEntryIds.length > 0
-    && (props.sourceBookId == null || String(props.sourceBookId) === String(book.id));
+  form.value.preserveDetailsInTarget = props.sourceEntryIds.length > 0;
 };
 
 const selectBook = async (book) => {
@@ -525,7 +555,7 @@ const submit = async () => {
   }
   const billMonth = Number(props.bill?.month || (dayjs().month() + 1));
   const title = (form.value.title || "").trim() || `${billMonth}月分账支出`;
-  const shouldReplace = Boolean(form.value.replaceSource && props.sourceEntryIds.length);
+  const passSourceIds = isInPlaceAttribution.value || isCrossBookPreserveDetails.value;
 
   submitting.value = true;
   try {
@@ -538,6 +568,19 @@ const submit = async () => {
       }
       targetBill = saved;
     }
+
+    const activeFees = getBillFees(targetBill);
+    const entryFeeKeys = {};
+    const entryFeeNames = {};
+    (props.sourceAllocations || []).forEach((item) => {
+      if (item?.entryId != null && item?.feeKey) {
+        entryFeeKeys[item.entryId] = item.feeKey;
+        if (item.feeName) entryFeeNames[item.entryId] = item.feeName;
+      }
+    });
+    const feeMemberAmounts = typeof buildPerFeeMemberAllocations === "function"
+      ? buildPerFeeMemberAllocations(targetBill?.shares || [], memberMapping.value, activeFees)
+      : {};
 
     const totalNum = Number(targetBill?.totalAmount || 0);
     const res = await api.ledger.applySplitResult({
@@ -552,7 +595,11 @@ const submit = async () => {
       paymentMethod: form.value.paymentMethod,
       note: targetBill?.note || "",
       billTotalAmount: Number(totalNum.toFixed(2)),
-      replaceSourceEntryIds: shouldReplace ? [...props.sourceEntryIds] : [],
+      replaceSourceEntryIds: passSourceIds ? [...props.sourceEntryIds] : [],
+      entryFeeKeys: Object.keys(entryFeeKeys).length ? entryFeeKeys : null,
+      entryFeeNames: Object.keys(entryFeeNames).length ? entryFeeNames : null,
+      feeMemberAmounts: Object.keys(feeMemberAmounts).length ? feeMemberAmounts : null,
+      preserveDetailsInTarget: isCrossBookPreserveDetails.value,
       allocations,
     });
 
@@ -565,15 +612,20 @@ const submit = async () => {
       localSyncedBookIds.value = [...new Set([...localSyncedBookIds.value, activeBook.value.id])];
     }
 
-    const createdCount = res?.createdEntries?.length || allocations.length;
-    const replacedHint = res?.replacedCount ? `，已替换原 ${res.replacedCount} 笔垫付` : "";
-    uni.showToast({ title: `已写入 ${createdCount} 条支出${replacedHint}`, icon: "success", duration: 2400 });
+    const inPlaceCount = Number(res?.updatedInPlaceCount || 0);
+    if (inPlaceCount > 0) {
+      uni.showToast({ title: `已更新 ${inPlaceCount} 笔分摊份额，原明细已保留`, icon: "success", duration: 2400 });
+    } else {
+      const createdCount = res?.createdEntries?.length || allocations.length;
+      uni.showToast({ title: `已同步 ${createdCount} 条实担明细到账本`, icon: "success", duration: 2400 });
+    }
 
     emit("synced", {
       bookId: activeBook.value.id,
       bookName: res?.bookName || activeBook.value.name || "记账本",
       replacedCount: res?.replacedCount || 0,
-      replacedSource: shouldReplace,
+      updatedInPlaceCount: inPlaceCount,
+      replacedSource: isInPlaceAttribution.value,
       savedBill: targetBill?.id ? targetBill : null,
     });
     close();

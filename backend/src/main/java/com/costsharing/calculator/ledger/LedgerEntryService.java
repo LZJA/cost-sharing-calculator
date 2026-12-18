@@ -10,10 +10,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * 记账簿流水 CRUD、分账回写、月度账单列表（支持分页）与跨月/年度下钻分页查询服务。
@@ -118,8 +120,13 @@ public class LedgerEntryService {
         if (!access.isOwner() && !Objects.equals(entry.getAccountId(), accountId)) {
             throw new AccessException(403, "仅记账人本人或账本创建者可修改此记录");
         }
+        BigDecimal oldAmount = entry.getAmount();
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
         applyRequest(entry, request, customs);
+        if (entry.hasSplitShares() && oldAmount != null && oldAmount.signum() > 0
+                && entry.getAmount() != null && oldAmount.compareTo(entry.getAmount()) != 0) {
+            rescaleEntrySplitShares(entry, oldAmount, entry.getAmount());
+        }
         LedgerEntry saved = repository.save(entry);
         support.enrichEntries(List.of(saved), access, accountId, customs);
         return saved;
@@ -193,6 +200,8 @@ public class LedgerEntryService {
                 LedgerBookService.AccessibleBook access = entry.getBookId() != null
                         ? accessCache.computeIfAbsent(entry.getBookId(), bookService::resolveAccessibleBook)
                         : support.resolveEntryAccess(entry, accountId);
+                // 仅保存试算不能覆盖已有分摊，实际确认回写时再整体更新。
+                if (entry.hasSplitShares() || Boolean.TRUE.equals(entry.getSplitSynced())) continue;
                 entry.setLinkedBillId(request.getBillId());
                 entry.setLinkedCalculatorId(request.getCalculatorId());
                 entry.setLinkedCalculatorName(LedgerSupport.trimToMax(request.getCalculatorName(), 100));
@@ -217,7 +226,7 @@ public class LedgerEntryService {
     }
 
     /**
-     * 将分账计算结果按成员映射原子回写到指定记账本（可选冲销/替换原垫付流水），
+     * 将分账计算结果按成员映射回写到指定记账本，保留原垫付流水，
      * 兼容个人账本与多人共享账本、任意费用类型，并按账本+分账单幂等防重。
      */
     @Transactional
@@ -259,33 +268,58 @@ public class LedgerEntryService {
             throw new IllegalArgumentException("请至少将一位分账成员对应到账本成员");
         }
 
-        // 3. 校验待替换的原垫付记录归属与权限
-        List<LedgerEntry> toDelete = new ArrayList<>();
-        Set<Long> toDeleteIds = new HashSet<>();
-        Set<Long> replacedPayerIds = new HashSet<>();
-        BigDecimal replacedTotal = BigDecimal.ZERO;
+        // 3. 校验关联的来源垫付记录归属与访问权限（原位分摊不物理删除原记录，账本任意成员均可发起月度分账回写）
+        List<LedgerEntry> inBookSources = new ArrayList<>();
+        List<LedgerEntry> crossBookSources = new ArrayList<>();
+        BigDecimal sourceTotal = BigDecimal.ZERO;
         if (request.getReplaceSourceEntryIds() != null && !request.getReplaceSourceEntryIds().isEmpty()) {
-            List<LedgerEntry> candidates = repository.findAllById(request.getReplaceSourceEntryIds());
-            for (LedgerEntry src : candidates) {
-                LedgerBookService.AccessibleBook srcAccess = support.resolveEntryAccess(src, currentAccountId);
-                if (!srcAccess.isOwner() && !Objects.equals(src.getAccountId(), currentAccountId)) {
-                    throw new AccessException(403, "仅记账人本人或账本创建者可替换原垫付记录");
+            LinkedHashSet<Long> orderedIds = new LinkedHashSet<>(request.getReplaceSourceEntryIds());
+            Map<Long, LedgerEntry> foundMap = repository.findAllById(orderedIds).stream()
+                    .collect(Collectors.toMap(LedgerEntry::getId, e -> e));
+            Long sourceBookId = null;
+            for (Long srcId : orderedIds) {
+                LedgerEntry src = foundMap.get(srcId);
+                if (src == null || !LedgerCategoryCatalog.TYPE_EXPENSE.equals(src.getType())) {
+                    throw new IllegalArgumentException("所选支出已变更，请刷新记账簿后重新分账");
                 }
-                toDelete.add(src);
-                toDeleteIds.add(src.getId());
-                replacedPayerIds.add(src.getAccountId());
+                // 同一批只允许一个来源账本，只需核验一次访问权限。
+                if (sourceBookId == null || src.getBookId() == null) {
+                    support.resolveEntryAccess(src, currentAccountId);
+                }
+                if (sourceBookId != null && !sourceBookId.equals(src.getBookId())) {
+                    throw new IllegalArgumentException("请选择同一账本的支出进行分账");
+                }
+                sourceBookId = src.getBookId();
+                if (Objects.equals(src.getBookId(), book.getId())) {
+                    inBookSources.add(src);
+                } else {
+                    crossBookSources.add(src);
+                }
                 if (src.getAmount() != null) {
-                    replacedTotal = replacedTotal.add(src.getAmount());
+                    sourceTotal = sourceTotal.add(src.getAmount());
                 }
             }
         }
 
-        // 4. 防重复同步校验：仅当关联了已保存分账单时，若目标账本已存在该 billId 的其他已同步记录则拒绝重复写入
+        // 4. 防重复同步校验：仅当目标账本已存在该 billId 且已完成分账回写（splitSynced = true）时拒绝重复写入
         if (request.getBillId() != null) {
             List<LedgerEntry> existingLinked = repository.findByBookIdAndLinkedBillId(book.getId(), request.getBillId());
-            boolean alreadySynced = existingLinked.stream().anyMatch(e -> !toDeleteIds.contains(e.getId()));
+            boolean alreadySynced = existingLinked.stream().anyMatch(e ->
+                    Boolean.TRUE.equals(e.getSplitSynced())
+                            || (e.getSplitSynced() == null && e.getNote() != null && e.getNote().contains("回写")));
             if (alreadySynced) {
                 throw new IllegalArgumentException("该分账账单已同步到「" + book.getName() + "」，请勿重复写入");
+            }
+            // 若用户是从「历史账单」事后补同步（前端未持有当时勾选的 sourceEntryIds，但流水已通过 linkBill 预关联），自动找回并原位挂载
+            if (inBookSources.isEmpty() && crossBookSources.isEmpty() && !existingLinked.isEmpty()) {
+                for (LedgerEntry preLinked : existingLinked) {
+                    if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(preLinked.getType())) {
+                        inBookSources.add(preLinked);
+                        if (preLinked.getAmount() != null) {
+                            sourceTotal = sourceTotal.add(preLinked.getAmount());
+                        }
+                    }
+                }
             }
         }
 
@@ -307,14 +341,118 @@ public class LedgerEntryService {
         String customNote = request.getNote() == null ? "" : request.getNote().trim();
         BigDecimal totalRef = request.getBillTotalAmount() != null && request.getBillTotalAmount().signum() > 0
                 ? LedgerSupport.scale(request.getBillTotalAmount())
-                : (replacedTotal.signum() > 0 ? LedgerSupport.scale(replacedTotal) : null);
+                : (sourceTotal.signum() > 0 ? LedgerSupport.scale(sourceTotal) : null);
 
-        // 6. 原子删除原垫付记录并写入各成员实际承担支出
-        if (!toDelete.isEmpty()) {
-            repository.deleteAll(toDelete);
-            repository.flush();
+        Map<Long, String> memberNames = bookService.resolveAccountNames(amountByAccount.keySet());
+
+        // 6A. 同账本原位分摊挂载：100%保留原始消费流水、日期、分类与垫付人，仅挂载每笔的成员实际承担份额
+        if (!inBookSources.isEmpty()) {
+            Map<Long, List<LedgerEntryShare>> sharesByEntry = distributeInPlaceShares(
+                    inBookSources,
+                    amountByAccount,
+                    memberNames,
+                    request.getEntryFeeKeys(),
+                    request.getFeeMemberAmounts()
+            );
+            Map<Long, String> feeNamesByEntry = request.getEntryFeeNames() != null ? request.getEntryFeeNames() : Map.of();
+            for (LedgerEntry src : inBookSources) {
+                src.setSplitShares(sharesByEntry.getOrDefault(src.getId(), List.of()));
+                src.setSplitSynced(true);
+                src.setLinkedBillId(request.getBillId());
+                src.setLinkedCalculatorId(request.getCalculatorId());
+                src.setLinkedCalculatorName(calcName);
+                src.setSplitFeeName(LedgerSupport.trimToMax(feeNamesByEntry.get(src.getId()), 60));
+            }
+            List<LedgerEntry> savedUpdated = repository.saveAll(inBookSources);
+            support.enrichEntries(savedUpdated, access, currentAccountId, customs);
+            log.info("分账结果原位回写记账本成功: bookId={}, billId={}, inPlaceCount={}",
+                    book.getId(), request.getBillId(), savedUpdated.size());
+            return new LedgerDtos.ApplySplitResultResponse(
+                    book.getId(), book.getName(), savedUpdated.size(), List.of(), savedUpdated.size(), savedUpdated);
         }
 
+        // 6B. 跨账本保留明细同步（例如从共享账本算完分账后，将本人实担份额按原消费日期与类目逐笔同步到个人账本）
+        if (!crossBookSources.isEmpty() && Boolean.TRUE.equals(request.getPreserveDetailsInTarget())) {
+            Map<Long, List<LedgerEntryShare>> sharesByEntry = distributeInPlaceShares(
+                    crossBookSources,
+                    amountByAccount,
+                    memberNames,
+                    request.getEntryFeeKeys(),
+                    request.getFeeMemberAmounts()
+            );
+            Set<Long> rootOrigins = crossBookSources.stream()
+                    .map(e -> e.getOriginEntryId() != null ? e.getOriginEntryId() : e.getId())
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<Long, LedgerEntry> existingByOrigin = new HashMap<>();
+            if (!rootOrigins.isEmpty()) {
+                for (LedgerEntry ex : repository.findByBookIdAndOriginEntryIdIn(book.getId(), rootOrigins)) {
+                    if (ex.getOriginEntryId() != null) {
+                        existingByOrigin.putIfAbsent(ex.getOriginEntryId(), ex);
+                    }
+                }
+            }
+            Map<Long, String> srcPayerNames = bookService.resolveAccountNames(
+                    crossBookSources.stream().map(LedgerEntry::getAccountId).filter(Objects::nonNull).collect(Collectors.toSet()));
+
+            List<LedgerEntry> detailCreatedOrUpdated = new ArrayList<>();
+            for (LedgerEntry src : crossBookSources) {
+                List<LedgerEntryShare> shares = sharesByEntry.getOrDefault(src.getId(), List.of());
+                BigDecimal targetTotalForEntry = shares.stream()
+                        .map(LedgerEntryShare::getAmount)
+                        .filter(a -> a != null && a.signum() > 0)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (targetTotalForEntry.signum() <= 0) continue;
+
+                Long primaryAccount = shares.size() == 1 ? shares.get(0).getAccountId() : amountByAccount.keySet().iterator().next();
+                Long rootOriginId = src.getOriginEntryId() != null ? src.getOriginEntryId() : src.getId();
+                LedgerCategoryCatalog.Category resolvedCat = LedgerCategoryCatalog.resolve(
+                        LedgerCategoryCatalog.TYPE_EXPENSE, src.getCategoryKey(), src.getCategoryName(), customs);
+
+                LedgerEntry targetEntry = existingByOrigin.get(rootOriginId);
+                if (targetEntry == null) {
+                    targetEntry = new LedgerEntry();
+                    targetEntry.setBookId(book.getId());
+                    targetEntry.setOriginEntryId(rootOriginId);
+                }
+                targetEntry.setAccountId(primaryAccount);
+                targetEntry.setType(LedgerCategoryCatalog.TYPE_EXPENSE);
+                targetEntry.setAmount(book.isPersonal() ? LedgerSupport.scale(targetTotalForEntry) : LedgerSupport.scale(src.getAmount()));
+                if (!book.isPersonal()) {
+                    targetEntry.setSplitShares(shares);
+                }
+                targetEntry.setCategoryKey(resolvedCat.key());
+                targetEntry.setCategoryName(resolvedCat.name());
+                targetEntry.setCategoryEmoji(resolvedCat.emoji());
+                targetEntry.setTitle(src.getTitle());
+                targetEntry.setEntryDate(src.getEntryDate());
+                targetEntry.setYear(src.getYear());
+                targetEntry.setMonth(src.getMonth());
+                targetEntry.setPaymentMethod(src.getPaymentMethod());
+                targetEntry.setSourceType(src.getSourceType());
+                targetEntry.setLinkedBillId(request.getBillId());
+                targetEntry.setLinkedCalculatorId(request.getCalculatorId());
+                targetEntry.setLinkedCalculatorName(calcName);
+                targetEntry.setSplitSynced(true);
+
+                String payerLabel = srcPayerNames.getOrDefault(src.getAccountId(), "成员");
+                List<String> noteParts = new ArrayList<>();
+                if (src.getNote() != null && !src.getNote().isBlank()) noteParts.add(src.getNote().trim());
+                noteParts.add((calcName != null && !calcName.isEmpty() ? "分账「" + calcName + "」实担" : "分账实担")
+                        + "（原账 ¥" + LedgerSupport.scale(src.getAmount()) + " · " + payerLabel + "垫付）");
+                targetEntry.setNote(LedgerSupport.trimToMax(String.join(" · ", noteParts), 300));
+                detailCreatedOrUpdated.add(targetEntry);
+            }
+            List<LedgerEntry> savedDetails = repository.saveAll(detailCreatedOrUpdated);
+            support.enrichEntries(savedDetails, access, currentAccountId, customs);
+            publishSharedEntriesEventIfNeeded(book, currentAccountId, savedDetails);
+            log.info("分账结果跨账本按明细同步成功: bookId={}, billId={}, detailCount={}",
+                    book.getId(), request.getBillId(), savedDetails.size());
+            return new LedgerDtos.ApplySplitResultResponse(
+                    book.getId(), book.getName(), 0, savedDetails, 0, List.of());
+        }
+
+        // 6C. 无来源流水的纯计算器直写（或未开启明细复制的跨账本汇总写入）
         List<LedgerEntry> created = new ArrayList<>();
         for (Map.Entry<Long, BigDecimal> alloc : amountByAccount.entrySet()) {
             Long targetAccId = alloc.getKey();
@@ -336,6 +474,7 @@ public class LedgerEntryService {
             entry.setLinkedBillId(request.getBillId());
             entry.setLinkedCalculatorId(request.getCalculatorId());
             entry.setLinkedCalculatorName(calcName);
+            entry.setSplitSynced(true);
 
             List<String> noteParts = new ArrayList<>();
             if (!customNote.isEmpty()) noteParts.add(customNote);
@@ -351,9 +490,6 @@ public class LedgerEntryService {
             if (srcNames != null && !srcNames.isEmpty()) {
                 noteParts.add("对应：" + String.join("、", srcNames));
             }
-            if (!toDelete.isEmpty() && replacedPayerIds.contains(targetAccId)) {
-                noteParts.add("已替换原垫付");
-            }
             entry.setNote(LedgerSupport.trimToMax(String.join(" · ", noteParts), 300));
             created.add(entry);
         }
@@ -361,9 +497,138 @@ public class LedgerEntryService {
         List<LedgerEntry> saved = repository.saveAll(created);
         support.enrichEntries(saved, access, currentAccountId, customs);
         publishSharedEntriesEventIfNeeded(book, currentAccountId, saved);
-        log.info("分账结果回写记账本成功: bookId={}, billId={}, replaced={}, created={}",
-                book.getId(), request.getBillId(), toDelete.size(), saved.size());
-        return new LedgerDtos.ApplySplitResultResponse(book.getId(), book.getName(), toDelete.size(), saved);
+        log.info("分账结果汇总写入记账本成功: bookId={}, billId={}, created={}",
+                book.getId(), request.getBillId(), saved.size());
+        return new LedgerDtos.ApplySplitResultResponse(book.getId(), book.getName(), 0, saved, 0, List.of());
+    }
+
+    /**
+     * 将账本成员的总应承担金额精确到分（0.01 元）地拆解挂载到每一条原始消费流水上。
+     * 同时满足：
+     * 1) 每条流水的成员份额之和 == 该条流水在本次分账中的账本内有效金额；
+     * 2) 每位成员在所有流水上的份额之和 == 该成员在分账单中的总应承担金额（零尾差漂移）；
+     * 3) 若传入了按费用项的成员承担明细（如酒水仅喝酒成员承担、房租按收入比例分摊），优先按各费用项的专属比例分配。
+     */
+    private Map<Long, List<LedgerEntryShare>> distributeInPlaceShares(
+            List<LedgerEntry> sourceEntries,
+            Map<Long, BigDecimal> amountByAccount,
+            Map<Long, String> memberNames,
+            Map<Long, String> entryFeeKeys,
+            Map<String, Map<Long, BigDecimal>> feeMemberAmounts) {
+        List<Long> members = new ArrayList<>(amountByAccount.keySet());
+        long[] totals = members.stream().mapToLong(id -> toCents(amountByAccount.get(id))).toArray();
+        Map<Long, List<LedgerEntryShare>> result = new LinkedHashMap<>();
+        Map<String, List<LedgerEntry>> groups = new LinkedHashMap<>();
+        List<LedgerEntry> pooled = new ArrayList<>();
+        for (LedgerEntry entry : sourceEntries) {
+            String key = entryFeeKeys == null ? null : entryFeeKeys.get(entry.getId());
+            if (key == null || feeMemberAmounts == null || feeMemberAmounts.get(key) == null) {
+                pooled.add(entry);
+            } else {
+                groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(entry);
+            }
+        }
+
+        // 优先锁定每项费用的各成员金额。余下的总额规则/合并规则只分配给未单列的流水。
+        long[] residual = totals.clone();
+        for (var group : groups.entrySet()) {
+            Map<Long, BigDecimal> fee = feeMemberAmounts.get(group.getKey());
+            long[] amounts = members.stream().mapToLong(id -> Math.max(0, toCents(fee.get(id)))).toArray();
+            for (int m = 0; m < members.size(); m++) residual[m] -= amounts[m];
+            distributeGroup(group.getValue(), members, memberNames, amounts, result);
+        }
+        // 有额外调账步骤时，单项结果可能已与最终实担不一致，以最终金额为准。
+        if (Arrays.stream(residual).anyMatch(v -> v < 0)
+                || (pooled.isEmpty() && Arrays.stream(residual).anyMatch(v -> v != 0))) {
+            distributeGroup(sourceEntries, members, memberNames, totals, result);
+        } else if (!pooled.isEmpty()) {
+            distributeGroup(pooled, members, memberNames, residual, result);
+        }
+        return result;
+    }
+
+    private static void distributeGroup(List<LedgerEntry> entries, List<Long> members,
+            Map<Long, String> names, long[] amounts, Map<Long, List<LedgerEntryShare>> result) {
+        long[] remaining = amounts.clone();
+        long[] weights = entries.stream().mapToLong(e -> toCents(e.getAmount())).toArray();
+        long[] rowTotals = allocateCents(Arrays.stream(amounts).sum(), weights);
+        for (int i = 0; i < entries.size(); i++) {
+            // 按剩余应担分配，避免数百笔连续舍入后把尾差全堆到最后一笔。
+            long[] row = allocateCents(rowTotals[i], remaining);
+            List<LedgerEntryShare> shares = new ArrayList<>();
+            for (int m = 0; m < members.size(); m++) {
+                if (row[m] <= 0) continue;
+                remaining[m] -= row[m];
+                Long id = members.get(m);
+                shares.add(new LedgerEntryShare(id, names.getOrDefault(id, "成员"), BigDecimal.valueOf(row[m], 2)));
+            }
+            result.put(entries.get(i).getId(), shares);
+        }
+    }
+
+    private static long[] allocateCents(long totalCents, long[] weights) {
+        int n = weights.length;
+        long[] res = new long[n];
+        if (totalCents <= 0L || n == 0) return res;
+        long sumW = 0L;
+        for (long w : weights) {
+            if (w > 0L) sumW += w;
+        }
+        if (sumW <= 0L) {
+            res[0] = totalCents;
+            return res;
+        }
+        BigDecimal totalBD = BigDecimal.valueOf(totalCents);
+        BigDecimal sumBD = BigDecimal.valueOf(sumW);
+        BigDecimal[] remainders = new BigDecimal[n];
+        long distributed = 0L;
+        for (int i = 0; i < n; i++) {
+            long w = Math.max(0L, weights[i]);
+            if (w == 0L) {
+                remainders[i] = BigDecimal.valueOf(-1);
+                continue;
+            }
+            BigDecimal[] qr = totalBD.multiply(BigDecimal.valueOf(w)).divideAndRemainder(sumBD);
+            res[i] = qr[0].longValue();
+            remainders[i] = qr[1];
+            distributed += res[i];
+        }
+        int leftover = (int) (totalCents - distributed);
+        if (leftover > 0) {
+            List<Integer> order = IntStream.range(0, n)
+                    .boxed()
+                    .sorted(Comparator.<Integer, BigDecimal>comparing(i -> remainders[i]).reversed()
+                            .thenComparingInt(i -> i))
+                    .toList();
+            for (int k = 0; k < leftover && k < order.size(); k++) {
+                int idx = order.get(k);
+                if (weights[idx] > 0L) {
+                    res[idx] += 1L;
+                }
+            }
+        }
+        return res;
+    }
+
+    private static void rescaleEntrySplitShares(LedgerEntry entry, BigDecimal oldAmount, BigDecimal newAmount) {
+        List<LedgerEntryShare> shares = entry.getSplitShares();
+        if (shares == null || shares.isEmpty()) return;
+        long oldEntryCents = toCents(oldAmount);
+        long newEntryCents = toCents(newAmount);
+        if (oldEntryCents <= 0L || newEntryCents <= 0L) return;
+        long oldShareSum = shares.stream().mapToLong(s -> Math.max(0L, toCents(s.getAmount()))).sum();
+        if (oldShareSum <= 0L) return;
+        long targetShareSum = Math.round((double) oldShareSum * newEntryCents / oldEntryCents);
+        long[] weights = shares.stream().mapToLong(s -> Math.max(0L, toCents(s.getAmount()))).toArray();
+        long[] nextCents = allocateCents(targetShareSum, weights);
+        for (int i = 0; i < shares.size(); i++) {
+            shares.get(i).setAmount(BigDecimal.valueOf(nextCents[i], 2));
+        }
+    }
+
+    private static long toCents(BigDecimal val) {
+        if (val == null) return 0L;
+        return val.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValue();
     }
 
     private void publishSharedEntriesEventIfNeeded(LedgerBook book, Long actorAccountId, List<LedgerEntry> saved) {
@@ -408,6 +673,14 @@ public class LedgerEntryService {
             Long bookId, Integer year, Integer month, LocalDate date,
             String type, String categoryKey, String keyword, Long memberId,
             Integer page, Integer pageSize) {
+        return getMonthLedger(bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, LedgerSupport.VIEW_BORNE);
+    }
+
+    @Transactional
+    public LedgerDtos.MonthLedgerResponse getMonthLedger(
+            Long bookId, Integer year, Integer month, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId,
+            Integer page, Integer pageSize, String memberView) {
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         int targetYear = year != null ? year : (date != null ? date.getYear() : today.getYear());
         int targetMonth = month != null ? month : (date != null ? date.getMonthValue() : today.getMonthValue());
@@ -416,33 +689,32 @@ public class LedgerEntryService {
         Long accountId = CurrentAccount.id();
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
         LedgerBook book = access.book();
+        Long effectiveMemberId = book.isPersonal() ? null : memberId;
+        String normalizedView = LedgerSupport.normalizeMemberView(memberView);
 
         List<LedgerEntry> allMonthEntries = repository
                 .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, targetMonth);
 
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allMonthEntries);
 
-        List<LedgerEntry> scopedEntries = memberId == null
-                ? allMonthEntries
-                : allMonthEntries.stream()
-                .filter(e -> Objects.equals(e.getAccountId(), memberId))
-                .toList();
+        List<LedgerEntry> scopedEntries = LedgerSupport.scopeEntriesForMember(allMonthEntries, effectiveMemberId, normalizedView);
 
         BigDecimal totalExpense = BigDecimal.ZERO;
         BigDecimal totalIncome = BigDecimal.ZERO;
         Map<LocalDate, BigDecimal[]> dailyMap = new TreeMap<>();
 
         for (LedgerEntry entry : scopedEntries) {
+            BigDecimal viewAmt = LedgerSupport.resolveEntryAmountForView(entry, effectiveMemberId, normalizedView);
             BigDecimal[] bucket = dailyMap.computeIfAbsent(
                     entry.getEntryDate(),
                     k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO}
             );
             if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
-                totalIncome = totalIncome.add(entry.getAmount());
-                bucket[1] = bucket[1].add(entry.getAmount());
+                totalIncome = totalIncome.add(viewAmt);
+                bucket[1] = bucket[1].add(viewAmt);
             } else {
-                totalExpense = totalExpense.add(entry.getAmount());
-                bucket[0] = bucket[0].add(entry.getAmount());
+                totalExpense = totalExpense.add(viewAmt);
+                bucket[0] = bucket[0].add(viewAmt);
             }
             bucket[2] = bucket[2].add(BigDecimal.ONE);
         }
@@ -461,7 +733,7 @@ public class LedgerEntryService {
         List<LedgerEntry> filtered = LedgerSupport.filterEntries(scopedEntries, date, type, categoryKey, keyword, customs);
         LedgerSupport.PageSlice<LedgerEntry> slice = LedgerSupport.paginate(filtered, page, pageSize, MAX_MONTH_PAGE_SIZE);
 
-        support.enrichEntries(slice.items(), access, accountId, customs);
+        support.enrichEntries(slice.items(), access, accountId, customs, effectiveMemberId, normalizedView);
 
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
@@ -502,6 +774,14 @@ public class LedgerEntryService {
             Long bookId, Integer year, Integer month, LocalDate date,
             String type, String categoryKey, String keyword, Long memberId,
             Integer page, Integer pageSize) {
+        return getDrilldownEntries(bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, LedgerSupport.VIEW_BORNE);
+    }
+
+    @Transactional
+    public LedgerDtos.DrilldownResponse getDrilldownEntries(
+            Long bookId, Integer year, Integer month, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId,
+            Integer page, Integer pageSize, String memberView) {
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         int targetYear = year != null ? year : (date != null ? date.getYear() : today.getYear());
         if (targetYear < 2000 || targetYear > 2100) {
@@ -511,6 +791,7 @@ public class LedgerEntryService {
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
         LedgerBook book = access.book();
         Long effectiveMemberId = book.isPersonal() ? null : memberId;
+        String normalizedView = LedgerSupport.normalizeMemberView(memberView);
 
         List<LedgerEntry> rawEntries;
         if (month != null) {
@@ -520,21 +801,21 @@ public class LedgerEntryService {
             rawEntries = repository.findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear);
         }
 
-        List<LedgerEntry> memberScoped = effectiveMemberId == null
-                ? rawEntries
-                : rawEntries.stream().filter(e -> Objects.equals(e.getAccountId(), effectiveMemberId)).toList();
+        List<LedgerEntry> memberScoped = LedgerSupport.scopeEntriesForMember(rawEntries, effectiveMemberId, normalizedView);
 
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(book.getId());
         List<LedgerEntry> filtered = LedgerSupport.filterEntries(memberScoped, date, type, categoryKey, keyword, customs);
 
-        BigDecimal totalExpense = LedgerSupport.scale(LedgerSupport.sumByType(filtered, LedgerCategoryCatalog.TYPE_EXPENSE));
-        BigDecimal totalIncome = LedgerSupport.scale(LedgerSupport.sumByType(filtered, LedgerCategoryCatalog.TYPE_INCOME));
+        BigDecimal totalExpense = LedgerSupport.scale(
+                LedgerSupport.sumByType(filtered, LedgerCategoryCatalog.TYPE_EXPENSE, effectiveMemberId, normalizedView));
+        BigDecimal totalIncome = LedgerSupport.scale(
+                LedgerSupport.sumByType(filtered, LedgerCategoryCatalog.TYPE_INCOME, effectiveMemberId, normalizedView));
 
         int requestedPage = page != null ? page : 1;
         int requestedPageSize = pageSize != null ? pageSize : 30;
         LedgerSupport.PageSlice<LedgerEntry> slice = LedgerSupport.paginate(
                 filtered, requestedPage, requestedPageSize, MAX_DRILLDOWN_PAGE_SIZE);
-        support.enrichEntries(slice.items(), access, accountId, customs);
+        support.enrichEntries(slice.items(), access, accountId, customs, effectiveMemberId, normalizedView);
 
         return new LedgerDtos.DrilldownResponse(
                 book.getId(),

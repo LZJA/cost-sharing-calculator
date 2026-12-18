@@ -69,6 +69,10 @@
               </view>
             </view>
 
+            <view v-if="copyToPersonal" class="info-banner cat-sync-banner">
+              <text class="info-banner-text">已分账的支出只复制你的实担份额，包括同伴垫付的。未分账的只复制你自己记的原额。零份额自动跳过，同源记录如有金额变化会更新。</text>
+            </view>
+
             <!-- 3. 预览状态与结果摘要 -->
             <view v-if="loadingPreview" class="preview-loading-card">
               <text>正在核对重复记录与自定义分类…</text>
@@ -247,6 +251,11 @@ const candidateBooks = computed(() => {
   }
   return list;
 });
+
+const copyToPersonal = computed(() =>
+  mode.value === "COPY" && props.sourceBook?.personal === false &&
+  candidateBooks.value.some((b) => b.personal && String(b.id) === String(targetBookId.value))
+);
 
 const suspectedItems = computed(() =>
   (preview.value?.items || []).filter((i) => i.status === "SUSPECTED_DUPLICATE")

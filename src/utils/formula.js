@@ -105,10 +105,12 @@ export function buildBillShareText(bill, options = {}) {
   return lines.join("\n");
 }
 
-/** 前端即时试算最小净转账方案（与后端 TransferCalculator 保持完全一致）。 */
-export function computeTransfersPreview(shares, fees, payers) {
-  if (!payers || typeof payers !== "object" || !Object.keys(payers).length) return [];
-  if (!Array.isArray(shares) || !shares.length || !Array.isArray(fees)) return [];
+/** 前端即时试算最小净转账方案（与后端 TransferCalculator 保持完全一致，支持按成员直接汇总的 paidAmounts）。 */
+export function computeTransfersPreview(shares, fees, payers, paidAmounts = null) {
+  const hasPaidAmounts = paidAmounts && typeof paidAmounts === "object" && Object.keys(paidAmounts).length > 0;
+  const hasPayers = payers && typeof payers === "object" && Object.keys(payers).length > 0;
+  if (!hasPaidAmounts && !hasPayers) return [];
+  if (!Array.isArray(shares) || !shares.length) return [];
   const names = new Map();
   const netCents = new Map();
   shares.forEach((s) => {
@@ -116,16 +118,26 @@ export function computeTransfersPreview(shares, fees, payers) {
     names.set(s.key, s.name || s.key);
     netCents.set(s.key, -Math.round(Number(s.amount || 0) * 100));
   });
-  const defaultPayer = payers["*"] || "";
+
   let paidTotal = 0;
-  fees.forEach((f) => {
-    const cents = Math.round(Number(f?.amount || 0) * 100);
-    if (cents <= 0) return;
-    const payer = payers[f.key] || defaultPayer;
-    if (!payer || !netCents.has(payer)) return;
-    netCents.set(payer, netCents.get(payer) + cents);
-    paidTotal += cents;
-  });
+  if (hasPaidAmounts) {
+    Object.entries(paidAmounts).forEach(([memberKey, rawAmt]) => {
+      const cents = Math.round(Number(rawAmt || 0) * 100);
+      if (cents <= 0 || !netCents.has(memberKey)) return;
+      netCents.set(memberKey, netCents.get(memberKey) + cents);
+      paidTotal += cents;
+    });
+  } else if (Array.isArray(fees)) {
+    const defaultPayer = payers["*"] || "";
+    fees.forEach((f) => {
+      const cents = Math.round(Number(f?.amount || 0) * 100);
+      if (cents <= 0) return;
+      const payer = payers[f.key] || defaultPayer;
+      if (!payer || !netCents.has(payer)) return;
+      netCents.set(payer, netCents.get(payer) + cents);
+      paidTotal += cents;
+    });
+  }
   if (paidTotal <= 0) return [];
 
   const creditors = [];

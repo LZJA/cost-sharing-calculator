@@ -196,7 +196,13 @@ public class BillService {
         BigDecimal total = fees.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         List<FeeAmount> feeSnapshots = FeeCatalog.snapshot(calculator.getConfig(), fees);
         Map<String, String> normalizedPayers = TransferCalculator.normalizePayers(request.getPayers(), calculator.getConfig());
-        List<BillTransfer> transfers = TransferCalculator.compute(shares, feeSnapshots, normalizedPayers, bill.getTransfers());
+        Map<String, BigDecimal> normalizedPaidAmounts = TransferCalculator.normalizePaidAmounts(request.getPaidAmounts(), calculator.getConfig());
+        if (normalizedPaidAmounts != null
+                && normalizedPaidAmounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(total) != 0) {
+            throw new IllegalArgumentException("垫付金额合计与分账费用不一致，请重新核对");
+        }
+        List<BillTransfer> transfers = TransferCalculator.compute(
+                shares, feeSnapshots, normalizedPayers, normalizedPaidAmounts, bill.getTransfers());
 
         bill.setYear(request.getYear());
         bill.setMonth(request.getMonth());
@@ -213,6 +219,7 @@ public class BillService {
         bill.setTotalAmount(total);
         bill.setShares(shares);
         bill.setPayers(normalizedPayers);
+        bill.setPaidAmounts(normalizedPaidAmounts);
         bill.setTransfers(transfers.isEmpty() ? null : transfers);
         bill.setUnsettled(TransferCalculator.hasUnsettled(transfers));
     }

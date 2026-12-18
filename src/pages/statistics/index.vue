@@ -93,7 +93,11 @@
         <view class="kpi-card primary">
           <view class="kpi-head-row">
             <text class="kpi-label">
-              {{ selectedMemberName ? `${selectedMemberName} · ` : "" }}{{ periodType === "MONTH" ? "本月总支出" : "本年总支出" }}
+              {{
+                selectedMemberName
+                  ? `${selectedMemberName} · ${memberCompareMode === "PAID" ? "先行垫付" : "实际承担"}`
+                  : (periodType === "MONTH" ? "本月总支出" : "本年总支出")
+              }}
             </text>
             <text v-if="selectedMemberId !== null" class="kpi-reset-pill" @tap="selectMemberFilter(null)">
               看全员 ›
@@ -200,26 +204,40 @@
         </view>
       </view>
 
-      <!-- 共享账本：成员支出对比（二期核心对账卡片，点击任意成员可切至单人统计） -->
+      <!-- 共享账本：成员支出对比（支持分账后「实际承担」与「先行垫付」双视角切换） -->
       <view v-if="!stats.personal && stats.memberStats?.length" class="section-card member-compare-card">
         <view class="card-head">
           <view class="card-title-row">
             <AppIcon name="users" color="#4e8587" :size="30" />
             <text class="card-title">成员支出对比</text>
           </view>
-          <text
-            v-if="periodType === 'MONTH' && bookTotalExpense > 0"
-            class="settle-shortcut"
-            @tap="openMonthlySettlementFromStats"
-          >
-            {{ stats.defaultCalculatorName ? `用「${stats.defaultCalculatorName}」结算 ›` : "一键月度结算 ›" }}
-          </text>
-          <text v-else class="card-hint">点击查看单人统计</text>
+          <view class="member-head-right">
+            <view v-if="hasCustomMemberSplit" class="mini-switch">
+              <text
+                class="mini-btn"
+                :class="{ active: memberCompareMode === 'BORNE' }"
+                @tap="switchMemberCompareMode('BORNE')"
+              >实担</text>
+              <text
+                class="mini-btn"
+                :class="{ active: memberCompareMode === 'PAID' }"
+                @tap="switchMemberCompareMode('PAID')"
+              >垫付</text>
+            </view>
+            <text
+              v-if="periodType === 'MONTH' && bookTotalExpense > 0"
+              class="settle-shortcut"
+              @tap="openMonthlySettlementFromStats"
+            >
+              {{ stats.defaultCalculatorName ? `用「${stats.defaultCalculatorName}」结算 ›` : "一键月度结算 ›" }}
+            </text>
+            <text v-else class="card-hint">点击查看单人统计</text>
+          </view>
         </view>
         <view class="rank-list">
           <view
-            v-for="(member, idx) in stats.memberStats"
-            :key="idx"
+            v-for="(member, idx) in displayedMemberStats"
+            :key="member.accountId || idx"
             class="rank-item clickable-row member-stat-row"
             :class="{ 'is-selected': isMemberSelected(member.accountId) }"
             @tap="toggleMemberFilter(member.accountId)"
@@ -235,16 +253,19 @@
                     {{ member.role === "OWNER" ? "创建者" : member.role === "FORMER" ? "已退出" : "同伴" }}
                   </text>
                   <text v-if="isMemberSelected(member.accountId)" class="member-active-tag">查看中</text>
-                  <text class="rank-count">({{ member.count }}笔)</text>
+                  <text class="rank-count">({{ member.displayCount }}笔)</text>
                 </view>
-                <text class="rank-amount">¥{{ formatMoney(member.expense) }} · {{ member.expensePercentage }}%</text>
+                <text class="rank-amount">¥{{ formatMoney(member.displayAmount) }} · {{ member.displayPct }}%</text>
               </view>
               <view class="rank-track">
                 <view
                   class="rank-bar"
-                  :style="rankBarStyle(member.expensePercentage, barColor(idx), member.expense)"
+                  :style="rankBarStyle(member.displayPct, barColor(idx), member.displayAmount)"
                 ></view>
               </view>
+              <text v-if="hasCustomMemberSplit && member.settlementHint" class="member-split-sub">
+                {{ member.settlementHint }}
+              </text>
               <text v-if="Number(member.income) > 0" class="member-income-sub">
                 本期收入 +¥{{ formatMoney(member.income) }}
               </text>
@@ -396,10 +417,10 @@
           <view class="top-info">
             <text class="top-title">{{ entry.title }}</text>
             <text class="top-date">
-              {{ entry.entryDate }} · {{ entry.categoryName }}{{ !stats.personal && entry.recorderName ? ` · ${entry.recorderName}` : "" }}
+              {{ entry.entryDate }} · {{ entry.categoryName }}{{ !stats.personal && entry.recorderName ? ` · ${entry.splitShares?.length ? `${entry.recorderName}垫付` : entry.recorderName}` : "" }}{{ hasSplitAmountDiff(entry) ? ` · 原账¥${formatMoney(entry.amount)}` : "" }}
             </text>
           </view>
-          <text class="top-amount">¥{{ formatMoney(entry.amount) }}</text>
+          <text class="top-amount">¥{{ formatMoney(statsEntryAmount(entry)) }}</text>
           <text class="top-split" @tap="openSplitPicker(entry)">分账</text>
         </view>
       </view>
@@ -509,11 +530,11 @@
                   <view class="top-info">
                     <text class="top-title">{{ entry.title }}</text>
                     <text class="top-date">
-                      {{ entry.entryDate }} · {{ entry.categoryName }}{{ !stats.personal && entry.recorderName ? ` · ${entry.recorderName}` : "" }}
+                      {{ entry.entryDate }} · {{ entry.categoryName }}{{ !stats.personal && entry.recorderName ? ` · ${entry.splitShares?.length ? `${entry.recorderName}垫付` : entry.recorderName}` : "" }}{{ hasSplitAmountDiff(entry) ? ` · 原账¥${formatMoney(entry.amount)}` : "" }}
                     </text>
                   </view>
                   <text class="top-amount" :class="{ income: entry.type === 'INCOME' }">
-                    {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entry.amount) }}
+                    {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(statsEntryAmount(entry)) }}
                   </text>
                   <text v-if="entry.type === 'EXPENSE'" class="top-split" @tap="splitFromDrilldown(entry)">分账</text>
                 </view>
@@ -582,6 +603,7 @@ const activeBookId = ref(null);
 const bookModalVisible = ref(false);
 const currentAccount = ref(null);
 const selectedMemberId = ref(null);
+const memberCompareMode = ref("BORNE");
 const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value));
 const isPersonalBook = computed(() => !currentBook.value || currentBook.value.personal !== false);
 
@@ -603,6 +625,58 @@ const bookTotalExpense = computed(() => {
   }
   return Number(stats.value.totalExpense || 0);
 });
+
+const hasCustomMemberSplit = computed(() =>
+  (stats.value.memberStats || []).some(
+    (m) => m?.hasSplitShares || (m?.paidExpense != null && Math.abs(Number(m.paidExpense) - Number(m.expense || 0)) >= 0.01)
+  )
+);
+
+const displayedMemberStats = computed(() => {
+  const list = Array.isArray(stats.value.memberStats) ? stats.value.memberStats : [];
+  const isPaid = memberCompareMode.value === "PAID";
+  return list
+    .map((m) => {
+      const borne = Number(m?.expense || 0);
+      const paid = Number(m?.paidExpense != null ? m.paidExpense : borne);
+      const borneCnt = Number(m?.count || 0);
+      const paidCnt = Number(m?.paidCount != null ? m.paidCount : borneCnt);
+      const bornePct = Number(m?.expensePercentage || 0);
+      const paidPct = Number(m?.paidPercentage != null ? m.paidPercentage : bornePct);
+      const net = Number(m?.netSettlement != null ? m.netSettlement : (paid - borne));
+      let settlementHint = "";
+      if (hasCustomMemberSplit.value) {
+        const netLabel = net > 0.005
+          ? `待收回 +¥${formatMoney(net)}`
+          : (net < -0.005 ? `需补转 ¥${formatMoney(Math.abs(net))}` : "垫付与实担持平");
+        settlementHint = isPaid
+          ? `分账后实担 ¥${formatMoney(borne)}（${bornePct}%） · ${netLabel}`
+          : `先行垫付 ¥${formatMoney(paid)}（${paidCnt}笔） · ${netLabel}`;
+      }
+      return {
+        ...m,
+        displayAmount: isPaid ? paid : borne,
+        displayCount: isPaid ? paidCnt : borneCnt,
+        displayPct: isPaid ? paidPct : bornePct,
+        settlementHint,
+      };
+    })
+    .sort((a, b) => b.displayAmount - a.displayAmount);
+});
+
+const statsEntryAmount = (entry) => {
+  if (!entry) return 0;
+  if (entry.type === "INCOME") return Number(entry.amount || 0);
+  if (entry.effectiveAmount != null && Number.isFinite(Number(entry.effectiveAmount))) {
+    return Number(entry.effectiveAmount);
+  }
+  return Number(entry.amount || 0);
+};
+
+const hasSplitAmountDiff = (entry) => {
+  if (!entry || entry.type === "INCOME") return false;
+  return Math.abs(statsEntryAmount(entry) - Number(entry.amount || 0)) >= 0.01;
+};
 
 const stats = ref({
   bookId: null,
@@ -821,6 +895,14 @@ const openBookMembers = () => {
   uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${currentBook.value.id}` });
 };
 
+const switchMemberCompareMode = (mode) => {
+  if (memberCompareMode.value === mode) return;
+  memberCompareMode.value = mode;
+  if (!isPersonalBook.value && selectedMemberId.value !== null) {
+    loadStatistics();
+  }
+};
+
 const loadStatistics = async () => {
   try {
     const params = { year: year.value };
@@ -828,6 +910,7 @@ const loadStatistics = async () => {
     if (periodType.value === "MONTH") params.month = month.value;
     if (!isPersonalBook.value && selectedMemberId.value !== null) {
       params.memberId = selectedMemberId.value;
+      params.memberView = memberCompareMode.value;
     }
     const data = await api.ledger.statistics(params);
     stats.value = data || stats.value;
@@ -902,6 +985,7 @@ const openCategoryDrilldown = async (cat) => {
   if (periodType.value === "MONTH") query.month = month.value;
   if (!isPersonalBook.value && selectedMemberId.value !== null) {
     query.memberId = selectedMemberId.value;
+    query.memberView = memberCompareMode.value;
   }
   drilldownTitle.value = `${cat.categoryName} · 明细`;
   drilldownSub.value = `${memberPrefix}${periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年`} · 共 ${cat.count} 笔 · ¥${formatMoney(cat.amount)}`;
@@ -924,6 +1008,7 @@ const openTrendDrilldown = async (point, idx) => {
   };
   if (!isPersonalBook.value && selectedMemberId.value !== null) {
     query.memberId = selectedMemberId.value;
+    query.memberView = memberCompareMode.value;
   }
   if (periodType.value === "MONTH") {
     query.month = month.value;
@@ -957,6 +1042,7 @@ const handleExportStatsExcel = async () => {
     if (periodType.value === "MONTH") params.month = month.value;
     if (!isPersonalBook.value && selectedMemberId.value !== null) {
       params.memberId = selectedMemberId.value;
+      params.memberView = memberCompareMode.value;
     }
     const res = await api.ledger.exportExcel(params);
     if (!res?.count) {
@@ -1173,6 +1259,18 @@ onShareTimeline(() => ({
   white-space: nowrap;
 }
 
+.member-head-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.member-split-sub {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: #4b6884;
+  font-weight: 600;
+}
 .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16rpx; margin-bottom: 20rpx; }
 .kpi-card {
   background: rgba(255, 255, 255, 0.85);

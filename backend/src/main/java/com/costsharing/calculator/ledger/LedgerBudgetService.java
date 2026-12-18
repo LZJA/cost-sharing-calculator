@@ -112,10 +112,11 @@ public class LedgerBudgetService {
         Map<String, BigDecimal> usedByGroup = new HashMap<>();
         for (LedgerEntry e : monthEntries) {
             if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType())) {
-                usedByCat.merge(e.getCategoryKey(), e.getAmount(), BigDecimal::add);
+                BigDecimal eff = e.effectiveBookAmount();
+                usedByCat.merge(e.getCategoryKey(), eff, BigDecimal::add);
                 LedgerCategoryCatalog.ParentGroup parent = LedgerCategoryCatalog.resolveParentGroup(
                         LedgerCategoryCatalog.TYPE_EXPENSE, e.getCategoryKey(), e.getCategoryName(), customs);
-                usedByGroup.merge(parent.key(), e.getAmount(), BigDecimal::add);
+                usedByGroup.merge(parent.key(), eff, BigDecimal::add);
             }
         }
         List<LedgerDtos.CategoryBudgetProgress> catProgress = new ArrayList<>();
@@ -185,24 +186,25 @@ public class LedgerBudgetService {
 
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, entries);
         List<LedgerDtos.MemberStat> participants = memberStats.stream()
-                .filter(m -> !"FORMER".equals(m.role()) || m.expense().signum() > 0)
+                .filter(m -> !"FORMER".equals(m.role()) || m.expense().signum() > 0 || m.paidExpense().signum() > 0)
                 .toList();
 
         BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
         int count = Math.max(1, participants.size());
         BigDecimal perPerson = totalExpense.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
 
+        // 有分账结果的月份，只抵消已分账的差额。未分账流水由垫付人暂担，避免跳过的费用又被平均分摊。
+        boolean hasSplitShares = entries.stream().anyMatch(LedgerEntry::hasSplitShares);
         List<LedgerDtos.SettlementMemberBalance> balances = new ArrayList<>();
-        BigDecimal assignedShouldPay = BigDecimal.ZERO;
+        long totalCents = totalExpense.movePointRight(2).longValueExact();
         for (int i = 0; i < participants.size(); i++) {
             LedgerDtos.MemberStat m = participants.get(i);
-            BigDecimal shouldPay = (i == participants.size() - 1)
-                    ? LedgerSupport.scale(totalExpense.subtract(assignedShouldPay))
-                    : perPerson;
-            assignedShouldPay = assignedShouldPay.add(shouldPay);
-            BigDecimal net = LedgerSupport.scale(m.expense().subtract(shouldPay));
+            BigDecimal shouldPay = hasSplitShares ? m.expense()
+                    : BigDecimal.valueOf(totalCents / count + (i < totalCents % count ? 1 : 0), 2);
+            BigDecimal paid = LedgerSupport.scale(m.paidExpense());
+            BigDecimal net = LedgerSupport.scale(paid.subtract(shouldPay));
             balances.add(new LedgerDtos.SettlementMemberBalance(
-                    m.accountId(), m.displayName(), m.role(), LedgerSupport.scale(m.expense()), shouldPay, net));
+                    m.accountId(), m.displayName(), m.role(), paid, shouldPay, net));
         }
 
         List<LedgerDtos.SettlementTransfer> transfers = LedgerSupport.simplifyDebts(balances);
@@ -229,6 +231,7 @@ public class LedgerBudgetService {
                 LedgerSupport.scale(totalExpense),
                 participants.size(),
                 perPerson,
+                hasSplitShares,
                 balances,
                 transfers,
                 settled,

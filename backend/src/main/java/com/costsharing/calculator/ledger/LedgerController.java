@@ -150,9 +150,10 @@ public class LedgerController {
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
-            @RequestParam(required = false) Long memberId) {
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) String memberView) {
         try {
-            return ApiResponse.success(ledgerService.exportExcel(bookId, year, month, memberId));
+            return ApiResponse.success(ledgerService.exportExcel(bookId, year, month, memberId, memberView));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -169,10 +170,11 @@ public class LedgerController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long memberId,
             @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer pageSize) {
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String memberView) {
         try {
             return ApiResponse.success(ledgerService.getMonthLedger(
-                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize));
+                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, memberView));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -189,10 +191,11 @@ public class LedgerController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long memberId,
             @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer pageSize) {
+            @RequestParam(required = false) Integer pageSize,
+            @RequestParam(required = false) String memberView) {
         try {
             return ApiResponse.success(ledgerService.getDrilldownEntries(
-                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize));
+                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, memberView));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -278,9 +281,10 @@ public class LedgerController {
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
-            @RequestParam(required = false) Long memberId) {
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) String memberView) {
         try {
-            return ApiResponse.success(ledgerService.getStatistics(bookId, year, month, memberId));
+            return ApiResponse.success(ledgerService.getStatistics(bookId, year, month, memberId, memberView));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

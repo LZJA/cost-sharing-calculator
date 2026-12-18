@@ -278,8 +278,17 @@ export function buildCalendarGrid(year, month, dailySummaries = [], todayISO = "
   return cells;
 }
 
+export function resolveDisplayEntryAmount(entry) {
+  if (!entry) return 0;
+  if (entry.type === "INCOME") return Number(entry.amount || 0);
+  if (entry.effectiveAmount != null && Number.isFinite(Number(entry.effectiveAmount))) {
+    return Number(entry.effectiveAmount);
+  }
+  return Number(entry.amount || 0);
+}
+
 /**
- * 将流水按日期倒序分组，带中文星期与当日收支小计。
+ * 将流水按日期倒序分组，带中文星期与当日收支小计（优先采用当前视角下的 effectiveAmount）。
  */
 export function groupEntriesByDate(entries = [], todayISO = "") {
   const map = new Map();
@@ -295,7 +304,7 @@ export function groupEntriesByDate(entries = [], todayISO = "") {
       });
     }
     const group = map.get(date);
-    const amount = Number(entry.amount || 0);
+    const amount = resolveDisplayEntryAmount(entry);
     if (entry.type === "INCOME") group.income += amount;
     else group.expense += amount;
     group.items.push(entry);
@@ -565,23 +574,73 @@ function findBestFeeInText(text, feeDefs) {
   return bestScore > 0 ? bestFee : null;
 }
 
+export const UNASSIGNED_FEE_KEY = "__UNASSIGNED__";
+export const EXCLUDED_FEE_KEY = "__EXCLUDED__";
+const SPLIT_FEE_MEMORY_KEY = "ledger-split-fee-memory-v1";
+
+function normalizeFeeMemoryPhrase(text) {
+  return String(text || "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60);
+}
+
+export function loadFeeMatchMemory(calculatorId) {
+  if (calculatorId == null) return {};
+  try {
+    const store = uni.getStorageSync(SPLIT_FEE_MEMORY_KEY);
+    if (!store || typeof store !== "object") return {};
+    const map = store[String(calculatorId)];
+    return map && typeof map === "object" ? map : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export function saveFeeMatchMemory(calculatorId, phrase, feeKey) {
+  if (calculatorId == null || !feeKey || feeKey === UNASSIGNED_FEE_KEY || feeKey === EXCLUDED_FEE_KEY) return;
+  const phrases = Array.isArray(phrase) ? phrase : [phrase];
+  const norms = phrases.map(normalizeFeeMemoryPhrase).filter(Boolean);
+  if (!norms.length) return;
+  try {
+    const raw = uni.getStorageSync(SPLIT_FEE_MEMORY_KEY);
+    const store = raw && typeof raw === "object" ? raw : {};
+    const calcKey = String(calculatorId);
+    const prev = store[calcKey] && typeof store[calcKey] === "object" ? store[calcKey] : {};
+    // 限制单计算器最多缓存 120 条习惯词条
+    const next = new Map(Object.entries(prev));
+    for (const norm of norms) {
+      next.delete(norm);
+      next.set(norm, feeKey);
+    }
+    const entries = [...next].slice(-120);
+    store[calcKey] = Object.fromEntries(entries);
+    uni.setStorageSync(SPLIT_FEE_MEMORY_KEY, store);
+  } catch (_) {}
+}
+
 /**
  * 将选中的记账流水智能映射到目标分账计算器的费用项与年月。
+ * 未能自动识别的流水归入 UNASSIGNED_FEE_KEY（待确认归类），不静默塞进第一个费用框，防止算错钱。
  */
-export function buildSplitPrefill(entries = [], calculator = {}) {
+export function buildSplitPrefill(entries = [], calculator = {}, options = {}) {
   const list = Array.isArray(entries) ? entries.filter((e) => Number(e?.amount || 0) > 0) : [];
   const feeDefs = getFeeDefinitions(calculator?.config || {});
+  const feeByKey = new Map(feeDefs.map((f) => [f.key, f]));
   const fees = {};
   feeDefs.forEach((f) => { fees[f.key] = 0; });
+
+  const memory = options.feeMemory && typeof options.feeMemory === "object"
+    ? options.feeMemory
+    : loadFeeMatchMemory(calculator?.id);
 
   const hasCombinedUtilityFee = feeDefs.some((f) => countFeeUtilityBuckets(f) >= 2);
   const matchedDetails = [];
   const allocations = [];
   let matchedCount = 0;
   let unmatchedCount = 0;
+  let unassignedAmount = 0;
 
   for (const entry of list) {
-    const amount = Number(Number(entry.amount || 0).toFixed(2));
+    // 带入垫付原额，避免从成员视角再次分摊个人份额。
+    const amount = Number(Number(entry.amount).toFixed(2));
     let targetFee = feeDefs.length === 1 ? feeDefs[0] : null;
     let matched = feeDefs.length === 1;
 
@@ -592,35 +651,58 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
       const parentCatText = String(entry.parentCategoryName || "").trim();
       const skipUmbrellaCat = isMultiUtilityUmbrellaText(catText) && !hasCombinedUtilityFee;
 
-      // 严格按优先级单独匹配：标题 > 具体分类名 > 备注 > 兜底分类名/大类名，避免备注中的“水电燃气”误伤标题
-      targetFee = findBestFeeInText(titleText, feeDefs)
-        || (!skipUmbrellaCat ? findBestFeeInText(catText, feeDefs) : null)
-        || findBestFeeInText(noteText, feeDefs)
-        || (skipUmbrellaCat ? findBestFeeInText(catText, feeDefs) : null)
-        || findBestFeeInText(parentCatText, feeDefs);
-
-      if (targetFee) {
-        matched = true;
+      // 0. 优先命中用户在该计算器手动调整过的历史记忆词条
+      const memFeeKey = (titleText && memory[normalizeFeeMemoryPhrase(titleText)])
+        || (catText && memory[normalizeFeeMemoryPhrase(catText)]);
+      if (memFeeKey && feeByKey.has(memFeeKey)) {
+        targetFee = feeByKey.get(memFeeKey);
       } else {
-        targetFee = feeDefs[0];
-        matched = false;
+        // 1. 严格按优先级单独匹配：标题 > 具体分类名 > 备注 > 兜底分类名/大类名
+        targetFee = findBestFeeInText(titleText, feeDefs)
+          || (!skipUmbrellaCat ? findBestFeeInText(catText, feeDefs) : null)
+          || findBestFeeInText(noteText, feeDefs)
+          || (skipUmbrellaCat ? findBestFeeInText(catText, feeDefs) : null)
+          || findBestFeeInText(parentCatText, feeDefs);
       }
+
+      matched = Boolean(targetFee);
     }
 
+    const label = entry.title || entry.categoryName || "记账消费";
     if (targetFee) {
       fees[targetFee.key] = Number((fees[targetFee.key] + amount).toFixed(2));
-      if (matched) matchedCount += 1;
-      else unmatchedCount += 1;
-      const label = entry.title || entry.categoryName || "记账消费";
+      matchedCount += 1;
       matchedDetails.push(`${label} → ${targetFee.name}`);
       allocations.push({
         entryId: entry.id ?? null,
+        accountId: entry.accountId ?? null,
+        recorderName: entry.recorderName || "",
+        entryDate: entry.entryDate || "",
+        note: entry.note || "",
         title: label,
+        categoryKey: entry.categoryKey || "",
         categoryName: entry.categoryName || "",
         amount,
         feeKey: targetFee.key,
         feeName: targetFee.name,
-        matched,
+        matched: true,
+      });
+    } else if (feeDefs.length > 0) {
+      unmatchedCount += 1;
+      unassignedAmount = Number((unassignedAmount + amount).toFixed(2));
+      allocations.push({
+        entryId: entry.id ?? null,
+        accountId: entry.accountId ?? null,
+        recorderName: entry.recorderName || "",
+        entryDate: entry.entryDate || "",
+        note: entry.note || "",
+        title: label,
+        categoryKey: entry.categoryKey || "",
+        categoryName: entry.categoryName || "",
+        amount,
+        feeKey: UNASSIGNED_FEE_KEY,
+        feeName: "待确认归类",
+        matched: false,
       });
     }
   }
@@ -635,6 +717,7 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
   const year = dateParts.length === 3 && !Number.isNaN(dateParts[0]) ? dateParts[0] : latest?.year || new Date().getFullYear();
   const month = dateParts.length === 3 && !Number.isNaN(dateParts[1]) ? dateParts[1] : latest?.month || new Date().getMonth() + 1;
   const totalAmount = Number(list.reduce((sum, e) => sum + Number(e.amount || 0), 0).toFixed(2));
+  const assignedAmount = Number((totalAmount - unassignedAmount).toFixed(2));
 
   return {
     calculatorId: calculator.id,
@@ -644,11 +727,14 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
     month,
     fees: formattedFees,
     totalAmount,
+    assignedAmount,
+    unassignedAmount,
     entryIds: list.map((e) => e.id).filter(Boolean),
     entries: list.map((e) => ({
       id: e.id ?? null,
       bookId: e.bookId ?? null,
       accountId: e.accountId ?? null,
+      recorderName: e.recorderName || "",
       title: e.title || "",
       note: e.note || "",
       categoryKey: e.categoryKey || "",
@@ -672,15 +758,18 @@ export function buildSplitPrefill(entries = [], calculator = {}) {
 }
 
 /**
- * 按当前分配列表重新汇总每个费用项输入框的金额（支持用户在分账页手动调整某笔账单归属的费用框）。
+ * 按当前分配列表重新汇总每个费用项输入框的金额（忽略「待确认归类」和「本次不分账」的条目）。
  */
 export function summarizeFeeAllocations(allocations = [], feeDefs = []) {
+  const defs = Array.isArray(feeDefs) ? feeDefs : [];
+  const validKeys = new Set(defs.map((f) => f?.key).filter(Boolean));
   const totals = {};
-  (Array.isArray(feeDefs) ? feeDefs : []).forEach((f) => {
+  defs.forEach((f) => {
     if (f?.key) totals[f.key] = 0;
   });
   (Array.isArray(allocations) ? allocations : []).forEach((item) => {
-    if (!item?.feeKey) return;
+    if (!item?.feeKey || item.feeKey === UNASSIGNED_FEE_KEY || item.feeKey === EXCLUDED_FEE_KEY) return;
+    if (validKeys.size > 0 && !validKeys.has(item.feeKey)) return;
     if (!(item.feeKey in totals)) totals[item.feeKey] = 0;
     totals[item.feeKey] = Number((totals[item.feeKey] + Number(item.amount || 0)).toFixed(2));
   });
@@ -689,6 +778,226 @@ export function summarizeFeeAllocations(allocations = [], feeDefs = []) {
     formatted[k] = v > 0 ? v.toFixed(2) : "";
   });
   return formatted;
+}
+
+/**
+ * 将逐笔归类流水聚合为首屏恒定高度的「费用类型汇总卡片」数据。
+ */
+export function groupFeeAllocations(allocations = [], feeDefs = []) {
+  const defs = Array.isArray(feeDefs) ? feeDefs : [];
+  const buckets = new Map();
+  defs.forEach((f) => {
+    if (!f?.key) return;
+    buckets.set(f.key, {
+      feeKey: f.key,
+      feeName: f.name || "未命名费用",
+      emoji: f.emoji || "💰",
+      count: 0,
+      amount: 0,
+      isUnassigned: false,
+      isExcluded: false,
+    });
+  });
+
+  const unassigned = {
+    feeKey: UNASSIGNED_FEE_KEY,
+    feeName: "待确认归类",
+    emoji: "⚠️",
+    count: 0,
+    amount: 0,
+    isUnassigned: true,
+    isExcluded: false,
+  };
+  const excluded = {
+    feeKey: EXCLUDED_FEE_KEY,
+    feeName: "本次不分",
+    emoji: "🚫",
+    count: 0,
+    amount: 0,
+    isUnassigned: false,
+    isExcluded: true,
+  };
+
+  let includedCount = 0;
+  let includedAmount = 0;
+  let totalCount = 0;
+  let totalAmount = 0;
+
+  for (const item of Array.isArray(allocations) ? allocations : []) {
+    if (!item) continue;
+    const amt = Number(item.amount || 0);
+    totalCount += 1;
+    totalAmount = Number((totalAmount + amt).toFixed(2));
+
+    if (item.feeKey === EXCLUDED_FEE_KEY) {
+      excluded.count += 1;
+      excluded.amount = Number((excluded.amount + amt).toFixed(2));
+    } else if (item.feeKey === UNASSIGNED_FEE_KEY || !buckets.has(item.feeKey)) {
+      unassigned.count += 1;
+      unassigned.amount = Number((unassigned.amount + amt).toFixed(2));
+    } else {
+      const b = buckets.get(item.feeKey);
+      b.count += 1;
+      b.amount = Number((b.amount + amt).toFixed(2));
+      includedCount += 1;
+      includedAmount = Number((includedAmount + amt).toFixed(2));
+    }
+  }
+
+  const feeGroups = Array.from(buckets.values());
+  return {
+    feeGroups,
+    activeFeeGroups: feeGroups.filter((g) => g.count > 0),
+    unassignedGroup: unassigned,
+    excludedGroup: excluded,
+    includedCount,
+    includedAmount,
+    totalCount,
+    totalAmount,
+  };
+}
+
+/**
+ * 根据带入分账的记账流水付款人，自动汇总每位计算器成员已先行垫付的金额（免手动逐项选垫付人）。
+ */
+export function inferCalculatorPaidAmounts({
+  allocations = [],
+  calculatorMembers = [],
+  bookMembers = [],
+  savedMemberMapping = null,
+  currentAccountId = null,
+  currentUserName = "",
+} = {}) {
+  const members = Array.isArray(calculatorMembers) ? calculatorMembers.filter((m) => m?.key) : [];
+  if (!members.length) {
+    return { paidAmounts: {}, summaryItems: [], matchedEntryCount: 0, unmatchedEntryCount: 0, totalPaid: 0 };
+  }
+
+  // 构建 accountId -> calcMemberKey 反向索引（来自历史分账回写记忆）
+  const accountToCalcKey = new Map();
+  if (savedMemberMapping && typeof savedMemberMapping === "object") {
+    for (const m of members) {
+      const mappedAcc = savedMemberMapping[m.key] ?? savedMemberMapping[m.name];
+      if (mappedAcc != null && mappedAcc !== "") {
+        // 若多对一映射则不唯一，不强行反向绑定
+        const accStr = String(mappedAcc);
+        if (accountToCalcKey.has(accStr)) {
+          accountToCalcKey.set(accStr, null);
+        } else {
+          accountToCalcKey.set(accStr, m.key);
+        }
+      }
+    }
+  }
+
+  const bookNameByAcc = new Map();
+  for (const bm of Array.isArray(bookMembers) ? bookMembers : []) {
+    if (bm?.accountId != null && bm?.displayName) {
+      bookNameByAcc.set(String(bm.accountId), String(bm.displayName).trim());
+    }
+  }
+
+  const matchMemberByName = (rawName, accId) => {
+    if (accId != null && accountToCalcKey.get(String(accId))) {
+      return accountToCalcKey.get(String(accId));
+    }
+    const candidates = [];
+    if (rawName) candidates.push(String(rawName).trim());
+    if (accId != null && bookNameByAcc.has(String(accId))) {
+      candidates.push(bookNameByAcc.get(String(accId)));
+    }
+    if (accId != null && currentAccountId != null && String(accId) === String(currentAccountId)) {
+      if (currentUserName) candidates.push(String(currentUserName).trim());
+      candidates.push("我");
+    }
+
+    for (const cand of candidates) {
+      const clean = cand.replace(/\(我\)|（我）/g, "").trim().toLowerCase();
+      if (!clean) continue;
+      const exact = members.find((m) => String(m.name || "").trim().toLowerCase() === clean);
+      if (exact) return exact.key;
+      const fuzzy = members.filter((m) => {
+        const mn = String(m.name || "").trim().toLowerCase();
+        return mn.length >= 2 && clean.length >= 2 && (mn.includes(clean) || clean.includes(mn));
+      });
+      if (fuzzy.length === 1) return fuzzy[0].key;
+    }
+    return null;
+  };
+
+  const totalsByKey = new Map(members.map((m) => [m.key, { amount: 0, count: 0 }]));
+  let matchedEntryCount = 0;
+  let unmatchedEntryCount = 0;
+  let totalPaid = 0;
+
+  for (const item of Array.isArray(allocations) ? allocations : []) {
+    if (!item || item.feeKey === UNASSIGNED_FEE_KEY || item.feeKey === EXCLUDED_FEE_KEY) continue;
+    const amt = Number(item.amount || 0);
+    if (!Number.isFinite(amt) || amt <= 0) continue;
+
+    const memberKey = matchMemberByName(item.recorderName, item.accountId);
+    if (memberKey && totalsByKey.has(memberKey)) {
+      const bucket = totalsByKey.get(memberKey);
+      bucket.amount = Number((bucket.amount + amt).toFixed(2));
+      bucket.count += 1;
+      matchedEntryCount += 1;
+      totalPaid = Number((totalPaid + amt).toFixed(2));
+    } else {
+      unmatchedEntryCount += 1;
+    }
+  }
+
+  const paidAmounts = {};
+  const summaryItems = [];
+  for (const m of members) {
+    const bucket = totalsByKey.get(m.key);
+    if (bucket && bucket.amount > 0) {
+      paidAmounts[m.key] = bucket.amount;
+      summaryItems.push({
+        memberKey: m.key,
+        name: m.name || m.key,
+        emoji: m.emoji || "",
+        amount: bucket.amount,
+        count: bucket.count,
+      });
+    }
+  }
+
+  return {
+    paidAmounts,
+    summaryItems,
+    matchedEntryCount,
+    unmatchedEntryCount,
+    totalPaid,
+  };
+}
+
+/**
+ * 从分账结果 shares[].details 中提取「各费用项 -> 各账本成员」的实际承担金额矩阵，
+ * 供后端原位回写时支持“不同费用项不同分摊比例”（例如酒水只算喝酒的人、房租按收入比）。
+ */
+export function buildPerFeeMemberAllocations(shares = [], memberMapping = {}, feeDefs = []) {
+  const validFeeKeys = new Set((Array.isArray(feeDefs) ? feeDefs : []).map((f) => f?.key).filter(Boolean));
+  if (!validFeeKeys.size) return {};
+
+  const out = {};
+  for (const share of Array.isArray(shares) ? shares : []) {
+    const shareKey = String(share?.key || share?.name || "");
+    const targetAccId = memberMapping?.[shareKey];
+    const details = Array.isArray(share?.details) ? share.details : [];
+    for (const d of details) {
+      const srcKey = String(d?.sourceKey || "").trim();
+      if (!srcKey || !validFeeKeys.has(srcKey)) continue;
+      const amt = Number(d?.amount || 0);
+      if (!Number.isFinite(amt) || amt <= 0) continue;
+      if (!out[srcKey]) out[srcKey] = {};
+      // 该项由未映射成员独自承担时保留空映射，个人同步不能将它重新按总额摊入。
+      if (targetAccId == null || targetAccId === "") continue;
+      const accStr = String(targetAccId);
+      out[srcKey][accStr] = Number(((out[srcKey][accStr] || 0) + amt).toFixed(2));
+    }
+  }
+  return out;
 }
 
 export function savePendingSplitTransfer(payload) {
@@ -1001,7 +1310,7 @@ export function selectMonthlySettlementEntries(entries = [], onlyUnlinked = true
   const expenses = (Array.isArray(entries) ? entries : []).filter(
     (e) => e && e.type === "EXPENSE" && Number(e.amount || 0) > 0
   );
-  const unlinked = expenses.filter((e) => !e.linkedBillId);
+  const unlinked = expenses.filter((e) => !e.linkedBillId && !e.splitSynced && !e.splitShares?.length);
   const picked = onlyUnlinked ? unlinked : expenses;
   const totalAmount = Number(picked.reduce((sum, e) => sum + Number(e.amount || 0), 0).toFixed(2));
   return {
@@ -1027,11 +1336,11 @@ export function sortCalculatorsForBook(calculators = [], defaultCalculatorId = n
 }
 
 /**
- * 共享账本极简 AA 清算算法（最少转账次数贪心匹配），与后端 LedgerService.simplifyDebts 保持一致。
+ * 共享账本清算算法（最少转账次数贪心匹配），支持已按计算器原位分账后的实担额与先行垫付对比。
  */
 export function computeAaSettlement(memberStats = []) {
   const participants = (Array.isArray(memberStats) ? memberStats : []).filter(
-    (m) => m && (m.role !== "FORMER" || Number(m.expense || 0) > 0)
+    (m) => m && (m.role !== "FORMER" || Number(m.expense || 0) > 0 || Number(m.paidExpense || 0) > 0)
   );
   const totalExpense = Number(
     participants.reduce((sum, m) => sum + Number(m.expense || 0), 0).toFixed(2)
@@ -1039,13 +1348,17 @@ export function computeAaSettlement(memberStats = []) {
   const count = Math.max(1, participants.length);
   const perPerson = Number((totalExpense / count).toFixed(2));
 
-  let assigned = 0;
+  // 已按比例结清时，垫付与实担可能完全相等，不能再次平均分摊。
+  const hasCustomBorneSplit = participants.some(
+    (m) => m.hasSplitShares || (m.paidExpense != null && Math.abs(Number(m.paidExpense) - Number(m.expense || 0)) >= 0.01)
+  );
+
+  const totalCents = Math.round(totalExpense * 100);
   const memberBalances = participants.map((m, idx) => {
-    const paid = Number(Number(m.expense || 0).toFixed(2));
-    const shouldPay = idx === participants.length - 1
-      ? Number((totalExpense - assigned).toFixed(2))
-      : perPerson;
-    assigned = Number((assigned + shouldPay).toFixed(2));
+    const paid = Number(Number(m.paidExpense != null ? m.paidExpense : (m.expense || 0)).toFixed(2));
+    const shouldPay = hasCustomBorneSplit
+      ? Number(Number(m.expense || 0).toFixed(2))
+      : (Math.floor(totalCents / count) + (idx < totalCents % count ? 1 : 0)) / 100;
     const netBalance = Number((paid - shouldPay).toFixed(2));
     return {
       accountId: m.accountId,
@@ -1092,6 +1405,7 @@ export function computeAaSettlement(memberStats = []) {
     totalExpense,
     participantCount: participants.length,
     perPersonAmount: perPerson,
+    hasSplitShares: hasCustomBorneSplit,
     memberBalances,
     transfers,
   };
@@ -1491,7 +1805,7 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
       const firstT = aa.transfers[0];
       highlights.push({
         label: "共享对账",
-        text: `成员人均 ¥${formatMoney(aa.perPersonAmount)}，${topPayer.displayName} 垫付最多（¥${formatMoney(topPayer.paid)}）；按 AA 清算${
+        text: `${topPayer.displayName} 垫付最多（¥${formatMoney(topPayer.paid)}），按${aa.hasSplitShares ? "实际承担份额" : "AA"}结算，${
           aa.transfers.length === 1
             ? `由 ${firstT.fromName} 转给 ${firstT.toName} ¥${formatMoney(firstT.amount)} 即可结清。`
             : `共需 ${aa.transfers.length} 笔转账即可结清。`
@@ -1501,7 +1815,7 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
     } else {
       highlights.push({
         label: "共享对账",
-        text: `成员人均 ¥${formatMoney(aa.perPersonAmount)}，当前各方垫付金额基本持平，暂无需互相补差。`,
+        text: aa.hasSplitShares ? "各成员垫付与实担一致，无需补差。" : `成员人均 ¥${formatMoney(aa.perPersonAmount)}，当前无需补差。`,
         tone: "teal",
       });
     }

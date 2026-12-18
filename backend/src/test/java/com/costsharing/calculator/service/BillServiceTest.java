@@ -132,6 +132,16 @@ class BillServiceTest {
         assertNull(noPayerBill.getTransfers());
         assertEquals(Boolean.FALSE, noPayerBill.getUnsettled());
 
+        reqNoPayer.setPaidAmounts(Map.of("owner", new BigDecimal("175"), "sister", new BigDecimal("125")));
+        Bill mixed = service.calculateAndSave(reqNoPayer);
+        assertEquals(1, mixed.getTransfers().size());
+        assertEquals("datou", mixed.getTransfers().get(0).getFromKey());
+        assertEquals("owner", mixed.getTransfers().get(0).getToKey());
+        assertEquals(new BigDecimal("125.00"), mixed.getTransfers().get(0).getAmount());
+        reqNoPayer.setPaidAmounts(Map.of("owner", new BigDecimal("175")));
+        assertThrows(IllegalArgumentException.class, () -> service.calculateAndSave(reqNoPayer));
+        reqNoPayer.setPaidAmounts(null);
+
         // 2. 指定房主垫付整单：房主应付 50，垫付 300 -> 其余两人各转 125 给房主
         reqNoPayer.setPayers(Map.of("*", "owner"));
         Bill tracked = service.calculateAndSave(reqNoPayer);

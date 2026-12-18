@@ -23,6 +23,13 @@ import {
   selectMonthlySettlementEntries,
   sortCalculatorsForBook,
   summarizeFeeAllocations,
+  groupFeeAllocations,
+  inferCalculatorPaidAmounts,
+  buildPerFeeMemberAllocations,
+  saveFeeMatchMemory,
+  loadFeeMatchMemory,
+  UNASSIGNED_FEE_KEY,
+  EXCLUDED_FEE_KEY,
   LEDGER_BOOK_ICONS,
   EMPTY_STATE_QUICK_SAMPLES,
   SHARED_BOOK_SCENE_TEMPLATES,
@@ -804,7 +811,7 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
 
   const page = new Function(
     ...Object.keys(deps),
-    `${source}\nreturn { form, ledgerAllocations, onAllocationFeeChange, isPrefilledFee };`
+    `${source}\nreturn { form, ledgerAllocations, handleSingleAllocationChange, includedSourceEntryIds, isPrefilledFee };`
   )(...Object.values(deps));
 
   onLoadCb({ id: "9", fromLedger: "1" });
@@ -818,10 +825,13 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
   assert.equal(page.isPrefilledFee("k_gas"), true);
 
   // 模拟用户把第3笔（燃气 ¥45）改派到电费输入框
-  page.onAllocationFeeChange(2, { detail: { value: 1 } });
+  page.handleSingleAllocationChange({ index: 2, feeKey: "k_electric" });
   assert.equal(page.form.value.fees.k_water, "60.00");
   assert.equal(page.form.value.fees.k_electric, "230.00");
   assert.equal(page.form.value.fees.k_gas, "");
+  page.handleSingleAllocationChange({ index: 2, feeKey: EXCLUDED_FEE_KEY });
+  assert.deepEqual(page.includedSourceEntryIds.value, [31, 32]);
+  assert.equal(page.form.value.fees.k_electric, "185.00");
 });
 
 test("分账回写记账本：支持通用分类推断、标题生成、成员映射记忆与多对一汇总", () => {
@@ -1076,4 +1086,211 @@ test("微信一次性订阅辅助函数正确格式化时间、统计授权结�
   } finally {
     globalThis.uni = prevUni;
   }
+});
+
+test("百笔账单去分账时按费用类型智能归类汇总，未识别项进入待确认不污染首项，且支持归类记忆", () => {
+  const coupleCalc = {
+    id: 301,
+    name: "同居生活费",
+    config: {
+      fees: [
+        { key: "rent", name: "房租", emoji: "🏠" },
+        { key: "utility", name: "水电", emoji: "⚡" },
+        { key: "grocery", name: "买菜", emoji: "🥬" },
+        { key: "dining", name: "餐费", emoji: "🍜" },
+        { key: "taxi", name: "打车", emoji: "🚕" },
+      ],
+    },
+  };
+
+  // 构造 120 笔混合账单：1 笔房租 + 1 笔水电 + 50 笔买菜 + 40 笔餐费 + 25 笔打车 + 3 笔无法直接匹配的待确认项
+  const entries = [
+    { id: 1, title: "11月房租", categoryName: "房租物业", amount: 2400, entryDate: "2026-11-01", accountId: 2, recorderName: "阿辰" },
+    { id: 2, title: "水电费", categoryName: "水电燃气", amount: 280, entryDate: "2026-11-02", accountId: 2, recorderName: "阿辰" },
+  ];
+  let nextId = 3;
+  for (let i = 0; i < 50; i++) {
+    entries.push({
+      id: nextId++,
+      title: `蔬菜生鲜${i + 1}`,
+      categoryName: "买菜生鲜",
+      amount: 22,
+      entryDate: "2026-11-10",
+      accountId: i % 2 === 0 ? 1 : 2,
+      recorderName: i % 2 === 0 ? "小满" : "阿辰",
+    });
+  }
+  for (let i = 0; i < 40; i++) {
+    entries.push({
+      id: nextId++,
+      title: `周末火锅${i + 1}`,
+      categoryName: "正餐外卖",
+      amount: 32.5,
+      entryDate: "2026-11-15",
+      accountId: 1,
+      recorderName: "小满",
+    });
+  }
+  for (let i = 0; i < 25; i++) {
+    entries.push({
+      id: nextId++,
+      title: `打车回家${i + 1}`,
+      categoryName: "打车出行",
+      amount: 20.8,
+      entryDate: "2026-11-20",
+      accountId: 2,
+      recorderName: "阿辰",
+    });
+  }
+  // 3 笔未识别杂项（不应被偷偷塞进“房租”）
+  entries.push(
+    { id: nextId++, title: "山姆收纳箱", categoryName: "家居百货", amount: 88, entryDate: "2026-11-21", accountId: 1, recorderName: "小满" },
+    { id: nextId++, title: "感冒灵", categoryName: "看病买药", amount: 35, entryDate: "2026-11-22", accountId: 1, recorderName: "小满" },
+    { id: nextId++, title: "绿植花盆", categoryName: "其他支出", amount: 47, entryDate: "2026-11-23", accountId: 2, recorderName: "阿辰" },
+  );
+
+  const prefill = buildSplitPrefill(entries, coupleCalc, { feeMemory: {} });
+  assert.equal(prefill.allocations.length, 120);
+  assert.equal(prefill.matchedCount, 117);
+  assert.equal(prefill.unmatchedCount, 3);
+  // 房租严格保持 2400，不被 3 笔未识别项（170 元）污染！
+  assert.equal(prefill.fees.rent, "2400.00");
+  assert.equal(prefill.fees.utility, "280.00");
+  assert.equal(prefill.fees.grocery, "1100.00");
+  assert.equal(prefill.fees.dining, "1300.00");
+  assert.equal(prefill.fees.taxi, "520.00");
+  assert.equal(prefill.assignedAmount, 5600);
+  assert.equal(prefill.unassignedAmount, 170);
+
+  const grouped = groupFeeAllocations(prefill.allocations, coupleCalc.config.fees);
+  assert.equal(grouped.activeFeeGroups.length, 5);
+  assert.equal(grouped.includedCount, 117);
+  assert.equal(grouped.includedAmount, 5600);
+  assert.equal(grouped.unassignedGroup.count, 3);
+  assert.equal(grouped.unassignedGroup.amount, 170);
+
+  // 用户手动将“山姆收纳箱”归入“买菜”并记住习惯，将另外 2 笔设为“本次不分”
+  const storage = new Map();
+  const prevUni = globalThis.uni;
+  globalThis.uni = {
+    getStorageSync: (k) => storage.get(k),
+    setStorageSync: (k, v) => storage.set(k, v),
+  };
+  try {
+    saveFeeMatchMemory(301, "山姆收纳箱", "grocery");
+    const mem = loadFeeMatchMemory(301);
+    assert.equal(mem["山姆收纳箱"], "grocery");
+
+    // 下次同标题账单直接自动归入“买菜”
+    const nextPrefill = buildSplitPrefill(
+      [{ id: 999, title: "山姆收纳箱", categoryName: "家居百货", amount: 88, entryDate: "2026-12-01" }],
+      coupleCalc,
+    );
+    assert.equal(nextPrefill.matchedCount, 1);
+    assert.equal(nextPrefill.fees.grocery, "88.00");
+  } finally {
+    globalThis.uni = prevUni;
+  }
+
+  // 验证排除项与待确认项不会计入 summarizeFeeAllocations
+  const updatedAlloc = prefill.allocations.map((a) =>
+    a.feeKey === UNASSIGNED_FEE_KEY ? { ...a, feeKey: EXCLUDED_FEE_KEY, feeName: "本次不分" } : a
+  );
+  const resummarized = summarizeFeeAllocations(updatedAlloc, coupleCalc.config.fees);
+  assert.equal(resummarized.rent, "2400.00");
+  assert.equal(resummarized[EXCLUDED_FEE_KEY], undefined);
+});
+
+test("共享账本混合垫付自动识别每人已垫总额，并结合按收入比例分账直接算出净转账指引", async () => {
+  const { computeTransfersPreview } = await import("../src/utils/formula.js");
+
+  const calculatorMembers = [
+    { key: "m_xm", name: "小满", emoji: "👧" },
+    { key: "m_ac", name: "阿辰", emoji: "👦" },
+  ];
+  const allocations = [
+    { entryId: 1, title: "房租", amount: 2400, feeKey: "rent", accountId: 102, recorderName: "阿辰" },
+    { entryId: 2, title: "水电", amount: 280, feeKey: "utility", accountId: 102, recorderName: "阿辰" },
+    { entryId: 3, title: "买菜批次A", amount: 1100, feeKey: "grocery", accountId: 101, recorderName: "小满" },
+    { entryId: 4, title: "聚餐火锅", amount: 1300, feeKey: "dining", accountId: 101, recorderName: "小满" },
+    { entryId: 5, title: "打车A", amount: 380, feeKey: "taxi", accountId: 101, recorderName: "小满" },
+    { entryId: 6, title: "打车B", amount: 140, feeKey: "taxi", accountId: 102, recorderName: "阿辰" },
+    // 待确认项不应计入已垫总额
+    { entryId: 7, title: "待确认杂项", amount: 99, feeKey: UNASSIGNED_FEE_KEY, accountId: 101, recorderName: "小满" },
+  ];
+
+  const inferred = inferCalculatorPaidAmounts({
+    allocations,
+    calculatorMembers,
+  });
+  assert.equal(inferred.unmatchedEntryCount, 0);
+  assert.equal(inferred.matchedEntryCount, 6);
+  assert.equal(inferred.paidAmounts.m_xm, 2780);
+  assert.equal(inferred.paidAmounts.m_ac, 2820);
+
+  // 按 2:5 收入比例分账（总 5600：小满应担 1600，阿辰应担 4000）
+  const shares = [
+    {
+      key: "m_xm",
+      name: "小满",
+      amount: 1600,
+      details: [{ label: "餐费", sourceKey: "dining", amount: 371.43 }],
+    },
+    {
+      key: "m_ac",
+      name: "阿辰",
+      amount: 4000,
+      details: [{ label: "餐费", sourceKey: "dining", amount: 928.57 }],
+    },
+  ];
+  const transfers = computeTransfersPreview(shares, [], null, inferred.paidAmounts);
+  assert.equal(transfers.length, 1);
+  assert.equal(transfers[0].fromName, "阿辰");
+  assert.equal(transfers[0].toName, "小满");
+  assert.equal(transfers[0].amount, 1180);
+
+  // 提取各费用项的成员实担矩阵 + 验证日期分组与月度清算按分账后实担计算
+  const feeAlloc = buildPerFeeMemberAllocations(
+    shares,
+    { m_xm: 101, m_ac: 102 },
+    [{ key: "dining", name: "餐费" }],
+  );
+  assert.deepEqual(feeAlloc, { dining: { "101": 371.43, "102": 928.57 } });
+
+  const dayGroups = groupEntriesByDate([
+    { id: 10, title: "火锅", type: "EXPENSE", amount: 236, effectiveAmount: 67.43, entryDate: "2026-11-18" },
+  ]);
+  assert.equal(dayGroups[0].expense, 67.43);
+
+  const settlement = computeAaSettlement([
+    { accountId: 102, displayName: "阿辰", role: "MEMBER", expense: 4000, paidExpense: 2820 },
+    { accountId: 101, displayName: "小满", role: "OWNER", expense: 1600, paidExpense: 2780 },
+  ]);
+  assert.equal(settlement.transfers.length, 1);
+  assert.equal(settlement.transfers[0].fromName, "阿辰");
+  assert.equal(settlement.transfers[0].toName, "小满");
+  assert.equal(settlement.transfers[0].amount, 1180);
+});
+
+test("按比例分账已平账时不再五五开，未保存历史账单的实担记录也不会入选未分账列表", () => {
+  const summary = computeAaSettlement([
+    { accountId: 1, expense: 4000, paidExpense: 4000, hasSplitShares: true },
+    { accountId: 2, expense: 1600, paidExpense: 1600, hasSplitShares: true },
+  ]);
+  assert.deepEqual(summary.transfers, []);
+  const pending = selectMonthlySettlementEntries([
+    { id: 1, type: "EXPENSE", amount: 900, splitSynced: true },
+    { id: 2, type: "EXPENSE", amount: 120, splitShares: [{ accountId: 1, amount: 120 }] },
+    { id: 3, type: "EXPENSE", amount: 37.5 },
+  ]);
+  assert.deepEqual(pending.entries.map(e => e.id), [3]);
+  assert.equal(pending.totalAmount, 37.5);
+});
+
+test("个人回写保留免摊费用的零额映射，不把同伴单独承担的金额摊给自己", () => {
+  const mapped = buildPerFeeMemberAllocations([
+    { key: "a", details: [{ sourceKey: "food", amount: 65 }] },
+    { key: "b", details: [{ sourceKey: "food", amount: 35 }, { sourceKey: "drink", amount: 50 }] },
+  ], { a: 101, b: null }, [{ key: "food" }, { key: "drink" }]);
+  assert.deepEqual(mapped, { food: { 101: 65 }, drink: {} });
 });

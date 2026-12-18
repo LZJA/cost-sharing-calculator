@@ -39,6 +39,9 @@ public class LedgerTransferService {
     private record AnalyzedItem(
             LedgerEntry entry,
             Long rootOriginId,
+            BigDecimal transferAmount,
+            boolean splitShareApplied,
+            LedgerEntry existingToUpdate,
             String status,
             String reason,
             LedgerEntry matchedTarget
@@ -74,13 +77,14 @@ public class LedgerTransferService {
 
         for (AnalyzedItem item : analyzed) {
             LedgerEntry e = item.entry();
+            BigDecimal itemAmt = item.transferAmount() != null ? item.transferAmount() : LedgerSupport.scale(e.getAmount());
             switch (item.status()) {
                 case STATUS_READY -> {
                     readyCount++;
                     if (LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType())) {
-                        readyIncome = readyIncome.add(e.getAmount());
+                        readyIncome = readyIncome.add(itemAmt);
                     } else {
-                        readyExpense = readyExpense.add(e.getAmount());
+                        readyExpense = readyExpense.add(itemAmt);
                     }
                     potentialTransferEntries.add(e);
                 }
@@ -97,7 +101,7 @@ public class LedgerTransferService {
                     e.getCategoryKey(),
                     e.getCategoryName(),
                     e.getType(),
-                    LedgerSupport.scale(e.getAmount()),
+                    LedgerSupport.scale(itemAmt),
                     e.getEntryDate(),
                     item.status(),
                     item.reason(),
@@ -163,6 +167,8 @@ public class LedgerTransferService {
 
         Map<String, LedgerCustomCategory> sourceCustomByKey = sourceCustoms.stream()
                 .collect(Collectors.toMap(LedgerCustomCategory::getCategoryKey, Function.identity(), (a, b) -> a));
+        Map<Long, String> payerNames = bookService.resolveAccountNames(
+                sourceEntries.stream().map(LedgerEntry::getAccountId).filter(Objects::nonNull).collect(Collectors.toSet()));
 
         List<LedgerEntry> toSave = new ArrayList<>();
 
@@ -184,6 +190,9 @@ public class LedgerTransferService {
             ResolvedCategory targetCat = resolveOrSyncTargetCategory(
                     src, targetBook.getId(), sourceCustomByKey, targetCustoms, syncedCategoryCounter);
             Long rootOriginId = item.rootOriginId();
+            BigDecimal finalAmt = item.transferAmount() != null
+                    ? LedgerSupport.scale(item.transferAmount())
+                    : LedgerSupport.scale(src.getAmount());
 
             if (MODE_MOVE.equals(mode)) {
                 src.setBookId(targetBook.getId());
@@ -204,25 +213,35 @@ public class LedgerTransferService {
                     src.setOriginEntryId(rootOriginId);
                     toSave.add(src);
                 }
-                LedgerEntry copy = new LedgerEntry();
+                LedgerEntry copy = item.existingToUpdate() != null ? item.existingToUpdate() : new LedgerEntry();
                 copy.setBookId(targetBook.getId());
                 copy.setAccountId(accountId);
                 copy.setType(src.getType());
-                copy.setAmount(LedgerSupport.scale(src.getAmount()));
+                copy.setAmount(finalAmt);
                 copy.setCategoryKey(targetCat.key());
                 copy.setCategoryName(targetCat.name());
                 copy.setCategoryEmoji(targetCat.emoji());
                 copy.setTitle(src.getTitle());
-                copy.setNote(includeNote ? src.getNote() : null);
+                String resolvedNote = includeNote ? src.getNote() : null;
+                if (item.splitShareApplied()) {
+                    String payerLabel = payerNames.getOrDefault(src.getAccountId(), "成员");
+                    String shareTag = "来自「" + sourceBook.getName() + "」分账实担（原账 ¥"
+                            + LedgerSupport.scale(src.getAmount()) + " · " + payerLabel + "垫付）";
+                    resolvedNote = (resolvedNote != null && !resolvedNote.isBlank())
+                            ? LedgerSupport.trimToMax(resolvedNote.trim() + " · " + shareTag, 300)
+                            : LedgerSupport.trimToMax(shareTag, 300);
+                }
+                copy.setNote(resolvedNote);
                 copy.setEntryDate(src.getEntryDate());
                 copy.setYear(src.getYear());
                 copy.setMonth(src.getMonth());
                 copy.setPaymentMethod(src.getPaymentMethod());
                 copy.setSourceType(src.getSourceType());
-                copy.setRawInput(targetBook.isPersonal() ? src.getRawInput() : null);
-                copy.setLinkedBillId(null);
-                copy.setLinkedCalculatorId(null);
-                copy.setLinkedCalculatorName(null);
+                copy.setRawInput(targetBook.isPersonal() && Objects.equals(src.getAccountId(), accountId) ? src.getRawInput() : null);
+                copy.setLinkedBillId(item.splitShareApplied() ? src.getLinkedBillId() : null);
+                copy.setLinkedCalculatorId(item.splitShareApplied() ? src.getLinkedCalculatorId() : null);
+                copy.setLinkedCalculatorName(item.splitShareApplied() ? src.getLinkedCalculatorName() : null);
+                copy.setSplitSynced(item.splitShareApplied());
                 copy.setOriginEntryId(rootOriginId);
                 toSave.add(copy);
                 copiedCount++;
@@ -264,10 +283,14 @@ public class LedgerTransferService {
             return List.of();
         }
 
+        boolean copySplitShareToPersonal = MODE_COPY.equals(mode) && targetBook.isPersonal();
+
         Set<Long> candidateOrigins = new HashSet<>();
         Set<LocalDate> candidateDates = new HashSet<>();
         for (LedgerEntry e : sourceEntries) {
-            if (Objects.equals(e.getAccountId(), accountId)) {
+            boolean eligibleBySplit = copySplitShareToPersonal && e.hasSplitShares()
+                    && e.shareAmountFor(accountId).signum() > 0;
+            if (Objects.equals(e.getAccountId(), accountId) || eligibleBySplit) {
                 candidateOrigins.add(e.getOriginEntryId() != null ? e.getOriginEntryId() : e.getId());
                 if (e.getEntryDate() != null) {
                     candidateDates.add(e.getEntryDate());
@@ -303,47 +326,70 @@ public class LedgerTransferService {
 
         for (LedgerEntry entry : sourceEntries) {
             Long rootOriginId = entry.getOriginEntryId() != null ? entry.getOriginEntryId() : entry.getId();
+            BigDecimal baseAmt = LedgerSupport.scale(entry.getAmount());
 
-            if (!Objects.equals(entry.getAccountId(), accountId)) {
-                result.add(new AnalyzedItem(entry, rootOriginId, STATUS_BLOCKED, "仅支持转入本人录入的记录", null));
+            if (MODE_MOVE.equals(mode) && (entry.getLinkedBillId() != null || entry.hasSplitShares())) {
+                result.add(new AnalyzedItem(entry, rootOriginId, baseAmt, false, null, STATUS_BLOCKED,
+                        "已关联分账账单，不支持移出原账本；可切换为「复制到目标账本」", null));
                 continue;
             }
-            if (MODE_MOVE.equals(mode) && entry.getLinkedBillId() != null) {
-                result.add(new AnalyzedItem(entry, rootOriginId, STATUS_BLOCKED,
-                        "已关联分账账单，不支持移出原账本；可切换为「复制到目标账本」", null));
+
+            boolean useMySplitShare = copySplitShareToPersonal && entry.hasSplitShares();
+            BigDecimal transferAmt = baseAmt;
+            if (useMySplitShare) {
+                BigDecimal myShare = entry.shareAmountFor(accountId);
+                if (myShare.signum() <= 0) {
+                    result.add(new AnalyzedItem(entry, rootOriginId, BigDecimal.ZERO.setScale(2), true, null, STATUS_BLOCKED,
+                            "分账后本人无需承担此笔（实担 ¥0.00），已自动跳过", null));
+                    continue;
+                }
+                transferAmt = myShare;
+            } else if (!Objects.equals(entry.getAccountId(), accountId)) {
+                String msg = targetBook.isPersonal() && MODE_COPY.equals(mode)
+                        ? "该笔为同伴录入且尚未分账，分账回写后即可按本人实担转入"
+                        : "仅支持转入本人录入的记录";
+                result.add(new AnalyzedItem(entry, rootOriginId, baseAmt, false, null, STATUS_BLOCKED, msg, null));
+                continue;
+            }
+
+            if (!seenOriginsInBatch.add(rootOriginId)) {
+                result.add(new AnalyzedItem(entry, rootOriginId, transferAmt, useMySplitShare, null, STATUS_EXACT_DUPLICATE,
+                        "本次勾选包含同源重复记录，已自动跳过", null));
                 continue;
             }
 
             LedgerEntry exactHit = targetByOrigin.get(rootOriginId);
             if (exactHit != null) {
-                result.add(new AnalyzedItem(entry, rootOriginId, STATUS_EXACT_DUPLICATE,
+                // 若此前在分账前曾把全额垫付转入过个人账本，而现在已分账出了本人实担额（金额有变化），支持原位更新为实担额
+                if (useMySplitShare && exactHit.getAmount() != null
+                        && LedgerSupport.scale(exactHit.getAmount()).compareTo(transferAmt) != 0) {
+                    result.add(new AnalyzedItem(entry, rootOriginId, transferAmt, true, exactHit, STATUS_READY, null, null));
+                    continue;
+                }
+                result.add(new AnalyzedItem(entry, rootOriginId, transferAmt, useMySplitShare, null, STATUS_EXACT_DUPLICATE,
                         "目标账本已存在同一笔记录，已自动跳过", exactHit));
                 continue;
             }
-            if (!seenOriginsInBatch.add(rootOriginId)) {
-                result.add(new AnalyzedItem(entry, rootOriginId, STATUS_EXACT_DUPLICATE,
-                        "本次勾选包含同源重复记录，已自动跳过", null));
-                continue;
-            }
 
-            LedgerEntry suspectedHit = findSuspectedDuplicate(entry, targetByDate.get(entry.getEntryDate()));
+            LedgerEntry suspectedHit = findSuspectedDuplicate(entry, transferAmt, targetByDate.get(entry.getEntryDate()));
             if (suspectedHit != null) {
-                result.add(new AnalyzedItem(entry, rootOriginId, STATUS_SUSPECTED_DUPLICATE,
+                result.add(new AnalyzedItem(entry, rootOriginId, transferAmt, useMySplitShare, null, STATUS_SUSPECTED_DUPLICATE,
                         "目标账本已有同日同金额相似记录，默认跳过，可勾选仍转入", suspectedHit));
                 continue;
             }
 
-            result.add(new AnalyzedItem(entry, rootOriginId, STATUS_READY, null, null));
+            result.add(new AnalyzedItem(entry, rootOriginId, transferAmt, useMySplitShare, null, STATUS_READY, null, null));
         }
         return result;
     }
 
-    private LedgerEntry findSuspectedDuplicate(LedgerEntry source, List<LedgerEntry> sameDayTargets) {
+    private LedgerEntry findSuspectedDuplicate(LedgerEntry source, BigDecimal compareAmount, List<LedgerEntry> sameDayTargets) {
         if (sameDayTargets == null || sameDayTargets.isEmpty()) return null;
+        BigDecimal targetAmt = compareAmount != null ? compareAmount : source.getAmount();
         for (LedgerEntry candidate : sameDayTargets) {
             if (!Objects.equals(source.getType(), candidate.getType())) continue;
-            if (source.getAmount() == null || candidate.getAmount() == null) continue;
-            if (source.getAmount().compareTo(candidate.getAmount()) != 0) continue;
+            if (targetAmt == null || candidate.getAmount() == null) continue;
+            if (targetAmt.compareTo(candidate.getAmount()) != 0) continue;
 
             boolean similarTitle = titlesSimilar(source.getTitle(), candidate.getTitle());
             boolean sameCat = Objects.equals(source.getCategoryKey(), candidate.getCategoryKey())

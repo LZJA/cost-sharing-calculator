@@ -143,11 +143,27 @@ public class LedgerService {
         return entryService.getMonthLedger(bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize);
     }
 
+    public LedgerDtos.MonthLedgerResponse getMonthLedger(
+            Long bookId, Integer year, Integer month, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId,
+            Integer page, Integer pageSize, String memberView) {
+        return entryService.getMonthLedger(
+                bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, memberView);
+    }
+
     public LedgerDtos.DrilldownResponse getDrilldownEntries(
             Long bookId, Integer year, Integer month, LocalDate date,
             String type, String categoryKey, String keyword, Long memberId,
             Integer page, Integer pageSize) {
         return entryService.getDrilldownEntries(bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize);
+    }
+
+    public LedgerDtos.DrilldownResponse getDrilldownEntries(
+            Long bookId, Integer year, Integer month, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId,
+            Integer page, Integer pageSize, String memberView) {
+        return entryService.getDrilldownEntries(
+                bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, memberView);
     }
 
     public LedgerDtos.StatisticsResponse getStatistics(Integer year, Integer month) {
@@ -162,6 +178,11 @@ public class LedgerService {
         return statisticsService.getStatistics(bookId, year, month, memberId);
     }
 
+    public LedgerDtos.StatisticsResponse getStatistics(
+            Long bookId, Integer year, Integer month, Long memberId, String memberView) {
+        return statisticsService.getStatistics(bookId, year, month, memberId, memberView);
+    }
+
     public LedgerDtos.ExportCsvResponse exportCsv(Long bookId, Integer year, Integer month) {
         return statisticsService.exportCsv(bookId, year, month);
     }
@@ -172,6 +193,11 @@ public class LedgerService {
 
     public LedgerDtos.ExportExcelResponse exportExcel(Long bookId, Integer year, Integer month, Long memberId) {
         return statisticsService.exportExcel(bookId, year, month, memberId);
+    }
+
+    public LedgerDtos.ExportExcelResponse exportExcel(
+            Long bookId, Integer year, Integer month, Long memberId, String memberView) {
+        return statisticsService.exportExcel(bookId, year, month, memberId, memberView);
     }
 
     static List<LedgerDtos.SettlementTransfer> simplifyDebts(List<LedgerDtos.SettlementMemberBalance> balances) {

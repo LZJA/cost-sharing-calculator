@@ -41,11 +41,50 @@ public final class TransferCalculator {
         return cleaned.isEmpty() ? null : cleaned;
     }
 
+    public static Map<String, BigDecimal> normalizePaidAmounts(Map<String, BigDecimal> rawPaidAmounts, CalculatorConfig config) {
+        if (rawPaidAmounts == null || rawPaidAmounts.isEmpty() || config == null) {
+            return null;
+        }
+        Set<String> memberKeys = new HashSet<>();
+        if (config.getMembers() != null) {
+            config.getMembers().forEach(m -> {
+                if (m != null && m.getKey() != null) memberKeys.add(m.getKey());
+            });
+        }
+        Map<String, BigDecimal> cleaned = new LinkedHashMap<>();
+        for (Map.Entry<String, BigDecimal> entry : rawPaidAmounts.entrySet()) {
+            String memberKey = entry.getKey() == null ? "" : entry.getKey().trim();
+            BigDecimal rawAmt = entry.getValue();
+            if (memberKey.isEmpty() || rawAmt == null) continue;
+            if (!memberKeys.contains(memberKey)) {
+                throw new IllegalArgumentException("垫付人不存在，请重新选择");
+            }
+            BigDecimal amt = rawAmt.setScale(2, RoundingMode.HALF_UP);
+            if (amt.signum() < 0) {
+                throw new IllegalArgumentException("垫付金额不能为负数");
+            }
+            if (amt.signum() > 0) {
+                cleaned.put(memberKey, amt);
+            }
+        }
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
     public static List<BillTransfer> compute(List<ShareResult> shares,
                                              List<FeeAmount> fees,
                                              Map<String, String> payers,
                                              List<BillTransfer> previousTransfers) {
-        if (payers == null || payers.isEmpty() || shares == null || shares.isEmpty() || fees == null) {
+        return compute(shares, fees, payers, null, previousTransfers);
+    }
+
+    public static List<BillTransfer> compute(List<ShareResult> shares,
+                                             List<FeeAmount> fees,
+                                             Map<String, String> payers,
+                                             Map<String, BigDecimal> paidAmounts,
+                                             List<BillTransfer> previousTransfers) {
+        boolean hasPaidAmounts = paidAmounts != null && !paidAmounts.isEmpty();
+        boolean hasPayers = payers != null && !payers.isEmpty();
+        if ((!hasPaidAmounts && !hasPayers) || shares == null || shares.isEmpty()) {
             return Collections.emptyList();
         }
         Map<String, String> names = new LinkedHashMap<>();
@@ -57,15 +96,26 @@ public final class TransferCalculator {
             net.put(share.getKey(), owed.negate());
         }
 
-        String defaultPayer = payers.get("*");
         BigDecimal totalPaidUpfront = ZERO;
-        for (FeeAmount fee : fees) {
-            if (fee == null || fee.getAmount() == null || fee.getAmount().signum() <= 0) continue;
-            String payer = payers.getOrDefault(fee.getKey(), defaultPayer);
-            if (payer == null || !net.containsKey(payer)) continue;
-            BigDecimal amt = fee.getAmount().setScale(2, RoundingMode.HALF_UP);
-            net.put(payer, net.get(payer).add(amt));
-            totalPaidUpfront = totalPaidUpfront.add(amt);
+        if (hasPaidAmounts) {
+            for (Map.Entry<String, BigDecimal> entry : paidAmounts.entrySet()) {
+                String payer = entry.getKey();
+                BigDecimal rawAmt = entry.getValue();
+                if (payer == null || rawAmt == null || rawAmt.signum() <= 0 || !net.containsKey(payer)) continue;
+                BigDecimal amt = rawAmt.setScale(2, RoundingMode.HALF_UP);
+                net.put(payer, net.get(payer).add(amt));
+                totalPaidUpfront = totalPaidUpfront.add(amt);
+            }
+        } else if (fees != null) {
+            String defaultPayer = payers.get("*");
+            for (FeeAmount fee : fees) {
+                if (fee == null || fee.getAmount() == null || fee.getAmount().signum() <= 0) continue;
+                String payer = payers.getOrDefault(fee.getKey(), defaultPayer);
+                if (payer == null || !net.containsKey(payer)) continue;
+                BigDecimal amt = fee.getAmount().setScale(2, RoundingMode.HALF_UP);
+                net.put(payer, net.get(payer).add(amt));
+                totalPaidUpfront = totalPaidUpfront.add(amt);
+            }
         }
         if (totalPaidUpfront.signum() <= 0) {
             return Collections.emptyList();

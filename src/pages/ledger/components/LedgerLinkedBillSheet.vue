@@ -17,17 +17,33 @@
       </view>
       <scroll-view class="sheet-body" scroll-y>
         <view class="sheet-body-inner">
+          <!-- 单笔流水原位分摊明细（即时展示，无需等待网络） -->
+          <view v-if="entry?.splitShares?.length" class="entry-share-card">
+            <view class="entry-share-head">
+              <text class="entry-share-title">本笔消费：「{{ entry.title }}」</text>
+              <text class="entry-share-orig">
+                原账 ¥{{ formatMoney(entry.amount) }}{{ entry.recorderName ? ` · ${entry.recorderName}垫付` : "" }}
+              </text>
+            </view>
+            <view class="aa-list compact-mb">
+              <view v-for="(es, sIdx) in entry.splitShares" :key="sIdx" class="aa-member-row">
+                <text class="aa-member-name">{{ es.displayName || "成员" }}</text>
+                <text class="aa-member-net neg">实担 ¥{{ formatMoney(es.amount) }}</text>
+              </view>
+            </view>
+          </view>
+
           <view v-if="loading" class="empty-inline-card compact">
             <text class="empty-inline-desc">正在加载分账明细…</text>
           </view>
-          <view v-else-if="error" class="empty-inline-card compact">
+          <view v-else-if="error && !entry?.splitShares?.length" class="empty-inline-card compact">
             <text class="empty-inline-desc">{{ error }}</text>
           </view>
           <template v-else-if="detail">
             <view class="aa-summary-card">
               <view class="aa-kpi-row">
                 <view class="aa-kpi">
-                  <text class="aa-kpi-label">分账总费用</text>
+                  <text class="aa-kpi-label">本次分账总费用</text>
                   <text class="aa-kpi-val">¥{{ formatMoney(detail.totalAmount) }}</text>
                 </view>
                 <view class="aa-kpi">
@@ -36,18 +52,25 @@
                 </view>
               </view>
             </view>
-            <text v-if="billFees.length" class="section-label">费用明细</text>
+            <text v-if="billFees.length" class="section-label">总费用构成</text>
             <view v-if="billFees.length" class="aa-list">
               <view v-for="(f, idx) in billFees" :key="idx" class="aa-member-row">
                 <text class="aa-member-name">{{ f.emoji ? `${f.emoji} ` : "" }}{{ f.name }}</text>
                 <text class="aa-member-net">¥{{ formatMoney(f.amount) }}</text>
               </view>
             </view>
-            <text v-if="detail.shares?.length" class="section-label">成员分摊结果</text>
+            <text v-if="detail.shares?.length" class="section-label">整单成员总分摊</text>
             <view v-if="detail.shares?.length" class="aa-list">
               <view v-for="(s, idx) in detail.shares" :key="idx" class="aa-member-row">
                 <text class="aa-member-name">{{ s.emoji ? `${s.emoji} ` : "" }}{{ s.name }}</text>
-                <text class="aa-member-net neg">应付 ¥{{ formatMoney(s.amount) }}</text>
+                <text class="aa-member-net neg">应担 ¥{{ formatMoney(s.amount) }}</text>
+              </view>
+            </view>
+            <text v-if="detail.transfers?.length" class="section-label">平账转账指引</text>
+            <view v-if="detail.transfers?.length" class="aa-list">
+              <view v-for="(tr, tIdx) in detail.transfers" :key="tIdx" class="aa-member-row">
+                <text class="aa-member-name">{{ tr.fromName }} → {{ tr.toName }}</text>
+                <text class="aa-member-net teal">¥{{ formatMoney(tr.amount) }}{{ tr.paid ? " · 已收" : "" }}</text>
               </view>
             </view>
           </template>
@@ -155,5 +178,29 @@ const billFees = computed(() => {
 }
 .aa-member-net.neg {
   color: #e11d48;
+}
+.aa-member-net.teal {
+  color: #0f766e;
+}
+.entry-share-card {
+  margin-bottom: 20rpx;
+}
+.entry-share-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  margin-bottom: 10rpx;
+}
+.entry-share-title {
+  font-size: 27rpx;
+  font-weight: 800;
+  color: #1e293b;
+}
+.entry-share-orig {
+  font-size: 22rpx;
+  color: #64748b;
+}
+.aa-list.compact-mb {
+  margin-bottom: 6rpx;
 }
 </style>

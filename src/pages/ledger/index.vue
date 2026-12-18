@@ -72,7 +72,11 @@
     <view class="summary-card">
       <view class="summary-main">
         <view class="summary-col">
-          <text class="summary-label">{{ selectedMemberLabel ? `${selectedMemberLabel} · ${isCurrentMonth ? "本月" : "当月"}支出（元）` : `${isCurrentMonth ? "本月" : "当月"}支出（元）` }}</text>
+          <text class="summary-label">{{
+            selectedMemberLabel
+              ? `${selectedMemberLabel} · ${isCurrentMonth ? "本月" : "当月"}${memberViewMode === "PAID" ? "先行垫付" : "实际承担"}（元）`
+              : `${isCurrentMonth ? "本月" : "当月"}支出（元）`
+          }}</text>
           <text class="summary-expense">¥{{ formatMoney(ledger.totalExpense) }}</text>
         </view>
         <view class="summary-right">
@@ -239,6 +243,49 @@
         </view>
       </view>
     </scroll-view>
+
+    <!-- 共享账本分账实担对账提示条（全员平账摘要 / 单人实担 vs 垫付切换） -->
+    <view v-if="!isPersonalBook && selectedMemberStat && hasCustomSplitSettlement" class="member-settlement-bar">
+      <view class="ms-left">
+        <text class="ms-text">
+          实担 ¥{{ formatMoney(selectedMemberStat.expense) }} · 垫付 ¥{{ formatMoney(selectedMemberStat.paidExpense) }}
+        </text>
+        <text
+          v-if="Math.abs(Number(selectedMemberStat.netSettlement || 0)) >= 0.01"
+          class="ms-net-pill"
+          :class="Number(selectedMemberStat.netSettlement) > 0 ? 'pos' : 'neg'"
+        >
+          {{
+            Number(selectedMemberStat.netSettlement) > 0
+              ? `待收 +¥${formatMoney(selectedMemberStat.netSettlement)}`
+              : `需补转 ¥${formatMoney(Math.abs(selectedMemberStat.netSettlement))}`
+          }}
+        </text>
+      </view>
+      <view class="ms-view-switch">
+        <text
+          class="ms-switch-opt"
+          :class="{ active: memberViewMode === 'BORNE' }"
+          @tap="setMemberViewMode('BORNE')"
+        >实际承担</text>
+        <text
+          class="ms-switch-opt"
+          :class="{ active: memberViewMode === 'PAID' }"
+          @tap="setMemberViewMode('PAID')"
+        >本人垫付</text>
+      </view>
+    </view>
+    <view
+      v-else-if="!isPersonalBook && selectedMemberId === null && splitSettlementSummaryText"
+      class="member-settlement-bar all-members"
+      @tap="openMonthlySettlement"
+    >
+      <view class="ms-left">
+        <AppIcon name="check-circle" color="#0f766e" :size="24" />
+        <text class="ms-text">{{ splitSettlementSummaryText }}</text>
+      </view>
+      <text class="ms-action">平账详情 ›</text>
+    </view>
 
     <!-- 视图切换 + 筛选栏 -->
     <view class="toolbar-row">
@@ -509,13 +556,20 @@
                   <view class="entry-main">
                     <view class="entry-top-line">
                       <text class="entry-title">{{ entry.title }}</text>
-                      <text class="entry-amount" :class="entry.type === 'INCOME' ? 'income' : 'expense'">
-                        {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entry.amount) }}
-                      </text>
+                      <view class="entry-amt-col">
+                        <text class="entry-amount" :class="entry.type === 'INCOME' ? 'income' : 'expense'">
+                          {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entryDisplayAmount(entry)) }}
+                        </text>
+                        <text v-if="showOriginalReceiptHint(entry)" class="entry-orig-sub">
+                          总账 ¥{{ formatMoney(entry.amount) }}
+                        </text>
+                      </view>
                     </view>
                     <view class="entry-meta-line">
                       <view class="entry-tags">
-                        <text v-if="!isPersonalBook && entry.recorderName" class="tag-recorder">{{ entry.recorderName }}</text>
+                        <text v-if="!isPersonalBook && entry.recorderName" class="tag-recorder">
+                          {{ entry.splitShares?.length ? `${entry.recorderName}垫付` : entry.recorderName }}
+                        </text>
                         <text class="tag-cat">{{ entry.categoryName }}</text>
                         <text class="tag-pay">{{ entry.paymentMethod }}</text>
                         <view v-if="entry.sourceType === 'VOICE'" class="tag-ai">
@@ -527,10 +581,10 @@
                           <text>速记</text>
                         </view>
                         <text
-                          v-if="entry.linkedBillId"
+                          v-if="entry.linkedBillId || entry.splitShares?.length"
                           class="tag-split clickable"
                           @tap.stop="openLinkedBillDetail(entry)"
-                        >已分账{{ entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : "" }} ›</text>
+                        >{{ formatEntrySplitTag(entry) }} ›</text>
                       </view>
                     </view>
                     <text v-if="entry.note" class="entry-note">{{ entry.note }}</text>
@@ -936,6 +990,7 @@ import {
   buildCategoryTree,
   buildSaveFeedbackMessage,
   buildSplitPrefill,
+  computeAaSettlement,
   computeLedgerStreak,
   dismissNudge,
   exportExcelFile,
@@ -980,6 +1035,7 @@ const viewMode = ref("list");
 const filterType = ref("");
 const selectedDate = ref("");
 const selectedMemberId = ref(null);
+const memberViewMode = ref("BORNE");
 const searchBarOpen = ref(false);
 const searchKeyword = ref("");
 const filterCategoryKey = ref("");
@@ -1035,6 +1091,56 @@ const selectedMemberLabel = computed(() => {
   );
   return hit ? hit.displayName : "";
 });
+const selectedMemberStat = computed(() => {
+  if (selectedMemberId.value === null) return null;
+  return (ledger.value.memberStats || []).find(
+    (m) => String(m.accountId) === String(selectedMemberId.value)
+  ) || null;
+});
+const hasCustomSplitSettlement = computed(() =>
+  (ledger.value.memberStats || []).some(
+    (m) => m?.hasSplitShares || (m?.paidExpense != null && Math.abs(Number(m.paidExpense) - Number(m.expense || 0)) >= 0.01)
+  )
+);
+const splitSettlementSummaryText = computed(() => {
+  if (!hasCustomSplitSettlement.value || isPersonalBook.value) return "";
+  const settlement = computeAaSettlement(ledger.value.memberStats || []);
+  if (!settlement?.transfers?.length) {
+    return "已按分账更新成员实担份额，当前收支已平";
+  }
+  const first = settlement.transfers[0];
+  return settlement.transfers.length === 1
+    ? `分账平账指引：${first.fromName} → ${first.toName} ¥${formatMoney(first.amount)}`
+    : `分账平账指引：${first.fromName} → ${first.toName} 等 ${settlement.transfers.length} 笔`;
+});
+
+const entryDisplayAmount = (entry) => {
+  if (!entry) return 0;
+  if (entry.type === "INCOME") return Number(entry.amount || 0);
+  if (entry.effectiveAmount != null && Number.isFinite(Number(entry.effectiveAmount))) {
+    return Number(entry.effectiveAmount);
+  }
+  return Number(entry.amount || 0);
+};
+
+const showOriginalReceiptHint = (entry) => {
+  if (!entry || entry.type === "INCOME") return false;
+  const disp = entryDisplayAmount(entry);
+  const orig = Number(entry.amount || 0);
+  return Math.abs(disp - orig) >= 0.01;
+};
+
+const formatEntrySplitTag = (entry) => {
+  if (!entry) return "已分账";
+  if (selectedMemberId.value == null && !isPersonalBook.value && entry.splitShares?.length && entry.myShareAmount != null) {
+    const myAmt = Number(entry.myShareAmount || 0);
+    return myAmt > 0 ? `已分账 · 我担¥${formatMoney(myAmt)}` : "已分账 · 我免摊";
+  }
+  if (entry.splitFeeName) {
+    return `已分账 · ${entry.splitFeeName}`;
+  }
+  return `已分账${entry.linkedCalculatorName ? ` · ${entry.linkedCalculatorName}` : ""}`;
+};
 
 const expenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES]);
 const incomeCategories = ref([...DEFAULT_INCOME_CATEGORIES]);
@@ -1167,7 +1273,7 @@ const hasReadyQuickInviteForCurrent = computed(() => {
   return String(link.bookId) === String(currentBook.value.id) && Date.parse(link.expiresAt) > Date.now();
 });
 const unsplitSharedExpenseCount = computed(() =>
-  (ledger.value?.entries || []).filter((e) => e && e.type === "EXPENSE" && !e.linkedBillId).length
+  (ledger.value?.entries || []).filter((e) => e && e.type === "EXPENSE" && !e.linkedBillId && !e.splitSynced && !e.splitShares?.length).length
 );
 const showSoloSharedInviteBanner = computed(() =>
   loaded.value &&
@@ -1231,7 +1337,7 @@ const selectedExpenseEntries = computed(() =>
   selectedEntries.value.filter((e) => e.type === "EXPENSE")
 );
 const selectedTotalAmount = computed(() =>
-  selectedEntries.value.reduce((sum, e) => sum + Number(e.amount || 0), 0)
+  selectedEntries.value.reduce((sum, e) => sum + entryDisplayAmount(e), 0)
 );
 const deletingBatch = ref(false);
 
@@ -1337,7 +1443,10 @@ const loadMonthData = async () => {
     if (filterType.value) params.type = filterType.value;
     if (filterCategoryKey.value) params.categoryKey = filterCategoryKey.value;
     if (searchKeyword.value.trim()) params.keyword = searchKeyword.value.trim();
-    if (selectedMemberId.value != null && !isPersonalBook.value) params.memberId = selectedMemberId.value;
+    if (selectedMemberId.value != null && !isPersonalBook.value) {
+      params.memberId = selectedMemberId.value;
+      params.memberView = memberViewMode.value;
+    }
     const data = await api.ledger.getMonth(params);
     ledger.value = data || {
       totalExpense: 0,
@@ -1494,11 +1603,20 @@ const enterSplitSelectFromNudge = () => {
 
 // 筛选与月份切换
 const selectMemberFilter = (accountId) => {
-  selectedMemberId.value = String(selectedMemberId.value) === String(accountId) ? null : accountId;
+  const next = String(selectedMemberId.value) === String(accountId) ? null : accountId;
+  selectedMemberId.value = next;
+  if (next === null) memberViewMode.value = "BORNE";
   selectedIds.value = [];
   if (selectedMemberId.value != null) {
     trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "member" } });
   }
+  loadMonthData();
+};
+
+const setMemberViewMode = (mode) => {
+  if (memberViewMode.value === mode) return;
+  memberViewMode.value = mode;
+  selectedIds.value = [];
   loadMonthData();
 };
 
@@ -2362,14 +2480,18 @@ const handleGenerateMonthPoster = async () => {
   }
 };
 
-// 已分账反向穿透查看详情
+// 已分账反向穿透查看详情（支持原位分摊明细即时预览）
 const openLinkedBillDetail = async (entry) => {
-  if (!entry?.linkedBillId) return;
+  if (!entry?.linkedBillId && !entry?.splitShares?.length) return;
   linkedBillEntry.value = entry;
   linkedBillDetail.value = null;
   linkedBillError.value = "";
-  linkedBillLoading.value = true;
   linkedBillModalVisible.value = true;
+  if (!entry.linkedBillId) {
+    linkedBillLoading.value = false;
+    return;
+  }
+  linkedBillLoading.value = true;
   try {
     linkedBillDetail.value = await api.bill.getById(entry.linkedBillId);
   } catch (err) {
@@ -3176,6 +3298,85 @@ onUnmounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.entry-amt-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.entry-orig-sub {
+  font-size: 20rpx;
+  color: #8ba0b4;
+  margin-top: 2rpx;
+}
+.member-settlement-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 12rpx 18rpx;
+  margin: -4rpx 0 16rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1rpx solid rgba(78, 133, 135, 0.25);
+}
+.member-settlement-bar.all-members {
+  background: linear-gradient(135deg, rgba(236, 253, 245, 0.92) 0%, rgba(240, 249, 255, 0.92) 100%);
+  border-color: rgba(15, 118, 110, 0.24);
+}
+.ms-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  min-width: 0;
+  flex: 1;
+}
+.ms-text {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.ms-net-pill {
+  font-size: 20rpx;
+  font-weight: 800;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+}
+.ms-net-pill.pos {
+  background: #dcfce7;
+  color: #15803d;
+}
+.ms-net-pill.neg {
+  background: #ffe4e6;
+  color: #e11d48;
+}
+.ms-action {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #0f766e;
+  flex-shrink: 0;
+}
+.ms-view-switch {
+  display: inline-flex;
+  background: #eef3f8;
+  border-radius: 999rpx;
+  padding: 4rpx;
+  flex-shrink: 0;
+}
+.ms-switch-opt {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #64748b;
+}
+.ms-switch-opt.active {
+  background: #ffffff;
+  color: #d64580;
+  font-weight: 800;
+  box-shadow: 0 2rpx 8rpx rgba(90, 124, 154, 0.12);
+}
 .entry-amount { font-size: 32rpx; font-weight: 800; flex-shrink: 0; }
 .entry-amount.expense { color: #334e68; }
 .entry-amount.income { color: #1f9d6b; }
@@ -3223,7 +3424,7 @@ onUnmounted(() => {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--window-bottom, 0px);
   z-index: 40;
   display: flex;
   align-items: center;

@@ -37,6 +37,12 @@ public class LedgerStatisticsService {
 
     @Transactional
     public LedgerDtos.StatisticsResponse getStatistics(Long bookId, Integer year, Integer month, Long memberId) {
+        return getStatistics(bookId, year, month, memberId, LedgerSupport.VIEW_BORNE);
+    }
+
+    @Transactional
+    public LedgerDtos.StatisticsResponse getStatistics(
+            Long bookId, Integer year, Integer month, Long memberId, String memberView) {
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         int targetYear = year != null ? year : today.getYear();
         if (targetYear < 2000 || targetYear > 2100) {
@@ -46,6 +52,7 @@ public class LedgerStatisticsService {
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
         LedgerBook book = access.book();
         Long effectiveMemberId = book.isPersonal() ? null : memberId;
+        String normalizedView = LedgerSupport.normalizeMemberView(memberView);
 
         if (month != null) {
             LedgerSupport.validateYearMonth(targetYear, month);
@@ -54,14 +61,16 @@ public class LedgerStatisticsService {
             YearMonth prev = YearMonth.of(targetYear, month).minusMonths(1);
             List<LedgerEntry> allPrevEntries = repository
                     .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), prev.getYear(), prev.getMonthValue());
-            return buildMonthlyStatistics(access, accountId, targetYear, month, allEntries, allPrevEntries, effectiveMemberId);
+            return buildMonthlyStatistics(
+                    access, accountId, targetYear, month, allEntries, allPrevEntries, effectiveMemberId, normalizedView);
         }
 
         List<LedgerEntry> allEntries = repository
                 .findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear);
         List<LedgerEntry> allPrevEntries = repository
                 .findByBookIdAndYearOrderByEntryDateDescIdDesc(book.getId(), targetYear - 1);
-        return buildYearlyStatistics(access, accountId, targetYear, allEntries, allPrevEntries, effectiveMemberId);
+        return buildYearlyStatistics(
+                access, accountId, targetYear, allEntries, allPrevEntries, effectiveMemberId, normalizedView);
     }
 
     @Transactional
@@ -89,17 +98,18 @@ public class LedgerStatisticsService {
         sb.append('\uFEFF');
         sb.append("日期,类型,分类,事项,金额(元),支付方式,记账人,录入方式,分账状态,备注\n");
         for (LedgerEntry e : entries) {
+            BigDecimal effectiveAmt = LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType())
+                    ? LedgerSupport.scale(e.getAmount())
+                    : e.effectiveBookAmount();
             sb.append(LedgerSupport.csvCell(e.getEntryDate() != null ? e.getEntryDate().toString() : "")).append(',')
                     .append(LedgerSupport.csvCell(LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "收入" : "支出")).append(',')
                     .append(LedgerSupport.csvCell(e.getCategoryName())).append(',')
                     .append(LedgerSupport.csvCell(e.getTitle())).append(',')
-                    .append(LedgerSupport.csvCell((LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "+" : "-") + LedgerSupport.scale(e.getAmount()))).append(',')
+                    .append(LedgerSupport.csvCell((LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "+" : "-") + effectiveAmt)).append(',')
                     .append(LedgerSupport.csvCell(e.getPaymentMethod())).append(',')
                     .append(LedgerSupport.csvCell(e.getRecorderName())).append(',')
                     .append(LedgerSupport.csvCell(LedgerSupport.formatSourceLabel(e.getSourceType()))).append(',')
-                    .append(LedgerSupport.csvCell(e.getLinkedBillId() != null
-                            ? ("已分账" + (e.getLinkedCalculatorName() != null ? "(" + e.getLinkedCalculatorName() + ")" : ""))
-                            : "未分账")).append(',')
+                    .append(LedgerSupport.csvCell(formatSplitStatusForExport(e))).append(',')
                     .append(LedgerSupport.csvCell(e.getNote())).append('\n');
         }
         String safeName = (book.getName() == null ? "ledger" : book.getName())
@@ -115,6 +125,12 @@ public class LedgerStatisticsService {
 
     @Transactional
     public LedgerDtos.ExportExcelResponse exportExcel(Long bookId, Integer year, Integer month, Long memberId) {
+        return exportExcel(bookId, year, month, memberId, LedgerSupport.VIEW_BORNE);
+    }
+
+    @Transactional
+    public LedgerDtos.ExportExcelResponse exportExcel(
+            Long bookId, Integer year, Integer month, Long memberId, String memberView) {
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         int targetYear = year != null ? year : today.getYear();
         if (targetYear < 2000 || targetYear > 2100) {
@@ -137,15 +153,16 @@ public class LedgerStatisticsService {
         }
 
         Long effectiveMemberId = book.isPersonal() ? null : memberId;
-        List<LedgerEntry> entries = effectiveMemberId == null
-                ? allEntries
-                : allEntries.stream().filter(e -> Objects.equals(e.getAccountId(), effectiveMemberId)).toList();
-        support.enrichEntries(entries, access, CurrentAccount.id());
-
-        BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
+        String normalizedView = LedgerSupport.normalizeMemberView(memberView);
+        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, effectiveMemberId, normalizedView);
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(book.getId());
-        List<LedgerDtos.CategoryStat> expenseCats = buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs);
-        List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, entries);
+        support.enrichEntries(entries, access, CurrentAccount.id(), customs, effectiveMemberId, normalizedView);
+
+        BigDecimal totalExpense = LedgerSupport.sumByType(
+                entries, LedgerCategoryCatalog.TYPE_EXPENSE, effectiveMemberId, normalizedView);
+        List<LedgerDtos.CategoryStat> expenseCats = buildCategoryStats(
+                entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, effectiveMemberId, normalizedView);
+        List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allEntries);
 
         String memberName = effectiveMemberId == null ? null
                 : bookService.resolveAccountNames(Set.of(effectiveMemberId)).getOrDefault(effectiveMemberId, "成员");
@@ -166,21 +183,18 @@ public class LedgerStatisticsService {
 
     private LedgerDtos.StatisticsResponse buildMonthlyStatistics(
             LedgerBookService.AccessibleBook access, Long accountId,
-            int year, int month, List<LedgerEntry> allEntries, List<LedgerEntry> allPrevEntries, Long memberId) {
+            int year, int month, List<LedgerEntry> allEntries, List<LedgerEntry> allPrevEntries,
+            Long memberId, String memberView) {
         LedgerBook book = access.book();
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allEntries);
         String selectedMemberName = support.resolveSelectedMemberName(memberId, memberStats);
 
-        List<LedgerEntry> entries = memberId == null
-                ? allEntries
-                : allEntries.stream().filter(e -> Objects.equals(e.getAccountId(), memberId)).toList();
-        List<LedgerEntry> prevEntries = memberId == null
-                ? allPrevEntries
-                : allPrevEntries.stream().filter(e -> Objects.equals(e.getAccountId(), memberId)).toList();
+        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, memberId, memberView);
+        List<LedgerEntry> prevEntries = LedgerSupport.scopeEntriesForMember(allPrevEntries, memberId, memberView);
 
-        BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
-        BigDecimal totalIncome = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME);
-        BigDecimal prevExpense = LedgerSupport.sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE);
+        BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
+        BigDecimal totalIncome = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME, memberId, memberView);
+        BigDecimal prevExpense = LedgerSupport.sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
 
         YearMonth ym = YearMonth.of(year, month);
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
@@ -192,11 +206,12 @@ public class LedgerStatisticsService {
         Map<Integer, BigDecimal[]> byDay = new HashMap<>();
         for (LedgerEntry entry : entries) {
             int day = entry.getEntryDate().getDayOfMonth();
+            BigDecimal viewAmt = LedgerSupport.resolveEntryAmountForView(entry, memberId, memberView);
             BigDecimal[] bucket = byDay.computeIfAbsent(day, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
-                bucket[1] = bucket[1].add(entry.getAmount());
+                bucket[1] = bucket[1].add(viewAmt);
             } else {
-                bucket[0] = bucket[0].add(entry.getAmount());
+                bucket[0] = bucket[0].add(viewAmt);
             }
             bucket[2] = bucket[2].add(BigDecimal.ONE);
         }
@@ -213,8 +228,8 @@ public class LedgerStatisticsService {
         }
 
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(book.getId());
-        List<LedgerEntry> top = topExpenses(entries);
-        support.enrichEntries(top, access, accountId, customs);
+        List<LedgerEntry> top = topExpenses(entries, memberId, memberView);
+        support.enrichEntries(top, access, accountId, customs, memberId, memberView);
 
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
@@ -238,10 +253,10 @@ public class LedgerStatisticsService {
                 entries.size(),
                 LedgerSupport.scale(prevExpense),
                 LedgerSupport.changePercent(totalExpense, prevExpense),
-                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs),
-                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs),
-                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs),
-                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs),
+                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, memberId, memberView),
+                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs, memberId, memberView),
+                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, memberId, memberView),
+                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs, memberId, memberView),
                 memberStats,
                 trend,
                 top,
@@ -253,21 +268,18 @@ public class LedgerStatisticsService {
 
     private LedgerDtos.StatisticsResponse buildYearlyStatistics(
             LedgerBookService.AccessibleBook access, Long accountId,
-            int year, List<LedgerEntry> allEntries, List<LedgerEntry> allPrevEntries, Long memberId) {
+            int year, List<LedgerEntry> allEntries, List<LedgerEntry> allPrevEntries,
+            Long memberId, String memberView) {
         LedgerBook book = access.book();
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allEntries);
         String selectedMemberName = support.resolveSelectedMemberName(memberId, memberStats);
 
-        List<LedgerEntry> entries = memberId == null
-                ? allEntries
-                : allEntries.stream().filter(e -> Objects.equals(e.getAccountId(), memberId)).toList();
-        List<LedgerEntry> prevEntries = memberId == null
-                ? allPrevEntries
-                : allPrevEntries.stream().filter(e -> Objects.equals(e.getAccountId(), memberId)).toList();
+        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, memberId, memberView);
+        List<LedgerEntry> prevEntries = LedgerSupport.scopeEntriesForMember(allPrevEntries, memberId, memberView);
 
-        BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE);
-        BigDecimal totalIncome = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME);
-        BigDecimal prevExpense = LedgerSupport.sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE);
+        BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
+        BigDecimal totalIncome = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME, memberId, memberView);
+        BigDecimal prevExpense = LedgerSupport.sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
 
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         int elapsedMonths = today.getYear() == year ? Math.max(1, today.getMonthValue()) : 12;
@@ -275,11 +287,12 @@ public class LedgerStatisticsService {
 
         Map<Integer, BigDecimal[]> byMonth = new HashMap<>();
         for (LedgerEntry entry : entries) {
+            BigDecimal viewAmt = LedgerSupport.resolveEntryAmountForView(entry, memberId, memberView);
             BigDecimal[] bucket = byMonth.computeIfAbsent(entry.getMonth(), k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
-                bucket[1] = bucket[1].add(entry.getAmount());
+                bucket[1] = bucket[1].add(viewAmt);
             } else {
-                bucket[0] = bucket[0].add(entry.getAmount());
+                bucket[0] = bucket[0].add(viewAmt);
             }
             bucket[2] = bucket[2].add(BigDecimal.ONE);
         }
@@ -296,8 +309,8 @@ public class LedgerStatisticsService {
         }
 
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(book.getId());
-        List<LedgerEntry> top = topExpenses(entries);
-        support.enrichEntries(top, access, accountId, customs);
+        List<LedgerEntry> top = topExpenses(entries, memberId, memberView);
+        support.enrichEntries(top, access, accountId, customs, memberId, memberView);
 
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
@@ -318,10 +331,10 @@ public class LedgerStatisticsService {
                 entries.size(),
                 LedgerSupport.scale(prevExpense),
                 LedgerSupport.changePercent(totalExpense, prevExpense),
-                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs),
-                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs),
-                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs),
-                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs),
+                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, memberId, memberView),
+                buildCategoryStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs, memberId, memberView),
+                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, memberId, memberView),
+                buildCategoryGroupStats(entries, LedgerCategoryCatalog.TYPE_INCOME, totalIncome, customs, memberId, memberView),
                 memberStats,
                 trend,
                 top,
@@ -332,7 +345,8 @@ public class LedgerStatisticsService {
     }
 
     private List<LedgerDtos.CategoryStat> buildCategoryStats(
-            List<LedgerEntry> entries, String type, BigDecimal total, List<LedgerCustomCategory> customs) {
+            List<LedgerEntry> entries, String type, BigDecimal total, List<LedgerCustomCategory> customs,
+            Long memberId, String memberView) {
         Map<String, List<LedgerEntry>> grouped = entries.stream()
                 .filter(e -> type.equals(e.getType()))
                 .collect(Collectors.groupingBy(LedgerEntry::getCategoryKey));
@@ -341,7 +355,7 @@ public class LedgerStatisticsService {
                 .map(e -> {
                     LedgerEntry sample = e.getValue().get(0);
                     BigDecimal sum = e.getValue().stream()
-                            .map(LedgerEntry::getAmount)
+                            .map(item -> LedgerSupport.resolveEntryAmountForView(item, memberId, memberView))
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                     double pct = total.signum() > 0
                             ? sum.multiply(BigDecimal.valueOf(100)).divide(total, 1, RoundingMode.HALF_UP).doubleValue()
@@ -362,17 +376,20 @@ public class LedgerStatisticsService {
                             0.0
                     );
                 })
+                .filter(stat -> stat.amount().signum() > 0)
                 .sorted(Comparator.comparing(LedgerDtos.CategoryStat::amount).reversed())
                 .toList();
     }
 
     private List<LedgerDtos.CategoryGroupStat> buildCategoryGroupStats(
-            List<LedgerEntry> entries, String type, BigDecimal total, List<LedgerCustomCategory> customs) {
+            List<LedgerEntry> entries, String type, BigDecimal total, List<LedgerCustomCategory> customs,
+            Long memberId, String memberView) {
         Map<String, List<LedgerEntry>> byGroup = new LinkedHashMap<>();
         Map<String, LedgerCategoryCatalog.ParentGroup> groupMeta = new HashMap<>();
 
         for (LedgerEntry entry : entries) {
             if (!type.equals(entry.getType())) continue;
+            if (LedgerSupport.resolveEntryAmountForView(entry, memberId, memberView).signum() <= 0) continue;
             LedgerCategoryCatalog.ParentGroup parent = LedgerCategoryCatalog.resolveParentGroup(
                     type, entry.getCategoryKey(), entry.getCategoryName(), customs);
             groupMeta.putIfAbsent(parent.key(), parent);
@@ -384,7 +401,7 @@ public class LedgerStatisticsService {
                     LedgerCategoryCatalog.ParentGroup parent = groupMeta.get(groupEntry.getKey());
                     List<LedgerEntry> groupItems = groupEntry.getValue();
                     BigDecimal groupSum = groupItems.stream()
-                            .map(LedgerEntry::getAmount)
+                            .map(item -> LedgerSupport.resolveEntryAmountForView(item, memberId, memberView))
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                     double groupPctOfTotal = total.signum() > 0
                             ? groupSum.multiply(BigDecimal.valueOf(100)).divide(total, 1, RoundingMode.HALF_UP).doubleValue()
@@ -396,7 +413,7 @@ public class LedgerStatisticsService {
                             .map(childEntry -> {
                                 LedgerEntry sample = childEntry.getValue().get(0);
                                 BigDecimal childSum = childEntry.getValue().stream()
-                                        .map(LedgerEntry::getAmount)
+                                        .map(item -> LedgerSupport.resolveEntryAmountForView(item, memberId, memberView))
                                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                                 double childPctOfTotal = total.signum() > 0
                                         ? childSum.multiply(BigDecimal.valueOf(100)).divide(total, 1, RoundingMode.HALF_UP).doubleValue()
@@ -418,6 +435,7 @@ public class LedgerStatisticsService {
                                         childPctOfGroup
                                 );
                             })
+                            .filter(stat -> stat.amount().signum() > 0)
                             .sorted(Comparator.comparing(LedgerDtos.CategoryStat::amount).reversed())
                             .toList();
 
@@ -434,15 +452,35 @@ public class LedgerStatisticsService {
                             children
                     );
                 })
+                .filter(grp -> grp.amount().signum() > 0)
                 .sorted(Comparator.comparing(LedgerDtos.CategoryGroupStat::amount).reversed())
                 .toList();
     }
 
-    private List<LedgerEntry> topExpenses(List<LedgerEntry> entries) {
+    private List<LedgerEntry> topExpenses(List<LedgerEntry> entries, Long memberId, String memberView) {
         return entries.stream()
                 .filter(e -> LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType()))
-                .sorted(Comparator.comparing(LedgerEntry::getAmount).reversed())
+                .filter(e -> LedgerSupport.resolveEntryAmountForView(e, memberId, memberView).signum() > 0)
+                .sorted(Comparator.comparing((LedgerEntry e) ->
+                        LedgerSupport.resolveEntryAmountForView(e, memberId, memberView)).reversed())
                 .limit(10)
                 .toList();
+    }
+
+    private String formatSplitStatusForExport(LedgerEntry e) {
+        if (e.getLinkedBillId() == null && !e.hasSplitShares()) {
+            return "未分账";
+        }
+        String base = "已分账" + (e.getLinkedCalculatorName() != null ? "(" + e.getLinkedCalculatorName() + ")" : "");
+        if (e.hasSplitShares()) {
+            String detail = e.getSplitShares().stream()
+                    .filter(s -> s != null && s.getAmount() != null && s.getAmount().signum() > 0)
+                    .map(s -> (s.getDisplayName() != null ? s.getDisplayName() : "成员") + "¥" + LedgerSupport.scale(s.getAmount()))
+                    .collect(Collectors.joining("/"));
+            if (!detail.isEmpty()) {
+                return base + " " + detail;
+            }
+        }
+        return base;
     }
 }

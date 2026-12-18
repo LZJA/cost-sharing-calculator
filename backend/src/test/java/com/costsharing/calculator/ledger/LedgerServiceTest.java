@@ -1285,7 +1285,7 @@ class LedgerServiceTest {
     }
 
     @Test
-    void applySplitResultReplacesUpfrontAndWritesActualSharesPerBookMemberWithIdempotency() throws Exception {
+    void applySplitResultPreservesUpfrontAndWritesActualSharesPerBookMemberWithIdempotency() throws Exception {
         // 创建 A(小李) 与 B(小红) 的共享账本（C 小王不属于该账本）
         String bookBody = mvc.perform(post("/ledger/books")
                         .header("Authorization", userA)
@@ -1361,7 +1361,8 @@ class LedgerServiceTest {
                                 """.formatted(sharedBookId, id1, id2, id3, accountC)))
                 .andExpect(status().isForbidden());
 
-        // 3. 正确回写：替换 A 原 3 笔垫付（400），按 4 人分账结果写入 A=110、B=110（外部 E/F 180 不入账本）
+        // 3. 正确回写：原位将 A 的 3 笔消费（水费100+电费220+燃气80=400）按 4 人分账结果挂载账本成员 A=110、B=110（外部 E/F 180 不入账本）
+        // 原始 3 笔明细、日期与分类 100% 保留，绝不物理删除原流水！
         mvc.perform(post("/ledger/entries/apply-split-result")
                         .header("Authorization", userA)
                         .contentType("application/json")
@@ -1385,15 +1386,16 @@ class LedgerServiceTest {
                                 """.formatted(sharedBookId, id1, id2, id3, accountA, accountB)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.replacedCount").value(3))
-                .andExpect(jsonPath("$.data.createdEntries.length()").value(2))
-                .andExpect(jsonPath("$.data.createdEntries[0].accountId").value(accountA))
-                .andExpect(jsonPath("$.data.createdEntries[0].amount").value(110.0))
-                .andExpect(jsonPath("$.data.createdEntries[0].note").value(containsString("已替换原垫付")))
-                .andExpect(jsonPath("$.data.createdEntries[1].accountId").value(accountB))
-                .andExpect(jsonPath("$.data.createdEntries[1].amount").value(110.0))
-                .andExpect(jsonPath("$.data.createdEntries[1].linkedBillId").value(888));
+                .andExpect(jsonPath("$.data.updatedInPlaceCount").value(3))
+                .andExpect(jsonPath("$.data.createdEntries.length()").value(0))
+                .andExpect(jsonPath("$.data.updatedEntries.length()").value(3))
+                .andExpect(jsonPath("$.data.updatedEntries[0].title").value("水费"))
+                .andExpect(jsonPath("$.data.updatedEntries[0].amount").value(100.0))
+                .andExpect(jsonPath("$.data.updatedEntries[0].effectiveAmount").value(55.0))
+                .andExpect(jsonPath("$.data.updatedEntries[0].splitShares.length()").value(2))
+                .andExpect(jsonPath("$.data.updatedEntries[0].linkedBillId").value(888));
 
-        // 4. 校验共享账本实际总支出已降为 220，A 与 B 各占 110（50%）
+        // 4. 校验共享账本保留了全部 3 条原始消费明细，且账本有效总支出降为 220，A 与 B 各实担 110（50%），同时保留 A 先行垫付 400
         mvc.perform(get("/ledger/entries")
                         .param("bookId", String.valueOf(sharedBookId))
                         .param("year", "2026")
@@ -1401,7 +1403,7 @@ class LedgerServiceTest {
                         .header("Authorization", userA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(220.0))
-                .andExpect(jsonPath("$.data.entries.length()").value(2));
+                .andExpect(jsonPath("$.data.entries.length()").value(3));
 
         mvc.perform(get("/ledger/statistics")
                         .param("bookId", String.valueOf(sharedBookId))
@@ -1411,7 +1413,9 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(220.0))
                 .andExpect(jsonPath("$.data.memberStats[0].expense").value(110.0))
-                .andExpect(jsonPath("$.data.memberStats[1].expense").value(110.0));
+                .andExpect(jsonPath("$.data.memberStats[0].paidExpense").value(400.0))
+                .andExpect(jsonPath("$.data.memberStats[1].expense").value(110.0))
+                .andExpect(jsonPath("$.data.memberStats[1].paidExpense").value(0.0));
 
         // 5. 防重复同步：再次将同一 billId=888 同步到同一账本应返回错误
         mvc.perform(post("/ledger/entries/apply-split-result")
@@ -1901,5 +1905,245 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.createdEntries.length()").value(1))
                 .andExpect(jsonPath("$.data.createdEntries[0].amount").value(80.0))
                 .andExpect(jsonPath("$.data.createdEntries[0].linkedBillId").value(nullValue()));
+    }
+
+    @Test
+    void coupleProportionalInPlaceSplitPreservesCategoriesDailyTrendsAndCopiesMyBorneSharesToPersonalBook() throws Exception {
+        // 1. 创建情侣共享账本「两人小家」，A(小李=月薪8千) 与 B(小红=月薪2万) 共记
+        String bookBody = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"name\":\"两人小家\",\"icon\":\"💑\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long coupleBookId = json.readTree(bookBody).path("data").path("id").asLong();
+
+        String inviteBody = mvc.perform(post("/ledger/books/" + coupleBookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(inviteBody).path("data").path("token").asText();
+        mvc.perform(post("/ledger/invitations/" + token + "/accept").header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // 2. A 在不同日期垫付买菜 1100 + 餐费 1300 + 打车 380 = 2780；B 垫付房租 2400 + 水电 280 + 打车 140 = 2820（合计 5600）
+        String aCreated = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":1100.00,"categoryKey":"fresh_produce","title":"周末买菜生鲜","entryDate":"2026-11-08"},
+                                    {"type":"EXPENSE","amount":1300.00,"categoryKey":"dining","title":"纪念日火锅日料","entryDate":"2026-11-16"},
+                                    {"type":"EXPENSE","amount":380.00,"categoryKey":"transport","title":"日常打车A","entryDate":"2026-11-22"}
+                                  ]
+                                }
+                                """.formatted(coupleBookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String bCreated = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":2400.00,"categoryKey":"housing","title":"11月房租","entryDate":"2026-11-01"},
+                                    {"type":"EXPENSE","amount":280.00,"categoryKey":"utilities","title":"11月水电费","entryDate":"2026-11-05"},
+                                    {"type":"EXPENSE","amount":140.00,"categoryKey":"transport","title":"加班打车B","entryDate":"2026-11-25"}
+                                  ]
+                                }
+                                """.formatted(coupleBookId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode aList = json.readTree(aCreated).path("data");
+        JsonNode bList = json.readTree(bCreated).path("data");
+        long e1 = aList.get(0).path("id").asLong();
+        long e2 = aList.get(1).path("id").asLong();
+        long e3 = aList.get(2).path("id").asLong();
+        long e4 = bList.get(0).path("id").asLong();
+        long e5 = bList.get(1).path("id").asLong();
+        long e6 = bList.get(2).path("id").asLong();
+
+        // 3. 由同伴 B（非账本创建者）发起按 2:5 比例分账原位回写（A 实担 1600，B 实担 4000）
+        mvc.perform(post("/ledger/entries/apply-split-result")
+                        .header("Authorization", userB)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "billId": 9901,
+                                  "calculatorId": 21,
+                                  "calculatorName": "同居生活费",
+                                  "title": "11月同居分账",
+                                  "categoryKey": "housing",
+                                  "entryDate": "2026-11-30",
+                                  "billTotalAmount": 5600.00,
+                                  "replaceSourceEntryIds": [%d, %d, %d, %d, %d, %d],
+                                  "allocations": [
+                                    {"accountId": %d, "amount": 1600.00, "sourceMemberNames": "小李"},
+                                    {"accountId": %d, "amount": 4000.00, "sourceMemberNames": "小红"}
+                                  ]
+                                }
+                                """.formatted(coupleBookId, e1, e2, e3, e4, e5, e6, accountA, accountB)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.updatedInPlaceCount").value(6));
+
+        // 4. 全员统计验证：6 笔明细、真实分类占比（住房/餐饮/交通）与多日趋势 100% 保留，成员对比按实担 4000(71.4%) vs 1600(28.6%)
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(coupleBookId))
+                        .param("year", "2026")
+                        .param("month", "11")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(5600.0))
+                .andExpect(jsonPath("$.data.entryCount").value(6))
+                .andExpect(jsonPath("$.data.expenseCategories.length()").value(5))
+                .andExpect(jsonPath("$.data.memberStats[0].accountId").value(accountB))
+                .andExpect(jsonPath("$.data.memberStats[0].expense").value(4000.0))
+                .andExpect(jsonPath("$.data.memberStats[0].paidExpense").value(2820.0))
+                .andExpect(jsonPath("$.data.memberStats[0].netSettlement").value(-1180.0))
+                .andExpect(jsonPath("$.data.memberStats[1].accountId").value(accountA))
+                .andExpect(jsonPath("$.data.memberStats[1].expense").value(1600.0))
+                .andExpect(jsonPath("$.data.memberStats[1].paidExpense").value(2780.0))
+                .andExpect(jsonPath("$.data.memberStats[1].netSettlement").value(1180.0));
+
+        // 5. 单人筛选双视角验证：查看 A 的实担（6 笔共 1600） vs 查看 A 的本人垫付（3 笔共 2780）
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(coupleBookId))
+                        .param("year", "2026")
+                        .param("month", "11")
+                        .param("memberId", String.valueOf(accountA))
+                        .param("memberView", "BORNE")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(1600.0))
+                .andExpect(jsonPath("$.data.entries.length()").value(6));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(coupleBookId))
+                        .param("year", "2026")
+                        .param("month", "11")
+                        .param("memberId", String.valueOf(accountA))
+                        .param("memberView", "PAID")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(2780.0))
+                .andExpect(jsonPath("$.data.entries.length()").value(3));
+
+        // 6. 月度结算验证：自动对齐分账后的 4000 / 1600 实担，给出 B -> A 转账 1180.00
+        mvc.perform(get("/ledger/settlement")
+                        .param("bookId", String.valueOf(coupleBookId))
+                        .param("year", "2026")
+                        .param("month", "11")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.transfers.length()").value(1))
+                .andExpect(jsonPath("$.data.transfers[0].fromAccountId").value(accountB))
+                .andExpect(jsonPath("$.data.transfers[0].toAccountId").value(accountA))
+                .andExpect(jsonPath("$.data.transfers[0].amount").value(1180.0));
+
+        // 7. 在共享账本「全部成员」下勾选全部 6 笔（含同伴 B 刷卡付的房租/水电/打车），一键复制转入 A 的个人账本
+        String booksResp = mvc.perform(get("/ledger/books").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long personalBookA = 0;
+        for (JsonNode b : json.readTree(booksResp).path("data")) {
+            if (b.path("personal").asBoolean()) {
+                personalBookA = b.path("id").asLong();
+                break;
+            }
+        }
+
+        String transferReq = """
+                {
+                  "sourceBookId": %d,
+                  "targetBookId": %d,
+                  "mode": "COPY",
+                  "entryIds": [%d, %d, %d, %d, %d, %d]
+                }
+                """.formatted(coupleBookId, personalBookA, e1, e2, e3, e4, e5, e6);
+
+        mvc.perform(post("/ledger/entries/transfer/preview")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(transferReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.readyCount").value(6))
+                .andExpect(jsonPath("$.data.blockedCount").value(0))
+                .andExpect(jsonPath("$.data.readyExpense").value(1600.0));
+
+        mvc.perform(post("/ledger/entries/transfer/execute")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(transferReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedCount").value(6));
+
+        // 个人账本精确落入 6 笔带原日期、原分类的实担流水，合计正好 1600.00！
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(personalBookA))
+                        .param("year", "2026")
+                        .param("month", "11")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(1600.0))
+                .andExpect(jsonPath("$.data.entryCount").value(6))
+                .andExpect(jsonPath("$.data.expenseCategories.length()").value(5));
+
+        // 即使本月还有一笔跳过的支出，结算差额仍只来自前面已确认的六笔。
+        mvc.perform(post("/ledger/entries").header("Authorization", userA)
+                        .contentType("application/json").content("""
+                                {"bookId":%d,"entries":[{"type":"EXPENSE","amount":90.00,"categoryKey":"dining",
+                                "title":"暂不分账","entryDate":"2026-11-26"}]}
+                                """.formatted(coupleBookId)))
+                .andExpect(status().isOk());
+        mvc.perform(get("/ledger/settlement").header("Authorization", userA)
+                        .param("bookId", String.valueOf(coupleBookId)).param("year", "2026").param("month", "11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hasSplitShares").value(true))
+                .andExpect(jsonPath("$.data.totalExpense").value(5690.0))
+                .andExpect(jsonPath("$.data.transfers[0].amount").value(1180.0));
+
+        mvc.perform(post("/ledger/entries/transfer/preview").header("Authorization", userA)
+                        .contentType("application/json").content(transferReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.exactDuplicateCount").value(6))
+                .andExpect(jsonPath("$.data.readyCount").value(0));
+    }
+
+    @Test
+    void perFeeSharesPreserveCentsAndSkipUnmappedFeesInPersonalBook() throws Exception {
+        String created = mvc.perform(post("/ledger/books").header("Authorization", userA)
+                        .contentType("application/json").content("{\"name\":\"周末聚餐\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(created).path("data").path("id").asLong();
+        String records = mvc.perform(post("/ledger/entries").header("Authorization", userA)
+                        .contentType("application/json").content("""
+                                {"bookId":%d,"entries":[
+                                  {"type":"EXPENSE","amount":15.01,"categoryKey":"dining","title":"午餐","entryDate":"2026-11-01"},
+                                  {"type":"EXPENSE","amount":15.01,"categoryKey":"dining","title":"晚餐","entryDate":"2026-11-02"},
+                                  {"type":"EXPENSE","amount":25.00,"categoryKey":"dining","title":"酒水","entryDate":"2026-11-02"}
+                                ]}
+                                """.formatted(bookId)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode rows = json.readTree(records).path("data");
+        long a = rows.get(0).path("id").asLong(), b = rows.get(1).path("id").asLong(), c = rows.get(2).path("id").asLong();
+        mvc.perform(post("/ledger/entries/apply-split-result").header("Authorization", userA)
+                        .contentType("application/json").content("""
+                                {"title":"本周实担","billTotalAmount":55.02,"preserveDetailsInTarget":true,
+                                 "replaceSourceEntryIds":[%d,%d,%d],"entryFeeKeys":{"%d":"food","%d":"food","%d":"drink"},
+                                 "feeMemberAmounts":{"food":{"%d":15.01},"drink":{}},
+                                 "allocations":[{"accountId":%d,"amount":15.01}]}
+                                """.formatted(a,b,c,a,b,c,accountA,accountA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.createdEntries.length()").value(2))
+                .andExpect(jsonPath("$.data.createdEntries[0].title").value("午餐"))
+                .andExpect(jsonPath("$.data.createdEntries[0].amount").value(7.51))
+                .andExpect(jsonPath("$.data.createdEntries[1].title").value("晚餐"))
+                .andExpect(jsonPath("$.data.createdEntries[1].amount").value(7.50));
     }
 }

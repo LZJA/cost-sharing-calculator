@@ -58,4 +58,7 @@ public class BillRequest {
 
     /** 可选：垫付人映射（"*" 或 feeKey -> memberKey）。为空表示不跟踪收款。 */
     private Map<String, String> payers;
+
+    /** 可选：按成员直接汇总的先行垫付金额（memberKey -> amount），优先于 payers 计算净转账。 */
+    private Map<String, BigDecimal> paidAmounts;
 }
