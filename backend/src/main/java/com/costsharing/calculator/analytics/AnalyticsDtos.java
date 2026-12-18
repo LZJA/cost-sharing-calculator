@@ -29,7 +29,13 @@ public final class AnalyticsDtos {
             double firstEntryActivationRate,
             double day1RetentionRate,
             double day7RetentionRate,
-            int sharedBookUsers
+            int sharedBookUsers,
+            int rangeActiveUsers,
+            int rangeNewUsers,
+            long rangeEntries,
+            int rangeActivatedUsers,
+            double rangeActivationRate,
+            int rangeSharedBookUsers
     ) {}
 
     public record DailyTrendPoint(
