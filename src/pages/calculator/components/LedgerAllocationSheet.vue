@@ -22,40 +22,28 @@
         <text class="alloc-sheet-close" @tap="handleClose">✕</text>
       </view>
 
-      <!-- 费用类型横向切换 Tabs -->
-      <scroll-view class="alloc-tabs-scroll" scroll-x :show-scrollbar="false">
+      <scroll-view
+        class="alloc-tabs-scroll"
+        scroll-x
+        :scroll-left="tabScrollLeft"
+        :scroll-with-animation="animateTabs"
+        :show-scrollbar="false"
+      >
         <view class="alloc-tabs-row">
           <view
+            v-for="tab in tabs"
+            :key="tab.feeKey"
             class="alloc-tab-chip"
-            :class="{ active: activeTab === 'ALL' }"
-            @tap="switchTab('ALL')"
+            :class="{
+              active: activeTab === tab.feeKey,
+              warn: tab.feeKey === UNASSIGNED_FEE_KEY,
+              muted: tab.feeKey === EXCLUDED_FEE_KEY,
+            }"
+            @tap="switchTab(tab.feeKey)"
           >
-            <text>全部 ({{ summary.totalCount }})</text>
-          </view>
-          <view
-            v-if="summary.unassignedGroup.count > 0 || activeTab === UNASSIGNED_FEE_KEY"
-            class="alloc-tab-chip warn"
-            :class="{ active: activeTab === UNASSIGNED_FEE_KEY }"
-            @tap="switchTab(UNASSIGNED_FEE_KEY)"
-          >
-            <text>⚠️ 待确认 ({{ summary.unassignedGroup.count }})</text>
-          </view>
-          <view
-            v-for="grp in summary.feeGroups"
-            :key="grp.feeKey"
-            class="alloc-tab-chip"
-            :class="{ active: activeTab === grp.feeKey }"
-            @tap="switchTab(grp.feeKey)"
-          >
-            <text>{{ grp.emoji ? `${grp.emoji} ` : "" }}{{ grp.feeName }} ({{ grp.count }})</text>
-          </view>
-          <view
-            v-if="summary.excludedGroup.count > 0 || activeTab === EXCLUDED_FEE_KEY"
-            class="alloc-tab-chip muted"
-            :class="{ active: activeTab === EXCLUDED_FEE_KEY }"
-            @tap="switchTab(EXCLUDED_FEE_KEY)"
-          >
-            <text>本次不分 ({{ summary.excludedGroup.count }})</text>
+            <text v-if="tab.emoji" class="tab-icon">{{ tab.emoji }}</text>
+            <text class="tab-name">{{ tab.feeName }}</text>
+            <text class="tab-count">{{ tab.count }}</text>
           </view>
         </view>
       </scroll-view>
@@ -218,7 +206,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import {
   EXCLUDED_FEE_KEY,
@@ -244,6 +232,43 @@ const selectedIndices = ref([]);
 const visibleLimit = ref(PAGE_STEP);
 
 const summary = computed(() => groupFeeAllocations(props.allocations, props.feeDefinitions));
+
+const tabs = computed(() => {
+  const { totalCount, unassignedGroup, feeGroups, excludedGroup } = summary.value;
+  const items = [{ feeKey: "ALL", feeName: "全部", count: totalCount }];
+  if (unassignedGroup.count || activeTab.value === UNASSIGNED_FEE_KEY) {
+    items.push({ ...unassignedGroup, feeName: "待确认" });
+  }
+  items.push(...feeGroups);
+  if (excludedGroup.count || activeTab.value === EXCLUDED_FEE_KEY) items.push(excludedGroup);
+  return items;
+});
+
+const instance = getCurrentInstance();
+const tabScrollLeft = ref(0);
+const animateTabs = ref(false);
+let centerRequest = 0;
+
+const centerActiveTab = async () => {
+  const request = ++centerRequest;
+  await nextTick();
+  if (!props.visible || request !== centerRequest) return;
+  const query = uni.createSelectorQuery().in(instance.proxy);
+  query.select(".alloc-tabs-scroll").boundingClientRect();
+  query.select(".alloc-tabs-row").boundingClientRect();
+  query.select(".alloc-tab-chip.active").boundingClientRect();
+  query.exec(([viewport, row, chip]) => {
+    if (!props.visible || request !== centerRequest || !viewport || !row || !chip) return;
+    // 用同一滚动内容内的相对位置，手动滑动和动画中再次点击都能定位。
+    const target = Math.max(0, Math.round(chip.left - row.left + (chip.width - viewport.width) / 2));
+    // 手动滑走后再点当前项时，也要触发 scroll-left 更新。
+    tabScrollLeft.value = target === tabScrollLeft.value ? target + 0.1 : target;
+  });
+};
+
+watch(tabs, () => {
+  if (props.visible) centerActiveTab();
+});
 
 const unassignedIndices = computed(() => {
   const out = [];
@@ -321,14 +346,20 @@ const selectedTotalAmount = computed(() =>
 watch(
   () => [props.visible, props.initialFeeKey],
   ([vis]) => {
+    animateTabs.value = false;
     if (vis) {
       activeTab.value = props.initialFeeKey || "ALL";
       keyword.value = "";
       batchMode.value = false;
       selectedIndices.value = [];
       visibleLimit.value = PAGE_STEP;
+      centerActiveTab();
+    } else {
+      centerRequest++;
+      tabScrollLeft.value = 0;
     }
-  }
+  },
+  { immediate: true }
 );
 
 watch([activeTab, keyword], () => {
@@ -336,8 +367,10 @@ watch([activeTab, keyword], () => {
 });
 
 const switchTab = (tabKey) => {
+  animateTabs.value = true;
   activeTab.value = tabKey;
   selectedIndices.value = [];
+  centerActiveTab();
 };
 
 const loadMoreRows = () => {
@@ -387,7 +420,7 @@ const assignAllUnassignedTo = (feeKey) => {
   if (!unassignedIndices.value.length) return;
   emit("change-batch", { indices: [...unassignedIndices.value], feeKey });
   if (activeTab.value === UNASSIGNED_FEE_KEY) {
-    activeTab.value = "ALL";
+    switchTab("ALL");
   }
 };
 
@@ -469,45 +502,66 @@ const handleClose = () => {
   flex-shrink: 0;
 }
 .alloc-tabs-scroll {
+  flex: none;
   width: 100%;
   white-space: nowrap;
-  border-bottom: 1rpx solid #f1f5f9;
-  background: #fafcfd;
+  border-bottom: 1rpx solid #edf2f7;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 42rpx, #000 calc(100% - 42rpx), transparent);
 }
 .alloc-tabs-row {
   display: inline-flex;
-  gap: 12rpx;
-  padding: 16rpx 24rpx;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14rpx;
+  // 两端预留半屏，首尾分类也能滚到正中。
+  padding: 16rpx 50vw 18rpx;
+  vertical-align: top;
 }
 .alloc-tab-chip {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 10rpx 22rpx;
-  border-radius: 999rpx;
-  background: #ffffff;
-  border: 2rpx solid #e2e8f0;
-  font-size: 23rpx;
+  justify-content: center;
+  min-width: 214rpx;
+  box-sizing: border-box;
+  gap: 9rpx;
+  white-space: nowrap;
+  padding: 0 18rpx;
+  height: 64rpx;
+  border-radius: 32rpx;
+  background: #f2f5f9;
+  font-size: 25rpx;
   font-weight: 600;
   color: #475569;
 }
-.alloc-tab-chip.active {
-  background: #fff1f5;
-  border-color: #ff6b9d;
-  color: #d64580;
-  font-weight: 700;
+.tab-name {
+  max-width: 44vw;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tab-count {
+  font-size: 22rpx;
+  line-height: 34rpx;
+  padding: 0 9rpx;
+  border-radius: 18rpx;
+  background: #e4eaf2;
+  color: #52647a;
 }
 .alloc-tab-chip.warn {
-  background: #fffbeb;
-  border-color: #fcd34d;
+  background: #fff6df;
   color: #b45309;
 }
-.alloc-tab-chip.warn.active {
-  background: #fef3c7;
-  border-color: #d97706;
-  color: #92400e;
-}
 .alloc-tab-chip.muted {
-  color: #94a3b8;
+  color: #64748b;
+}
+.alloc-tab-chip.active {
+  color: #fff;
+  background: linear-gradient(110deg, #ff6099, #fa5182);
+}
+.alloc-tab-chip.active .tab-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
 }
 .unassigned-quick-bar {
   padding: 14rpx 24rpx;
@@ -529,6 +583,8 @@ const handleClose = () => {
   gap: 12rpx;
 }
 .quick-assign-chip {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   padding: 8rpx 20rpx;
@@ -631,12 +687,15 @@ const handleClose = () => {
   border-color: #ff6b9d;
 }
 .alloc-list-wrap {
-  flex: 1;
+  position: relative;
+  flex: 0 1 52vh;
   min-height: 0;
   overflow: hidden;
 }
 .alloc-list-scroll {
-  height: 52vh;
+  position: absolute;
+  width: 100%;
+  height: 100%;
 }
 .alloc-rows-inner {
   padding: 12rpx 24rpx 24rpx;
