@@ -88,13 +88,18 @@ public final class AnalyticsDtos {
             int billCount,
             int sharedBookCount,
             String topFeature,
-            boolean testAccount
+            boolean testAccount,
+            boolean botAccount,
+            boolean manuallyExcluded,
+            String excludeReason
     ) {}
 
     public record DashboardResponse(
             int days,
             boolean excludeTestAccounts,
             List<Long> testAccountIds,
+            int excludedBotCount,
+            int excludedTotalCount,
             String generatedAt,
             KpiSummary kpi,
             List<DailyTrendPoint> dailyTrend,

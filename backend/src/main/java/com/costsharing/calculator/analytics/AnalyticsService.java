@@ -18,6 +18,7 @@ import java.math.RoundingMode;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -74,6 +75,7 @@ public class AnalyticsService {
     );
 
     private final AnalyticsEventRepository eventRepo;
+    private final AnalyticsExcludedAccountRepository excludedRepo;
     private final AccountRepository accountRepo;
     private final LedgerEntryRepository entryRepo;
     private final LedgerBookRepository bookRepo;
@@ -112,10 +114,25 @@ public class AnalyticsService {
         return batch.size();
     }
 
+    public void excludeAccount(Long accountId, String reason) {
+        if (accountId == null) return;
+        excludedRepo.save(new AnalyticsExcludedAccount(accountId, reason));
+    }
+
+    public void unexcludeAccount(Long accountId) {
+        if (accountId == null) return;
+        if (excludedRepo.existsById(accountId)) {
+            excludedRepo.deleteById(accountId);
+        }
+    }
+
     public AnalyticsDtos.DashboardResponse buildDashboard(int rawDays, boolean excludeTestAccounts) {
         int days = Math.max(1, Math.min(rawDays <= 0 ? 14 : rawDays, 90));
         boolean todayMode = (days == 1);
         Set<Long> testAccountSet = parseTestAccountIds();
+        Set<Long> manualExcludedSet = excludedRepo.findAll().stream()
+                .map(AnalyticsExcludedAccount::getAccountId)
+                .collect(Collectors.toSet());
         LocalDate today = LocalDate.now(BIZ_ZONE);
         LocalDate rangeStart = today.minusDays(days - 1L);
         LocalDate d7Start = today.minusDays(6);
@@ -129,9 +146,80 @@ public class AnalyticsService {
         List<Bill> allBills = billRepo.findAll();
         List<AnalyticsEvent> rangeEvents = eventRepo.findByCreatedAtGreaterThanEqualOrderByCreatedAtAsc(rangeStartDt);
 
+        // 识别审核机器人 / 体验沙箱爬虫：
+        // 规则 1：仅在 trial/develop 环境出现过（从未在 release 正式版出现）且无真实记账/分账数据
+        // 规则 2：无任何业务数据且与其他零数据账号在 3 秒内并发建号（典型微信自动审核并发爬虫）
+        Map<Long, Set<String>> envByAccount = new HashMap<>();
+        for (Object[] pair : eventRepo.findDistinctAccountClientVersions()) {
+            if (pair == null || pair.length < 2 || pair[0] == null || pair[1] == null) continue;
+            Long aid = ((Number) pair[0]).longValue();
+            String env = String.valueOf(pair[1]).trim().toLowerCase();
+            if (!env.isEmpty()) {
+                envByAccount.computeIfAbsent(aid, k -> new HashSet<>()).add(env);
+            }
+        }
+        Set<Long> accountsWithRealData = new HashSet<>();
+        for (LedgerEntry e : allEntries) {
+            if (e.getAccountId() != null) accountsWithRealData.add(e.getAccountId());
+        }
+        for (Bill b : allBills) {
+            if (b.getCreatedBy() != null) accountsWithRealData.add(b.getCreatedBy());
+        }
+        for (Calculator c : allCalculators) {
+            if (c.getOwnerId() != null) accountsWithRealData.add(c.getOwnerId());
+        }
+        Map<Long, LocalDateTime> earliestBookAt = new HashMap<>();
+        for (LedgerBook b : allBooks) {
+            if (b.getOwnerId() == null) continue;
+            if (!b.isPersonal()) accountsWithRealData.add(b.getOwnerId());
+            if (b.getCreatedAt() != null) {
+                earliestBookAt.merge(b.getOwnerId(), b.getCreatedAt(), (a, c) -> a.isBefore(c) ? a : c);
+            }
+        }
+
+        Map<Long, String> botReasonMap = new LinkedHashMap<>();
+        for (Account a : allAccounts) {
+            Long aid = a.getId();
+            if (testAccountSet.contains(aid)) continue;
+            if (manualExcludedSet.contains(aid)) {
+                botReasonMap.put(aid, "MANUAL_BOT");
+                continue;
+            }
+            Set<String> envs = envByAccount.getOrDefault(aid, Set.of());
+            boolean onlySandboxEnv = !envs.isEmpty() && !envs.contains("release")
+                    && (envs.contains("trial") || envs.contains("develop"));
+            if (onlySandboxEnv && !accountsWithRealData.contains(aid)) {
+                botReasonMap.put(aid, "TRIAL_BOT");
+            }
+        }
+        // 规则 2：零数据账号 3 秒内并发创建聚类
+        List<Map.Entry<Long, LocalDateTime>> zeroDataTimestamps = earliestBookAt.entrySet().stream()
+                .filter(en -> !testAccountSet.contains(en.getKey())
+                        && !accountsWithRealData.contains(en.getKey())
+                        && !envByAccount.getOrDefault(en.getKey(), Set.of()).contains("release"))
+                .sorted(Map.Entry.comparingByValue())
+                .toList();
+        for (int i = 0; i < zeroDataTimestamps.size(); i++) {
+            LocalDateTime ti = zeroDataTimestamps.get(i).getValue();
+            boolean burst = false;
+            if (i > 0 && Math.abs(java.time.Duration.between(zeroDataTimestamps.get(i - 1).getValue(), ti).toMillis()) <= 3000) {
+                burst = true;
+            }
+            if (!burst && i + 1 < zeroDataTimestamps.size()
+                    && Math.abs(java.time.Duration.between(ti, zeroDataTimestamps.get(i + 1).getValue()).toMillis()) <= 3000) {
+                burst = true;
+            }
+            if (burst) {
+                botReasonMap.putIfAbsent(zeroDataTimestamps.get(i).getKey(), "BURST_BOT");
+            }
+        }
+
+        Set<Long> allExcludedSet = new HashSet<>(testAccountSet);
+        allExcludedSet.addAll(botReasonMap.keySet());
+
         Map<Long, Account> accountMap = new LinkedHashMap<>();
         for (Account a : allAccounts) {
-            if (excludeTestAccounts && testAccountSet.contains(a.getId())) continue;
+            if (excludeTestAccounts && allExcludedSet.contains(a.getId())) continue;
             accountMap.put(a.getId(), a);
         }
         Set<Long> validAccountIds = accountMap.keySet();
@@ -592,6 +680,9 @@ public class AnalyticsService {
                     : (activeDaysRange > 0 ? 1.0 : 0.0);
             LocalDateTime first = firstSeenMap.get(uid);
             LocalDateTime last = lastActiveMap.get(uid);
+            boolean isSelfTest = testAccountSet.contains(uid);
+            boolean isBot = botReasonMap.containsKey(uid);
+            String reason = isSelfTest ? "SELF_TEST" : botReasonMap.getOrDefault(uid, "");
             activeUsers.add(new AnalyticsDtos.ActiveUserRow(
                     uid,
                     acc.getDisplayName() != null ? acc.getDisplayName() : "微信用户",
@@ -608,7 +699,10 @@ public class AnalyticsService {
                     billCountMap.getOrDefault(uid, 0),
                     sharedBookMap.getOrDefault(uid, Set.of()).size(),
                     pickTopFeature(userFeatureCounts.get(uid)),
-                    testAccountSet.contains(uid)
+                    isSelfTest,
+                    isBot,
+                    manualExcludedSet.contains(uid),
+                    reason
             ));
         }
         activeUsers.sort(Comparator
@@ -617,10 +711,13 @@ public class AnalyticsService {
                 .thenComparing(AnalyticsDtos.ActiveUserRow::lastActiveAt, Comparator.reverseOrder())
                 .thenComparingLong(AnalyticsDtos.ActiveUserRow::accountId).reversed());
 
+        int excludedSelfPresent = (int) allAccounts.stream().filter(a -> testAccountSet.contains(a.getId())).count();
         return new AnalyticsDtos.DashboardResponse(
                 days,
                 excludeTestAccounts,
                 new ArrayList<>(testAccountSet),
+                botReasonMap.size(),
+                excludedSelfPresent + botReasonMap.size(),
                 LocalDateTime.now(BIZ_ZONE).format(DT_FMT),
                 kpi,
                 dailyTrend,

@@ -42,6 +42,25 @@ public class InternalAdminAnalyticsController {
         return ApiResponse.success(analyticsService.buildUserTimeline(accountId, limit));
     }
 
+    @PostMapping("/exclusions/{accountId}")
+    public ApiResponse<Void> excludeAccount(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @PathVariable Long accountId,
+            @RequestParam(defaultValue = "AUDIT_BOT") String reason) {
+        requireInternalKey(providedKey);
+        analyticsService.excludeAccount(accountId, reason);
+        return ApiResponse.success();
+    }
+
+    @DeleteMapping("/exclusions/{accountId}")
+    public ApiResponse<Void> unexcludeAccount(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @PathVariable Long accountId) {
+        requireInternalKey(providedKey);
+        analyticsService.unexcludeAccount(accountId);
+        return ApiResponse.success();
+    }
+
     private void requireInternalKey(String providedKey) {
         if (internalAdminKey == null || internalAdminKey.isBlank()) {
             throw new AccessException(403, "未配置内部管理密钥");

@@ -292,6 +292,15 @@ CREATE TABLE IF NOT EXISTS analytics_events (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='小程序埋点事件';
 
 -- ============================================
+-- 小程序统计手动排除账号表（审核机器人 / 测试号）
+-- ============================================
+CREATE TABLE IF NOT EXISTS analytics_excluded_accounts (
+    account_id BIGINT PRIMARY KEY COMMENT '需排除的用户账号ID',
+    reason VARCHAR(32) NOT NULL DEFAULT 'AUDIT_BOT' COMMENT '排除原因',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '标记时间'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统计排除账号';
+
+-- ============================================
 -- 微信一次性订阅消息提醒偏好与配额表
 -- ============================================
 CREATE TABLE IF NOT EXISTS user_reminder_preferences (
