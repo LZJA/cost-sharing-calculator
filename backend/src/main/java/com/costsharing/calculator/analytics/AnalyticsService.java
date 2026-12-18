@@ -113,7 +113,8 @@ public class AnalyticsService {
     }
 
     public AnalyticsDtos.DashboardResponse buildDashboard(int rawDays, boolean excludeTestAccounts) {
-        int days = Math.max(7, Math.min(rawDays <= 0 ? 14 : rawDays, 90));
+        int days = Math.max(1, Math.min(rawDays <= 0 ? 14 : rawDays, 90));
+        boolean todayMode = (days == 1);
         Set<Long> testAccountSet = parseTestAccountIds();
         LocalDate today = LocalDate.now(BIZ_ZONE);
         LocalDate rangeStart = today.minusDays(days - 1L);
@@ -149,7 +150,7 @@ public class AnalyticsService {
         Map<Long, Integer> rangeOpensMap = new HashMap<>();
         Map<Long, Map<String, Integer>> userFeatureCounts = new HashMap<>();
 
-        // 每日聚合容器
+        // 每日聚合容器 & 今日 24 小时分时段容器
         Map<LocalDate, Set<Long>> dailyDau = new LinkedHashMap<>();
         Map<LocalDate, Integer> dailyOpens = new LinkedHashMap<>();
         Map<LocalDate, Integer> dailyEntries = new LinkedHashMap<>();
@@ -160,6 +161,16 @@ public class AnalyticsService {
             dailyOpens.put(d, 0);
             dailyEntries.put(d, 0);
             dailyNewUsers.put(d, new HashSet<>());
+        }
+        Map<Integer, Set<Long>> hourlyDau = new LinkedHashMap<>();
+        Map<Integer, Integer> hourlyOpens = new LinkedHashMap<>();
+        Map<Integer, Integer> hourlyEntries = new LinkedHashMap<>();
+        Map<Integer, Set<Long>> hourlyNewUsers = new LinkedHashMap<>();
+        for (int h = 0; h < 24; h++) {
+            hourlyDau.put(h, new HashSet<>());
+            hourlyOpens.put(h, 0);
+            hourlyEntries.put(h, 0);
+            hourlyNewUsers.put(h, new HashSet<>());
         }
 
         // 1. 账本与共享成员数据（用于估算注册/首访时间及共享用户数）
@@ -190,6 +201,13 @@ public class AnalyticsService {
         long totalVoice = 0;
         long totalText = 0;
         long totalManual = 0;
+        long todayVoice = 0;
+        long todayText = 0;
+        long todayManual = 0;
+        Map<Long, Integer> todayEntryCountMap = new HashMap<>();
+        Map<Long, Integer> todayVoiceCountMap = new HashMap<>();
+        Map<Long, Integer> todayTextCountMap = new HashMap<>();
+        Map<Long, Integer> todayManualCountMap = new HashMap<>();
         for (LedgerEntry e : allEntries) {
             Long uid = e.getAccountId();
             if (!validAccountIds.contains(uid)) continue;
@@ -213,7 +231,23 @@ public class AnalyticsService {
             recordFirstAndLast(firstSeenMap, lastActiveMap, activeDatesMap, uid, created);
             if (created != null) {
                 LocalDate d = created.toLocalDate();
-                if (d.equals(today)) todayEntries++;
+                if (d.equals(today)) {
+                    todayEntries++;
+                    todayEntryCountMap.merge(uid, 1, Integer::sum);
+                    if ("VOICE".equals(src)) {
+                        todayVoice++;
+                        todayVoiceCountMap.merge(uid, 1, Integer::sum);
+                    } else if ("TEXT".equals(src)) {
+                        todayText++;
+                        todayTextCountMap.merge(uid, 1, Integer::sum);
+                    } else {
+                        todayManual++;
+                        todayManualCountMap.merge(uid, 1, Integer::sum);
+                    }
+                    int hr = created.getHour();
+                    hourlyDau.get(hr).add(uid);
+                    hourlyEntries.merge(hr, 1, Integer::sum);
+                }
                 if (dailyDau.containsKey(d)) {
                     dailyDau.get(d).add(uid);
                     dailyEntries.merge(d, 1, Integer::sum);
@@ -222,14 +256,22 @@ public class AnalyticsService {
         }
 
         // 3. 分账计算器与分账账单
+        Map<Long, Integer> todayBillOrCalcCountMap = new HashMap<>();
         for (Calculator c : allCalculators) {
             Long uid = c.getOwnerId();
             if (!validAccountIds.contains(uid)) continue;
             calcCountMap.merge(uid, 1, Integer::sum);
             incUserFeature(userFeatureCounts, uid, "分账计算");
             recordFirstAndLast(firstSeenMap, lastActiveMap, activeDatesMap, uid, c.getCreatedAt());
-            if (c.getCreatedAt() != null && dailyDau.containsKey(c.getCreatedAt().toLocalDate())) {
-                dailyDau.get(c.getCreatedAt().toLocalDate()).add(uid);
+            if (c.getCreatedAt() != null) {
+                LocalDate d = c.getCreatedAt().toLocalDate();
+                if (dailyDau.containsKey(d)) {
+                    dailyDau.get(d).add(uid);
+                }
+                if (d.equals(today)) {
+                    hourlyDau.get(c.getCreatedAt().getHour()).add(uid);
+                    todayBillOrCalcCountMap.merge(uid, 1, Integer::sum);
+                }
             }
         }
         for (Bill b : allBills) {
@@ -238,8 +280,15 @@ public class AnalyticsService {
             billCountMap.merge(uid, 1, Integer::sum);
             incUserFeature(userFeatureCounts, uid, "分账计算");
             recordFirstAndLast(firstSeenMap, lastActiveMap, activeDatesMap, uid, b.getCreatedAt());
-            if (b.getCreatedAt() != null && dailyDau.containsKey(b.getCreatedAt().toLocalDate())) {
-                dailyDau.get(b.getCreatedAt().toLocalDate()).add(uid);
+            if (b.getCreatedAt() != null) {
+                LocalDate d = b.getCreatedAt().toLocalDate();
+                if (dailyDau.containsKey(d)) {
+                    dailyDau.get(d).add(uid);
+                }
+                if (d.equals(today)) {
+                    hourlyDau.get(b.getCreatedAt().getHour()).add(uid);
+                    todayBillOrCalcCountMap.merge(uid, 1, Integer::sum);
+                }
             }
         }
 
@@ -261,32 +310,41 @@ public class AnalyticsService {
         Map<String, Long> featureCounts = new LinkedHashMap<>();
         initFeatureBuckets(featureUsers, featureCounts);
 
-        // 先将已有业务记录计入功能热力和漏斗兜底（确保埋点刚上线就有真实可读数据）
+        // 先将业务记录计入功能热力和漏斗兜底（今日模式下仅统计今日业务数据）
         for (Long uid : validAccountIds) {
-            if (entryCountMap.getOrDefault(uid, 0) >= 1) {
+            int ec = todayMode ? todayEntryCountMap.getOrDefault(uid, 0) : entryCountMap.getOrDefault(uid, 0);
+            int vc = todayMode ? todayVoiceCountMap.getOrDefault(uid, 0) : voiceCountMap.getOrDefault(uid, 0);
+            int tc = todayMode ? todayTextCountMap.getOrDefault(uid, 0) : textCountMap.getOrDefault(uid, 0);
+            int mc = todayMode ? todayManualCountMap.getOrDefault(uid, 0) : manualCountMap.getOrDefault(uid, 0);
+            if (ec >= 1) {
                 funnelVisited.add(uid);
                 funnelAttempted.add(uid);
                 funnelParsedOk.add(uid);
                 funnelSavedFirst.add(uid);
             }
-            if (entryCountMap.getOrDefault(uid, 0) >= 2) {
+            if (ec >= 2) {
                 funnelSavedTwoPlus.add(uid);
             }
-            if (voiceCountMap.getOrDefault(uid, 0) > 0) {
-                addFeature(featureUsers, featureCounts, "voice", uid, voiceCountMap.get(uid));
+            if (vc > 0) {
+                addFeature(featureUsers, featureCounts, "voice", uid, vc);
             }
-            if (textCountMap.getOrDefault(uid, 0) > 0) {
-                addFeature(featureUsers, featureCounts, "text", uid, textCountMap.get(uid));
+            if (tc > 0) {
+                addFeature(featureUsers, featureCounts, "text", uid, tc);
             }
-            if (manualCountMap.getOrDefault(uid, 0) > 0) {
-                addFeature(featureUsers, featureCounts, "manual", uid, manualCountMap.get(uid));
+            if (mc > 0) {
+                addFeature(featureUsers, featureCounts, "manual", uid, mc);
             }
-            if (billCountMap.getOrDefault(uid, 0) > 0 || calcCountMap.getOrDefault(uid, 0) > 0) {
-                addFeature(featureUsers, featureCounts, "calculator", uid,
-                        Math.max(1, billCountMap.getOrDefault(uid, 0)));
-            }
-            if (!sharedBookMap.getOrDefault(uid, Set.of()).isEmpty()) {
-                addFeature(featureUsers, featureCounts, "shared_book", uid, sharedBookMap.get(uid).size());
+            if (todayMode) {
+                int bc = todayBillOrCalcCountMap.getOrDefault(uid, 0);
+                if (bc > 0) addFeature(featureUsers, featureCounts, "calculator", uid, bc);
+            } else {
+                if (billCountMap.getOrDefault(uid, 0) > 0 || calcCountMap.getOrDefault(uid, 0) > 0) {
+                    addFeature(featureUsers, featureCounts, "calculator", uid,
+                            Math.max(1, billCountMap.getOrDefault(uid, 0)));
+                }
+                if (!sharedBookMap.getOrDefault(uid, Set.of()).isEmpty()) {
+                    addFeature(featureUsers, featureCounts, "shared_book", uid, sharedBookMap.get(uid).size());
+                }
             }
         }
 
@@ -299,6 +357,9 @@ public class AnalyticsService {
             if (dailyDau.containsKey(d)) {
                 dailyDau.get(d).add(uid);
             }
+            if (ts != null && d.equals(today)) {
+                hourlyDau.get(ts.getHour()).add(uid);
+            }
             funnelVisited.add(uid);
 
             Map<String, Object> props = parseProps(ev.getPropsJson());
@@ -308,6 +369,9 @@ public class AnalyticsService {
                     rangeOpensMap.merge(uid, 1, Integer::sum);
                     if (dailyOpens.containsKey(d)) {
                         dailyOpens.merge(d, 1, Integer::sum);
+                    }
+                    if (ts != null && d.equals(today)) {
+                        hourlyOpens.merge(ts.getHour(), 1, Integer::sum);
                     }
                 }
                 case "empty_sample_click" -> {
@@ -373,13 +437,20 @@ public class AnalyticsService {
             }
         }
 
-        // 所有已登录且初始化过账本的用户也算作“进入过首页”
+        // 所有已登录且初始化过账本的用户也算作“进入过首页”（今日模式仅计入今日首访/活跃用户）
         for (Long uid : validAccountIds) {
-            if (firstSeenMap.containsKey(uid)) {
-                funnelVisited.add(uid);
-                LocalDate firstDay = firstSeenMap.get(uid).toLocalDate();
+            LocalDateTime firstDt = firstSeenMap.get(uid);
+            if (firstDt != null) {
+                LocalDate firstDay = firstDt.toLocalDate();
+                if (!todayMode || firstDay.equals(today) || dailyDau.getOrDefault(today, Set.of()).contains(uid)) {
+                    funnelVisited.add(uid);
+                }
                 if (dailyNewUsers.containsKey(firstDay)) {
                     dailyNewUsers.get(firstDay).add(uid);
+                }
+                if (firstDay.equals(today)) {
+                    hourlyNewUsers.get(firstDt.getHour()).add(uid);
+                    hourlyDau.get(firstDt.getHour()).add(uid);
                 }
             }
         }
@@ -440,28 +511,41 @@ public class AnalyticsService {
                 sharedBookUsers
         );
 
-        // 趋势图数组
-        List<AnalyticsDtos.DailyTrendPoint> dailyTrend = new ArrayList<>(days);
-        for (int i = 0; i < days; i++) {
-            LocalDate d = rangeStart.plusDays(i);
-            int dau = dailyDau.getOrDefault(d, Set.of()).size();
-            int opens = dailyOpens.getOrDefault(d, 0);
-            int ents = dailyEntries.getOrDefault(d, 0);
-            int news = dailyNewUsers.getOrDefault(d, Set.of()).size();
-            double avgOpens = dau > 0 && opens > 0 ? round1((double) opens / dau) : (dau > 0 ? 1.0 : 0.0);
-            dailyTrend.add(new AnalyticsDtos.DailyTrendPoint(
-                    d.format(DATE_FMT), dau, opens, avgOpens, ents, news
-            ));
+        // 趋势图数组（days==1 时输出今日 00时~23时 分时段曲线）
+        List<AnalyticsDtos.DailyTrendPoint> dailyTrend = new ArrayList<>(todayMode ? 24 : days);
+        if (todayMode) {
+            for (int h = 0; h < 24; h++) {
+                int dau = hourlyDau.getOrDefault(h, Set.of()).size();
+                int opens = hourlyOpens.getOrDefault(h, 0);
+                int ents = hourlyEntries.getOrDefault(h, 0);
+                int news = hourlyNewUsers.getOrDefault(h, Set.of()).size();
+                double avgOpens = dau > 0 && opens > 0 ? round1((double) opens / dau) : (dau > 0 ? 1.0 : 0.0);
+                dailyTrend.add(new AnalyticsDtos.DailyTrendPoint(
+                        String.format("%02d时", h), dau, opens, avgOpens, ents, news
+                ));
+            }
+        } else {
+            for (int i = 0; i < days; i++) {
+                LocalDate d = rangeStart.plusDays(i);
+                int dau = dailyDau.getOrDefault(d, Set.of()).size();
+                int opens = dailyOpens.getOrDefault(d, 0);
+                int ents = dailyEntries.getOrDefault(d, 0);
+                int news = dailyNewUsers.getOrDefault(d, Set.of()).size();
+                double avgOpens = dau > 0 && opens > 0 ? round1((double) opens / dau) : (dau > 0 ? 1.0 : 0.0);
+                dailyTrend.add(new AnalyticsDtos.DailyTrendPoint(
+                        d.format(DATE_FMT), dau, opens, avgOpens, ents, news
+                ));
+            }
         }
 
         // 漏斗
-        int topUsers = Math.max(funnelVisited.size(), totalUsers);
+        int topUsers = todayMode ? funnelVisited.size() : Math.max(funnelVisited.size(), totalUsers);
         List<AnalyticsDtos.FunnelStep> steps = List.of(
-                buildStep("visited", "进入小程序", topUsers, topUsers, topUsers),
+                buildStep("visited", todayMode ? "今日进入小程序" : "进入小程序", topUsers, topUsers, topUsers),
                 buildStep("attempted", "尝试记账(语音/打字/手记)", funnelAttempted.size(), topUsers, topUsers),
                 buildStep("parsed", "识别/填写就绪", funnelParsedOk.size(), topUsers, funnelAttempted.size()),
-                buildStep("saved_1", "成功记入第 1 笔", funnelSavedFirst.size(), topUsers, funnelParsedOk.size()),
-                buildStep("saved_2", "深度复购(≥2 笔)", funnelSavedTwoPlus.size(), topUsers, funnelSavedFirst.size())
+                buildStep("saved_1", todayMode ? "今日成功记账(≥1 笔)" : "成功记入第 1 笔", funnelSavedFirst.size(), topUsers, funnelParsedOk.size()),
+                buildStep("saved_2", todayMode ? "今日连续记账(≥2 笔)" : "深度复购(≥2 笔)", funnelSavedTwoPlus.size(), topUsers, funnelSavedFirst.size())
         );
         int avgParseMs = parseDurationSamples > 0 ? (int) (parseDurationSum / parseDurationSamples) : 0;
         AnalyticsDtos.FunnelSummary funnel = new AnalyticsDtos.FunnelSummary(
@@ -481,19 +565,25 @@ public class AnalyticsService {
                         .thenComparingLong(AnalyticsDtos.FeatureUsageItem::count).reversed())
                 .toList();
 
-        // 记账来源占比
-        long srcTotal = totalVoice + totalText + totalManual;
+        // 记账来源占比（今日模式展示今日来源占比）
+        long srcVoice = todayMode ? todayVoice : totalVoice;
+        long srcText = todayMode ? todayText : totalText;
+        long srcManual = todayMode ? todayManual : totalManual;
+        long srcTotal = srcVoice + srcText + srcManual;
         List<AnalyticsDtos.SourceBreakdownItem> sourceBreakdown = List.of(
-                new AnalyticsDtos.SourceBreakdownItem("VOICE", "语音速记", totalVoice, pct(totalVoice, srcTotal)),
-                new AnalyticsDtos.SourceBreakdownItem("TEXT", "文字速记", totalText, pct(totalText, srcTotal)),
-                new AnalyticsDtos.SourceBreakdownItem("MANUAL", "手动/模板", totalManual, pct(totalManual, srcTotal))
+                new AnalyticsDtos.SourceBreakdownItem("VOICE", "语音速记", srcVoice, pct(srcVoice, srcTotal)),
+                new AnalyticsDtos.SourceBreakdownItem("TEXT", "文字速记", srcText, pct(srcText, srcTotal)),
+                new AnalyticsDtos.SourceBreakdownItem("MANUAL", "手动/模板", srcManual, pct(srcManual, srcTotal))
         );
 
-        // 活跃用户明细表（按最近活跃时间与活跃度排序）
+        // 活跃用户明细表（今日模式只列出今日活跃用户，展示今日记账数与累计汇总）
         List<AnalyticsDtos.ActiveUserRow> activeUsers = new ArrayList<>();
         for (Account acc : accountMap.values()) {
             Long uid = acc.getId();
             Set<LocalDate> dates = activeDatesMap.getOrDefault(uid, Set.of());
+            if (todayMode && !dates.contains(today)) {
+                continue;
+            }
             int activeDays7d = (int) dates.stream().filter(d -> !d.isBefore(d7Start) && !d.isAfter(today)).count();
             int activeDaysRange = (int) dates.stream().filter(d -> !d.isBefore(rangeStart) && !d.isAfter(today)).count();
             int opensRange = rangeOpensMap.getOrDefault(uid, 0);
@@ -510,10 +600,10 @@ public class AnalyticsService {
                     activeDays7d,
                     opensRange,
                     avgDailyOpens,
-                    entryCountMap.getOrDefault(uid, 0),
-                    voiceCountMap.getOrDefault(uid, 0),
-                    textCountMap.getOrDefault(uid, 0),
-                    manualCountMap.getOrDefault(uid, 0),
+                    todayMode ? todayEntryCountMap.getOrDefault(uid, 0) : entryCountMap.getOrDefault(uid, 0),
+                    todayMode ? todayVoiceCountMap.getOrDefault(uid, 0) : voiceCountMap.getOrDefault(uid, 0),
+                    todayMode ? todayTextCountMap.getOrDefault(uid, 0) : textCountMap.getOrDefault(uid, 0),
+                    todayMode ? todayManualCountMap.getOrDefault(uid, 0) : manualCountMap.getOrDefault(uid, 0),
                     calcCountMap.getOrDefault(uid, 0),
                     billCountMap.getOrDefault(uid, 0),
                     sharedBookMap.getOrDefault(uid, Set.of()).size(),
