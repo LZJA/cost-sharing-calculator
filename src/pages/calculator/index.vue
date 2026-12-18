@@ -20,7 +20,19 @@
       </view>
     </view>
 
-    <view class="form-container">
+    <view v-if="!calculator.id" class="empty-calc-card">
+      <text class="empty-calc-title">{{ refreshing ? "正在加载分账方案…" : "请先选择分账方案" }}</text>
+      <text class="empty-calc-desc">{{
+        refreshing
+          ? "稍等片刻，正在读取费用项与分摊规则"
+          : (errorMessage || "请从分账首页选择已有方案或新建方案后开始计算")
+      }}</text>
+      <button v-if="!refreshing" class="btn btn-primary empty-calc-btn" @tap="goSplitHome">
+        返回分账首页
+      </button>
+    </view>
+
+    <view v-else class="form-container">
       <!-- 语音/口述快填账单条（仅临时音频流转写，不上传 OSS） -->
       <view v-if="calculator.id" class="voice-fill-card">
         <view class="voice-fill-top">
@@ -300,18 +312,17 @@
         </view>
       </view>
 
-      <!-- 账单备注（选填） -->
+      <!-- 账单简注（选填，30字内） -->
       <view class="note-section">
         <view class="section-head">
-          <text class="section-label">账单备注（选填）</text>
-          <text class="note-count">{{ (form.note || "").length }}/300</text>
+          <text class="section-label">费用简注（选填）</text>
         </view>
         <view class="note-input-box">
           <input
             v-model="form.note"
-            maxlength="300"
+            maxlength="30"
             class="note-input"
-            placeholder="例如：含上月补差价、合租纸巾洗衣液说明"
+            placeholder="例如：含上月差价（30字内）"
             placeholder-class="fee-placeholder"
           />
         </view>
@@ -695,7 +706,7 @@ const applyBillFillResult = async (res) => {
     payerMode.value = res.payers["*"] ? "single" : "perFee";
   }
   if (res.note) {
-    form.value.note = res.note;
+    form.value.note = String(res.note).trim().slice(0, 30);
   }
   voiceFillBanner.value = res.summary || (res.transcript ? `识别到：「${res.transcript}」` : "");
   if (filledFeeCount > 0) {
@@ -1167,6 +1178,10 @@ const fromLedger = ref(false);
 const ledgerPrefillApplied = ref(false);
 const refreshing = ref(false);
 
+const goSplitHome = () => {
+  uni.switchTab({ url: "/pages/home/home" });
+};
+
 const loadBillForEdit = async () => {
   if (!editingBillId.value || editBillLoaded.value || typeof api.bill?.getById !== "function") return;
   try {
@@ -1312,6 +1327,33 @@ onShow(() => {
   padding: 0 24rpx 80rpx;
   box-sizing: border-box;
   background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
+}
+
+.empty-calc-card {
+  margin-top: 24rpx;
+  padding: 48rpx 36rpx;
+  border-radius: 32rpx;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12rpx 34rpx rgba(90, 124, 154, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18rpx;
+}
+.empty-calc-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2f4858;
+}
+.empty-calc-desc {
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #6e8598;
+}
+.empty-calc-btn {
+  width: 100%;
+  margin-top: 12rpx;
 }
 
 .calculator-toolbar {

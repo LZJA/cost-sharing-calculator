@@ -26,12 +26,21 @@
         <button class="sharing-primary accept-btn" :loading="busy" :disabled="busy" @tap="accept">
           {{ invitation.alreadyJoined ? "进入共享账本" : "确认加入共同记账" }}
         </button>
+        <button class="home-button" @tap="goLedger">返回我的记账簿</button>
       </template>
 
-      <text v-else-if="!error" class="sharing-note">正在确认邀请…</text>
-      <text v-if="error" class="sharing-error">{{ error }}</text>
-      <button v-if="error" class="sharing-primary" @tap="load">重新检查邀请</button>
-      <button class="home-button" @tap="goLedger">返回我的记账簿</button>
+      <template v-else-if="!token">
+        <text class="empty-title">暂未选择账本</text>
+        <text class="sharing-note">请返回记账簿查看或切换你的个人与日常账本。</text>
+        <button class="sharing-primary accept-btn" @tap="goLedger">进入我的记账簿</button>
+      </template>
+
+      <template v-else>
+        <text v-if="!error" class="sharing-note">正在读取账本信息…</text>
+        <text v-if="error" class="sharing-error">{{ error }}</text>
+        <button v-if="error" class="sharing-primary" @tap="load">重新加载</button>
+        <button class="home-button" @tap="goLedger">返回我的记账簿</button>
+      </template>
     </view>
   </view>
 </template>
@@ -56,7 +65,6 @@ const load = async () => {
   error.value = "";
   invitation.value = null;
   if (!token.value) {
-    error.value = "邀请不完整，请让账本创建者重新发送";
     return;
   }
   try {
@@ -153,6 +161,12 @@ onLoad((options) => {
 }
 .accept-btn {
   background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+}
+.empty-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2f4858;
 }
 .home-button {
   background: transparent;
