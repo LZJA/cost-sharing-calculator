@@ -1,0 +1,25 @@
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsDtos.java
+  s_e982a31016bb88::t_4a9d806221c7cb 32-38
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsService.java
+  s_e982a31016bb88::t_487f7c4cd379e9 130-131,133,139-140,249-250,269,276-278,290-292,296,299-306,322-342,359-360,366-369,385-388,418,420-423,442-448,541-543,545-551,555-556,569,590-592,613-615,625,628-634,637-638,651-652,664,666,669-670,677,690-691,693-695,698,703,707-709,727-733,855-859
+  s_e982a31016bb88::t_bffccf558a3b1d 860-861
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "8252a2e5de4ea64eee1b7a4972842fc5ac218568",
+  "prompts": {},
+  "sessions": {
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
