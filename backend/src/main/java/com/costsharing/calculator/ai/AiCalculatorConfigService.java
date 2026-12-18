@@ -174,13 +174,13 @@ public class AiCalculatorConfigService {
             JsonNode root = objectMapper.readTree(AiLedgerParserService.extractJsonObject(rawJson));
             JsonNode configNode = root.path("config");
             if (configNode.isMissingNode() || configNode.isNull()) {
-                throw new IllegalArgumentException("AI 返回缺少 config 配置");
+                throw new IllegalArgumentException("解析结果缺少配置内容，请重试");
             }
             CalculatorConfig config = objectMapper.treeToValue(configNode, CalculatorConfig.class);
-            String name = nonBlank(root.path("name").asText(""), "AI 分账计算器");
-            String description = root.path("description").asText("AI 生成的自定义分账方案").trim();
-            String avatar = nonBlank(root.path("avatar").asText(""), "🤖");
-            String explanation = nonBlank(root.path("explanation").asText(""), "已根据你的描述生成分账方案，可先核对试算结果后再保存。");
+            String name = nonBlank(root.path("name").asText(""), "自定义分账计算器");
+            String description = root.path("description").asText("自定义分账方案").trim();
+            String avatar = nonBlank(root.path("avatar").asText(""), "📒");
+            String explanation = nonBlank(root.path("explanation").asText(""), "已根据你的描述整理好分账规则，可先核对试算结果后再保存。");
             return new ParsedProposal(
                     truncate(name, 100),
                     truncate(description, 200),
@@ -191,8 +191,8 @@ public class AiCalculatorConfigService {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            log.error("解析 AI 分账配置失败: {}", rawJson, e);
-            throw new IllegalArgumentException("AI 暂时未能解析这份分账规则，请补充参与人员和分法再试");
+            log.error("解析分账配置失败: {}", rawJson, e);
+            throw new IllegalArgumentException("暂时未能解析这份分账规则，请补充参与人员和分法再试");
         }
     }
 

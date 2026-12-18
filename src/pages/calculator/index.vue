@@ -442,15 +442,16 @@
           </button>
           <view
             class="sync-ledger-button"
-            :class="{ synced: Boolean(syncedBookName) }"
+            :class="{ synced: Boolean(syncedBookName), highlighted: hasSaved && !syncedBookName }"
             @tap="openSyncModal"
           >
-            <AppIcon name="wallet" :color="syncedBookName ? '#168659' : '#d64580'" :size="28" />
+            <AppIcon name="wallet" :color="syncedBookName ? '#168659' : (hasSaved ? '#ffffff' : '#d64580')" :size="28" />
             <text>{{
               syncedBookName
                 ? `已同步到「${syncedBookName}」 · 再同步其他账本`
                 : (hasSaved ? '同步实际支出到记账簿' : '直接同步到记账簿（可选同时保存）')
             }}</text>
+            <text v-if="hasSaved && !syncedBookName" class="sync-next-badge">推荐</text>
           </view>
           <view class="share-btn-row">
             <view class="poster-button half" @tap="copyShareText">
@@ -1060,6 +1061,8 @@ const saveBill = async (options = {}) => {
       // 若本次是从记账簿带着原垫付流水跳转而来，保存后直接弹出「同步实际支出到记账簿」确认卡
       if (!options.skipAutoSyncPopup && syncSourceEntryIds.value.length && api.ledger?.books && api.ledger?.applySplitResult) {
         openSyncModal();
+      } else if (!editingBillId.value && !options.skipAutoSyncPopup) {
+        uni.showToast({ title: "已保存，可点下方同步到记账簿", icon: "none", duration: 2400 });
       }
     } else {
       uni.showToast({ title: "上一笔账单已保存，可在列表查看", icon: "none" });
@@ -1893,6 +1896,20 @@ onShow(() => { refreshCalculator(); });
   justify-content: center;
   gap: 10rpx;
   padding: 0 24rpx;
+}
+.sync-ledger-button.highlighted {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 8rpx 20rpx rgba(255, 107, 157, 0.28);
+}
+.sync-next-badge {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
 }
 .sync-ledger-button.synced {
   background: #edfbf4;

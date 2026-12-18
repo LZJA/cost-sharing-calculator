@@ -60,14 +60,14 @@ public class AiRateLimiter {
             }
             if (timestamps.size() >= perMinuteLimit) {
                 throw new IllegalArgumentException(
-                        "AI 请求过于频繁，请稍后再试（每分钟最多 " + perMinuteLimit + " 次）");
+                        "操作过于频繁，请稍后再试（每分钟最多 " + perMinuteLimit + " 次）");
             }
 
             String dayKey = accountId + ":" + today;
             AtomicInteger dayCounter = dailyBuckets.computeIfAbsent(dayKey, k -> new AtomicInteger(0));
             if (dayCounter.get() >= perDayLimit) {
                 throw new IllegalArgumentException(
-                        "今日 AI 使用次数已达上限（" + perDayLimit + " 次），请明天再试");
+                        "今日语音/快捷识别次数已达上限（" + perDayLimit + " 次），请明天再试");
             }
 
             timestamps.addLast(nowMs);

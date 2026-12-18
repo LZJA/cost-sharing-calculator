@@ -333,8 +333,7 @@ const confirmSave = async () => {
   saving.value = true;
   try {
     await api.ledger.createBatch(payload, resolvedTargetId);
-    uni.showToast({ title: `已记入 ${payload.length} 笔`, icon: "success" });
-    emit("saved", { targetBookId: resolvedTargetId, firstDate: payload[0].entryDate });
+    emit("saved", { targetBookId: resolvedTargetId, firstDate: payload[0].entryDate, savedCount: payload.length });
   } catch (_) {
   } finally {
     saving.value = false;

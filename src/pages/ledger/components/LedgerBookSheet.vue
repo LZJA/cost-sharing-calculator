@@ -6,10 +6,16 @@
         <view>
           <view class="sheet-title-row">
             <AppIcon name="book" color="#ff6b9d" :size="34" />
-            <text class="sheet-title">{{ createBookMode ? "新建共享账本" : "切换记账本" }}</text>
+            <text class="sheet-title">
+              {{ createdInviteBook ? "共享账本已创建" : (createBookMode ? "新建共享账本" : "切换记账本") }}
+            </text>
           </view>
           <text class="sheet-sub">
-            {{ createBookMode ? "新建后可通过微信邀请同伴一起记账与对账" : "个人私密账本与多人共享账本相互独立" }}
+            {{
+              createdInviteBook
+                ? "发给微信好友确认加入后，即可实时共同记账与月度对账"
+                : (createBookMode ? "选个场景一键开账，建完直接发微信邀请同伴" : "个人私密账本与多人共享账本相互独立")
+            }}
           </text>
         </view>
         <text class="sheet-close" @tap="handleClose">✕</text>
@@ -18,7 +24,23 @@
       <view class="sheet-body-wrap">
         <scroll-view class="sheet-body-scroll" scroll-y>
           <view class="sheet-body-inner">
-            <template v-if="!createBookMode">
+            <template v-if="createdInviteBook">
+              <view class="created-invite-card">
+                <view class="created-invite-badge" :style="{ background: bookVisual(createdInviteBook).bg }">
+                  <AppIcon :name="bookVisual(createdInviteBook).icon" :color="bookVisual(createdInviteBook).color" :size="44" />
+                </view>
+                <text class="created-invite-name">「{{ createdInviteBook.name }}」已就绪</text>
+                <text class="created-invite-desc">
+                  已为你自动切换到该共享账本。现在发一份微信邀请卡片给室友、伴侣或旅伴，对方点开确认即可一起记账。
+                </text>
+                <view v-if="hasReadyInviteForCreated" class="created-invite-ready-tip">
+                  <AppIcon name="check" color="#168659" :size="24" />
+                  <text>邀请卡片已准备好（7天有效，限1人加入）</text>
+                </view>
+              </view>
+            </template>
+
+            <template v-else-if="!createBookMode">
               <view
                 v-for="b in books"
                 :key="b.id"
@@ -63,6 +85,25 @@
             </template>
 
             <template v-else>
+              <text class="section-label">常用共享场景（点一下快填）</text>
+              <view class="scene-template-grid">
+                <view
+                  v-for="scene in sceneTemplates"
+                  :key="scene.key"
+                  class="scene-template-card"
+                  :class="{ active: newBookForm.name === scene.name && newBookForm.icon === scene.icon }"
+                  @tap="applySceneTemplate(scene)"
+                >
+                  <view class="scene-icon-badge" :style="{ background: bookVisual({ icon: scene.icon }).bg }">
+                    <AppIcon :name="bookVisual({ icon: scene.icon }).icon" :color="bookVisual({ icon: scene.icon }).color" :size="28" />
+                  </view>
+                  <view class="scene-copy">
+                    <text class="scene-name">{{ scene.name }}</text>
+                    <text class="scene-desc">{{ scene.desc }}</text>
+                  </view>
+                </view>
+              </view>
+
               <text class="section-label">选择账本图标</text>
               <view class="book-icon-grid">
                 <view
@@ -105,7 +146,28 @@
         </scroll-view>
       </view>
 
-      <view v-if="createBookMode" class="sheet-footer">
+      <view v-if="createdInviteBook" class="sheet-footer">
+        <button class="sheet-btn secondary" @tap="handleClose">先自己记一笔</button>
+        <button
+          v-if="hasReadyInviteForCreated"
+          class="sheet-btn primary"
+          open-type="share"
+          data-book-invite="1"
+        >
+          发给微信好友
+        </button>
+        <button
+          v-else
+          class="sheet-btn primary"
+          :loading="creatingInvite"
+          :disabled="creatingInvite"
+          @tap="$emit('create-invite', createdInviteBook)"
+        >
+          生成微信邀请卡片
+        </button>
+      </view>
+
+      <view v-else-if="createBookMode" class="sheet-footer">
         <button class="sheet-btn secondary" @tap="createBookMode = false">返回列表</button>
         <button class="sheet-btn primary" :loading="creatingBook" :disabled="creatingBook" @tap="submitCreateBook">
           创建共享账本
@@ -120,7 +182,7 @@ import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getBookVisual } from "@/utils/icons.js";
-import { LEDGER_BOOK_ICONS } from "@/utils/ledger.js";
+import { LEDGER_BOOK_ICONS, SHARED_BOOK_SCENE_TEMPLATES } from "@/utils/ledger.js";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -128,14 +190,25 @@ const props = defineProps({
   currentBook: { type: Object, default: null },
   calculators: { type: Array, default: () => [] },
   initialCreateMode: { type: Boolean, default: false },
+  quickInviteLink: { type: Object, default: null },
+  creatingInvite: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["close", "switch", "created", "manage", "open-account", "request-calculators"]);
+const emit = defineEmits(["close", "switch", "created", "manage", "open-account", "request-calculators", "create-invite"]);
 
 const bookIconOptions = LEDGER_BOOK_ICONS;
+const sceneTemplates = SHARED_BOOK_SCENE_TEMPLATES;
 const createBookMode = ref(false);
 const creatingBook = ref(false);
+const createdInviteBook = ref(null);
 const newBookForm = ref({ name: "", icon: "💑", defaultCalculatorId: null });
+
+const hasReadyInviteForCreated = computed(() => {
+  const b = createdInviteBook.value;
+  const link = props.quickInviteLink;
+  if (!b?.id || !link?.token) return false;
+  return String(link.bookId) === String(b.id) && Date.parse(link.expiresAt) > Date.now();
+});
 
 const bookVisual = (book) => getBookVisual(book?.icon, book?.personal !== false);
 
@@ -156,11 +229,13 @@ watch(
   () => props.visible,
   (val) => {
     if (val) {
+      createdInviteBook.value = null;
       createBookMode.value = Boolean(props.initialCreateMode);
       newBookForm.value = { name: "", icon: "💑", defaultCalculatorId: null };
       if (props.initialCreateMode) emit("request-calculators");
     } else {
       createBookMode.value = false;
+      createdInviteBook.value = null;
     }
   },
   { immediate: true }
@@ -168,13 +243,24 @@ watch(
 
 const handleClose = () => {
   createBookMode.value = false;
+  createdInviteBook.value = null;
   emit("close");
 };
 
 const enterCreateMode = () => {
+  createdInviteBook.value = null;
   newBookForm.value = { name: "", icon: "💑", defaultCalculatorId: null };
   createBookMode.value = true;
   emit("request-calculators");
+};
+
+const applySceneTemplate = (scene) => {
+  if (!scene) return;
+  newBookForm.value = {
+    ...newBookForm.value,
+    name: scene.name,
+    icon: scene.icon,
+  };
 };
 
 const onCreateBookCalcPick = (e) => {
@@ -197,6 +283,7 @@ const submitCreateBook = async () => {
     }
     const created = await api.ledger.createBook(payload);
     createBookMode.value = false;
+    createdInviteBook.value = created;
     emit("created", created);
   } catch (_) {
   } finally {
@@ -304,5 +391,94 @@ const submitCreateBook = async () => {
 .book-icon-chip.active {
   background: #fff0f6;
   border-color: #ff6b9d;
+}
+.scene-template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
+  margin-bottom: 22rpx;
+}
+.scene-template-card {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 16rpx 14rpx;
+  border-radius: 18rpx;
+  background: #f6f9fc;
+  border: 2rpx solid #e6eef5;
+}
+.scene-template-card.active {
+  background: #fff4f8;
+  border-color: #ff85ae;
+}
+.scene-icon-badge {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.scene-copy {
+  flex: 1;
+  min-width: 0;
+}
+.scene-name {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.scene-desc {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 20rpx;
+  color: #7a93aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.created-invite-card {
+  padding: 36rpx 24rpx 28rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #fff5f9 0%, #f1f9ff 100%);
+  border: 1.5rpx solid rgba(255, 133, 174, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.created-invite-badge {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18rpx;
+}
+.created-invite-name {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #243b53;
+}
+.created-invite-desc {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #5a7c9a;
+  line-height: 1.55;
+}
+.created-invite-ready-tip {
+  margin-top: 18rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #ecfdf5;
+  color: #168659;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
 }
 </style>

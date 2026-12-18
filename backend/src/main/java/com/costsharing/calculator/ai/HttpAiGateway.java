@@ -62,7 +62,7 @@ public class HttpAiGateway implements AiGateway {
             throw new IllegalArgumentException("录音内容为空，请重新说话");
         }
         if (qwenApiKey == null || qwenApiKey.isBlank()) {
-            throw new IllegalStateException("服务端未配置阿里云语音识别密钥（QWEN_API_KEY）");
+            throw new IllegalStateException("语音识别服务暂未就绪，请稍后再试");
         }
 
         String safeMime = normalizeAudioMime(mimeType);
@@ -91,7 +91,7 @@ public class HttpAiGateway implements AiGateway {
                 qwenApiKey,
                 payload,
                 qwenTimeoutSeconds,
-                "阿里云语音识别"
+                "语音识别"
         );
         String transcript = extractMessageContent(responseText);
         if (transcript.isBlank()) {
@@ -103,7 +103,7 @@ public class HttpAiGateway implements AiGateway {
     @Override
     public String chatJson(String systemPrompt, String userPrompt, double temperature, int maxTokens) {
         if (deepseekApiKey == null || deepseekApiKey.isBlank()) {
-            throw new IllegalStateException("服务端未配置 DeepSeek 密钥（DEEPSEEK_API_KEY）");
+            throw new IllegalStateException("速记解析服务暂未就绪，请稍后再试");
         }
 
         List<Map<String, String>> messages = new ArrayList<>();
@@ -124,7 +124,7 @@ public class HttpAiGateway implements AiGateway {
                 deepseekApiKey,
                 payload,
                 deepseekTimeoutSeconds,
-                "DeepSeek AI"
+                "速记解析"
         );
         return extractMessageContent(responseText);
     }
@@ -159,7 +159,7 @@ public class HttpAiGateway implements AiGateway {
             JsonNode root = objectMapper.readTree(responseBody);
             JsonNode choices = root.path("choices");
             if (!choices.isArray() || choices.isEmpty()) {
-                throw new RuntimeException("AI 返回格式异常：缺少 choices");
+                throw new RuntimeException("解析服务返回格式异常，请稍后重试");
             }
             JsonNode contentNode = choices.get(0).path("message").path("content");
             if (contentNode.isTextual()) {
@@ -178,8 +178,8 @@ public class HttpAiGateway implements AiGateway {
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
-            log.error("解析 AI 响应失败: {}", snippet(responseBody), e);
-            throw new RuntimeException("解析 AI 响应失败");
+            log.error("解析服务响应失败: {}", snippet(responseBody), e);
+            throw new RuntimeException("解析响应失败，请稍后重试");
         }
     }
 

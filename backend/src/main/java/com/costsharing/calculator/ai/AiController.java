@@ -63,8 +63,8 @@ public class AiController {
         } catch (com.costsharing.calculator.auth.AccessException e) {
             throw e;
         } catch (Exception e) {
-            log.error("AI 记账解析失败", e);
-            return ApiResponse.error("AI 解析失败，请稍后重试");
+            log.error("速记解析失败", e);
+            return ApiResponse.error("速记解析失败，请稍后重试");
         }
     }
 
@@ -103,8 +103,8 @@ public class AiController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
         } catch (Exception e) {
-            log.error("AI 生成分账配置失败", e);
-            return ApiResponse.error("AI 生成分账方案失败，请换个说法重试");
+            log.error("解析分账配置失败", e);
+            return ApiResponse.error("分账规则解析失败，请换个说法重试");
         }
     }
 
@@ -127,8 +127,8 @@ public class AiController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
         } catch (Exception e) {
-            log.error("语音生成分账配置失败", e);
-            return ApiResponse.error("语音生成分账方案失败，请重试");
+            log.error("语音解析分账配置失败", e);
+            return ApiResponse.error("语音解析分账规则失败，请重试");
         }
     }
 

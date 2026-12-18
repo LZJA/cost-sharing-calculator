@@ -24,6 +24,13 @@ import {
   sortCalculatorsForBook,
   summarizeFeeAllocations,
   LEDGER_BOOK_ICONS,
+  EMPTY_STATE_QUICK_SAMPLES,
+  SHARED_BOOK_SCENE_TEMPLATES,
+  computeLedgerStreak,
+  buildSaveFeedbackMessage,
+  recordLedgerSaveMilestone,
+  isNudgeDismissed,
+  dismissNudge,
 } from "../src/utils/ledger.js";
 import {
   CUSTOM_CATEGORY_ICON_GROUPS,
@@ -922,4 +929,84 @@ test("分账回写记账本：支持通用分类推断、标题生成、成员�
     { accountId: 101, amount: 200, sourceMemberNames: "小李、F室友" },
     { accountId: 102, amount: 110, sourceMemberNames: "D室友" },
   ]);
+});
+
+test("留存辅助函数：空态示例、共享场景模板、连续记账天数、保存正向反馈与第2笔轻引导", () => {
+  assert.equal(EMPTY_STATE_QUICK_SAMPLES.length, 3);
+  assert.equal(SHARED_BOOK_SCENE_TEMPLATES.length, 4);
+  for (const s of EMPTY_STATE_QUICK_SAMPLES) {
+    assert.ok(!/AI|人工智能|大模型/i.test(`${s.label}${s.text}${s.tag}`));
+  }
+  for (const t of SHARED_BOOK_SCENE_TEMPLATES) {
+    assert.ok(LEDGER_BOOK_ICONS.includes(t.icon));
+    assert.ok(!/AI|人工智能|大模型/i.test(`${t.name}${t.desc}`));
+  }
+
+  // 连续记账天数：含今日 3 天连续
+  const streak1 = computeLedgerStreak(
+    [
+      { date: "2026-12-16", count: 1, expense: 30 },
+      { date: "2026-12-17", count: 2, expense: 50 },
+      { date: "2026-12-18", count: 1, expense: 20 },
+    ],
+    "2026-12-18",
+  );
+  assert.deepEqual(streak1, { streakDays: 3, recordedToday: true });
+
+  // 今日未记但昨日连续 2 天，应保留 2 天连续记录
+  const streak2 = computeLedgerStreak(
+    [
+      { date: "2026-12-14", count: 1, expense: 10 },
+      { date: "2026-12-16", count: 1, expense: 30 },
+      { date: "2026-12-17", count: 2, expense: 50 },
+    ],
+    "2026-12-18",
+  );
+  assert.deepEqual(streak2, { streakDays: 2, recordedToday: false });
+
+  // 正向保存反馈文案
+  assert.equal(
+    buildSaveFeedbackMessage({ savedCount: 1, totalEntryCount: 1, streakDays: 1 }),
+    "首笔记账完成",
+  );
+  assert.equal(
+    buildSaveFeedbackMessage({
+      savedCount: 2,
+      totalEntryCount: 5,
+      streakDays: 3,
+      budget: { monthlyBudget: 3000, remaining: 1820, status: "NORMAL" },
+    }),
+    "已记入 2 笔 · 连续记账 3 天 · 预算还剩 ¥1820",
+  );
+  assert.equal(
+    buildSaveFeedbackMessage({
+      savedCount: 1,
+      totalEntryCount: 8,
+      streakDays: 0,
+      budget: { monthlyBudget: 1000, remaining: -120, status: "EXCEEDED" },
+    }),
+    "已记 1 笔 · 预算已超 ¥120",
+  );
+
+  // 第 2 笔保存触发「添加到我的小程序」且只触发一次
+  const storage = new Map();
+  const prevUni = globalThis.uni;
+  globalThis.uni = {
+    getStorageSync: (k) => storage.get(k),
+    setStorageSync: (k, v) => storage.set(k, v),
+  };
+  try {
+    const m1 = recordLedgerSaveMilestone(1, 1);
+    assert.equal(m1.shouldShowAddMyMpTip, false);
+    const m2 = recordLedgerSaveMilestone(1, 2);
+    assert.equal(m2.shouldShowAddMyMpTip, true);
+    const m3 = recordLedgerSaveMilestone(1, 3);
+    assert.equal(m3.shouldShowAddMyMpTip, false);
+
+    assert.equal(isNudgeDismissed("budget_nudge"), false);
+    dismissNudge("budget_nudge");
+    assert.equal(isNudgeDismissed("budget_nudge"), true);
+  } finally {
+    globalThis.uni = prevUni;
+  }
 });

@@ -388,8 +388,8 @@ public class AiLedgerParserService {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            log.error("解析 AI 记账结果失败: {}", rawJson, e);
-            throw new RuntimeException("AI 记账解析失败，请换一种说法重试");
+            log.error("解析速记结果失败: {}", rawJson, e);
+            throw new RuntimeException("速记解析失败，请换一种说法重试");
         }
     }
 

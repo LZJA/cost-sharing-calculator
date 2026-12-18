@@ -250,7 +250,7 @@ public class LedgerSupport {
 
     public static String formatSourceLabel(String sourceType) {
         if ("VOICE".equalsIgnoreCase(sourceType)) return "语音记账";
-        if ("TEXT".equalsIgnoreCase(sourceType)) return "AI文字";
+        if ("TEXT".equalsIgnoreCase(sourceType)) return "文字速记";
         return "手动记账";
     }
 

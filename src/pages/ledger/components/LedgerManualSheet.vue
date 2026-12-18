@@ -465,8 +465,7 @@ const saveEntry = async () => {
       emit("saved", { isEdit: true, targetBookId: props.activeBookId });
     } else {
       await api.ledger.createBatch([payload], resolvedTargetId);
-      uni.showToast({ title: "记账成功", icon: "success" });
-      emit("saved", { isEdit: false, targetBookId: resolvedTargetId });
+      emit("saved", { isEdit: false, targetBookId: resolvedTargetId, savedCount: 1 });
     }
   } catch (_) {
   } finally {

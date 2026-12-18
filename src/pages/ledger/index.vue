@@ -14,6 +14,18 @@
       </view>
     </view>
 
+    <!-- 记满第 2 笔触发：右上角「添加到我的小程序」轻引导气泡 -->
+    <view
+      v-if="addMyMpTipVisible"
+      class="add-mp-tip"
+      :style="{ top: (statusBarHeight + navHeight + 6) + 'px' }"
+      @tap="closeAddMyMpTip"
+    >
+      <view class="add-mp-tip-arrow"></view>
+      <text class="add-mp-tip-text">好用怕找不到？点右上角 ··· 添加到我的小程序，下拉秒开</text>
+      <text class="add-mp-tip-close">✕</text>
+    </view>
+
     <!-- 年月切换与多选分账栏 -->
     <view class="top-bar">
       <view class="month-nav">
@@ -110,6 +122,7 @@
           <text class="summary-meta">
             共 {{ ledger.entryCount }} 笔 · {{ isPersonalBook ? "个人私密账本" : `${currentBook?.memberCount || 1}人共同记账` }}
           </text>
+          <text v-if="ledgerStreak.streakDays >= 2" class="streak-pill">连续{{ ledgerStreak.streakDays }}天</text>
         </view>
         <view class="summary-links">
           <view v-if="!hasMonthlyBudget" class="budget-set-pill" @tap="openBudgetModal">
@@ -131,6 +144,54 @@
         </text>
       </view>
       <text class="recurring-banner-action">一键入账 ›</text>
+    </view>
+
+    <!-- 智能轻引导位（互斥展示，最多露出 1 条，保持首页清爽） -->
+    <view v-if="showSoloSharedInviteBanner" class="nudge-banner invite-nudge">
+      <view class="nudge-main">
+        <AppIcon name="users" color="#d64580" :size="26" />
+        <text class="nudge-text">账本目前只有你 1 人 · 邀请室友/伴侣一起记账对账</text>
+      </view>
+      <view class="nudge-actions">
+        <button
+          v-if="hasReadyQuickInviteForCurrent"
+          class="nudge-cta share-btn"
+          open-type="share"
+          data-book-invite="1"
+        >
+          发给好友
+        </button>
+        <view
+          v-else
+          class="nudge-cta"
+          @tap="generateQuickBookInvite(currentBook)"
+        >
+          {{ creatingQuickInvite ? "生成中…" : "邀请同伴" }}
+        </view>
+        <text class="nudge-close" @tap="dismissCurrentNudge('solo_invite')">✕</text>
+      </view>
+    </view>
+
+    <view v-else-if="showBudgetNudgeBanner" class="nudge-banner budget-nudge">
+      <view class="nudge-main" @tap="openBudgetModal">
+        <AppIcon name="target" color="#2f7a78" :size="26" />
+        <text class="nudge-text">本月已记 {{ ledger.entryCount }} 笔，设个月度预算每天看余量更有数</text>
+      </view>
+      <view class="nudge-actions">
+        <view class="nudge-cta teal" @tap="openBudgetModal">去设置</view>
+        <text class="nudge-close" @tap="dismissCurrentNudge('budget_nudge')">✕</text>
+      </view>
+    </view>
+
+    <view v-else-if="showSharedSplitNudgeBanner" class="nudge-banner split-nudge">
+      <view class="nudge-main" @tap="enterSplitSelectFromNudge">
+        <AppIcon name="coins" color="#d64580" :size="26" />
+        <text class="nudge-text">本月已有 {{ unsplitSharedExpenseCount }} 笔共同支出 · 试试一键勾选 AA 分账</text>
+      </view>
+      <view class="nudge-actions">
+        <view class="nudge-cta" @tap="enterSplitSelectFromNudge">去分账</view>
+        <text class="nudge-close" @tap="dismissCurrentNudge('shared_split_nudge')">✕</text>
+      </view>
     </view>
 
     <!-- 共享账本按成员筛选 -->
@@ -371,7 +432,32 @@
         <AppIcon name="mic" color="#ff6b9d" :size="52" />
       </view>
       <text class="empty-title">{{ selectedDate ? "这一天还没有记账记录" : "本月还没有记账记录" }}</text>
-      <text class="empty-desc">按住下方麦克风说说今天花了什么，例如：「中午吃面28，打车19，昨晚超市买菜86」</text>
+      <text class="empty-desc">
+        {{ selectedDate ? "可按住下方麦克风说话、切换打字速记或手动补记一笔" : "说一句或打一句话，自动拆分多笔并归类；点下方示例立刻试一试" }}
+      </text>
+      <template v-if="!selectedDate">
+        <view class="empty-samples">
+          <view
+            v-for="sample in emptyQuickSamples"
+            :key="sample.text"
+            class="empty-sample-chip"
+            @tap="tryQuickSample(sample.text)"
+          >
+            <text class="empty-sample-text">「{{ sample.label }}」</text>
+            <text class="empty-sample-tag">{{ sample.tag }}</text>
+          </view>
+        </view>
+        <view class="empty-quick-actions">
+          <view class="empty-quick-btn primary" @tap="focusTextQuickInput">
+            <AppIcon name="keyboard" color="#ffffff" :size="24" />
+            <text>打字一句记多笔</text>
+          </view>
+          <view class="empty-quick-btn secondary" @tap="openManualModal()">
+            <AppIcon name="plus" color="#4b6884" :size="24" />
+            <text>手动记一笔</text>
+          </view>
+        </view>
+      </template>
     </view>
 
     <!-- 按日期分组的账单流水（渐进式懒加载） -->
@@ -488,8 +574,16 @@
       </view>
     </view>
 
-    <!-- 常规底部悬浮 AI 语音/文字输入栏 -->
+    <!-- 常规底部悬浮语音/文字速记栏 -->
     <view v-else class="bottom-dock">
+      <view
+        v-if="showDockTextTip"
+        class="dock-text-tip"
+        @tap="focusTextQuickInput"
+      >
+        <text class="dock-text-tip-copy">不方便说话？点此打字一句记多笔</text>
+        <text class="dock-text-tip-close" @tap.stop="dismissCurrentNudge('dock_text_tip')">✕</text>
+      </view>
       <view class="dock-toggle" @tap="toggleInputMode">
         <AppIcon :name="inputMode === 'voice' ? 'keyboard' : 'mic'" color="#5a7c9a" :size="38" />
       </view>
@@ -546,6 +640,15 @@
           <text>撤销</text>
         </view>
       </view>
+    </view>
+
+    <!-- 正向保存反馈条（连续记账天数 + 预算余量） -->
+    <view v-else-if="saveFeedbackVisible && saveFeedbackText" class="undo-toast-bar save-feedback-bar" @tap="hideSaveFeedback">
+      <view class="save-feedback-left">
+        <AppIcon name="sparkles" color="#ff9ab8" :size="26" />
+        <text class="undo-toast-text">{{ saveFeedbackText }}</text>
+      </view>
+      <text v-if="!hasMonthlyBudget && ledger.entryCount >= 3" class="save-feedback-cta" @tap.stop="openBudgetFromFeedback">设预算</text>
     </view>
 
     <!-- 拆分后的 11 个独立弹窗子组件（关闭时不挂载，显著降低 setData 体积） -->
@@ -623,12 +726,15 @@
       :current-book="currentBook"
       :calculators="calculators"
       :initial-create-mode="bookModalCreateMode"
+      :quick-invite-link="quickInviteLink"
+      :creating-invite="creatingQuickInvite"
       @close="bookModalVisible = false"
       @switch="switchBook"
       @created="onBookCreated"
       @manage="goManageBook"
       @open-account="openAccountFromModal"
       @request-calculators="loadCalculatorsSilent"
+      @create-invite="generateQuickBookInvite"
     />
 
     <LedgerSettlementSheet
@@ -798,16 +904,22 @@ import {
   DEFAULT_INCOME_CATEGORIES,
   DEFAULT_INCOME_GROUPS,
   DEFAULT_PAYMENT_METHODS,
+  EMPTY_STATE_QUICK_SAMPLES,
   budgetStatusColor,
   buildCalendarGrid,
   buildCategoryTree,
+  buildSaveFeedbackMessage,
   buildSplitPrefill,
+  computeLedgerStreak,
+  dismissNudge,
   exportExcelFile,
   formatCompactMoney,
   formatDateISO,
   formatMoney,
   groupEntriesByDate,
+  isNudgeDismissed,
   pad2,
+  recordLedgerSaveMilestone,
   resolveActiveLedgerBook,
   resolveCategoryParentKey,
   savePendingSplitTransfer,
@@ -992,6 +1104,64 @@ const lastQuickEntry = ref(null);
 const quickSubmittingId = ref(null);
 let quickFeedbackTimer = null;
 
+// P0/P1 留存激活与轻引导状态
+const emptyQuickSamples = EMPTY_STATE_QUICK_SAMPLES;
+const quickInviteLink = ref(null);
+const creatingQuickInvite = ref(false);
+const addMyMpTipVisible = ref(false);
+let addMyMpTipTimer = null;
+const saveFeedbackVisible = ref(false);
+const saveFeedbackText = ref("");
+let saveFeedbackTimer = null;
+const dismissedNudgeState = ref({
+  dock_text_tip: isNudgeDismissed("dock_text_tip"),
+  solo_invite: false,
+  budget_nudge: isNudgeDismissed("budget_nudge"),
+  shared_split_nudge: isNudgeDismissed("shared_split_nudge"),
+});
+
+const ledgerStreak = computed(() =>
+  computeLedgerStreak(ledger.value?.dailySummaries || [], todayISO)
+);
+const hasReadyQuickInviteForCurrent = computed(() => {
+  const link = quickInviteLink.value;
+  if (!currentBook.value?.id || !link?.token) return false;
+  return String(link.bookId) === String(currentBook.value.id) && Date.parse(link.expiresAt) > Date.now();
+});
+const unsplitSharedExpenseCount = computed(() =>
+  (ledger.value?.entries || []).filter((e) => e && e.type === "EXPENSE" && !e.linkedBillId).length
+);
+const showSoloSharedInviteBanner = computed(() =>
+  loaded.value &&
+  !selectMode.value &&
+  !isPersonalBook.value &&
+  currentBook.value &&
+  Number(currentBook.value.memberCount || 1) <= 1 &&
+  !dismissedNudgeState.value.solo_invite
+);
+const showBudgetNudgeBanner = computed(() =>
+  loaded.value &&
+  !selectMode.value &&
+  isCurrentMonth.value &&
+  !hasMonthlyBudget.value &&
+  Number(ledger.value?.entryCount || 0) >= 3 &&
+  !dismissedNudgeState.value.budget_nudge
+);
+const showSharedSplitNudgeBanner = computed(() =>
+  loaded.value &&
+  !selectMode.value &&
+  !isPersonalBook.value &&
+  unsplitSharedExpenseCount.value >= 3 &&
+  !dismissedNudgeState.value.shared_split_nudge
+);
+const showDockTextTip = computed(() =>
+  loaded.value &&
+  !selectMode.value &&
+  inputMode.value === "voice" &&
+  Number(ledger.value?.entryCount || 0) === 0 &&
+  !dismissedNudgeState.value.dock_text_tip
+);
+
 const selectableEntryIds = computed(() =>
   (ledger.value.entries || []).map((e) => e.id)
 );
@@ -1155,29 +1325,117 @@ const switchBook = async (book) => {
   searchKeyword.value = "";
   selectMode.value = false;
   selectedIds.value = [];
+  quickInviteLink.value = null;
+  dismissedNudgeState.value.solo_invite = false;
   bookModalVisible.value = false;
   await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent()]);
 };
 
+const generateQuickBookInvite = async (targetBook) => {
+  const bookObj = targetBook || currentBook.value;
+  if (!bookObj?.id || creatingQuickInvite.value) return;
+  creatingQuickInvite.value = true;
+  try {
+    const res = await api.ledger.createBookInvite(bookObj.id);
+    if (res?.token) {
+      quickInviteLink.value = {
+        ...res,
+        bookId: bookObj.id,
+        bookName: bookObj.name || "共享账本",
+      };
+      uni.showToast({ title: "邀请已生成，点发给好友", icon: "none" });
+    }
+  } catch (err) {
+    uni.showToast({ title: err?.message || "生成邀请失败", icon: "none" });
+  } finally {
+    creatingQuickInvite.value = false;
+  }
+};
+
 const onBookCreated = async (created) => {
-  bookModalVisible.value = false;
   activeBookId.value = created.id;
   setActiveLedgerBookId(created.id);
   selectedMemberId.value = null;
   selectedDate.value = "";
+  quickInviteLink.value = null;
+  dismissedNudgeState.value.solo_invite = false;
   await loadBooks();
   await Promise.all([loadMonthData(), loadTemplatesSilent()]);
-  uni.showModal({
-    title: "共享账本已创建",
-    content: `已切换到「${created.name}」，现在去生成微信邀请卡片发给同伴吗？`,
-    confirmText: "去邀请",
-    cancelText: "稍后",
-    success: (res) => {
-      if (res.confirm) {
-        uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${created.id}` });
-      }
-    },
+};
+
+const dismissCurrentNudge = (key) => {
+  dismissedNudgeState.value = { ...dismissedNudgeState.value, [key]: true };
+  if (key !== "solo_invite") {
+    dismissNudge(key);
+  }
+};
+
+const closeAddMyMpTip = () => {
+  addMyMpTipVisible.value = false;
+  if (addMyMpTipTimer) {
+    clearTimeout(addMyMpTipTimer);
+    addMyMpTipTimer = null;
+  }
+};
+
+const hideSaveFeedback = () => {
+  saveFeedbackVisible.value = false;
+  saveFeedbackText.value = "";
+  if (saveFeedbackTimer) {
+    clearTimeout(saveFeedbackTimer);
+    saveFeedbackTimer = null;
+  }
+};
+
+const openBudgetFromFeedback = () => {
+  hideSaveFeedback();
+  openBudgetModal();
+};
+
+const celebrateLedgerSave = (savedCount = 1, { showBar = true } = {}) => {
+  const milestone = recordLedgerSaveMilestone(savedCount, ledger.value?.entryCount || 0);
+  if (milestone.shouldShowAddMyMpTip) {
+    addMyMpTipVisible.value = true;
+    if (addMyMpTipTimer) clearTimeout(addMyMpTipTimer);
+    addMyMpTipTimer = setTimeout(() => {
+      addMyMpTipVisible.value = false;
+    }, 7000);
+  }
+  if (!showBar) return;
+  const msg = buildSaveFeedbackMessage({
+    savedCount,
+    totalEntryCount: Number(ledger.value?.entryCount || 0),
+    streakDays: ledgerStreak.value.streakDays,
+    budget: hasMonthlyBudget.value ? ledger.value?.budget : null,
   });
+  undoBannerVisible.value = false;
+  quickFeedbackVisible.value = false;
+  saveFeedbackText.value = msg;
+  saveFeedbackVisible.value = true;
+  if (saveFeedbackTimer) clearTimeout(saveFeedbackTimer);
+  saveFeedbackTimer = setTimeout(() => {
+    saveFeedbackVisible.value = false;
+    saveFeedbackText.value = "";
+  }, 4500);
+};
+
+const focusTextQuickInput = () => {
+  inputMode.value = "text";
+  dismissCurrentNudge("dock_text_tip");
+};
+
+const tryQuickSample = (sampleText) => {
+  if (!sampleText) return;
+  inputMode.value = "text";
+  aiTextInput.value = sampleText;
+  dismissCurrentNudge("dock_text_tip");
+  submitTextAiParse();
+};
+
+const enterSplitSelectFromNudge = () => {
+  selectMode.value = true;
+  selectedIds.value = [];
+  uni.showToast({ title: "勾选共同支出后点「去分账」", icon: "none" });
 };
 
 // 筛选与月份切换
@@ -1303,9 +1561,12 @@ const clearSelectedDate = () => {
   loadMonthData();
 };
 
-// 语音与文字 AI 速记/改账
+// 语音与文字速记/改账
 const toggleInputMode = () => {
   inputMode.value = inputMode.value === "voice" ? "text" : "voice";
+  if (inputMode.value === "text") {
+    dismissCurrentNudge("dock_text_tip");
+  }
 };
 
 const handleVoiceStart = async () => {
@@ -1424,7 +1685,7 @@ const submitTextAiParse = async () => {
   } catch (_) {}
 };
 
-const onDraftsSaved = async ({ targetBookId, firstDate }) => {
+const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1 }) => {
   draftModalVisible.value = false;
   if (targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
     activeBookId.value = targetBookId;
@@ -1438,6 +1699,7 @@ const onDraftsSaved = async ({ targetBookId, firstDate }) => {
     selectedDate.value = "";
   }
   await loadMonthData();
+  celebrateLedgerSave(savedCount);
 };
 
 const onUpdatesSaved = async ({ lastDateStr }) => {
@@ -1466,7 +1728,7 @@ const closeManualModal = () => {
   manualFocusAmount.value = false;
 };
 
-const onManualSaved = async ({ isEdit, targetBookId }) => {
+const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1 }) => {
   closeManualModal();
   if (!isEdit && targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
     activeBookId.value = targetBookId;
@@ -1474,6 +1736,9 @@ const onManualSaved = async ({ isEdit, targetBookId }) => {
     selectedMemberId.value = null;
   }
   await loadMonthData();
+  if (!isEdit) {
+    celebrateLedgerSave(savedCount);
+  }
 };
 
 const onManualDeleted = async (snapshot) => {
@@ -1822,8 +2087,8 @@ const quickRecordFromTemplate = async (tpl) => {
     try { uni.vibrateShort({ type: "light" }); } catch (_) {}
     await loadMonthData();
     const first = Array.isArray(created) ? created[0] : null;
+    celebrateLedgerSave(1, { showBar: !first?.id });
     if (first?.id) showQuickFeedback(first);
-    else uni.showToast({ title: `已记「${payload.title}」`, icon: "success" });
   } catch (_) {
   } finally {
     quickSubmittingId.value = null;
@@ -2024,10 +2289,24 @@ onShow(async () => {
   await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent()]);
 });
 
-onShareAppMessage(() => ({
-  title: "小脑瓜共享记账分账 · 语音记账与多人分账",
-  path: "/pages/ledger/index",
-}));
+onShareAppMessage((event) => {
+  const invite = quickInviteLink.value;
+  if (
+    event?.from === "button" &&
+    event?.target?.dataset?.bookInvite === "1" &&
+    invite?.token &&
+    Date.parse(invite.expiresAt) > Date.now()
+  ) {
+    return {
+      title: `邀请你加入「${invite.bookName || currentBook.value?.name || "共享账本"}」一起记账`,
+      path: `/pages/ledgerInvite/index?token=${encodeURIComponent(invite.token)}`,
+    };
+  }
+  return {
+    title: "小脑瓜共享记账分账 · 语音记账与多人分账",
+    path: "/pages/ledger/index",
+  };
+});
 
 onShareTimeline(() => ({
   title: "小脑瓜共享记账分账 · 语音记账与多人分账",
@@ -2039,6 +2318,8 @@ onUnmounted(() => {
   if (undoTimer) clearTimeout(undoTimer);
   if (quickFeedbackTimer) clearTimeout(quickFeedbackTimer);
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  if (addMyMpTipTimer) clearTimeout(addMyMpTipTimer);
+  if (saveFeedbackTimer) clearTimeout(saveFeedbackTimer);
 });
 </script>
 
@@ -2926,6 +3207,230 @@ onUnmounted(() => {
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.16);
   border: 1rpx solid rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+/* P0/P1 留存与轻引导样式 */
+.add-mp-tip {
+  position: fixed;
+  right: 24rpx;
+  z-index: 160;
+  max-width: 540rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 20rpx;
+  background: rgba(34, 48, 66, 0.94);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  box-shadow: 0 12rpx 28rpx rgba(15, 23, 42, 0.24);
+}
+.add-mp-tip-arrow {
+  position: absolute;
+  top: -10rpx;
+  right: 88rpx;
+  width: 20rpx;
+  height: 20rpx;
+  background: rgba(34, 48, 66, 0.94);
+  transform: rotate(45deg);
+}
+.add-mp-tip-text {
+  font-size: 23rpx;
+  line-height: 1.45;
+  color: #ffffff;
+  flex: 1;
+}
+.add-mp-tip-close {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 4rpx 6rpx;
+  flex-shrink: 0;
+}
+
+.streak-pill {
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 20rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.nudge-banner {
+  margin-bottom: 16rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5rpx solid rgba(255, 133, 174, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.07);
+}
+.nudge-banner.budget-nudge {
+  border-color: rgba(78, 133, 135, 0.3);
+  background: rgba(242, 251, 250, 0.92);
+}
+.nudge-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.nudge-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #334e68;
+  line-height: 1.4;
+}
+.nudge-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.nudge-cta {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.nudge-cta.teal {
+  background: linear-gradient(135deg, #4e8587 0%, #5da19f 100%);
+}
+.nudge-cta.share-btn {
+  margin: 0;
+  border: none;
+  height: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.nudge-cta.share-btn::after {
+  border: none;
+}
+.nudge-close {
+  font-size: 24rpx;
+  color: #9cb0c2;
+  padding: 4rpx 6rpx;
+}
+
+.empty-samples {
+  margin-top: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.empty-sample-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5rpx solid rgba(255, 133, 174, 0.32);
+  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.08);
+  text-align: left;
+}
+.empty-sample-text {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #334e68;
+}
+.empty-sample-tag {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.empty-quick-actions {
+  margin-top: 22rpx;
+  display: flex;
+  gap: 14rpx;
+}
+.empty-quick-btn {
+  flex: 1;
+  height: 74rpx;
+  border-radius: 999rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  font-size: 25rpx;
+  font-weight: 700;
+}
+.empty-quick-btn.primary {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #ffffff;
+  box-shadow: 0 6rpx 16rpx rgba(255, 107, 157, 0.25);
+}
+.empty-quick-btn.secondary {
+  background: #f1f6fa;
+  color: #4b6884;
+  border: 1.5rpx solid #dbe7f0;
+}
+
+.dock-text-tip {
+  position: absolute;
+  left: 20rpx;
+  bottom: 122rpx;
+  z-index: 96;
+  padding: 10rpx 18rpx;
+  border-radius: 18rpx;
+  background: rgba(34, 48, 66, 0.92);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  box-shadow: 0 8rpx 20rpx rgba(15, 23, 42, 0.2);
+}
+.dock-text-tip::after {
+  content: "";
+  position: absolute;
+  left: 34rpx;
+  bottom: -8rpx;
+  width: 16rpx;
+  height: 16rpx;
+  background: rgba(34, 48, 66, 0.92);
+  transform: rotate(45deg);
+}
+.dock-text-tip-copy {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #ffffff;
+}
+.dock-text-tip-close {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 0 4rpx;
+}
+
+.save-feedback-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+.save-feedback-cta {
+  flex-shrink: 0;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #ff6b9d;
   color: #ffffff;
   font-size: 23rpx;
   font-weight: 700;

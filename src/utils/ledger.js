@@ -1588,3 +1588,149 @@ export function buildLedgerSummary(stats = {}, nowInput = new Date()) {
     tips: tips.slice(0, 2),
   };
 }
+
+// =========================================================================
+// 留存与激活辅助常量与纯函数（空状态体验示例、共享账本场景模板、连续记账与轻引导）
+// =========================================================================
+
+export const EMPTY_STATE_QUICK_SAMPLES = [
+  { label: "午饭28，咖啡15", text: "午饭28，咖啡15", tag: "一句拆两笔" },
+  { label: "打车去机场65", text: "打车去机场65", tag: "自动归类" },
+  { label: "买菜32，水果24", text: "买菜32，水果24", tag: "生鲜速记" },
+];
+
+export const SHARED_BOOK_SCENE_TEMPLATES = [
+  { key: "couple", name: "情侣日常", icon: "💑", desc: "吃饭约会与日常共记" },
+  { key: "roommate", name: "合租水电", icon: "🏠", desc: "水电燃气与室友均摊" },
+  { key: "trip", name: "结伴旅行", icon: "✈️", desc: "交通住宿与旅途 AA" },
+  { key: "family", name: "家庭开支", icon: "👨‍👩‍👧", desc: "买菜家用与月度预算" },
+];
+
+const SAVE_MILESTONE_STORAGE_KEY = "ledger-save-milestone-v1";
+const DISMISSED_NUDGES_STORAGE_KEY = "ledger-dismissed-nudges-v1";
+
+function shiftIsoDate(isoDate, deltaDays) {
+  const parts = String(isoDate || "").split("-").map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return "";
+  const dt = new Date(parts[0], parts[1] - 1, parts[2] + deltaDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * 基于月度 dailySummaries 计算截至 referenceDateISO 的连续记账天数。
+ * 若今日尚未记账但昨日已记，也保留截至昨日的连续天数，避免当天还没记就归零打击积极性。
+ */
+export function computeLedgerStreak(dailySummaries = [], referenceDateISO = "") {
+  if (!referenceDateISO || !Array.isArray(dailySummaries) || !dailySummaries.length) {
+    return { streakDays: 0, recordedToday: false };
+  }
+  const activeDates = new Set();
+  for (const item of dailySummaries) {
+    if (!item?.date) continue;
+    const count = Number(item.count || 0);
+    const total = Number(item.expense || 0) + Number(item.income || 0);
+    if (count > 0 || total > 0) {
+      activeDates.add(String(item.date));
+    }
+  }
+  const recordedToday = activeDates.has(referenceDateISO);
+  let cursor = recordedToday ? referenceDateISO : shiftIsoDate(referenceDateISO, -1);
+  let streakDays = 0;
+  while (cursor && activeDates.has(cursor) && streakDays < 31) {
+    streakDays += 1;
+    cursor = shiftIsoDate(cursor, -1);
+  }
+  return { streakDays, recordedToday };
+}
+
+/**
+ * 生成带正向情绪价值的保存反馈文案（连续记账天数 + 本月预算剩余进度）。
+ */
+export function buildSaveFeedbackMessage({
+  savedCount = 1,
+  totalEntryCount = 0,
+  streakDays = 0,
+  budget = null,
+} = {}) {
+  const count = Math.max(1, Number(savedCount || 1));
+  const parts = [count > 1 ? `已记入 ${count} 笔` : (totalEntryCount === 1 ? "首笔记账完成" : "已记 1 笔")];
+  if (Number(streakDays) >= 2) {
+    parts.push(`连续记账 ${streakDays} 天`);
+  }
+  const hasBudget = budget && Number(budget.monthlyBudget || 0) > 0;
+  if (hasBudget) {
+    const remaining = Number(budget.remaining || 0);
+    if (budget.status === "EXCEEDED" || remaining < 0) {
+      parts.push(`预算已超 ¥${Math.abs(remaining).toFixed(0)}`);
+    } else {
+      parts.push(`预算还剩 ¥${remaining.toFixed(0)}`);
+    }
+  }
+  return parts.join(" · ");
+}
+
+function readMilestoneState() {
+  try {
+    if (typeof uni === "undefined" || typeof uni.getStorageSync !== "function") {
+      return { totalSaved: 0, addMpTipShown: false };
+    }
+    const raw = uni.getStorageSync(SAVE_MILESTONE_STORAGE_KEY);
+    if (raw && typeof raw === "object") {
+      return {
+        totalSaved: Number(raw.totalSaved || 0),
+        addMpTipShown: Boolean(raw.addMpTipShown),
+      };
+    }
+  } catch (_) {}
+  return { totalSaved: 0, addMpTipShown: false };
+}
+
+function writeMilestoneState(state) {
+  try {
+    if (typeof uni !== "undefined" && typeof uni.setStorageSync === "function") {
+      uni.setStorageSync(SAVE_MILESTONE_STORAGE_KEY, state);
+    }
+  } catch (_) {}
+}
+
+/**
+ * 记录一次成功记账保存，累计满 2 笔且未提示过时，触发「添加到我的小程序」轻气泡引导。
+ */
+export function recordLedgerSaveMilestone(addedCount = 1, existingMonthCount = 0) {
+  const prev = readMilestoneState();
+  const nextTotal = Math.max(
+    prev.totalSaved + Math.max(1, Number(addedCount || 1)),
+    Number(existingMonthCount || 0)
+  );
+  const shouldShowAddMyMpTip = !prev.addMpTipShown && nextTotal >= 2;
+  const next = {
+    totalSaved: nextTotal,
+    addMpTipShown: prev.addMpTipShown || shouldShowAddMyMpTip,
+  };
+  writeMilestoneState(next);
+  return { totalSaved: nextTotal, shouldShowAddMyMpTip };
+}
+
+export function isNudgeDismissed(key) {
+  if (!key) return false;
+  try {
+    if (typeof uni === "undefined" || typeof uni.getStorageSync !== "function") return false;
+    const raw = uni.getStorageSync(DISMISSED_NUDGES_STORAGE_KEY);
+    return Boolean(raw && typeof raw === "object" && raw[key]);
+  } catch (_) {
+    return false;
+  }
+}
+
+export function dismissNudge(key) {
+  if (!key) return;
+  try {
+    if (typeof uni === "undefined" || typeof uni.getStorageSync !== "function") return;
+    const prev = uni.getStorageSync(DISMISSED_NUDGES_STORAGE_KEY);
+    const next = prev && typeof prev === "object" ? { ...prev, [key]: true } : { [key]: true };
+    uni.setStorageSync(DISMISSED_NUDGES_STORAGE_KEY, next);
+  } catch (_) {}
+}
