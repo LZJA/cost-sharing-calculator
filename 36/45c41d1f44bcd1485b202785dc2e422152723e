@@ -1,0 +1,35 @@
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsEventRepository.java
+  s_e982a31016bb88::t_f810acce063c0b 4,14-16
+backend/src/main/resources/schema.sql
+  s_e982a31016bb88::t_a56113f7bc08be 294-302
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsExcludedAccountRepository.java
+  s_e982a31016bb88::t_ad9ebd49ed194f 1-6
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsDtos.java
+  s_e982a31016bb88::t_99d6924be6371a 91-94,101-102
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsService.java
+  s_e982a31016bb88::t_36f284b8e72faf 78,117-128,133-135,149-219,222,683-685,702-705,714,719-720
+  s_e982a31016bb88::t_9fc6dc62aa25cd 21
+backend/src/main/java/com/costsharing/calculator/analytics/InternalAdminAnalyticsController.java
+  s_e982a31016bb88::t_92a75402625cc4 45-63
+backend/src/main/java/com/costsharing/calculator/analytics/AnalyticsExcludedAccount.java
+  s_e982a31016bb88::t_d99c198dd49692 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "3645c41d1f44bcd1485b202785dc2e422152723e",
+  "prompts": {},
+  "sessions": {
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
