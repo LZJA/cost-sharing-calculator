@@ -1,0 +1,22 @@
+src/pages/calculator/components/LedgerAllocationSheet.vue
+  s_e52b7c1efcb553::t_c9541b11be0441 25-31,34-35,37-42,44-46,209,236-272,349,356-359,361-362,370,373,423,505,508-509,513-518,521,524-533,537-549,552,556-564,586-587,690-691,696-698
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "21d39c726ed09fb7aa8d0570f3ee68abc4705ba7",
+  "prompts": {},
+  "sessions": {
+    "s_e52b7c1efcb553": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2735e-1d34-7cf1-961a-1248ab348f05",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
