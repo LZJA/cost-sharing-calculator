@@ -543,6 +543,11 @@ public class AnalyticsService {
         Set<Long> rangeNewUsersSet = new HashSet<>();
         for (Long uid : validAccountIds) {
             Set<LocalDate> dates = activeDatesMap.getOrDefault(uid, Set.of());
+            for (LocalDate d : dates) {
+                if (dailyDau.containsKey(d)) {
+                    dailyDau.get(d).add(uid);
+                }
+            }
             boolean activeInRange = allTime
                     || dates.stream().anyMatch(d -> !d.isBefore(rangeStart) && !d.isAfter(today));
             if (activeInRange) {
@@ -558,6 +563,9 @@ public class AnalyticsService {
                 }
                 if (dailyNewUsers.containsKey(firstDay)) {
                     dailyNewUsers.get(firstDay).add(uid);
+                }
+                if (dailyDau.containsKey(firstDay)) {
+                    dailyDau.get(firstDay).add(uid);
                 }
                 if (firstDay.equals(today)) {
                     hourlyNewUsers.get(firstDt.getHour()).add(uid);
