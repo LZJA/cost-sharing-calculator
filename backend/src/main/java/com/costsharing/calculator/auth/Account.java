@@ -10,4 +10,6 @@ public class Account {
     // OpenID 区分大小写，用摘要索引避免 MySQL 默认字符排序规则合并不同身份。
     @JsonIgnore @Column(nullable=false, unique=true, length=64) private String openidHash;
     @Column(nullable=false, length=40) private String displayName = "微信用户";
+    @Column(name="theme_key", length=40) private String themeKey = "mint-sakura";
+    @Column(name="avatar_url", length=500) private String avatar;
 }

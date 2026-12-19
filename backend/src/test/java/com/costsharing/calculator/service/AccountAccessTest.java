@@ -139,4 +139,45 @@ class AccountAccessTest {
             mvc.perform(get("/calculators/"+calculatorId+"/companions").header("Authorization",owner)).andExpect(jsonPath("$.data.people.length()").value(2));
         } finally { pool.shutdownNow(); }
     }
+    @Test void accountThemeKeyPersistsAndValidates() throws Exception {
+        mvc.perform(get("/auth/me").header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.themeKey").value("mint-sakura"));
+        mvc.perform(put("/auth/me/theme").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"themeKey\":\"polar-aurora\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.themeKey").value("polar-aurora"));
+        mvc.perform(get("/auth/me").header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.themeKey").value("polar-aurora"));
+        mvc.perform(put("/auth/me/theme").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"themeKey\":\"INVALID THEME!\"}"))
+                .andExpect(status().isBadRequest());
+    }
+    @Test void accountAvatarPersistsValidatesClearsAndSyncsToCompanions() throws Exception {
+        String avatar = "cloud://prod-env/user-avatars/owner-1.jpg";
+        mvc.perform(put("/auth/me/avatar").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"avatar\":\"" + avatar + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").value(avatar))
+                .andExpect(jsonPath("$.data.ledgerEntryCount").value(0));
+        mvc.perform(get("/auth/me").header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").value(avatar));
+        mvc.perform(get("/calculators/" + calculatorId + "/companions").header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.people[0].avatar").value(avatar));
+        mvc.perform(put("/auth/me/avatar").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"avatar\":\"javascript:alert(1)\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/auth/me/avatar").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"avatar\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").doesNotExist());
+    }
 }

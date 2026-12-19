@@ -76,6 +76,9 @@ import { ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getCategoryVisual } from "@/utils/icons.js";
+import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
+
+const { isDarkTheme } = useAppTheme();
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -93,7 +96,10 @@ const savingBudget = ref(false);
 const editingBudgetKey = ref("");
 const budgetForm = ref({ monthlyBudget: "", categories: {} });
 
-const catVisual = (key) => getCategoryVisual(key, [...props.allCategories, ...props.allGroups]);
+const catVisual = (key) => {
+  const v = getCategoryVisual(key, [...props.allCategories, ...props.allGroups]);
+  return { ...v, bg: resolveBadgeBg(v.color, v.bg, isDarkTheme.value) };
+};
 
 watch(
   () => props.visible,
@@ -158,8 +164,8 @@ const saveBudgetSettings = async () => {
 .manual-amount-card {
   display: flex;
   align-items: center;
-  background: #f8fafc;
-  border: 2rpx solid #e6eef5;
+  background: var(--theme-input-bg, #f8fafc);
+  border: 2rpx solid var(--theme-input-border, #e6eef5);
   border-radius: 20rpx;
   padding: 14rpx 20rpx;
   margin-bottom: 12rpx;
@@ -167,25 +173,25 @@ const saveBudgetSettings = async () => {
 .manual-currency {
   font-size: 40rpx;
   font-weight: 800;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   margin-right: 12rpx;
 }
 .manual-amount-input {
   flex: 1;
   font-size: 44rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .manual-amount-display {
   flex: 1;
   font-size: 44rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   line-height: 60rpx;
   min-height: 60rpx;
 }
 .manual-amount-display.empty {
-  color: #b0c0cf;
+  color: var(--theme-text-muted, #b0c0cf);
   font-weight: 600;
 }
 .cat-budget-list {
@@ -199,7 +205,7 @@ const saveBudgetSettings = async () => {
   justify-content: space-between;
   padding: 12rpx 16rpx;
   border-radius: 16rpx;
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
 }
 .cat-budget-left {
   display: flex;
@@ -209,7 +215,7 @@ const saveBudgetSettings = async () => {
 .cat-budget-name {
   font-size: 26rpx;
   font-weight: 600;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .cat-budget-input,
 .cat-budget-display {
@@ -218,16 +224,16 @@ const saveBudgetSettings = async () => {
   text-align: right;
   font-size: 26rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
   padding: 8rpx 14rpx;
   border-radius: 12rpx;
-  background: #ffffff;
-  border: 1rpx solid #e2e8f0;
+  background: var(--theme-input-bg, #ffffff);
+  border: 1rpx solid var(--theme-input-border, #e2e8f0);
   line-height: 36rpx;
   min-height: 54rpx;
 }
 .cat-budget-display.empty {
-  color: #9fb0c0;
+  color: var(--theme-text-muted, #9fb0c0);
   font-weight: 500;
 }
 </style>

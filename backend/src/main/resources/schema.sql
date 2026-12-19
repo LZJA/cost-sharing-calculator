@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS ledger_books (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
     name VARCHAR(60) NOT NULL COMMENT '账本名称',
     icon VARCHAR(16) NOT NULL DEFAULT '📒' COMMENT '账本图标',
+    avatar_url VARCHAR(500) COMMENT '可选：账本自定义头像（云文件ID或URL）',
     owner_id BIGINT NOT NULL COMMENT '创建者账号ID',
     is_personal BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否个人默认账本',
     default_calculator_id BIGINT COMMENT '默认关联的分账计算器ID',

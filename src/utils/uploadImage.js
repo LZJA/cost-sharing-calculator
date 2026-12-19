@@ -164,9 +164,10 @@ export const uploadImageWithCompress = async (tempFilePath, options = {}) => {
 
 const TEMP_URL_CACHE_TTL_MS = 60 * 60 * 1000
 const tempUrlCache = new Map()
+const pendingTempUrlRequests = new Map()
 
 /**
- * 解析云存储 fileID 为可渲染的临时访问链接（带 1 小时内存缓存，非 cloud:// 原样返回）
+ * 解析云存储 fileID 为可渲染的临时访问链接（带 1 小时内存缓存与并发去重，非 cloud:// 原样返回）
  * @param {String} fileIdOrUrl
  * @returns {Promise<String>}
  */
@@ -179,17 +180,26 @@ export const resolveCloudImageUrl = async (fileIdOrUrl) => {
   if (cached && cached.expiresAt > Date.now() && cached.url) {
     return cached.url
   }
-  try {
-    const url = await getTempFileURL(raw)
-    if (url) {
-      tempUrlCache.set(raw, { url, expiresAt: Date.now() + TEMP_URL_CACHE_TTL_MS })
-      return url
-    }
-    return raw
-  } catch (error) {
-    console.error('解析云存储图片链接失败:', error)
-    return raw
+  if (pendingTempUrlRequests.has(raw)) {
+    return pendingTempUrlRequests.get(raw)
   }
+  const req = (async () => {
+    try {
+      const url = await getTempFileURL(raw)
+      if (url) {
+        tempUrlCache.set(raw, { url, expiresAt: Date.now() + TEMP_URL_CACHE_TTL_MS })
+        return url
+      }
+      return raw
+    } catch (error) {
+      console.error('解析云存储图片链接失败:', error)
+      return raw
+    } finally {
+      pendingTempUrlRequests.delete(raw)
+    }
+  })()
+  pendingTempUrlRequests.set(raw, req)
+  return req
 }
 
 /**

@@ -4,7 +4,7 @@
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
     <view
       class="header"
-      :class="{ 'header-glass': showGlass, 'header-mb': !showGlass }"
+      :class="{ 'header-glass': showGlass, 'header-mb': !showGlass, 'header-dark': isDarkTheme }"
       :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }"
     >
       <view class="header-left" @click="goBack">
@@ -21,6 +21,9 @@
 <script setup>
 import { ref, onMounted } from "vue";
 import { navigationLayout } from "@/utils/navigation.js";
+import { useAppTheme } from "@/utils/theme.js";
+
+const { isDarkTheme } = useAppTheme();
 
 const props = defineProps({
   title: {
@@ -90,21 +93,21 @@ onMounted(() => {
 .title {
   font-size: 36rpx;
   font-weight: 700;
-  color: #5a7c9a;
+  color: var(--theme-nav-text, #5a7c9a);
   text-shadow: 2rpx 2rpx 4rpx rgba(0, 0, 0, 0.05);
   letter-spacing: 2rpx;
 }
 
 .header-action {
   padding: 16rpx 32rpx;
-  background: linear-gradient(135deg, #ff9ab8 0%, #ffb3d9 100%);
+  background: var(--theme-accent, linear-gradient(135deg, #ff9ab8 0%, #ffb3d9 100%));
   border-radius: 44rpx;
-  box-shadow: 0 4rpx 16rpx rgba(255, 154, 184, 0.3);
+  box-shadow: var(--theme-card-shadow, 0 4rpx 16rpx rgba(255, 154, 184, 0.3));
 }
 
 .action-text {
   font-size: 28rpx;
-  color: #fff;
+  color: var(--theme-accent-text, #fff);
   font-weight: 600;
 }
 
@@ -118,7 +121,7 @@ onMounted(() => {
 
 .back-icon {
   font-size: 40rpx;
-  color: #5a7c9a;
+  color: var(--theme-nav-text, #5a7c9a);
 }
 
 .center-title {
@@ -128,9 +131,17 @@ onMounted(() => {
   text-overflow: ellipsis;
   font-size: 36rpx;
   font-weight: 700;
-  color: #5a7c9a;
+  color: var(--theme-nav-text, #5a7c9a);
   text-align: center;
   flex: 1;
+}
+
+.header-dark .back-icon,
+.header-dark .center-title {
+  color: #f8fafc;
+}
+.header-dark.header-glass {
+  background: rgba(15, 23, 42, 0.36);
 }
 
 .header-right {

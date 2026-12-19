@@ -250,6 +250,7 @@ test("AI 生成的分账配置应用到编辑器后可直接通过表单校验�
     uni: { showToast() {}, pageScrollTo() {}, showModal() {} },
     onLoad() {}, onMounted() {}, onShow() {},
     createVoiceRecorder: () => null,
+    useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
     console: { error() {} },
   };
   const page = new Function(
@@ -329,6 +330,8 @@ test("共享账本邀请页默认只预览，确认后设置称呼并写入激�
   const deps = {
     ref,
     onLoad: (fn) => { loadFn = fn; },
+    onShow() {},
+    useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
     setActiveLedgerBookId: (id) => { activeBook = id; },
     api: {
       ledger: {
@@ -392,7 +395,9 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
     computed,
     defineExpose() {},
     onLoad: (fn) => { loadFn = fn; },
+    onShow() {},
     onShareAppMessage: (fn) => { shareFn = fn; },
+    useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
     getBookVisual,
     LEDGER_BOOK_ICONS,
     setActiveLedgerBookId() {},
@@ -1026,6 +1031,7 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
     consumePendingSplitTransfer: (id) => (String(id) === "9" ? pendingPayload : null),
     onLoad: (cb) => { onLoadCb = cb; },
     onShow() {},
+    useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
     uni: { showToast() {}, navigateTo() {} },
     console: { error() {} },
   };
@@ -1602,6 +1608,103 @@ test("封面图工具支持云链接缓存解析与自定义裁剪尺寸透传",
     assert.equal(directPath, "/tmp/demo.jpg");
   } finally {
     globalThis.wx = prevWx;
+    globalThis.uni = prevUni;
+  }
+});
+
+test("全站 21 套主题引擎包含 12 浅色与 9 暗夜玻璃，支持本地持久化、云端回填与微信状态栏同步", async () => {
+  const {
+    APP_THEMES,
+    DEFAULT_THEME_KEY,
+    applyAppTheme,
+    buildThemeCssVars,
+    getStoredThemeKey,
+    getThemeByKey,
+    hydrateThemeFromAccount,
+    resetThemeSessionState,
+    resolveThemeIconColor,
+    resolveThemePosterPalette,
+    useAppTheme,
+  } = await import("../src/utils/theme.js");
+
+  resetThemeSessionState();
+  assert.equal(APP_THEMES.length, 21);
+  assert.equal(APP_THEMES.filter((t) => !t.isDark).length, 12);
+  assert.equal(APP_THEMES.filter((t) => t.isDark).length, 9);
+  for (const t of APP_THEMES) {
+    assert.match(t.navBg, /^#[0-9a-f]{6}$/i);
+    assert.match(t.tabBg, /^#[0-9a-f]{6}$/i);
+    assert.match(t.tabColor, /^#[0-9a-f]{6}$/i);
+    assert.match(t.tabSelected, /^#[0-9a-f]{6}$/i);
+    assert.ok(t.navFront === "#000000" || t.navFront === "#ffffff");
+  }
+
+  const store = new Map();
+  let lastNav = null;
+  let lastTab = null;
+  const tabItemUpdates = [];
+  let syncedRemoteKey = "";
+  const prevUni = globalThis.uni;
+  globalThis.uni = {
+    getStorageSync: (k) => store.get(k),
+    setStorageSync: (k, v) => store.set(k, v),
+    setNavigationBarColor: (opts) => { lastNav = opts; },
+    setTabBarStyle: (opts) => { lastTab = opts; },
+    setTabBarItem: (opts) => { tabItemUpdates.push(opts); },
+  };
+  try {
+    assert.equal(getThemeByKey("non-existent").key, DEFAULT_THEME_KEY);
+    const { themeKey, isDarkTheme, themeClass, selectTheme } = useAppTheme();
+
+    // 首次登录从云端回填生效
+    hydrateThemeFromAccount({ themeKey: "ink-porcelain" });
+    assert.equal(themeKey.value, "ink-porcelain");
+    assert.equal(isDarkTheme.value, false);
+    assert.equal(lastNav.frontColor, "#000000");
+
+    // 用户主动切换主题后，旧账号缓存再次 hydrate 不能回滚主题，并同步底部 4 个 Tab 激活图标
+    tabItemUpdates.length = 0;
+    await selectTheme("polar-aurora", async (k) => { syncedRemoteKey = k; }, { includeTabBar: true });
+    assert.equal(themeKey.value, "polar-aurora");
+    assert.equal(isDarkTheme.value, true);
+    assert.equal(themeClass.value, "theme-root theme-dark");
+    assert.equal(getStoredThemeKey(), "polar-aurora");
+    assert.equal(syncedRemoteKey, "polar-aurora");
+    assert.equal(lastNav.frontColor, "#ffffff");
+    assert.equal(lastTab.borderStyle, "black");
+    assert.equal(tabItemUpdates.length, 4);
+    assert.equal(tabItemUpdates[0].selectedIconPath, "/static/tabbar/c/34d399_ledger.png");
+    assert.equal(tabItemUpdates[3].iconPath, "/static/tabbar/c/7ba39b_mine.png");
+
+    // 图标颜色自动映射主题强调色与暗夜浅灰
+    assert.equal(resolveThemeIconColor("#ff6b9d", "summer-sun"), "#ea580c");
+    assert.equal(resolveThemeIconColor("#5a7c9a", "cosmic-nebula"), "#cbd5e1");
+    assert.equal(resolveThemeIconColor("#ffffff", "cosmic-nebula"), "#ffffff");
+
+    hydrateThemeFromAccount({ themeKey: "mint-sakura" });
+    assert.equal(themeKey.value, "polar-aurora");
+    assert.equal(getStoredThemeKey(), "polar-aurora");
+
+    const vars = buildThemeCssVars("obsidian-gold");
+    assert.ok(vars.background.includes("#0d0c0a"));
+    assert.ok(vars["--theme-bg"].includes("#0d0c0a"));
+    assert.equal(vars["--theme-accent-solid"], "#e5b857");
+
+    // 导出长图/分享海报色板严格跟随浅色与暗夜主题
+    const darkPalette = resolveThemePosterPalette("obsidian-gold");
+    assert.equal(darkPalette.isDark, true);
+    assert.equal(darkPalette.bg0, "#0d0c0a");
+    assert.equal(darkPalette.accent, "#e5b857");
+    assert.equal(darkPalette.cardBg, "rgba(26, 22, 17, 0.86)");
+
+    const lightPalette = resolveThemePosterPalette("ocean-tide");
+    assert.equal(lightPalette.isDark, false);
+    assert.equal(lightPalette.bg0, "#0284c7");
+    assert.equal(lightPalette.accent, "#0284c7");
+
+    applyAppTheme(DEFAULT_THEME_KEY, { persist: true, includeTabBar: false });
+    resetThemeSessionState();
+  } finally {
     globalThis.uni = prevUni;
   }
 });

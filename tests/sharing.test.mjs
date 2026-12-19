@@ -9,7 +9,20 @@ function page(file, api, exposed, uni = {}) {
     : `../src/pages/${file}/index.vue`;
   const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
     .match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, '');
-  const deps = { ref, api, uni: { showToast() {}, ...uni }, onLoad: fn => { load=fn; }, onShareAppMessage: fn => { share=fn; } };
+  const deps = {
+    ref,
+    api,
+    uni: { showToast() {}, ...uni },
+    onLoad: fn => { load=fn; },
+    onShow() {},
+    onShareAppMessage: fn => { share=fn; },
+    useAppTheme: () => ({
+      theme: ref({ key: 'mint-sakura', isDark: false }),
+      themeClass: ref('theme-root theme-light'),
+      themeStyle: ref({}),
+      syncChrome() {},
+    }),
+  };
   const state = new Function(...Object.keys(deps), `${source}; return {${exposed}};`)(...Object.values(deps));
   return { ...state, load: options => load(options), share: event => share(event) };
 }

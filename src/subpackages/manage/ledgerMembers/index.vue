@@ -1,5 +1,5 @@
 <template>
-  <view class="sharing-page">
+  <view class="sharing-page" :class="themeClass" :style="themeStyle">
     <CustomHeader title="账本与成员" />
 
     <!-- 账本设置 & 默认分账计算器（创建者可编辑） -->
@@ -13,8 +13,18 @@
         />
         <view v-if="hasBookBg" class="book-head-overlay"></view>
         <view class="book-head-inner">
-          <view class="book-big-badge" :style="hasBookBg ? {} : { background: bookVisual(book).bg }">
-            <AppIcon :name="bookVisual(book).icon" :color="hasBookBg ? '#ffffff' : bookVisual(book).color" :size="44" />
+          <view class="book-avatar-trigger" @tap="currentRole === 'OWNER' && openBookAvatarActions()">
+            <BookAvatar
+              :book="book"
+              :size="84"
+              :icon-size="44"
+              radius="24rpx"
+              :icon-color="hasBookBg ? '#ffffff' : ''"
+              :bg-override="hasBookBg ? 'rgba(255, 255, 255, 0.22)' : ''"
+            />
+            <view v-if="currentRole === 'OWNER'" class="book-avatar-cam">
+              <AppIcon name="camera" color="#ffffff" :size="16" raw-color />
+            </view>
           </view>
           <view class="book-head-copy">
             <text class="sharing-title">{{ book.name }}</text>
@@ -85,7 +95,15 @@
       </text>
       <view v-for="person in members" :key="person.accountId" class="person-row">
         <view class="person-info">
-          <text class="person-avatar">{{ person.displayName ? [...person.displayName][0] : "友" }}</text>
+          <AppAvatar
+            :src="person.avatar"
+            :name="person.displayName"
+            :size="72"
+            radius="24rpx"
+            bg="var(--theme-badge-bg, #e6f3f0)"
+            color="var(--theme-badge-text, #4a7d80)"
+            :font-size="30"
+          />
           <view class="person-text">
             <text class="person-name">{{ person.displayName }}</text>
             <text class="person-role">{{ person.role === "OWNER" ? "创建者" : "同伴" }}</text>
@@ -147,9 +165,14 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { onLoad, onShareAppMessage } from "@dcloudio/uni-app";
+import { onLoad, onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import { useAppTheme } from "@/utils/theme.js";
+
+const { themeClass, themeStyle, syncChrome } = useAppTheme();
+import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import api from "@/api/costSharingApi.js";
 import { getBookVisual } from "@/utils/icons.js";
 import { LEDGER_BOOK_ICONS, setActiveLedgerBookId } from "@/utils/ledger.js";
@@ -351,6 +374,9 @@ onLoad((options) => {
   bookId.value = options?.bookId || options?.id || "";
   if (bookId.value) refresh();
 });
+onShow(() => {
+  syncChrome(false);
+});
 
 onShareAppMessage((event) => {
   if (event.from === "button" && link.value && Date.parse(link.value.expiresAt) > Date.now()) {
@@ -417,8 +443,74 @@ const openBookCoverActions = () => {
   });
 };
 
-const setCardBackground = async (tempFilePath) => {
+const openBookAvatarActions = () => {
+  if (!book.value?.id || currentRole.value !== "OWNER") return;
+  if (!book.value.avatar) {
+    chooseCardBackground({
+      cardType: `book-avatar:${book.value.id}`,
+      cropWidth: 400,
+      cropHeight: 400,
+      onDirectSelected: setCardBackground,
+    });
+    return;
+  }
+  const actions = [
+    {
+      label: "更换账本头像",
+      run: () =>
+        chooseCardBackground({
+          cardType: `book-avatar:${book.value.id}`,
+          cropWidth: 400,
+          cropHeight: 400,
+          onDirectSelected: setCardBackground,
+        }),
+    },
+    {
+      label: "恢复默认图标",
+      run: async () => {
+        const oldAvatar = book.value.avatar;
+        try {
+          await api.ledger.updateBook(book.value.id, { clearAvatar: true });
+          book.value.avatar = null;
+          if (oldAvatar?.startsWith("cloud://")) {
+            deleteFromCloud(oldAvatar).catch(() => {});
+          }
+          uni.showToast({ title: "已恢复默认图标", icon: "success" });
+        } catch (_) {}
+      },
+    },
+  ];
+  uni.showActionSheet({
+    itemList: actions.map((a) => a.label),
+    success: (res) => actions[res.tapIndex]?.run(),
+  });
+};
+
+const setCardBackground = async (tempFilePath, cardType = "") => {
   if (!tempFilePath || !book.value?.id) return;
+  if (String(cardType || "").startsWith("book-avatar:")) {
+    try {
+      uni.showLoading({ title: "上传中..." });
+      const { fileID } = await uploadImageWithCompress(tempFilePath, {
+        folder: "book-avatars",
+        quality: 70,
+        needCompress: true,
+      });
+      const oldAvatar = book.value.avatar;
+      await api.ledger.updateBook(book.value.id, { avatar: fileID });
+      book.value.avatar = fileID;
+      if (oldAvatar?.startsWith("cloud://") && oldAvatar !== fileID) {
+        deleteFromCloud(oldAvatar).catch(() => {});
+      }
+      uni.showToast({ title: "账本头像已更新", icon: "success" });
+    } catch (err) {
+      console.error("设置账本头像失败", err);
+      uni.showToast({ title: "设置头像失败，请重试", icon: "none" });
+    } finally {
+      uni.hideLoading();
+    }
+    return;
+  }
   try {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
@@ -463,6 +555,24 @@ defineExpose({
   padding: 24rpx 22rpx;
   background: #1e293b;
 }
+.book-avatar-trigger {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.book-avatar-cam {
+  position: absolute;
+  right: -6rpx;
+  bottom: -6rpx;
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  border: 2rpx solid rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .book-head-bg {
   position: absolute;
   inset: 0;
@@ -503,8 +613,8 @@ defineExpose({
   gap: 6rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  background: #f1f6fa;
-  color: #4b6884;
+  background: var(--theme-surface-soft, #f1f6fa);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 22rpx;
   font-weight: 700;
   flex-shrink: 0;
@@ -520,18 +630,18 @@ defineExpose({
   line-height: 88rpx;
   text-align: center;
   border-radius: 24rpx;
-  background: #f4f8fa;
+  background: var(--theme-surface-soft, #f4f8fa);
   font-size: 46rpx;
   flex-shrink: 0;
 }
 .book-head-copy { flex: 1; min-width: 0; }
-.book-meta { display: block; margin-top: 6rpx; font-size: 24rpx; color: #7a929d; }
+.book-meta { display: block; margin-top: 6rpx; font-size: 24rpx; color: var(--theme-text-muted, #7a929d); }
 .field-label {
   display: block;
   margin-top: 22rpx;
   font-size: 24rpx;
   font-weight: 600;
-  color: #5b7988;
+  color: var(--theme-text-sub, #5b7988);
 }
 .icon-picker {
   display: flex;
@@ -546,38 +656,38 @@ defineExpose({
   text-align: center;
   font-size: 36rpx;
   border-radius: 18rpx;
-  background: #f3f7f9;
+  background: var(--theme-surface-soft, #f3f7f9);
   border: 2rpx solid transparent;
 }
 .icon-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .picker-field {
   margin-top: 12rpx;
   height: 88rpx;
   padding: 0 24rpx;
-  background: #f4f8f9;
-  border: 1rpx solid #dce8eb;
+  background: var(--theme-input-bg, #f4f8f9);
+  border: 1rpx solid var(--theme-input-border, #dce8eb);
   border-radius: 18rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #466b7a;
+  color: var(--theme-text-main, #466b7a);
   font-size: 27rpx;
 }
 .picker-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker-arrow { color: #7a929d; margin-left: 12rpx; }
+.picker-arrow { color: var(--theme-text-muted, #7a929d); margin-left: 12rpx; }
 .readonly-info {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding-top: 18rpx;
-  border-top: 1rpx solid #edf1f2;
+  border-top: 1rpx solid var(--theme-divider, #edf1f2);
   font-size: 25rpx;
 }
-.readonly-label { color: #7a929d; }
-.readonly-value { color: #436674; font-weight: 600; }
+.readonly-label { color: var(--theme-text-muted, #7a929d); }
+.readonly-value { color: var(--theme-text-main, #436674); font-weight: 600; }
 
 .person-row {
   display: flex;
@@ -585,7 +695,7 @@ defineExpose({
   justify-content: space-between;
   gap: 20rpx;
   padding: 26rpx 0;
-  border-bottom: 1rpx solid #edf1f2;
+  border-bottom: 1rpx solid var(--theme-divider, #edf1f2);
 }
 .person-row:last-of-type { border-bottom: none; }
 .person-info { display: flex; align-items: center; gap: 20rpx; min-width: 0; flex: 1; }
@@ -596,44 +706,45 @@ defineExpose({
   line-height: 72rpx;
   text-align: center;
   border-radius: 24rpx;
-  color: #4a7d80;
-  background: #e6f3f0;
+  color: var(--theme-badge-text, #4a7d80);
+  background: var(--theme-badge-bg, #e6f3f0);
   font-size: 30rpx;
   font-weight: 700;
 }
 .person-text { display: flex; align-items: baseline; gap: 14rpx; min-width: 0; }
 .invite-copy { display: flex; flex-direction: column; gap: 4rpx; }
-.person-name { font-size: 29rpx; line-height: 40rpx; color: #436674; font-weight: 600; }
-.person-role { color: #8b9ea6; font-size: 23rpx; line-height: 32rpx; }
+.person-name { font-size: 29rpx; line-height: 40rpx; color: var(--theme-text-main, #436674); font-weight: 600; }
+.person-role { color: var(--theme-text-muted, #8b9ea6); font-size: 23rpx; line-height: 32rpx; }
 .text-button {
   flex-shrink: 0;
   padding: 10rpx 0 10rpx 20rpx;
   background: transparent;
-  color: #5c8796;
+  color: var(--theme-accent-solid, #5c8796);
   font-size: 25rpx;
   line-height: 1.5;
   margin: 0;
 }
 .text-button::after { border: none; }
-.danger { color: #bc737c; }
+.danger { color: #ef4444; }
 .ready-invite {
   margin-top: 24rpx;
-  background: #edf6f3;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1rpx solid rgba(16, 185, 129, 0.28);
   padding: 24rpx;
   border-radius: 20rpx;
-  color: #4d8278;
+  color: var(--theme-inc-color, #4d8278);
   font-size: 25rpx;
 }
-.share-btn { background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%); }
+.share-btn { background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)); color: var(--theme-accent-text, #ffffff); }
 .danger-outline-btn {
   margin-top: 12rpx;
   border-radius: 20rpx;
-  background: #fff1f4;
-  color: #d9486a;
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
   font-size: 28rpx;
   font-weight: 600;
   line-height: 84rpx;
-  border: 1rpx solid #f9cdd7;
+  border: 1rpx solid rgba(239, 68, 68, 0.32);
 }
 .danger-outline-btn::after { border: none; }
 .book-big-badge {

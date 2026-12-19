@@ -189,6 +189,9 @@ import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { getCategoryVisual } from "@/utils/icons.js";
+import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
+
+const { isDarkTheme } = useAppTheme();
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   buildCategoryTree,
@@ -239,13 +242,15 @@ const form = ref({
 
 const categoriesForType = (type) => (type === "INCOME" ? props.incomeCategories : props.expenseCategories);
 const groupsForType = (type) => (type === "INCOME" ? props.incomeGroups : props.expenseGroups);
-const catVisual = (key) =>
-  getCategoryVisual(key, [
+const catVisual = (key) => {
+  const v = getCategoryVisual(key, [
     ...props.expenseCategories,
     ...props.incomeCategories,
     ...props.expenseGroups,
     ...props.incomeGroups,
   ]);
+  return { ...v, bg: resolveBadgeBg(v.color, v.bg, isDarkTheme.value) };
+};
 
 const categoryTree = computed(() =>
   buildCategoryTree(form.value.type, categoriesForType(form.value.type), groupsForType(form.value.type))
@@ -471,18 +476,18 @@ const applySelected = async () => {
   width: 40rpx;
   height: 40rpx;
   border-radius: 50%;
-  border: 3rpx solid #c8d8e6;
+  border: 3rpx solid var(--theme-input-border, #c8d8e6);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 24rpx;
   font-weight: 800;
-  color: #fff;
+  color: var(--theme-accent-text, #fff);
   flex-shrink: 0;
 }
 .check-box.on {
-  background: #ff6b9d;
-  border-color: #ff6b9d;
+  background: var(--theme-accent, #ff6b9d);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .tpl-card {
   display: flex;
@@ -490,13 +495,13 @@ const applySelected = async () => {
   gap: 14rpx;
   padding: 18rpx 16rpx;
   border-radius: 20rpx;
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
   border: 2rpx solid transparent;
   margin-bottom: 14rpx;
 }
 .tpl-card.checked {
-  background: #fff2f7;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff2f7);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .tpl-main {
   flex: 1;
@@ -511,15 +516,15 @@ const applySelected = async () => {
 .tpl-name {
   font-size: 27rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .tpl-amt {
   font-size: 28rpx;
   font-weight: 800;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .tpl-amt.income {
-  color: #16a34a;
+  color: var(--theme-inc-color, #16a34a);
 }
 .tpl-tags {
   display: flex;
@@ -531,32 +536,32 @@ const applySelected = async () => {
   font-size: 20rpx;
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: #eef4fa;
-  color: #4b6884;
+  background: var(--theme-card-solid, #eef4fa);
+  color: var(--theme-text-sub, #4b6884);
   font-weight: 600;
 }
 .tag-recurring {
   font-size: 20rpx;
   padding: 2rpx 10rpx;
   border-radius: 8rpx;
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--theme-badge-bg, #e0f2fe);
+  color: var(--theme-badge-text, #0369a1);
   font-weight: 600;
 }
 .tag-quick-pill {
   font-size: 20rpx;
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
-  background: #eef6ff;
-  color: #2563eb;
+  background: var(--theme-badge-bg, #eef6ff);
+  color: var(--theme-badge-text, #2563eb);
   font-weight: 600;
 }
 .tag-applied {
   font-size: 20rpx;
   padding: 2rpx 10rpx;
   border-radius: 8rpx;
-  background: #dcfce7;
-  color: #15803d;
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--theme-inc-color, #15803d);
   font-weight: 600;
 }
 .tpl-actions {
@@ -573,11 +578,11 @@ const applySelected = async () => {
   justify-content: center;
 }
 .tpl-action-btn.edit {
-  background: #edf4fb;
+  background: var(--theme-card-solid, #edf4fb);
 }
 .manual-type-tabs {
   display: flex;
-  background: #f1f5f9;
+  background: var(--theme-surface-soft, #f1f5f9);
   border-radius: 999rpx;
   padding: 6rpx;
   margin-bottom: 20rpx;
@@ -589,15 +594,15 @@ const applySelected = async () => {
   border-radius: 999rpx;
   font-size: 28rpx;
   font-weight: 600;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .manual-type-tab.active {
-  background: #ff6b9d;
-  color: #fff;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #fff);
 }
 .manual-type-tab.income.active {
-  background: #1f9d6b;
-  color: #fff;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
 }
 .tpl-mode-grid {
   display: grid;
@@ -608,27 +613,27 @@ const applySelected = async () => {
 .tpl-mode-card {
   padding: 14rpx 16rpx;
   border-radius: 18rpx;
-  background: #f5f8fc;
-  border: 2rpx solid #e4edf5;
+  background: var(--theme-surface-soft, #f5f8fc);
+  border: 2rpx solid var(--theme-input-border, #e4edf5);
   display: flex;
   flex-direction: column;
   gap: 4rpx;
 }
 .tpl-mode-card.active {
-  background: #fff1f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff1f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .tpl-mode-title {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .tpl-mode-card.active .tpl-mode-title {
-  color: #d64580;
+  color: var(--theme-badge-text, #d64580);
 }
 .tpl-mode-desc {
   font-size: 20rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   line-height: 1.35;
 }
 .custom-parent-chips {
@@ -643,16 +648,16 @@ const applySelected = async () => {
   gap: 6rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  background: #f4f7fb;
-  border: 1.5rpx solid #e2ebf2;
-  color: #4b6884;
+  background: var(--theme-surface-soft, #f4f7fb);
+  border: 1.5rpx solid var(--theme-input-border, #e2ebf2);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 23rpx;
   font-weight: 600;
 }
 .custom-parent-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .sub-cat-panel {
@@ -660,8 +665,8 @@ const applySelected = async () => {
   margin-bottom: 24rpx;
   padding: 18rpx 18rpx 16rpx;
   border-radius: 20rpx;
-  background: linear-gradient(135deg, #fff7fa 0%, #f5f9fd 100%);
-  border: 1.5rpx solid #ffd8e6;
+  background: var(--theme-pill-bg, linear-gradient(135deg, #fff7fa 0%, #f5f9fd 100%));
+  border: 1.5rpx solid var(--theme-divider, #ffd8e6);
 }
 .sub-cat-panel-head {
   display: flex;
@@ -672,7 +677,7 @@ const applySelected = async () => {
 .sub-cat-panel-title {
   font-size: 23rpx;
   font-weight: 700;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .sub-cat-chips {
   display: flex;
@@ -685,18 +690,18 @@ const applySelected = async () => {
   gap: 8rpx;
   padding: 12rpx 20rpx;
   border-radius: 999rpx;
-  background: #ffffff;
-  border: 1.5rpx solid #e3ecf4;
-  color: #334e68;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1.5rpx solid var(--theme-input-border, #e3ecf4);
+  color: var(--theme-text-main, #334e68);
   font-size: 24rpx;
   font-weight: 600;
 }
 .sub-cat-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
-  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.16);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.12);
 }
 .pay-chips {
   display: flex;
@@ -706,20 +711,20 @@ const applySelected = async () => {
 .pay-chip {
   padding: 10rpx 20rpx;
   border-radius: 999rpx;
-  background: #f1f5f9;
+  background: var(--theme-surface-soft, #f1f5f9);
   font-size: 24rpx;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .pay-chip.active {
-  background: #5a7c9a;
-  color: #fff;
+  background: var(--theme-accent, #5a7c9a);
+  color: var(--theme-accent-text, #fff);
   font-weight: 600;
 }
 .form-row-hint {
   display: block;
   margin-top: 8rpx;
   font-size: 21rpx;
-  color: #7a8da0;
+  color: var(--theme-text-muted, #7a8da0);
   line-height: 1.45;
 }
 </style>

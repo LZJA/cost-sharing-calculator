@@ -370,7 +370,7 @@ const removeCategory = (cat) => {
 
 .manual-type-tabs {
   display: flex;
-  background: #f1f5f9;
+  background: var(--theme-surface-soft, #f1f5f9);
   border-radius: 999rpx;
   padding: 6rpx;
   margin-bottom: 20rpx;
@@ -382,15 +382,15 @@ const removeCategory = (cat) => {
   border-radius: 999rpx;
   font-size: 28rpx;
   font-weight: 600;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .manual-type-tab.active {
-  background: #ff6b9d;
-  color: #fff;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #fff);
 }
 .manual-type-tab.income.active {
-  background: #1f9d6b;
-  color: #fff;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
 }
 .custom-level-tabs {
   display: grid;
@@ -401,27 +401,27 @@ const removeCategory = (cat) => {
 .custom-level-tab {
   padding: 14rpx 16rpx;
   border-radius: 18rpx;
-  background: #f5f8fc;
-  border: 2rpx solid #e4edf5;
+  background: var(--theme-surface-soft, #f5f8fc);
+  border: 2rpx solid var(--theme-input-border, #e4edf5);
   display: flex;
   flex-direction: column;
   gap: 4rpx;
 }
 .custom-level-tab.active {
-  background: #fff1f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff1f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .custom-level-title {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .custom-level-tab.active .custom-level-title {
-  color: #d64580;
+  color: var(--theme-badge-text, #d64580);
 }
 .custom-level-desc {
   font-size: 20rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
 }
 .custom-parent-chips {
   display: flex;
@@ -435,16 +435,16 @@ const removeCategory = (cat) => {
   gap: 6rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  background: #f4f7fb;
-  border: 1.5rpx solid #e2ebf2;
-  color: #4b6884;
+  background: var(--theme-surface-soft, #f4f7fb);
+  border: 1.5rpx solid var(--theme-input-border, #e2ebf2);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 23rpx;
   font-weight: 600;
 }
 .custom-parent-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .icon-group-tabs-scroll {
@@ -462,14 +462,14 @@ const removeCategory = (cat) => {
   flex-shrink: 0;
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
-  background: #f4f7fb;
-  color: #5a7c9a;
+  background: var(--theme-surface-soft, #f4f7fb);
+  color: var(--theme-text-sub, #5a7c9a);
   font-size: 22rpx;
   font-weight: 600;
 }
 .icon-group-tab.active {
-  background: #fff0f6;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .custom-icon-grid {
@@ -481,7 +481,7 @@ const removeCategory = (cat) => {
 .custom-icon-cell {
   padding: 12rpx 4rpx 10rpx;
   border-radius: 18rpx;
-  background: #f4f7fb;
+  background: var(--theme-surface-soft, #f4f7fb);
   border: 2rpx solid transparent;
   display: flex;
   flex-direction: column;
@@ -490,16 +490,16 @@ const removeCategory = (cat) => {
   gap: 6rpx;
 }
 .custom-icon-cell.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .custom-icon-label {
   font-size: 19rpx;
-  color: #6b849c;
+  color: var(--theme-text-muted, #6b849c);
   line-height: 1.1;
 }
 .custom-icon-cell.active .custom-icon-label {
-  color: #d64580;
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .custom-color-row {
@@ -515,7 +515,7 @@ const removeCategory = (cat) => {
   border: 4rpx solid transparent;
 }
 .custom-color-dot.active {
-  border-color: #2c3e50;
+  border-color: var(--theme-text-main, #2c3e50);
   transform: scale(1.08);
 }
 .custom-cat-list {
@@ -529,7 +529,7 @@ const removeCategory = (cat) => {
   justify-content: space-between;
   padding: 12rpx 16rpx;
   border-radius: 16rpx;
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
 }
 .custom-cat-left {
   display: flex;
@@ -549,23 +549,23 @@ const removeCategory = (cat) => {
 .custom-cat-name {
   font-size: 26rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .custom-level-badge {
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
-  background: #eef4fa;
-  color: #4b6884;
+  background: var(--theme-card-solid, #eef4fa);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 19rpx;
   font-weight: 700;
 }
 .custom-level-badge.group {
-  background: #fff0f6;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
 }
 .custom-cat-parent {
   font-size: 20rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   font-weight: 500;
 }
 .tpl-del-btn {

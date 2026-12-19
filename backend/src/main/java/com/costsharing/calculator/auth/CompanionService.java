@@ -16,7 +16,7 @@ public class CompanionService {
     private final CompanionRepository companions;
     private final InvitationRepository invitations;
     private final AccountRepository accounts;
-    public record Person(Long accountId, String displayName, String role) {}
+    public record Person(Long accountId, String displayName, String role, String avatar) {}
     public record Group(List<Person> people, List<Invitation> invitations, String currentRole) {}
     public record InviteLink(Long id, String token, Instant expiresAt) {}
     public record InvitePreview(String calculatorName, String ownerName, boolean alreadyJoined) {}
@@ -24,11 +24,15 @@ public class CompanionService {
     public Group list(Long id) {
         var calculator = calculators.getById(id);
         List<Person> people = new ArrayList<>();
-        if (calculator.getOwnerId()!=null) accounts.findById(calculator.getOwnerId()).ifPresent(a -> people.add(new Person(a.getId(), a.getDisplayName(), "OWNER")));
+        if (calculator.getOwnerId()!=null) accounts.findById(calculator.getOwnerId()).ifPresent(a -> people.add(new Person(a.getId(), a.getDisplayName(), "OWNER", a.getAvatar())));
         var members = companions.findByCalculatorId(id);
         var names = new HashMap<Long,String>();
-        accounts.findAllById(members.stream().map(Companion::getAccountId).toList()).forEach(a -> names.put(a.getId(), a.getDisplayName()));
-        members.forEach(m -> people.add(new Person(m.getAccountId(), names.getOrDefault(m.getAccountId(), "微信用户"), "MEMBER")));
+        var avatars = new HashMap<Long,String>();
+        accounts.findAllById(members.stream().map(Companion::getAccountId).toList()).forEach(a -> {
+            names.put(a.getId(), a.getDisplayName());
+            avatars.put(a.getId(), a.getAvatar());
+        });
+        members.forEach(m -> people.add(new Person(m.getAccountId(), names.getOrDefault(m.getAccountId(), "微信用户"), "MEMBER", avatars.get(m.getAccountId()))));
         boolean owner = "OWNER".equals(calculator.getCurrentRole());
         return new Group(people, owner ? invitations.findByCalculatorIdOrderByIdDesc(id).stream()
                 .filter(i -> !i.isRevoked() && i.getAcceptedBy()==null && i.getExpiresAt().isAfter(Instant.now())).toList() : List.of(), calculator.getCurrentRole());

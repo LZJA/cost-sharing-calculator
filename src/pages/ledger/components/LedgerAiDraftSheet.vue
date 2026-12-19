@@ -21,7 +21,7 @@
       <view class="target-book-bar" :class="{ shared: targetBook && !targetBook.personal }">
         <view class="target-book-main">
           <text class="target-book-label">将记入：</text>
-          <AppIcon :name="bookVisual(targetBook).icon" :color="bookVisual(targetBook).color" :size="24" />
+          <BookAvatar :book="targetBook" :size="36" :icon-size="22" radius="10rpx" />
           <text class="target-book-name">{{ targetBook?.name || "个人账本" }}</text>
           <text class="target-book-tag">{{ targetBook?.personal ? "私密" : "共享" }}</text>
         </view>
@@ -38,7 +38,13 @@
           :class="{ active: String(targetBookId) === String(b.id) }"
           @tap="pickTargetBook(b.id)"
         >
-          <AppIcon :name="bookVisual(b).icon" :color="String(targetBookId) === String(b.id) ? '#ff6b9d' : bookVisual(b).color" :size="22" />
+          <BookAvatar
+            :book="b"
+            :size="32"
+            :icon-size="20"
+            radius="8rpx"
+            :icon-color="String(targetBookId) === String(b.id) ? '#ff6b9d' : ''"
+          />
           <text>{{ b.name }}</text>
         </view>
       </view>
@@ -169,6 +175,7 @@
 import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import { DEFAULT_EXPENSE_CATEGORIES, formatMoney, resolveActiveLedgerBook } from "@/utils/ledger.js";
 
@@ -419,32 +426,32 @@ const confirmSave = async () => {
   margin: 14rpx 28rpx 0;
   padding: 14rpx 18rpx;
   border-radius: 18rpx;
-  background: #f5f9fc;
+  background: var(--theme-surface-soft, #f5f9fc);
   font-size: 24rpx;
   line-height: 1.45;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
   max-height: 120rpx;
   overflow-y: auto;
 }
 .transcript-label {
   font-weight: 700;
-  color: #5a7c9a;
+  color: var(--theme-text-main, #5a7c9a);
 }
 .target-book-bar {
   flex-shrink: 0;
   margin: 14rpx 28rpx 0;
   padding: 14rpx 20rpx;
   border-radius: 18rpx;
-  background: #f2f7fb;
-  border: 1rpx solid #dde9f3;
+  background: var(--theme-surface-soft, #f2f7fb);
+  border: 1rpx solid var(--theme-input-border, #dde9f3);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12rpx;
 }
 .target-book-bar.shared {
-  background: #eef8f6;
-  border-color: #bfe4dd;
+  background: var(--theme-pill-bg, #eef8f6);
+  border-color: var(--theme-divider, #bfe4dd);
 }
 .target-book-main {
   display: flex;
@@ -455,13 +462,13 @@ const confirmSave = async () => {
 }
 .target-book-label {
   font-size: 23rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
   flex-shrink: 0;
 }
 .target-book-name {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -470,8 +477,8 @@ const confirmSave = async () => {
   font-size: 19rpx;
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
-  background: rgba(78, 133, 135, 0.14);
-  color: #3a7577;
+  background: var(--theme-badge-bg, rgba(78, 133, 135, 0.14));
+  color: var(--theme-badge-text, #3a7577);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -480,7 +487,7 @@ const confirmSave = async () => {
   align-items: center;
   gap: 4rpx;
   font-size: 23rpx;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -500,23 +507,23 @@ const confirmSave = async () => {
   gap: 8rpx;
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
-  background: #f4f7fa;
-  border: 1rpx solid #dce7f0;
+  background: var(--theme-surface-soft, #f4f7fa);
+  border: 1rpx solid var(--theme-input-border, #dce7f0);
   font-size: 23rpx;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .target-book-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .draft-card {
-  background: #f8fafc;
+  background: var(--theme-surface-soft, #f8fafc);
   border-radius: 22rpx;
   padding: 20rpx;
   margin-bottom: 20rpx;
-  border: 1rpx solid #e6eef5;
+  border: 1rpx solid var(--theme-divider, #e6eef5);
 }
 .draft-head {
   display: flex;
@@ -532,20 +539,23 @@ const confirmSave = async () => {
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
   font-size: 22rpx;
-  background: #e9f0f6;
-  color: #5a7c9a;
+  background: var(--theme-card-solid, #e9f0f6);
+  color: var(--theme-text-sub, #5a7c9a);
+  border: 1rpx solid var(--theme-divider, transparent);
 }
 .mini-seg.active {
-  background: #ff6b9d;
-  color: #fff;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #fff);
+  border-color: transparent;
   font-weight: 700;
 }
 .mini-seg.income.active {
-  background: #1f9d6b;
+  background: var(--theme-inc-color, #1f9d6b);
+  color: #fff;
 }
 .draft-remove {
   font-size: 24rpx;
-  color: #e05279;
+  color: #ef4444;
 }
 .draft-row {
   display: flex;
@@ -560,18 +570,18 @@ const confirmSave = async () => {
   gap: 8rpx;
   padding: 12rpx 20rpx;
   border-radius: 16rpx;
-  background: #fff;
-  border: 1rpx solid #dce7f0;
+  background: var(--theme-input-bg, #fff);
+  border: 1rpx solid var(--theme-input-border, #dce7f0);
   font-size: 26rpx;
   line-height: 1;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   font-weight: 600;
 }
 .draft-amount-box {
   display: flex;
   align-items: center;
-  background: #fff;
-  border: 1rpx solid #dce7f0;
+  background: var(--theme-input-bg, #fff);
+  border: 1rpx solid var(--theme-input-border, #dce7f0);
   border-radius: 16rpx;
   padding: 8rpx 16rpx;
   width: 220rpx;
@@ -579,32 +589,31 @@ const confirmSave = async () => {
   box-sizing: border-box;
 }
 .draft-amount-box.editing {
-  border-color: #ff6b9d;
-  box-shadow: 0 0 0 2rpx rgba(255, 107, 157, 0.14);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .currency {
   font-size: 28rpx;
   font-weight: 700;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   margin-right: 6rpx;
 }
 .draft-amount-input {
   flex: 1;
   font-size: 32rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   text-align: right;
 }
 .draft-amount-display {
   flex: 1;
   font-size: 32rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   text-align: right;
   line-height: 44rpx;
 }
 .draft-amount-display.empty {
-  color: #b0c0cf;
+  color: var(--theme-text-muted, #b0c0cf);
   font-weight: 600;
 }
 .inline-cat-grid {
@@ -619,16 +628,16 @@ const confirmSave = async () => {
   gap: 6rpx;
   padding: 10rpx 16rpx;
   border-radius: 999rpx;
-  background: #fff;
-  border: 1rpx solid #e2ebf2;
+  background: var(--theme-card-solid, #fff);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   font-size: 22rpx;
   line-height: 1;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .cat-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #ff5c8d;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #ff5c8d);
   font-weight: 600;
 }
 .draft-fields {
@@ -638,13 +647,13 @@ const confirmSave = async () => {
 }
 .draft-input,
 .draft-note-input {
-  background: #fff;
-  border: 1rpx solid #e2ebf2;
+  background: var(--theme-input-bg, #fff);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   border-radius: 14rpx;
   padding: 0 18rpx;
   height: 72rpx;
   font-size: 26rpx;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .draft-sub-row {
   display: flex;
@@ -656,17 +665,17 @@ const confirmSave = async () => {
   align-items: center;
   gap: 6rpx;
   padding: 10rpx 18rpx;
-  background: #fff;
-  border: 1rpx solid #e2ebf2;
+  background: var(--theme-card-solid, #fff);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   border-radius: 14rpx;
   font-size: 22rpx;
   line-height: 1;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .draft-pill.wallet-active {
-  background: #fff0f6;
-  color: #d64580;
-  border-color: rgba(255, 107, 157, 0.42);
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+  border-color: var(--theme-accent-solid, rgba(255, 107, 157, 0.42));
   font-weight: 700;
 }
 .draft-append-row {
@@ -683,26 +692,26 @@ const confirmSave = async () => {
   gap: 8rpx;
   padding: 18rpx 14rpx;
   border-radius: 18rpx;
-  background: #f4f7fb;
-  border: 1rpx dashed #bfd0e0;
-  color: #4b6884;
+  background: var(--theme-surface-soft, #f4f7fb);
+  border: 1rpx dashed var(--theme-input-border, #bfd0e0);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 25rpx;
   font-weight: 700;
 }
 .draft-append-btn.voice {
-  background: #fff2f7;
-  border-color: #ff9eb5;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff2f7);
+  border-color: var(--theme-accent-solid, #ff9eb5);
+  color: var(--theme-badge-text, #d64580);
 }
 .ai-disclaimer-inline {
   flex-shrink: 0;
   padding: 10rpx 28rpx 6rpx;
   text-align: center;
-  background: #fff;
+  background: var(--theme-card-solid, #fff);
 }
 .ai-disclaimer-text {
   font-size: 22rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   line-height: 1.5;
 }
 </style>

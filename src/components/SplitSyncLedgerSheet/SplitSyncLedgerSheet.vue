@@ -194,7 +194,7 @@
                   }}
                 </text>
               </view>
-              <switch
+              <AppSwitch
                 :checked="form.saveBillTogether"
                 color="#ff6b9d"
                 @change="(e) => (form.saveBillTogether = e.detail.value)"
@@ -225,7 +225,7 @@
                   }}
                 </text>
               </view>
-              <switch
+              <AppSwitch
                 :checked="form.preserveDetailsInTarget"
                 color="#ff6b9d"
                 @change="(e) => (form.preserveDetailsInTarget = e.detail.value)"
@@ -259,6 +259,7 @@ import { computed, ref, watch } from "vue";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
 import { getBillFees } from "@/utils/formula.js";
 import {
   aggregateSplitAllocations,
@@ -659,7 +660,8 @@ const submit = async () => {
 .sync-modal-sheet {
   position: relative;
   z-index: 2;
-  background: #ffffff;
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-text-main, #1e293b);
   border-radius: 36rpx 36rpx 0 0;
   max-height: 86vh;
   display: flex;
@@ -673,7 +675,7 @@ const submit = async () => {
   justify-content: space-between;
   gap: 16rpx;
   padding: 28rpx 30rpx 20rpx;
-  border-bottom: 1rpx solid #f1f5f9;
+  border-bottom: 1rpx solid var(--theme-divider, #f1f5f9);
 }
 .sync-sheet-title-row {
   display: flex;
@@ -683,21 +685,21 @@ const submit = async () => {
 .sync-sheet-title {
   font-size: 32rpx;
   font-weight: 800;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
 }
 .sync-sheet-sub {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
   line-height: 1.45;
 }
 .sync-sheet-close {
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  background: #f1f5f9;
-  color: #64748b;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-muted, #64748b);
   font-size: 28rpx;
   display: flex;
   align-items: center;
@@ -719,7 +721,7 @@ const submit = async () => {
   display: block;
   font-size: 25rpx;
   font-weight: 700;
-  color: #334155;
+  color: var(--theme-text-sub, #334155);
   margin-bottom: 12rpx;
 }
 .sync-section-label.no-mb {
@@ -733,13 +735,13 @@ const submit = async () => {
 }
 .sync-section-tip {
   font-size: 22rpx;
-  color: #94a3b8;
+  color: var(--theme-text-muted, #94a3b8);
 }
 .sync-loading-hint {
   padding: 20rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #94a3b8;
+  color: var(--theme-text-muted, #94a3b8);
 }
 .sync-book-scroll {
   width: 100%;
@@ -756,20 +758,20 @@ const submit = async () => {
   gap: 4rpx;
   padding: 14rpx 22rpx;
   border-radius: 20rpx;
-  background: #f8fafc;
-  border: 2rpx solid #e2e8f0;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 2rpx solid var(--theme-input-border, #e2e8f0);
   min-width: 170rpx;
 }
 .sync-book-chip.active {
-  background: #fff1f5;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff1f5);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .sync-book-chip.synced {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
+  border-color: rgba(22, 163, 74, 0.4);
+  background: rgba(16, 185, 129, 0.12);
 }
 .sync-book-chip.active.synced {
-  border-color: #16a34a;
+  border-color: var(--theme-inc-color, #16a34a);
 }
 .sync-book-name-row {
   display: flex;
@@ -779,30 +781,30 @@ const submit = async () => {
 .sync-book-name {
   font-size: 26rpx;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
 }
 .sync-book-done {
   font-size: 19rpx;
   font-weight: 700;
-  color: #15803d;
-  background: #dcfce7;
+  color: var(--theme-inc-color, #15803d);
+  background: rgba(16, 185, 129, 0.16);
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
 }
 .sync-book-badge {
   font-size: 20rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
 }
 .sync-warn-bar {
   margin-top: 12rpx;
   padding: 14rpx 18rpx;
   border-radius: 16rpx;
-  background: #f0fdf4;
-  border: 1rpx solid #bbf7d0;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1rpx solid rgba(16, 185, 129, 0.32);
 }
 .sync-warn-text {
   font-size: 22rpx;
-  color: #15803d;
+  color: var(--theme-inc-color, #15803d);
   font-weight: 600;
 }
 .sync-map-list {
@@ -813,12 +815,12 @@ const submit = async () => {
 .sync-map-card {
   padding: 16rpx 18rpx;
   border-radius: 20rpx;
-  background: #f8fafc;
-  border: 1rpx solid #e2e8f0;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 1rpx solid var(--theme-input-border, #e2e8f0);
 }
 .sync-map-card.mapped {
-  background: #fff9fb;
-  border-color: #fecdd3;
+  background: var(--theme-pill-bg, #fff9fb);
+  border-color: var(--theme-accent-solid, #fecdd3);
 }
 .sync-map-top {
   display: flex;
@@ -835,24 +837,24 @@ const submit = async () => {
 .sync-map-name {
   font-size: 26rpx;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
 }
 .sync-map-amt {
   font-size: 26rpx;
   font-weight: 800;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
 }
 .sync-map-arrow {
   font-size: 22rpx;
-  color: #94a3b8;
+  color: var(--theme-text-muted, #94a3b8);
 }
 .sync-map-target {
   font-size: 23rpx;
   font-weight: 700;
-  color: #0f766e;
+  color: var(--theme-inc-color, #0f766e);
 }
 .sync-map-target.muted {
-  color: #94a3b8;
+  color: var(--theme-text-muted, #94a3b8);
   font-weight: 500;
 }
 .sync-target-chips {
@@ -864,45 +866,46 @@ const submit = async () => {
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
   font-size: 22rpx;
-  color: #64748b;
-  background: #ffffff;
-  border: 1rpx solid #e2e8f0;
+  color: var(--theme-text-sub, #64748b);
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-input-border, #e2e8f0);
 }
 .sync-target-chip.active {
-  background: #334155;
-  color: #ffffff;
-  border-color: #334155;
+  background: var(--theme-text-sub, #334155);
+  color: var(--theme-card-solid, #ffffff);
+  border-color: transparent;
   font-weight: 700;
 }
 .sync-target-chip.member.active {
-  background: #ff6b9d;
-  border-color: #ff6b9d;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  border-color: transparent;
 }
 .sync-preview-bar {
   margin: 18rpx 0 22rpx;
   padding: 14rpx 18rpx;
   border-radius: 16rpx;
-  background: #ecfdf5;
-  border: 1rpx solid #a7f3d0;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1rpx solid rgba(16, 185, 129, 0.32);
 }
 .sync-preview-bar.empty {
-  background: #fef2f2;
-  border-color: #fecaca;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.32);
 }
 .sync-preview-text {
   font-size: 23rpx;
-  color: #065f46;
+  color: var(--theme-inc-color, #065f46);
   line-height: 1.5;
   font-weight: 600;
 }
 .sync-preview-bar.empty .sync-preview-text {
-  color: #b91c1c;
+  color: #ef4444;
 }
 .sync-field-box {
   padding: 14rpx 18rpx;
   border-radius: 18rpx;
-  background: #f8fafc;
-  border: 1rpx solid #e2e8f0;
+  background: var(--theme-input-bg, #f8fafc);
+  border: 1rpx solid var(--theme-input-border, #e2e8f0);
   margin-bottom: 14rpx;
 }
 .sync-field-box.half {
@@ -917,7 +920,7 @@ const submit = async () => {
 .sync-field-label {
   display: block;
   font-size: 21rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
   margin-bottom: 6rpx;
 }
 .sync-field-label.no-mb {
@@ -925,12 +928,12 @@ const submit = async () => {
 }
 .sync-field-input {
   font-size: 27rpx;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
   font-weight: 600;
 }
 .sync-date-val {
   font-size: 26rpx;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
   font-weight: 600;
 }
 .sync-cat-head {
@@ -943,17 +946,17 @@ const submit = async () => {
   margin-top: 4rpx;
   font-size: 26rpx;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
 }
 .sync-cat-toggle {
   font-size: 23rpx;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   font-weight: 600;
 }
 .sync-cat-picker {
   margin-top: 14rpx;
   padding-top: 14rpx;
-  border-top: 1rpx dashed #e2e8f0;
+  border-top: 1rpx dashed var(--theme-divider, #e2e8f0);
 }
 .sync-parent-chips,
 .sync-sub-chips {
@@ -964,27 +967,27 @@ const submit = async () => {
 .sync-sub-chips {
   margin-top: 12rpx;
   padding-top: 12rpx;
-  border-top: 1rpx solid #f1f5f9;
+  border-top: 1rpx solid var(--theme-divider, #f1f5f9);
 }
 .sync-parent-chip,
 .sync-sub-chip {
   padding: 8rpx 16rpx;
   border-radius: 999rpx;
   font-size: 22rpx;
-  color: #475569;
-  background: #ffffff;
-  border: 1rpx solid #e2e8f0;
+  color: var(--theme-text-sub, #475569);
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-input-border, #e2e8f0);
 }
 .sync-parent-chip.active {
-  background: #e0f2fe;
-  color: #0369a1;
-  border-color: #7dd3fc;
+  background: var(--theme-badge-bg, #e0f2fe);
+  color: var(--theme-badge-text, #0369a1);
+  border-color: var(--theme-accent-solid, #7dd3fc);
   font-weight: 700;
 }
 .sync-sub-chip.active {
-  background: #ff6b9d;
-  color: #ffffff;
-  border-color: #ff6b9d;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  border-color: transparent;
   font-weight: 700;
 }
 .sync-replace-card {
@@ -994,13 +997,13 @@ const submit = async () => {
   gap: 16rpx;
   padding: 18rpx 20rpx;
   border-radius: 20rpx;
-  background: #fff7ed;
-  border: 1rpx solid #fed7aa;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1rpx solid rgba(245, 158, 11, 0.34);
   margin-bottom: 14rpx;
 }
 .sync-replace-card.save-bill-card {
-  background: #f0f9ff;
-  border-color: #bae6fd;
+  background: var(--theme-pill-bg, #f0f9ff);
+  border-color: var(--theme-input-border, #bae6fd);
 }
 .sync-replace-copy {
   flex: 1;
@@ -1009,21 +1012,21 @@ const submit = async () => {
   display: block;
   font-size: 25rpx;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
 }
 .sync-replace-desc {
   display: block;
   margin-top: 4rpx;
   font-size: 21rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
   line-height: 1.45;
 }
 .sync-sheet-footer {
   display: flex;
   gap: 16rpx;
   padding: 18rpx 30rpx 24rpx;
-  border-top: 1rpx solid #f1f5f9;
-  background: #ffffff;
+  border-top: 1rpx solid var(--theme-divider, #f1f5f9);
+  background: var(--theme-card-solid, #ffffff);
 }
 .sync-btn {
   flex: 1;
@@ -1038,13 +1041,14 @@ const submit = async () => {
   }
 }
 .sync-btn.secondary {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-sub, #475569);
+  border: 1rpx solid var(--theme-divider, transparent);
   flex: 0 0 210rpx;
 }
 .sync-btn.primary {
-  background: linear-gradient(135deg, #ff6b9d 0%, #ff8fab 100%);
-  color: #ffffff;
+  background: var(--theme-accent, linear-gradient(135deg, #ff6b9d 0%, #ff8fab 100%));
+  color: var(--theme-accent-text, #ffffff);
 }
 .sync-btn.primary[disabled] {
   opacity: 0.5;

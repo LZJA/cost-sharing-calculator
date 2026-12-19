@@ -1,5 +1,5 @@
 <template>
-  <view class="share-poster-container" v-if="visible" @touchmove.stop.prevent>
+  <view class="share-poster-container" :class="themeClass" :style="themeStyle" v-if="visible" @touchmove.stop.prevent>
     <view class="mask" @click="close"></view>
     <view class="content" @touchmove.stop>
       <canvas
@@ -18,6 +18,9 @@
 
 <script setup>
 import { computed, ref, nextTick, getCurrentInstance } from "vue";
+import { resolveThemePosterPalette, useAppTheme } from "@/utils/theme.js";
+
+const { theme, themeClass, themeStyle } = useAppTheme();
 
 const props = defineProps({
   data: {
@@ -52,6 +55,7 @@ const drawPoster = () => {
   const ctx = uni.createCanvasContext("reportCanvas", instance);
   const w = canvasWidth.value;
   const h = canvasHeight.value;
+  const palette = resolveThemePosterPalette(theme.value);
   const {
     title,
     dateRange,
@@ -61,33 +65,39 @@ const drawPoster = () => {
     costDistribution,
   } = props.data;
 
-  // Background gradient
+  // 跟随当前主题的渐变背景
   const gradient = ctx.createLinearGradient(0, 0, w, h);
-  gradient.addColorStop(0, "#a8edea");
-  gradient.addColorStop(0.5, "#fed6e3");
-  gradient.addColorStop(1, "#ffecd2");
+  gradient.addColorStop(0, palette.bg0);
+  gradient.addColorStop(0.5, palette.bg1);
+  gradient.addColorStop(1, palette.bg2);
   ctx.setFillStyle(gradient);
   ctx.fillRect(0, 0, w, h);
 
-  // White Card
-  ctx.setFillStyle("rgba(255, 255, 255, 0.95)");
-  ctx.setShadow(0, 10, 20, "rgba(0, 0, 0, 0.1)");
+  // 主卡片（浅色/暗夜玻璃自适应）
+  ctx.setFillStyle(palette.cardBg);
+  ctx.setShadow(0, 10, 20, palette.cardShadow);
   const padding = 20;
   const cardY = 70;
   const cardH = h - cardY - 60;
   roundRect(ctx, padding, cardY, w - padding * 2, cardH, 15);
   ctx.fill();
   ctx.setShadow(0, 0, 0, "transparent");
+  if (palette.isDark) {
+    ctx.setStrokeStyle(palette.cardBorder);
+    ctx.setLineWidth(1);
+    roundRect(ctx, padding, cardY, w - padding * 2, cardH, 15);
+    ctx.stroke();
+  }
 
   // Title
   ctx.setFontSize(22);
-  ctx.setFillStyle("#5a7c9a");
+  ctx.setFillStyle(palette.textMain);
   ctx.setTextAlign("center");
   ctx.fillText(`${title || "统计报告"}`, w / 2, 40);
 
   // Date range
   ctx.setFontSize(12);
-  ctx.setFillStyle("#7c95aa");
+  ctx.setFillStyle(palette.textSub);
   ctx.fillText(dateRange || "-", w / 2, 58);
 
   // Content
@@ -97,18 +107,18 @@ const drawPoster = () => {
   const lineHeight = 26;
 
   // Section titles
-  const drawSectionTitle = (title) => {
+  const drawSectionTitle = (sectionTitle) => {
     ctx.setFontSize(13);
-    ctx.setFillStyle("#5a7c9a");
+    ctx.setFillStyle(palette.textMain);
     ctx.setTextAlign("left");
-    ctx.fillText(title, leftX, y);
+    ctx.fillText(sectionTitle, leftX, y);
     y += lineHeight - 5;
   };
 
   // Draw row helper
-  const drawRow = (label, value, color = "#6b7c93", isBold = false) => {
+  const drawRow = (label, value, color = palette.textSub, isBold = false) => {
     ctx.setFontSize(11);
-    ctx.setFillStyle("#6b7c93");
+    ctx.setFillStyle(palette.textSub);
     ctx.setTextAlign("left");
     ctx.fillText(label, leftX + 5, y);
 
@@ -121,15 +131,19 @@ const drawPoster = () => {
 
   // Core metrics section
   drawSectionTitle("📊 核心指标");
-  drawRow("总支出", `¥${formatNumber(metrics.totalExpense)}`, "#ff6b9d", true);
-  drawRow("月均支出", `¥${formatNumber(metrics.avgMonthly)}`, "#5a7c9a", true);
+  drawRow("总支出", `¥${formatNumber(metrics.totalExpense)}`, palette.accent, true);
+  drawRow("月均支出", `¥${formatNumber(metrics.avgMonthly)}`, palette.textMain, true);
   drawRow("最高月份", `${metrics.maxMonth.month} ¥${formatNumber(metrics.maxMonth.amount)}`);
   drawRow("最低月份", `${metrics.minMonth.month} ¥${formatNumber(metrics.minMonth.amount)}`);
 
   // Year over year comparison
   if (comparison && comparison.yearOverYear !== undefined) {
     y += 5;
-    const yoyColor = comparison.yearOverYear > 0 ? "#ff6b9d" : comparison.yearOverYear < 0 ? "#6bcf7f" : "#7c95aa";
+    const yoyColor = comparison.yearOverYear > 0
+      ? palette.accent
+      : comparison.yearOverYear < 0
+        ? palette.incColor
+        : palette.textMuted;
     const yoyArrow = comparison.yearOverYear > 0 ? "↑" : comparison.yearOverYear < 0 ? "↓" : "-";
     drawRow("同比去年", `${yoyArrow} ${Math.abs(comparison.yearOverYear)}%`, yoyColor, true);
   }
@@ -152,7 +166,7 @@ const drawPoster = () => {
 
   // Footer
   ctx.setFontSize(10);
-  ctx.setFillStyle("#999");
+  ctx.setFillStyle(palette.watermark);
   ctx.setTextAlign("center");
   ctx.fillText("费用分摊统计", w / 2, h - 15);
 
@@ -304,12 +318,13 @@ defineExpose({
 }
 
 .save-btn {
-  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
-  color: #fff;
+  background: var(--theme-accent, linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%));
+  color: var(--theme-accent-text, #fff);
 }
 
 .share-btn {
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-  color: #fff;
+  background: var(--theme-card-solid, rgba(255, 255, 255, 0.94));
+  color: var(--theme-text-main, #243b53);
+  border: 1rpx solid var(--theme-card-border, transparent);
 }
 </style>

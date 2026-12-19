@@ -29,6 +29,15 @@
       }
     },
     {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "我的",
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
+      }
+    },
+    {
       "path": "pages/calculator/index",
       "style": {
         "navigationStyle": "custom",
@@ -104,6 +113,13 @@
           }
         },
         {
+          "path": "theme/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "外观主题"
+          }
+        },
+        {
           "path": "wallet/detail",
           "style": {
             "navigationStyle": "custom",
@@ -125,7 +141,7 @@
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "小脑瓜共享记账分账",
-    "navigationBarBackgroundColor": "#a8edea",
+    "navigationBarBackgroundColor": "#ffffff",
     "backgroundColor": "#f5f5f5"
   },
   "tabBar": {
@@ -151,6 +167,12 @@
         "text": "统计分析",
         "iconPath": "static/tabbar/stats.png",
         "selectedIconPath": "static/tabbar/stats-active.png"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的",
+        "iconPath": "static/tabbar/mine.png",
+        "selectedIconPath": "static/tabbar/mine-active.png"
       }
     ]
   },

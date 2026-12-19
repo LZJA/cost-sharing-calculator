@@ -28,13 +28,13 @@
                 :class="{ active: String(targetBookId) === String(b.id) }"
                 @tap="selectTargetBook(b.id)"
               >
-                <view class="target-book-badge" :style="{ background: bookVisual(b).bg }">
-                  <AppIcon
-                    :name="bookVisual(b).icon"
-                    :color="String(targetBookId) === String(b.id) ? '#ff6b9d' : bookVisual(b).color"
-                    :size="28"
-                  />
-                </view>
+                <BookAvatar
+                  :book="b"
+                  :size="54"
+                  :icon-size="28"
+                  radius="16rpx"
+                  :icon-color="String(targetBookId) === String(b.id) ? '#ff6b9d' : ''"
+                />
                 <view class="target-book-meta">
                   <text class="target-book-name">{{ b.name }}</text>
                   <text class="target-book-type">{{ b.personal ? "个人私密" : `共享 · ${b.memberCount || 1}人` }}</text>
@@ -217,6 +217,7 @@
 import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual } from "@/utils/icons.js";
 import { formatMoney } from "@/utils/ledger.js";
 
@@ -386,12 +387,12 @@ const confirmExecute = async () => {
   gap: 14rpx;
   padding: 16rpx 18rpx;
   border-radius: 20rpx;
-  background: #f8fafc;
-  border: 2rpx solid #e4edf5;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 2rpx solid var(--theme-input-border, #e4edf5);
 }
 .target-book-card.active {
-  background: #fff2f7;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff2f7);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .target-book-badge {
   width: 56rpx;
@@ -412,16 +413,16 @@ const confirmExecute = async () => {
 .target-book-name {
   font-size: 27rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .target-book-type {
   font-size: 21rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .target-book-check {
   font-size: 28rpx;
   font-weight: 800;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
 }
 
 .mode-switch-grid {
@@ -433,15 +434,15 @@ const confirmExecute = async () => {
 .mode-card {
   padding: 16rpx;
   border-radius: 18rpx;
-  background: #f5f8fc;
-  border: 2rpx solid #e4edf5;
+  background: var(--theme-surface-soft, #f5f8fc);
+  border: 2rpx solid var(--theme-input-border, #e4edf5);
   display: flex;
   flex-direction: column;
   gap: 6rpx;
 }
 .mode-card.active {
-  background: #fff1f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff1f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .mode-card-head {
   display: flex;
@@ -451,22 +452,22 @@ const confirmExecute = async () => {
 .mode-card-title {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .mode-card.active .mode-card-title {
-  color: #d64580;
+  color: var(--theme-badge-text, #d64580);
 }
 .mode-default-tag {
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
-  background: #ffe0ec;
-  color: #d64580;
+  background: var(--theme-badge-bg, #ffe0ec);
+  color: var(--theme-badge-text, #d64580);
   font-size: 18rpx;
   font-weight: 700;
 }
 .mode-card-desc {
   font-size: 20rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   line-height: 1.35;
 }
 
@@ -474,21 +475,21 @@ const confirmExecute = async () => {
 .preview-error-card {
   padding: 36rpx 20rpx;
   border-radius: 20rpx;
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
   text-align: center;
   font-size: 25rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
 }
 .preview-error-card {
-  color: #d9486a;
-  background: #fff1f2;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
 }
 
 .preview-summary-card {
   padding: 20rpx 22rpx;
   border-radius: 22rpx;
-  background: linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%);
-  border: 1rpx solid #f4dce6;
+  background: var(--theme-pill-bg, linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%));
+  border: 1rpx solid var(--theme-divider, #f4dce6);
   margin-bottom: 18rpx;
 }
 .preview-summary-top {
@@ -500,12 +501,12 @@ const confirmExecute = async () => {
 .preview-summary-title {
   font-size: 28rpx;
   font-weight: 800;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .preview-summary-amounts {
   font-size: 24rpx;
   font-weight: 700;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
 }
 .preview-stat-pills {
   display: flex;
@@ -519,20 +520,20 @@ const confirmExecute = async () => {
   font-weight: 700;
 }
 .stat-pill.ok {
-  background: #ecfdf5;
-  color: #15803d;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--theme-inc-color, #15803d);
 }
 .stat-pill.skip {
-  background: #eef4fa;
-  color: #5a7c9a;
+  background: var(--theme-surface-soft, #eef4fa);
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .stat-pill.warn {
-  background: #fef3c7;
-  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
 }
 .stat-pill.blocked {
-  background: #fee2e2;
-  color: #dc2626;
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
 }
 
 .info-banner {
@@ -544,19 +545,19 @@ const confirmExecute = async () => {
   margin-bottom: 16rpx;
 }
 .cat-sync-banner {
-  background: #ebf7f5;
-  border: 1rpx solid #cdeae5;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1rpx solid rgba(16, 185, 129, 0.3);
 }
 .info-banner-text {
   flex: 1;
   font-size: 22rpx;
-  color: #2f6c6e;
+  color: var(--theme-inc-color, #2f6c6e);
   line-height: 1.45;
   font-weight: 600;
 }
 .warn-banner {
-  background: #fffbeb;
-  border: 1rpx solid #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1rpx solid rgba(245, 158, 11, 0.34);
 }
 .warn-banner-lines {
   flex: 1;
@@ -566,7 +567,7 @@ const confirmExecute = async () => {
 }
 .warn-banner-text {
   font-size: 22rpx;
-  color: #92400e;
+  color: #d97706;
   line-height: 1.45;
 }
 
@@ -584,20 +585,20 @@ const confirmExecute = async () => {
 }
 .preview-section-hint {
   font-size: 21rpx;
-  color: #b45309;
+  color: #d97706;
   font-weight: 600;
 }
 
 .suspected-card {
   padding: 16rpx;
   border-radius: 18rpx;
-  background: #fffdf5;
-  border: 2rpx solid #fde68a;
+  background: rgba(245, 158, 11, 0.1);
+  border: 2rpx solid rgba(245, 158, 11, 0.36);
   margin-bottom: 12rpx;
 }
 .suspected-card.forced {
-  background: #fff2f7;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff2f7);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .suspected-top {
   display: flex;
@@ -608,19 +609,19 @@ const confirmExecute = async () => {
   width: 38rpx;
   height: 38rpx;
   border-radius: 50%;
-  border: 3rpx solid #c8d8e6;
+  border: 3rpx solid var(--theme-input-border, #c8d8e6);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 22rpx;
   font-weight: 800;
-  color: #fff;
+  color: var(--theme-accent-text, #fff);
   flex-shrink: 0;
   margin-top: 2rpx;
 }
 .check-box.on {
-  background: #ff6b9d;
-  border-color: #ff6b9d;
+  background: var(--theme-accent, #ff6b9d);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .suspected-main {
   flex: 1;
@@ -635,35 +636,35 @@ const confirmExecute = async () => {
 .suspected-title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .suspected-amt {
   font-size: 26rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   flex-shrink: 0;
 }
 .suspected-amt.income {
-  color: #16a34a;
+  color: var(--theme-inc-color, #16a34a);
 }
 .suspected-meta {
   display: block;
   margin-top: 4rpx;
   font-size: 21rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .matched-box {
   margin-top: 10rpx;
   padding: 10rpx 14rpx;
   border-radius: 12rpx;
-  background: rgba(15, 23, 42, 0.04);
+  background: var(--theme-surface-soft, rgba(15, 23, 42, 0.04));
   font-size: 21rpx;
   line-height: 1.4;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
 }
 .matched-label {
   font-weight: 700;
-  color: #475569;
+  color: var(--theme-text-sub, #475569);
 }
 
 .collapse-head {
@@ -672,16 +673,16 @@ const confirmExecute = async () => {
   justify-content: space-between;
   padding: 14rpx 18rpx;
   border-radius: 16rpx;
-  background: #f4f7fb;
+  background: var(--theme-surface-soft, #f4f7fb);
 }
 .collapse-title {
   font-size: 23rpx;
   font-weight: 700;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .collapse-arrow {
   font-size: 22rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   font-weight: 600;
 }
 .skipped-list {
@@ -693,7 +694,7 @@ const confirmExecute = async () => {
 .skipped-row {
   padding: 12rpx 16rpx;
   border-radius: 14rpx;
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
 }
 .skipped-row-top {
   display: flex;
@@ -704,7 +705,7 @@ const confirmExecute = async () => {
 .skipped-title {
   font-size: 23rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .skipped-tag {
   font-size: 19rpx;
@@ -714,18 +715,18 @@ const confirmExecute = async () => {
   flex-shrink: 0;
 }
 .skipped-tag.dup {
-  background: #eef4fa;
-  color: #5a7c9a;
+  background: var(--theme-card-solid, #eef4fa);
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .skipped-tag.blocked {
-  background: #fee2e2;
-  color: #dc2626;
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
 }
 .skipped-reason {
   display: block;
   margin-top: 4rpx;
   font-size: 20rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 
 .note-option-row {
@@ -735,7 +736,7 @@ const confirmExecute = async () => {
   gap: 16rpx;
   padding: 16rpx 18rpx;
   border-radius: 18rpx;
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
 }
 .note-option-copy {
   display: flex;
@@ -745,10 +746,10 @@ const confirmExecute = async () => {
 .note-option-title {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .note-option-desc {
   font-size: 20rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 </style>

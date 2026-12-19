@@ -1,5 +1,5 @@
 <template>
-  <view class="container">
+  <view class="container" :class="themeClass" :style="themeStyle">
     <!-- 状态栏占位 -->
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
@@ -19,9 +19,9 @@
           <AppIcon name="chart-bar" color="#ff6b9d" :size="24" />
           <text class="bar-pill-text">分账报表</text>
         </view>
-        <view class="account-link" @tap="openAccount">
-          <text class="account-link-text">我的账号</text>
-          <text class="iconfont icon-a-icon-right account-arrow"></text>
+        <view class="account-link" @tap="openThemeCenter">
+          <AppIcon name="palette" :color="theme.accentSolid" :size="24" />
+          <text class="account-link-text">外观主题</text>
         </view>
       </view>
     </view>
@@ -190,6 +190,9 @@ import {
   deleteFromCloud,
   getTempFileURL,
 } from "@/utils/uploadImage.js";
+import { useAppTheme } from "@/utils/theme.js";
+
+const { theme, themeClass, themeStyle, syncChrome } = useAppTheme();
 
 // 状态栏与胶囊对齐高度
 const statusBarHeight = ref(20);
@@ -204,6 +207,7 @@ const archivedExpanded = ref(false);
 const activeCalculators = computed(() => calculators.value.filter((c) => !c?.archived));
 const archivedCalculators = computed(() => calculators.value.filter((c) => Boolean(c?.archived)));
 const openAccount = () => uni.navigateTo({ url: "/subpackages/manage/account/index" });
+const openThemeCenter = () => uni.navigateTo({ url: "/subpackages/manage/theme/index" });
 
 const togglePinCalculator = async (calc) => {
   if (!calc?.id) return;
@@ -455,6 +459,7 @@ onMounted(() => {
 
 // 从配置页返回时刷新列表
 onShow(() => {
+  syncChrome(true);
   trackEvent("page_view", { page: "home" });
   loadCardData();
 });
@@ -513,7 +518,7 @@ defineExpose({
   min-height: 100vh;
   padding: 0 24rpx 44rpx;
   box-sizing: border-box;
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
+  background: var(--theme-bg);
 }
 
 .nav-header {
@@ -530,14 +535,15 @@ defineExpose({
 .header-title {
   font-size: 38rpx;
   font-weight: 800;
-  color: #2f4b66;
+  color: var(--theme-nav-text, #2f4b66);
   letter-spacing: 0.5rpx;
 }
 .header-count-pill {
   padding: 6rpx 14rpx;
   border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.72);
-  color: #4b6884;
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.72));
+  border: 1rpx solid var(--theme-card-border, transparent);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 21rpx;
   font-weight: 600;
   line-height: 1.2;
@@ -554,7 +560,7 @@ defineExpose({
   flex: 1;
   min-width: 0;
   font-size: 23rpx;
-  color: #5c7a91;
+  color: var(--theme-text-sub, #5c7a91);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -572,13 +578,13 @@ defineExpose({
   height: 54rpx;
   padding: 0 18rpx;
   border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1rpx solid rgba(255, 107, 157, 0.25);
-  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.06);
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.88));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 107, 157, 0.25));
+  box-shadow: var(--theme-card-shadow, 0 4rpx 12rpx rgba(90, 124, 154, 0.06));
 }
 .bar-pill-text {
   font-size: 23rpx;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
   font-weight: 700;
   line-height: 1;
 }
@@ -589,12 +595,12 @@ defineExpose({
   gap: 2rpx;
   flex-shrink: 0;
   height: 54rpx;
-  color: #366a70;
-  background: rgba(255, 255, 255, 0.84);
-  border: 1rpx solid rgba(54, 106, 112, 0.22);
+  color: var(--theme-text-main, #366a70);
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.84));
+  border: 1rpx solid var(--theme-card-border, rgba(54, 106, 112, 0.22));
   border-radius: 999rpx;
   padding: 0 12rpx 0 20rpx;
-  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.06);
+  box-shadow: var(--theme-card-shadow, 0 4rpx 12rpx rgba(90, 124, 154, 0.06));
 }
 .account-link-text {
   font-size: 23rpx;
@@ -623,19 +629,19 @@ defineExpose({
   gap: 16rpx;
   padding: 24rpx 20rpx;
   border-radius: 26rpx;
-  box-shadow: 0 10rpx 24rpx rgba(90, 124, 154, 0.08);
+  box-shadow: var(--theme-card-shadow, 0 10rpx 24rpx rgba(90, 124, 154, 0.08));
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 .quick-tile:active {
   transform: scale(0.98);
 }
 .ai-tile {
-  background: linear-gradient(135deg, rgba(255, 246, 250, 0.96) 0%, rgba(244, 251, 255, 0.96) 100%);
-  border: 1.5rpx solid rgba(255, 138, 174, 0.42);
+  background: var(--theme-card-bg, linear-gradient(135deg, rgba(255, 246, 250, 0.96) 0%, rgba(244, 251, 255, 0.96) 100%));
+  border: 1.5rpx solid var(--theme-accent-solid, rgba(255, 138, 174, 0.42));
 }
 .manual-tile {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1.5rpx solid rgba(255, 255, 255, 0.95);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1.5rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.95));
 }
 .tile-icon {
   width: 72rpx;
@@ -647,11 +653,11 @@ defineExpose({
   flex-shrink: 0;
 }
 .ai-tile-icon {
-  background: linear-gradient(135deg, #ff7eb3 0%, #8fc5e8 100%);
-  box-shadow: 0 6rpx 16rpx rgba(255, 126, 179, 0.28);
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #8fc5e8 100%));
+  box-shadow: var(--theme-card-shadow, 0 6rpx 16rpx rgba(255, 126, 179, 0.28));
 }
 .manual-tile-icon {
-  background: #eaf5f5;
+  background: var(--theme-badge-bg, #eaf5f5);
 }
 .tile-copy {
   flex: 1;
@@ -666,15 +672,15 @@ defineExpose({
   display: block;
   font-size: 27rpx;
   font-weight: 800;
-  color: #2f4b66;
+  color: var(--theme-text-main, #2f4b66);
   line-height: 1.3;
   white-space: nowrap;
 }
 .tile-badge {
   padding: 3rpx 10rpx;
   border-radius: 999rpx;
-  background: linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%);
-  color: #ffffff;
+  background: var(--theme-accent, linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%));
+  color: var(--theme-accent-text, #ffffff);
   font-size: 18rpx;
   font-weight: 700;
   line-height: 1.25;
@@ -684,7 +690,7 @@ defineExpose({
   display: block;
   margin-top: 6rpx;
   font-size: 21rpx;
-  color: #748ea4;
+  color: var(--theme-text-muted, #748ea4);
   line-height: 1.35;
 }
 
@@ -697,21 +703,21 @@ defineExpose({
 .section-title {
   font-size: 28rpx;
   font-weight: 800;
-  color: #3a5670;
+  color: var(--theme-text-main, #3a5670);
 }
 .section-sub {
   font-size: 22rpx;
   font-weight: 500;
-  color: #6e8aa1;
+  color: var(--theme-text-muted, #6e8aa1);
 }
 
 .account-error {
   margin: 0 0 24rpx;
   padding: 26rpx 28rpx;
   border-radius: 24rpx;
-  background: rgba(255, 241, 242, 0.92);
-  border: 1rpx solid rgba(225, 29, 72, 0.16);
-  color: #be123c;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1rpx solid rgba(239, 68, 68, 0.3);
+  color: #ef4444;
   font-size: 25rpx;
   font-weight: 600;
   text-align: center;
@@ -720,8 +726,9 @@ defineExpose({
   margin: 0 0 28rpx;
   padding: 52rpx 36rpx;
   border-radius: 28rpx;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1rpx solid var(--theme-card-border, transparent);
+  box-shadow: var(--theme-card-shadow, 0 10rpx 28rpx rgba(90, 124, 154, 0.08));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -731,7 +738,7 @@ defineExpose({
   width: 96rpx;
   height: 96rpx;
   border-radius: 50%;
-  background: #fff0f6;
+  background: var(--theme-badge-bg, #fff0f6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -740,12 +747,12 @@ defineExpose({
 .empty-title {
   font-size: 30rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   margin-bottom: 10rpx;
 }
 .empty-desc {
   font-size: 24rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   line-height: 1.6;
 }
 
@@ -761,9 +768,9 @@ defineExpose({
   overflow: hidden;
   border-radius: 28rpx;
   padding: 28rpx 28rpx 22rpx;
-  background: rgba(255, 255, 255, 0.93);
-  border: 1rpx solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.09);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.93));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.95));
+  box-shadow: var(--theme-card-shadow, 0 10rpx 28rpx rgba(90, 124, 154, 0.09));
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 .card:active {
@@ -806,15 +813,15 @@ defineExpose({
   width: 88rpx;
   height: 88rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #fff0f6 0%, #f0f8ff 100%);
-  border: 1rpx solid rgba(255, 107, 157, 0.16);
+  background: var(--theme-badge-bg, linear-gradient(135deg, #fff0f6 0%, #f0f8ff 100%));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 107, 157, 0.16));
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 .card-icon-box.is-emoji {
-  background: linear-gradient(135deg, #fff5f8 0%, #f2f9ff 100%);
+  background: var(--theme-badge-bg, linear-gradient(135deg, #fff5f8 0%, #f2f9ff 100%));
 }
 .card-emoji-char {
   font-size: 44rpx;
@@ -841,7 +848,7 @@ defineExpose({
   min-width: 0;
   font-size: 32rpx;
   font-weight: 800;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -860,12 +867,12 @@ defineExpose({
   line-height: 1.2;
 }
 .role-pill.owner {
-  background: #eaf6f5;
-  color: #2f7a78;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--theme-inc-color, #2f7a78);
 }
 .role-pill.shared {
-  background: #fff0f6;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
 }
 .card.has-bg .role-pill {
   background: rgba(255, 255, 255, 0.22);
@@ -877,7 +884,7 @@ defineExpose({
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #6b849c;
+  color: var(--theme-text-muted, #6b849c);
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -898,8 +905,8 @@ defineExpose({
 .card-meta-pill {
   padding: 6rpx 14rpx;
   border-radius: 999rpx;
-  background: #f3f7fb;
-  color: #55708a;
+  background: var(--theme-surface-soft, #f3f7fb);
+  color: var(--theme-text-sub, #55708a);
   font-size: 21rpx;
   font-weight: 600;
   line-height: 1.25;
@@ -919,7 +926,7 @@ defineExpose({
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 18rpx;
-  border-top: 1rpx solid #eef3f7;
+  border-top: 1rpx solid var(--theme-divider, #eef3f7);
 }
 .card.has-bg .card-footer {
   border-top-color: rgba(255, 255, 255, 0.24);
@@ -928,7 +935,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 4rpx;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
 }
 .card-enter-text {
   font-size: 24rpx;
@@ -953,8 +960,8 @@ defineExpose({
   gap: 6rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  background: #f4f8fb;
-  border: 1rpx solid rgba(90, 124, 154, 0.14);
+  background: var(--theme-surface-soft, #f4f8fb);
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.14));
   transition: transform 0.14s ease;
 }
 .card-action-pill:active {
@@ -963,7 +970,7 @@ defineExpose({
 .card-action-label {
   font-size: 22rpx;
   font-weight: 600;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
   line-height: 1;
 }
 .card.has-bg .card-action-pill {
@@ -986,13 +993,13 @@ defineExpose({
 }
 .tip-text {
   font-size: 23rpx;
-  color: #6b859c;
+  color: var(--theme-text-muted, #6b859c);
   font-weight: 500;
 }
 
 .role-pill.pin-pill {
-  background: #fef3c7;
-  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
 }
 
 .archived-section {
@@ -1004,17 +1011,17 @@ defineExpose({
   justify-content: space-between;
   padding: 18rpx 24rpx;
   border-radius: 22rpx;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1rpx solid rgba(255, 255, 255, 0.9);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.72));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.9));
 }
 .archived-toggle-title {
   font-size: 25rpx;
   font-weight: 700;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .archived-toggle-arrow {
   font-size: 22rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   font-weight: 600;
 }
 .archived-list {
@@ -1030,8 +1037,8 @@ defineExpose({
   gap: 14rpx;
   padding: 20rpx 22rpx;
   border-radius: 22rpx;
-  background: rgba(255, 255, 255, 0.78);
-  border: 1rpx solid rgba(226, 232, 240, 0.9);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.78));
+  border: 1rpx solid var(--theme-card-border, rgba(226, 232, 240, 0.9));
 }
 .archived-card-left {
   display: flex;
@@ -1051,7 +1058,7 @@ defineExpose({
   display: block;
   font-size: 27rpx;
   font-weight: 700;
-  color: #475569;
+  color: var(--theme-text-main, #475569);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1060,7 +1067,7 @@ defineExpose({
   display: block;
   margin-top: 4rpx;
   font-size: 21rpx;
-  color: #94a3b8;
+  color: var(--theme-text-muted, #94a3b8);
 }
 .archived-card-actions {
   display: flex;
@@ -1076,11 +1083,11 @@ defineExpose({
   font-weight: 700;
 }
 .archived-restore-btn {
-  background: #eaf6f5;
-  color: #2f7a78;
+  background: var(--theme-badge-bg, #eaf6f5);
+  color: var(--theme-badge-text, #2f7a78);
 }
 .archived-copy-btn {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-sub, #475569);
 }
 </style>

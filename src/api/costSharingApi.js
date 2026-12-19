@@ -203,6 +203,8 @@ export default {
   auth: {
     me: () => request('/auth/me'),
     rename: (displayName) => request('/auth/me', 'PUT', { displayName }),
+    updateTheme: (themeKey) => request('/auth/me/theme', 'PUT', { themeKey }),
+    updateAvatar: (avatar) => request('/auth/me/avatar', 'PUT', { avatar }),
     logout: async () => {
       await request('/auth/session', 'DELETE')
       uni.removeStorageSync(TOKEN_KEY)

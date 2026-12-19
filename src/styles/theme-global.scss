@@ -1,0 +1,747 @@
+/* 全站 21 套主题公共适配样式（12 浅色意境 + 9 暗夜玻璃） */
+
+.theme-root {
+  background: var(--theme-bg) !important;
+  color: var(--theme-text-main, #2f4860);
+}
+
+/* ==================== 浅色/暗夜通用强调按钮与徽章 ==================== */
+.theme-root .fab-voice,
+.theme-root .voice-hold-btn:not(.recording),
+.theme-root .text-send-btn,
+.theme-root .dock-primary-btn,
+.theme-root .hero-btn.primary,
+.theme-root .state-cta,
+.theme-root .btn-confirm,
+.theme-root .sheet-btn.primary,
+.theme-root .ai-quick-btn,
+.theme-root .primary-btn,
+.theme-root .calc-btn,
+.theme-root .save-btn,
+.theme-root .sharing-primary {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)) !important;
+  color: var(--theme-accent-text, #ffffff) !important;
+  box-shadow: 0 8rpx 20rpx rgba(15, 23, 42, 0.16) !important;
+}
+
+.theme-root .voice-hold-btn:not(.recording) .voice-hold-text {
+  color: var(--theme-accent-text, #ffffff) !important;
+}
+
+.theme-root .bottom-dock {
+  background: var(--theme-card-solid, #ffffff) !important;
+  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14)) !important;
+}
+
+.theme-root .sw-pill.active,
+.theme-root .view-tab.active,
+.theme-root .pill-btn.active,
+.theme-root .filter-chip.active,
+.theme-root .cal-cell.selected,
+.theme-root .check-box.on,
+.theme-root .period-opt.active,
+.theme-root .scope-opt.active,
+.theme-root .tx-chip.active,
+.theme-root .seg-tab.active,
+.theme-root .member-chip.active,
+.theme-root .view-btn.active {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)) !important;
+  color: var(--theme-accent-text, #ffffff) !important;
+  border-color: transparent !important;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.16) !important;
+}
+
+.theme-root .cal-cell.selected .cal-day,
+.theme-root .cal-cell.selected .cal-expense,
+.theme-root .cal-cell.selected .cal-income {
+  color: var(--theme-accent-text, #ffffff) !important;
+}
+
+.theme-root .summary-link,
+.theme-root .emb-w-cta,
+.theme-root .emb-w-pill-amt,
+.theme-root .quick-entry-amt:not(.income),
+.theme-root .mode-tab.active {
+  color: var(--theme-accent-solid, #ff6b9d) !important;
+}
+
+.theme-root .settle-pill,
+.theme-root .today-pill,
+.theme-root .streak-pill,
+.theme-root .wallet-empty-cta,
+.theme-root .quick-tool-pill.active,
+.theme-root .cat-filter-chip.active,
+.theme-root .sub-filter-chip.active,
+.theme-root .tag-wallet,
+.theme-root .tag-ai,
+.theme-root .stats-tool-btn.primary {
+  background: var(--theme-badge-bg, #fff0f6) !important;
+  color: var(--theme-badge-text, #d64580) !important;
+  border-color: var(--theme-divider, rgba(90, 124, 154, 0.2)) !important;
+}
+
+.theme-root .privacy-eye-btn.pink {
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.13)) !important;
+}
+
+.theme-root .cal-cell.today {
+  border-color: var(--theme-accent-solid, #ff6b9d) !important;
+}
+
+.theme-root .cal-cell.has-data:not(.selected) {
+  background: var(--theme-pill-bg, rgba(255, 241, 246, 0.78)) !important;
+}
+
+.theme-root .ai-tile-icon,
+.theme-root .book-cur-badge,
+.theme-root .fab-btn,
+.theme-root .nudge-cta,
+.theme-root .nudge-cta.teal {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)) !important;
+  color: var(--theme-accent-text, #ffffff) !important;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.16) !important;
+}
+
+.theme-root .recurring-banner-action {
+  color: var(--theme-accent-solid, #ff6b9d) !important;
+}
+
+/* ==================== 暗夜玻璃模式全局精调（9 套深色主题） ==================== */
+.theme-dark .summary-card,
+.theme-dark .calendar-card,
+.theme-dark .list-card,
+.theme-dark .day-card,
+.theme-dark .card:not(.has-bg),
+.theme-dark .hero-card:not(.has-bg),
+.theme-dark .period-card,
+.theme-dark .tx-list-card,
+.theme-dark .state-card,
+.theme-dark .sharing-card,
+.theme-dark .stats-card,
+.theme-dark .chart-card,
+.theme-dark .section-card,
+.theme-dark .bill-card,
+.theme-dark .empty-card,
+.theme-dark .empty-calculators,
+.theme-dark .panel-card,
+.theme-dark .form-card,
+.theme-dark .result-card,
+.theme-dark .mine-card,
+.theme-dark .quick-action-card,
+.theme-dark .nudge-banner,
+.theme-dark .archived-card {
+  background: var(--theme-card-bg) !important;
+  border-color: var(--theme-card-border) !important;
+  box-shadow: var(--theme-card-shadow) !important;
+  color: var(--theme-text-main) !important;
+}
+
+/* 暗夜模式下顶部轻胶囊、筛选栏、工具条 */
+.theme-dark .book-switcher,
+.theme-dark .reminder-bell-btn,
+.theme-dark .month-nav-pill,
+.theme-dark .month-arrow,
+.theme-dark .m-arrow,
+.theme-dark .m-pill,
+.theme-dark .tool-pill,
+.theme-dark .filter-chip:not(.active),
+.theme-dark .sw-pill:not(.active),
+.theme-dark .sw-add-btn,
+.theme-dark .scope-seg,
+.theme-dark .view-switch,
+.theme-dark .period-switch,
+.theme-dark .tx-chip:not(.active),
+.theme-dark .member-chip:not(.active),
+.theme-dark .wallet-mini-pill,
+.theme-dark .wallet-mini-add,
+.theme-dark .hero-edit-btn,
+.theme-dark .hero-btn.secondary,
+.theme-dark .card-action-pill,
+.theme-dark .card-meta-pill,
+.theme-dark .search-bar,
+.theme-dark .account-pill,
+.theme-dark .archived-toggle-bar,
+.theme-dark .goal-wrap,
+.theme-dark .surplus-box,
+.theme-dark .switch-row,
+.theme-dark .entry-row-bg,
+.theme-dark .budget-set-btn,
+.theme-dark .manage-link-btn,
+.theme-dark .btn-cancel,
+.theme-dark .sheet-btn.secondary {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+/* 暗夜模式文字层级 */
+.theme-dark .summary-amount,
+.theme-dark .hero-balance,
+.theme-dark .hero-name,
+.theme-dark .card-title,
+.theme-dark .book-name,
+.theme-dark .month-text,
+.theme-dark .m-text,
+.theme-dark .entry-title,
+.theme-dark .entry-amount,
+.theme-dark .tx-title,
+.theme-dark .tx-amt:not(.inc),
+.theme-dark .hs-val:not(.inc),
+.theme-dark .kpi-val:not(.inc):not(.exp),
+.theme-dark .sharing-title,
+.theme-dark .state-title,
+.theme-dark .empty-title,
+.theme-dark .tx-list-title,
+.theme-dark .all-period-title,
+.theme-dark .section-title,
+.theme-dark .page-title,
+.theme-dark .switch-title,
+.theme-dark .book-opt-name,
+.theme-dark .person-name,
+.theme-dark .wallet-mini-name,
+.theme-dark .wallet-head-title,
+.theme-dark .day-header-date,
+.theme-dark .cal-day-num,
+.theme-dark .rank-name,
+.theme-dark .stat-val,
+.theme-dark .sheet-title,
+.theme-dark .picker-text,
+.theme-dark .readonly-value {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .summary-label,
+.theme-dark .summary-sub,
+.theme-dark .summary-meta-text,
+.theme-dark .hero-bal-label,
+.theme-dark .hs-label,
+.theme-dark .kpi-label,
+.theme-dark .goal-label,
+.theme-dark .card-desc,
+.theme-dark .entry-meta,
+.theme-dark .entry-note,
+.theme-dark .tx-bal,
+.theme-dark .tx-note,
+.theme-dark .tx-list-count,
+.theme-dark .tx-empty,
+.theme-dark .member-sec-label,
+.theme-dark .sharing-note,
+.theme-dark .book-meta,
+.theme-dark .state-sub,
+.theme-dark .empty-desc,
+.theme-dark .switch-sub,
+.theme-dark .book-opt-desc,
+.theme-dark .person-role,
+.theme-dark .tip-text,
+.theme-dark .day-header-sub,
+.theme-dark .cal-weekday,
+.theme-dark .sheet-sub,
+.theme-dark .form-row-label,
+.theme-dark .field-label,
+.theme-dark .section-label,
+.theme-dark .readonly-label {
+  color: var(--theme-text-muted) !important;
+}
+
+/* 暗夜模式标签、进度条底轨、分割线 */
+.theme-dark .budget-track,
+.theme-dark .goal-track,
+.theme-dark .bar-track {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
+.theme-dark .tx-tag,
+.theme-dark .entry-tag,
+.theme-dark .role-pill,
+.theme-dark .hero-book-tag,
+.theme-dark .hero-archived-tag,
+.theme-dark .book-manage-link,
+.theme-dark .book-cover-btn {
+  background: var(--theme-badge-bg) !important;
+  color: var(--theme-badge-text) !important;
+  border-color: var(--theme-card-border) !important;
+}
+
+.theme-dark .wallet-mini-amt,
+.theme-dark .goal-pct,
+.theme-dark .card-enter-hint {
+  color: var(--theme-accent-solid) !important;
+}
+
+/* 暗夜模式底部弹窗 & 输入框 */
+.theme-dark .modal-sheet,
+.theme-dark .sheet-footer {
+  background: var(--theme-card-solid) !important;
+  color: var(--theme-text-main) !important;
+  border-color: var(--theme-divider) !important;
+}
+
+.theme-dark .sheet-header {
+  border-bottom-color: var(--theme-divider) !important;
+}
+
+.theme-dark .sheet-close {
+  color: var(--theme-text-muted) !important;
+}
+
+.theme-dark .form-row-input,
+.theme-dark .form-row-picker,
+.theme-dark .field-input,
+.theme-dark .field-picker,
+.theme-dark .amt-input-wrap,
+.theme-dark .sharing-input,
+.theme-dark .picker-field,
+.theme-dark .book-option:not(.has-bg),
+.theme-dark .account-entry-row,
+.theme-dark .scene-template-card,
+.theme-dark .book-icon-chip,
+.theme-dark .icon-pick-item,
+.theme-dark .preset-chip,
+.theme-dark .cover-upload-box,
+.theme-dark .source-tabs,
+.theme-dark .empty-inline-card {
+  background: var(--theme-input-bg) !important;
+  border-color: var(--theme-input-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .amt-input {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .source-tab.active {
+  background: var(--theme-accent) !important;
+  color: var(--theme-accent-text) !important;
+}
+
+.theme-dark .tx-row,
+.theme-dark .entry-item,
+.theme-dark .person-row,
+.theme-dark .hero-stats-row,
+.theme-dark .card-footer,
+.theme-dark .wallet-strip-section,
+.theme-dark .danger-zone {
+  border-color: var(--theme-divider) !important;
+}
+
+.theme-dark .fab-bar {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(4, 10, 20, 0.85) 38%, rgba(4, 10, 20, 0.96) 100%) !important;
+}
+
+.theme-dark .fab-manual,
+.theme-dark .fab-text {
+  background: var(--theme-card-solid) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .archived-banner {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--theme-text-sub) !important;
+}
+
+/* 补齐首页、分账计算、统计分析暗夜玻璃精调 */
+.theme-dark .header-title,
+.theme-dark .nav-title,
+.theme-dark .tile-title,
+.theme-dark .book-pill-name,
+.theme-dark .kpi-amount,
+.theme-dark .kpi-num,
+.theme-dark .cat-name,
+.theme-dark .cat-amt,
+.theme-dark .member-name,
+.theme-dark .member-amt,
+.theme-dark .top-title,
+.theme-dark .top-amt,
+.theme-dark .tips-title,
+.theme-dark .bar-pill-text,
+.theme-dark .account-link-text {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .account-subtitle,
+.theme-dark .tile-desc,
+.theme-dark .card-hint,
+.theme-dark .kpi-sub,
+.theme-dark .cat-meta,
+.theme-dark .top-meta,
+.theme-dark .digest-text,
+.theme-dark .trend-label {
+  color: var(--theme-text-muted) !important;
+}
+
+.theme-dark .kpi-card,
+.theme-dark .quick-tile,
+.theme-dark .digest-box,
+.theme-dark .tips-box,
+.theme-dark .top-item,
+.theme-dark .cat-item,
+.theme-dark .member-row-card {
+  background: var(--theme-card-bg) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .mode-switch,
+.theme-dark .granularity-tabs,
+.theme-dark .book-pill,
+.theme-dark .stats-tool-btn:not(.primary),
+.theme-dark .book-manage-btn,
+.theme-dark .bar-pill,
+.theme-dark .account-link,
+.theme-dark .header-count-pill,
+.theme-dark .nav-bell-btn:not(.active),
+.theme-dark .mini-btn:not(.active) {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .mode-tab.active,
+.theme-dark .gran-tab.active,
+.theme-dark .mini-btn.active,
+.theme-dark .stats-tool-btn.primary,
+.theme-dark .nav-bell-btn.active {
+  background: var(--theme-accent) !important;
+  color: var(--theme-accent-text) !important;
+}
+
+.theme-dark .member-chip-avatar,
+.theme-dark .mini-avatar {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: var(--theme-text-main) !important;
+  border-color: var(--theme-card-border) !important;
+}
+
+.theme-dark .member-chip.active .member-chip-avatar {
+  background: rgba(255, 255, 255, 0.24) !important;
+  color: var(--theme-accent-text) !important;
+}
+
+.theme-dark .filter-chip.active,
+.theme-dark .member-chip.active,
+.theme-dark .view-tab.active {
+  background: var(--theme-accent) !important;
+  color: var(--theme-accent-text) !important;
+  border-color: transparent !important;
+}
+
+.theme-dark .mode-tab:not(.active),
+.theme-dark .gran-tab:not(.active) {
+  color: var(--theme-text-muted) !important;
+}
+
+/* 记账簿首页真实 class 暗夜玻璃完整覆盖 */
+.theme-dark .day-group,
+.theme-dark .quick-entry-strip,
+.theme-dark .search-filter-card,
+.theme-dark .selected-date-banner,
+.theme-dark .select-banner,
+.theme-dark .member-settlement-bar,
+.theme-dark .recurring-banner,
+.theme-dark .history-month-bar,
+.theme-dark .load-more-bar {
+  background: var(--theme-card-bg) !important;
+  border-color: var(--theme-card-border) !important;
+  box-shadow: var(--theme-card-shadow) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .entry-row {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+}
+
+.theme-dark .bottom-dock {
+  background: var(--theme-card-solid) !important;
+  border-top: 1rpx solid var(--theme-divider) !important;
+  box-shadow: 0 -8rpx 28rpx rgba(0, 0, 0, 0.45) !important;
+}
+
+.theme-dark .month-title,
+.theme-dark .pill-btn:not(.active),
+.theme-dark .settle-pill,
+.theme-dark .today-pill,
+.theme-dark .view-tabs,
+.theme-dark .quick-tool-pill:not(.active),
+.theme-dark .quick-entry-chip,
+.theme-dark .quick-entry-add,
+.theme-dark .search-input-row,
+.theme-dark .cat-filter-chip:not(.active),
+.theme-dark .sub-filter-chip:not(.active),
+.theme-dark .cal-cell:not(.empty):not(.selected),
+.theme-dark .emb-w-pill,
+.theme-dark .emb-w-plus,
+.theme-dark .budget-set-pill,
+.theme-dark .dock-toggle,
+.theme-dark .manual-btn,
+.theme-dark .text-input-wrap,
+.theme-dark .ms-view-switch,
+.theme-dark .dock-secondary-btn,
+.theme-dark .clear-date-pill,
+.theme-dark .select-banner-all {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .quick-tool-pill.active,
+.theme-dark .cat-filter-chip.active,
+.theme-dark .sub-filter-chip.active,
+.theme-dark .ms-switch-opt.active {
+  background: var(--theme-badge-bg) !important;
+  border-color: var(--theme-accent-solid) !important;
+  color: var(--theme-badge-text) !important;
+}
+
+.theme-dark .tag-cat,
+.theme-dark .tag-pay,
+.theme-dark .tag-recorder,
+.theme-dark .tag-wallet,
+.theme-dark .tag-ai,
+.theme-dark .book-shared-pill,
+.theme-dark .streak-pill {
+  background: var(--theme-badge-bg) !important;
+  color: var(--theme-badge-text) !important;
+  border-color: var(--theme-card-border) !important;
+}
+
+.theme-dark .summary-expense,
+.theme-dark .mini-value:not(.income),
+.theme-dark .day-title,
+.theme-dark .entry-amount.expense,
+.theme-dark .budget-label-text,
+.theme-dark .emb-w-title,
+.theme-dark .emb-w-total,
+.theme-dark .emb-w-pill-name,
+.theme-dark .quick-entry-title,
+.theme-dark .quick-entry-name,
+.theme-dark .selected-date-text,
+.theme-dark .cal-day,
+.theme-dark .select-all-label,
+.theme-dark .select-total,
+.theme-dark .ai-text-input,
+.theme-dark .search-input,
+.theme-dark .wallet-empty-title,
+.theme-dark .ms-text,
+.theme-dark .view-tab:not(.active) {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .mini-label,
+.theme-dark .summary-meta,
+.theme-dark .budget-remain-text:not(.warning):not(.exceeded),
+.theme-dark .history-month-hint,
+.theme-dark .quick-entry-sub,
+.theme-dark .quick-entry-manage,
+.theme-dark .weekday-cell,
+.theme-dark .select-banner-text,
+.theme-dark .select-count,
+.theme-dark .manual-label,
+.theme-dark .wallet-empty-sub,
+.theme-dark .entry-orig-sub,
+.theme-dark .load-more-end,
+.theme-dark .book-switch-caret {
+  color: var(--theme-text-muted) !important;
+}
+
+.theme-dark .summary-footer,
+.theme-dark .embedded-wallet,
+.theme-dark .day-header {
+  border-color: var(--theme-divider) !important;
+}
+
+.theme-dark .wallet-empty-row {
+  background: transparent !important;
+  border: none !important;
+}
+
+.theme-dark .wallet-empty-ic {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1rpx solid var(--theme-card-border) !important;
+  box-shadow: none !important;
+}
+
+.theme-dark .nudge-text,
+.theme-dark .recurring-banner-text {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .nudge-close {
+  color: var(--theme-text-muted) !important;
+}
+
+/* ==================== 全局排查补齐：消除各页面残留的冷蓝/浅粉/白底突兀块 ==================== */
+/* 1. 通用强调色文本与胶囊（浅色 & 暗夜同步消除粉色残留） */
+.theme-root .trend-focus,
+.theme-root .dot,
+.theme-root .top-index,
+.theme-root .calc-arrow,
+.theme-root .tips-title,
+.theme-root .amt-prefix,
+.theme-root .surplus-fill-btn,
+.theme-root .tx-del-link {
+  color: var(--theme-accent-solid, #ff6b9d) !important;
+}
+
+.theme-root .emb-w-cta,
+.theme-root .budget-pct-badge:not(.warning):not(.exceeded),
+.theme-root .digest-pill.pink,
+.theme-root .top-cat-pill,
+.theme-root .tx-tag.expense,
+.theme-root .tx-ic.exp {
+  background: var(--theme-badge-bg, #fff0f6) !important;
+  color: var(--theme-badge-text, #d64580) !important;
+  border-color: var(--theme-divider, rgba(90, 124, 154, 0.2)) !important;
+}
+
+.theme-root .rank-fill,
+.theme-root .trend-bar-fill,
+.theme-root .member-bar-fill {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)) !important;
+}
+
+/* 2. 分账计算首页（home.vue）：归档条、图标盒、分组副标题 */
+.theme-dark .section-sub,
+.theme-dark .archived-toggle-title,
+.theme-dark .archived-card-sub {
+  color: var(--theme-text-muted) !important;
+}
+
+.theme-dark .archived-toggle-arrow,
+.theme-dark .archived-restore-btn {
+  color: var(--theme-accent-solid) !important;
+}
+
+.theme-dark .archived-card-name {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .archived-restore-btn,
+.theme-dark .archived-copy-btn,
+.theme-dark .manual-tile-icon,
+.theme-dark .empty-icon-ring,
+.theme-dark .card:not(.has-bg) .card-icon-box {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+}
+
+.theme-dark .archived-copy-btn {
+  color: var(--theme-text-sub) !important;
+}
+
+/* 3. 统计分析页（pages/statistics/index.vue）完整暗夜适配 */
+.theme-dark .split-hero-card,
+.theme-dark .calc-row,
+.theme-dark .drill-row,
+.theme-dark .sub-cat-row,
+.theme-dark .budget-strip,
+.theme-dark .recording-card {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .kpi-val:not(.inc):not(.exp),
+.theme-dark .card-title,
+.theme-dark .rank-name,
+.theme-dark .rank-amount,
+.theme-dark .insight-headline,
+.theme-dark .top-amount,
+.theme-dark .split-hero-title,
+.theme-dark .calc-name,
+.theme-dark .sub-cat-name,
+.theme-dark .sub-cat-amt,
+.theme-dark .drill-title,
+.theme-dark .drill-amt,
+.theme-dark .period-label,
+.theme-dark .recording-title,
+.theme-dark .surplus-avail:not(.zero) {
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .insight-item,
+.theme-dark .tip-line,
+.theme-dark .split-hero-desc,
+.theme-dark .budget-stats-sub,
+.theme-dark .cat-bp-name,
+.theme-dark .cat-bp-val,
+.theme-dark .book-pill-caret,
+.theme-dark .book-pill-badge-text,
+.theme-dark .empty-text,
+.theme-dark .recording-hint,
+.theme-dark .surplus-sub,
+.theme-dark .surplus-detail,
+.theme-dark .source-tab:not(.active),
+.theme-dark .danger-btn.neutral,
+.theme-dark .rec-cancel {
+  color: var(--theme-text-sub) !important;
+}
+
+.theme-dark .rank-track,
+.theme-dark .member-bar-track,
+.theme-dark .cat-bp-track {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
+.theme-dark .digest-pill,
+.theme-dark .digest-pill.blue,
+.theme-dark .digest-pill.neutral,
+.theme-dark .period-arrow,
+.theme-dark .m-pill.sm,
+.theme-dark .m-arrow.sm,
+.theme-dark .danger-btn.neutral,
+.theme-dark .rec-cancel,
+.theme-dark .tx-ic.out,
+.theme-dark .tx-tag.surplus {
+  background: var(--theme-surface-soft) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-sub) !important;
+}
+
+.theme-dark .cal-expense,
+.theme-dark .day-exp {
+  color: #fb7185 !important;
+}
+
+/* 4. 分账计算页与编辑页暗夜卡片/输入/胶囊补齐 */
+.theme-dark .input-card,
+.theme-dark .fee-card,
+.theme-dark .member-card,
+.theme-dark .rule-card,
+.theme-dark .transfer-card,
+.theme-dark .wizard-card,
+.theme-dark .ai-card,
+.theme-dark .sticky-footer {
+  background: var(--theme-card-bg) !important;
+  border-color: var(--theme-card-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .rule-pill:not(.active),
+.theme-dark .month-pill,
+.theme-dark .payer-chip:not(.active),
+.theme-dark .quick-fill-chip,
+.theme-dark .toolbar-btn,
+.theme-dark .amount-input,
+.theme-dark .days-input,
+.theme-dark .note-input,
+.theme-dark .person-chip:not(.active),
+.theme-dark .template-card:not(.selected),
+.theme-dark .choice-card:not(.selected) {
+  background: var(--theme-input-bg) !important;
+  border-color: var(--theme-input-border) !important;
+  color: var(--theme-text-main) !important;
+}
+
+.theme-dark .rule-pill.active,
+.theme-dark .payer-chip.active,
+.theme-dark .person-chip.active,
+.theme-dark .choice-card.selected {
+  background: var(--theme-badge-bg) !important;
+  border-color: var(--theme-accent-solid) !important;
+  color: var(--theme-badge-text) !important;
+}
+
+
+

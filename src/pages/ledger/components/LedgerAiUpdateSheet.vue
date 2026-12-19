@@ -261,23 +261,23 @@ const confirmApply = async () => {
   margin: 14rpx 28rpx 0;
   padding: 14rpx 18rpx;
   border-radius: 18rpx;
-  background: #f5f9fc;
+  background: var(--theme-surface-soft, #f5f9fc);
   font-size: 24rpx;
   line-height: 1.45;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
   max-height: 120rpx;
   overflow-y: auto;
 }
 .transcript-label {
   font-weight: 700;
-  color: #5a7c9a;
+  color: var(--theme-text-main, #5a7c9a);
 }
 .draft-card {
-  background: #f8fafc;
+  background: var(--theme-surface-soft, #f8fafc);
   border-radius: 22rpx;
   padding: 20rpx;
   margin-bottom: 20rpx;
-  border: 1rpx solid rgba(255, 107, 157, 0.25);
+  border: 1rpx solid var(--theme-divider, rgba(255, 107, 157, 0.25));
 }
 .draft-head {
   display: flex;
@@ -287,7 +287,7 @@ const confirmApply = async () => {
 }
 .draft-remove {
   font-size: 24rpx;
-  color: #e05279;
+  color: #ef4444;
 }
 .update-origin-tag {
   display: inline-flex;
@@ -295,8 +295,8 @@ const confirmApply = async () => {
   gap: 8rpx;
   font-size: 22rpx;
   font-weight: 700;
-  color: #3a7577;
-  background: #ebf7f5;
+  color: var(--theme-inc-color, #3a7577);
+  background: rgba(16, 185, 129, 0.14);
   padding: 6rpx 14rpx;
   border-radius: 12rpx;
   max-width: 82%;
@@ -310,9 +310,9 @@ const confirmApply = async () => {
 .diff-pill {
   padding: 6rpx 14rpx;
   border-radius: 12rpx;
-  background: #fff0f6;
-  border: 1rpx solid rgba(255, 107, 157, 0.3);
-  color: #c2255c;
+  background: var(--theme-badge-bg, #fff0f6);
+  border: 1rpx solid var(--theme-divider, rgba(255, 107, 157, 0.3));
+  color: var(--theme-badge-text, #c2255c);
   font-size: 22rpx;
   font-weight: 700;
 }
@@ -329,18 +329,18 @@ const confirmApply = async () => {
   gap: 8rpx;
   padding: 12rpx 20rpx;
   border-radius: 16rpx;
-  background: #fff;
-  border: 1rpx solid #dce7f0;
+  background: var(--theme-input-bg, #fff);
+  border: 1rpx solid var(--theme-input-border, #dce7f0);
   font-size: 26rpx;
   line-height: 1;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   font-weight: 600;
 }
 .draft-amount-box {
   display: flex;
   align-items: center;
-  background: #fff;
-  border: 1rpx solid #dce7f0;
+  background: var(--theme-input-bg, #fff);
+  border: 1rpx solid var(--theme-input-border, #dce7f0);
   border-radius: 16rpx;
   padding: 8rpx 16rpx;
   width: 220rpx;
@@ -348,27 +348,26 @@ const confirmApply = async () => {
   box-sizing: border-box;
 }
 .draft-amount-box.editing {
-  border-color: #ff6b9d;
-  box-shadow: 0 0 0 2rpx rgba(255, 107, 157, 0.14);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .currency {
   font-size: 28rpx;
   font-weight: 700;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   margin-right: 6rpx;
 }
 .draft-amount-input {
   flex: 1;
   font-size: 32rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   text-align: right;
 }
 .draft-amount-display {
   flex: 1;
   font-size: 32rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   text-align: right;
   line-height: 44rpx;
 }
@@ -384,16 +383,16 @@ const confirmApply = async () => {
   gap: 6rpx;
   padding: 10rpx 16rpx;
   border-radius: 999rpx;
-  background: #fff;
-  border: 1rpx solid #e2ebf2;
+  background: var(--theme-card-solid, #fff);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   font-size: 22rpx;
   line-height: 1;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .cat-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #ff5c8d;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #ff5c8d);
   font-weight: 600;
 }
 .draft-fields {
@@ -403,13 +402,13 @@ const confirmApply = async () => {
 }
 .draft-input,
 .draft-note-input {
-  background: #fff;
-  border: 1rpx solid #e2ebf2;
+  background: var(--theme-input-bg, #fff);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   border-radius: 14rpx;
   padding: 0 18rpx;
   height: 72rpx;
   font-size: 26rpx;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .draft-sub-row {
   display: flex;
@@ -420,27 +419,27 @@ const confirmApply = async () => {
   align-items: center;
   gap: 6rpx;
   padding: 10rpx 18rpx;
-  background: #fff;
-  border: 1rpx solid #e2ebf2;
+  background: var(--theme-card-solid, #fff);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   border-radius: 14rpx;
   font-size: 22rpx;
   line-height: 1;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .draft-pill.changed {
-  background: #fff0f6;
-  border: 1rpx solid #ff9eb5;
-  color: #c2255c;
+  background: var(--theme-badge-bg, #fff0f6);
+  border: 1rpx solid var(--theme-accent-solid, #ff9eb5);
+  color: var(--theme-badge-text, #c2255c);
 }
 .ai-disclaimer-inline {
   flex-shrink: 0;
   padding: 10rpx 28rpx 6rpx;
   text-align: center;
-  background: #fff;
+  background: var(--theme-card-solid, #fff);
 }
 .ai-disclaimer-text {
   font-size: 22rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   line-height: 1.5;
 }
 </style>

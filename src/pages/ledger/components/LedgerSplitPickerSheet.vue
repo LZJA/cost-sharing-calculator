@@ -97,7 +97,7 @@ const splitPreviewText = (calc) => {
   margin-top: 6rpx;
   font-size: 21rpx;
   font-weight: 600;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
   line-height: 1.4;
 }
 </style>

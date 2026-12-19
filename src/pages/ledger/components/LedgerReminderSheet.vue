@@ -30,10 +30,9 @@
                     </text>
                   </view>
                 </view>
-                <switch
+                <AppSwitch
                   :checked="Boolean(prefs.dailyReminderEnabled && prefs.dailyQuota > 0)"
                   color="#ff7eb3"
-                  style="transform: scale(0.84);"
                   :disabled="busy"
                   @change="onDailySwitchChange"
                 />
@@ -80,10 +79,10 @@
                     </text>
                   </view>
                 </view>
-                <switch
+                <AppSwitch
                   :checked="Boolean(prefs.partnerNotifyEnabled && prefs.partnerQuota > 0)"
                   color="#4bb3b0"
-                  style="transform: scale(0.84);"
+                  raw-color
                   :disabled="busy"
                   @change="onPartnerSwitchChange"
                 />
@@ -125,6 +124,7 @@
 import { computed, ref } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
 import { trackEvent } from "@/utils/analytics.js";
 import {
   DAILY_REMIND_TIME_OPTIONS,
@@ -293,12 +293,12 @@ const updatePrefs = async (patch) => {
 @import "./sheet-base.scss";
 
 .reminder-card {
-  background: #ffffff;
-  border: 2rpx solid #eef3f7;
+  background: var(--theme-surface-soft, #ffffff);
+  border: 2rpx solid var(--theme-divider, #eef3f7);
   border-radius: 26rpx;
   padding: 24rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.05);
+  box-shadow: 0 6rpx 18rpx rgba(15, 23, 42, 0.06);
 }
 
 .reminder-card-head {
@@ -326,10 +326,10 @@ const updatePrefs = async (patch) => {
   flex-shrink: 0;
 
   &.pink {
-    background: #fff0f6;
+    background: var(--theme-badge-bg, #fff0f6);
   }
   &.teal {
-    background: #eaf7f6;
+    background: var(--theme-pill-bg, #eaf7f6);
   }
 }
 
@@ -337,14 +337,14 @@ const updatePrefs = async (patch) => {
   display: block;
   font-size: 29rpx;
   font-weight: 700;
-  color: #2f4658;
+  color: var(--theme-text-main, #2f4658);
 }
 
 .reminder-card-meta {
   display: block;
   margin-top: 4rpx;
   font-size: 22rpx;
-  color: #6b8498;
+  color: var(--theme-text-muted, #6b8498);
 }
 
 .reminder-desc {
@@ -352,20 +352,20 @@ const updatePrefs = async (patch) => {
   margin-top: 16rpx;
   font-size: 23rpx;
   line-height: 1.55;
-  color: #5c7588;
+  color: var(--theme-text-sub, #5c7588);
 }
 
 .time-pick-row {
   margin-top: 18rpx;
   padding-top: 16rpx;
-  border-top: 1rpx dashed #e7eff5;
+  border-top: 1rpx dashed var(--theme-divider, #e7eff5);
 }
 
 .time-pick-label {
   display: block;
   font-size: 22rpx;
   font-weight: 600;
-  color: #6b8498;
+  color: var(--theme-text-muted, #6b8498);
   margin-bottom: 12rpx;
 }
 
@@ -378,22 +378,23 @@ const updatePrefs = async (patch) => {
 .time-chip {
   padding: 10rpx 22rpx;
   border-radius: 999rpx;
-  background: #f4f7fa;
-  color: #567185;
+  background: var(--theme-card-solid, #f4f7fa);
+  border: 1rpx solid var(--theme-input-border, transparent);
+  color: var(--theme-text-sub, #567185);
   font-size: 24rpx;
   font-weight: 600;
 
   &.active {
-    background: #fff0f6;
-    color: #d64580;
-    box-shadow: inset 0 0 0 2rpx #ff8cb8;
+    background: var(--theme-badge-bg, #fff0f6);
+    color: var(--theme-badge-text, #d64580);
+    border-color: var(--theme-accent-solid, #ff8cb8);
   }
 }
 
 .reminder-card-foot {
   margin-top: 18rpx;
   padding-top: 16rpx;
-  border-top: 1rpx solid #f1f5f8;
+  border-top: 1rpx solid var(--theme-divider, #f1f5f8);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -401,36 +402,36 @@ const updatePrefs = async (patch) => {
 
 .quota-text {
   font-size: 23rpx;
-  color: #5c7588;
+  color: var(--theme-text-sub, #5c7588);
   font-weight: 600;
 }
 
 .subscribe-mini-btn {
   padding: 10rpx 24rpx;
   border-radius: 999rpx;
-  background: #fff0f6;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
   font-size: 23rpx;
   font-weight: 700;
 
   &.teal {
-    background: #eaf7f6;
-    color: #2f7a78;
+    background: var(--theme-badge-bg, #eaf7f6);
+    color: var(--theme-badge-text, #2f7a78);
   }
 }
 
 .reminder-tip-box {
-  background: #f7fafc;
+  background: var(--theme-surface-soft, #f7fafc);
   border-radius: 22rpx;
   padding: 20rpx 22rpx;
-  border: 1rpx solid #e7eff5;
+  border: 1rpx solid var(--theme-divider, #e7eff5);
 }
 
 .reminder-tip-title {
   display: block;
   font-size: 24rpx;
   font-weight: 700;
-  color: #466075;
+  color: var(--theme-text-main, #466075);
   margin-bottom: 8rpx;
 }
 
@@ -438,7 +439,7 @@ const updatePrefs = async (patch) => {
   display: block;
   font-size: 22rpx;
   line-height: 1.6;
-  color: #6b8498;
+  color: var(--theme-text-muted, #6b8498);
   margin-top: 4rpx;
 }
 </style>

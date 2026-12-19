@@ -1,12 +1,20 @@
 <template>
-  <view class="sharing-page">
+  <view class="sharing-page" :class="themeClass" :style="themeStyle">
     <CustomHeader title="同伴" />
     <view class="sharing-card">
       <text class="sharing-title">一起记账的人</text>
       <text class="sharing-note">这里管理访问权限，不会改变分账人员或历史金额。同伴可以查看和新增账单；创建者管理配置、同伴及账单删除。</text>
       <view v-for="person in group.people" :key="person.accountId" class="person-row">
         <view class="person-info">
-          <text class="person-avatar">{{ person.displayName ? [...person.displayName][0] : "友" }}</text>
+          <AppAvatar
+            :src="person.avatar"
+            :name="person.displayName"
+            :size="72"
+            radius="24rpx"
+            bg="var(--theme-badge-bg, #e6f3f0)"
+            color="var(--theme-badge-text, #4a7d80)"
+            :font-size="30"
+          />
           <view class="person-text">
             <text class="person-name">{{ person.displayName }}</text>
             <text class="person-role">{{ person.role === 'OWNER' ? '创建者' : '同伴' }}</text>
@@ -31,9 +39,14 @@
 </template>
 <script setup>
 import { ref } from 'vue';
-import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
+import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app';
+import AppAvatar from '@/components/AppAvatar/AppAvatar.vue';
 import CustomHeader from '@/components/CustomHeader/CustomHeader.vue';
 import api from '@/api/costSharingApi.js';
+import { useAppTheme } from '@/utils/theme.js';
+
+const { themeClass, themeStyle, syncChrome } = useAppTheme();
+onShow(() => { syncChrome(false); });
 const calculatorId = ref('');
 const group = ref({ people: [], invitations: [], currentRole: '' });
 const link = ref(null);
@@ -75,14 +88,14 @@ onShareAppMessage((event) => {
 </script>
 <style scoped lang="scss">
 @import '@/styles/sharing.scss';
-.person-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; padding: 28rpx 0; border-bottom: 1rpx solid #edf1f2; }
+.person-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; padding: 28rpx 0; border-bottom: 1rpx solid var(--theme-divider, #edf1f2); }
 .person-info { display: flex; align-items: center; gap: 20rpx; min-width: 0; flex: 1; }
-.person-avatar { flex: 0 0 72rpx; width: 72rpx; height: 72rpx; line-height: 72rpx; text-align: center; border-radius: 24rpx; color: #4a7d80; background: #e6f3f0; font-size: 30rpx; }
+.person-avatar { flex: 0 0 72rpx; width: 72rpx; height: 72rpx; line-height: 72rpx; text-align: center; border-radius: 24rpx; color: var(--theme-badge-text, #4a7d80); background: var(--theme-badge-bg, #e6f3f0); font-size: 30rpx; font-weight: 700; }
 .person-text { display: flex; align-items: baseline; gap: 16rpx; min-width: 0; }
-.person-name { font-size: 30rpx; line-height: 42rpx; color: #436674; white-space: nowrap; }
-.person-role { color: #8b9ea6; font-size: 23rpx; line-height: 34rpx; white-space: nowrap; }
-.text-button { flex-shrink: 0; padding: 12rpx 0 12rpx 20rpx; background: transparent; color: #5c8796; font-size: 25rpx; line-height: 1.5; margin: 0; }
+.person-name { font-size: 30rpx; line-height: 42rpx; color: var(--theme-text-main, #436674); white-space: nowrap; }
+.person-role { color: var(--theme-text-muted, #8b9ea6); font-size: 23rpx; line-height: 34rpx; white-space: nowrap; }
+.text-button { flex-shrink: 0; padding: 12rpx 0 12rpx 20rpx; background: transparent; color: var(--theme-accent-solid, #5c8796); font-size: 25rpx; line-height: 1.5; margin: 0; }
 .text-button::after { border: none; }
-.danger { color: #bc737c; }
-.ready-invite { margin-top: 24rpx; background: #edf6f3; padding: 24rpx; border-radius: 20rpx; color: #4d8278; font-size: 25rpx; }
+.danger { color: #ef4444; }
+.ready-invite { margin-top: 24rpx; background: rgba(16, 185, 129, 0.12); border: 1rpx solid rgba(16, 185, 129, 0.28); padding: 24rpx; border-radius: 20rpx; color: var(--theme-inc-color, #4d8278); font-size: 25rpx; }
 </style>

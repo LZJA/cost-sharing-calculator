@@ -14,6 +14,7 @@ const ruleHelpers = await import(`data:text/javascript;base64,${Buffer.from(
 const navigationHelpers = await import(`data:text/javascript;base64,${Buffer.from(
   readFileSync(new URL("../src/utils/navigation.js", import.meta.url), "utf8")
 ).toString("base64")}`);
+const { resolveThemePosterPalette } = await import("../src/utils/theme.js");
 
 // 在无小程序运行时的环境执行真实页面脚本，替换网络和平台边界。
 function setup(file, bindings, exposed) {
@@ -24,6 +25,16 @@ function setup(file, bindings, exposed) {
     ref, computed, watch, nextTick, dayjs, ...configHelpers, ...ruleHelpers,
     onMounted() {}, onShow() {}, onLoad() {}, getCurrentInstance: () => null,
     defineExpose() {}, defineEmits: () => () => {},
+    useAppTheme: () => ({
+      theme: ref({ key: "mint-sakura", name: "薄荷樱花", isDark: false, accentSolid: "#ff6b9d" }),
+      themeKey: ref("mint-sakura"),
+      isDarkTheme: ref(false),
+      themeClass: ref("theme-root theme-light"),
+      themeStyle: ref({}),
+      syncChrome() {},
+      selectTheme: async () => ({}),
+    }),
+    resolveThemePosterPalette,
     console: { error() {} }, ...bindings,
   };
   return new Function(...Object.keys(dependencies), `${source}\nreturn {${exposed}};`)(...Object.values(dependencies));

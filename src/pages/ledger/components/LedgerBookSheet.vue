@@ -26,9 +26,7 @@
           <view class="sheet-body-inner">
             <template v-if="createdInviteBook">
               <view class="created-invite-card">
-                <view class="created-invite-badge" :style="{ background: bookVisual(createdInviteBook).bg }">
-                  <AppIcon :name="bookVisual(createdInviteBook).icon" :color="bookVisual(createdInviteBook).color" :size="44" />
-                </view>
+                <BookAvatar :book="createdInviteBook" :size="92" :icon-size="44" radius="28rpx" />
                 <text class="created-invite-name">「{{ createdInviteBook.name }}」已就绪</text>
                 <text class="created-invite-desc">
                   已为你自动切换到该共享账本。现在发一份微信邀请卡片给室友、伴侣或旅伴，对方点开确认即可一起记账。
@@ -60,15 +58,18 @@
                 <view v-if="hasBookBg(b)" class="book-bg-overlay"></view>
 
                 <view class="book-opt-content">
-                  <view
-                    class="book-opt-badge"
-                    :style="hasBookBg(b) ? {} : { background: bookVisual(b).bg }"
-                  >
-                    <AppIcon
-                      :name="bookVisual(b).icon"
-                      :color="hasBookBg(b) ? '#ffffff' : bookVisual(b).color"
-                      :size="34"
+                  <view class="book-opt-avatar-wrap" @tap.stop="b.currentRole === 'OWNER' && $emit('avatar', b)">
+                    <BookAvatar
+                      :book="b"
+                      :size="64"
+                      :icon-size="34"
+                      radius="20rpx"
+                      :icon-color="hasBookBg(b) ? '#ffffff' : ''"
+                      :bg-override="hasBookBg(b) ? 'rgba(255, 255, 255, 0.22)' : ''"
                     />
+                    <view v-if="b.currentRole === 'OWNER'" class="book-avatar-cam">
+                      <AppIcon name="camera" color="#ffffff" :size="14" raw-color />
+                    </view>
                   </view>
                   <view class="book-opt-info">
                     <view class="book-opt-top">
@@ -108,9 +109,21 @@
                 <text class="calc-go">新建 ›</text>
               </view>
 
-              <view class="account-entry-row" @tap="$emit('open-account')">
-                <text class="account-entry-text">我的账号与称呼设置</text>
-                <text class="account-entry-arrow">前往 ›</text>
+              <view class="quick-footer-links">
+                <view class="account-entry-row half" @tap="$emit('open-theme')">
+                  <view class="entry-row-left">
+                    <AppIcon name="palette" color="#ff6b9d" :size="28" />
+                    <text class="account-entry-text">外观主题</text>
+                  </view>
+                  <text class="account-entry-arrow">›</text>
+                </view>
+                <view class="account-entry-row half" @tap="$emit('open-account')">
+                  <view class="entry-row-left">
+                    <AppIcon name="user" color="#5a7c9a" :size="28" />
+                    <text class="account-entry-text">我的账号</text>
+                  </view>
+                  <text class="account-entry-arrow">›</text>
+                </view>
               </view>
             </template>
 
@@ -131,6 +144,31 @@
                     <text class="scene-name">{{ scene.name }}</text>
                     <text class="scene-desc">{{ scene.desc }}</text>
                   </view>
+                </view>
+              </view>
+
+              <text class="section-label">账本头像（可选，未上传则显示下方图标）</text>
+              <view class="draft-avatar-card">
+                <view class="draft-avatar-preview" @tap="$emit('pick-draft-avatar')">
+                  <BookAvatar
+                    :avatar="draftAvatar"
+                    :icon="newBookForm.icon"
+                    :personal="false"
+                    :size="84"
+                    :icon-size="40"
+                    radius="24rpx"
+                  />
+                  <view class="draft-avatar-cam">
+                    <AppIcon name="camera" color="#ffffff" :size="16" raw-color />
+                  </view>
+                </view>
+                <view class="draft-avatar-copy">
+                  <text class="draft-avatar-title">{{ draftAvatar ? "已上传自定义头像" : "上传账本专属头像" }}</text>
+                  <text class="draft-avatar-sub">合照、宠物或风景照均可，1:1 裁剪后全站同步展示</text>
+                </view>
+                <view class="draft-avatar-btns">
+                  <text class="draft-avatar-btn" @tap="$emit('pick-draft-avatar')">{{ draftAvatar ? "更换" : "上传" }}</text>
+                  <text v-if="draftAvatar" class="draft-avatar-btn clear" @tap="$emit('clear-draft-avatar')">清除</text>
                 </view>
               </view>
 
@@ -211,6 +249,7 @@
 import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual } from "@/utils/icons.js";
 import { LEDGER_BOOK_ICONS, SHARED_BOOK_SCENE_TEMPLATES } from "@/utils/ledger.js";
 
@@ -222,9 +261,10 @@ const props = defineProps({
   initialCreateMode: { type: Boolean, default: false },
   quickInviteLink: { type: Object, default: null },
   creatingInvite: { type: Boolean, default: false },
+  draftAvatar: { type: String, default: "" },
 });
 
-const emit = defineEmits(["close", "switch", "created", "manage", "cover", "open-account", "request-calculators", "create-invite"]);
+const emit = defineEmits(["close", "switch", "created", "manage", "cover", "avatar", "pick-draft-avatar", "clear-draft-avatar", "open-account", "open-theme", "request-calculators", "create-invite"]);
 
 const bookIconOptions = LEDGER_BOOK_ICONS;
 const sceneTemplates = SHARED_BOOK_SCENE_TEMPLATES;
@@ -309,6 +349,9 @@ const submitCreateBook = async () => {
   creatingBook.value = true;
   try {
     const payload = { name, icon: newBookForm.value.icon || "💑" };
+    if (props.draftAvatar) {
+      payload.avatar = props.draftAvatar;
+    }
     if (newBookForm.value.defaultCalculatorId) {
       payload.defaultCalculatorId = newBookForm.value.defaultCalculatorId;
     }
@@ -334,22 +377,104 @@ const submitCreateBook = async () => {
   gap: 18rpx;
   padding: 22rpx;
   border-radius: 22rpx;
-  background: #f8fafc;
-  border: 2rpx solid #e6eef5;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 2rpx solid var(--theme-input-border, #e6eef5);
   margin-bottom: 16rpx;
 }
 .book-option.active {
-  background: #fff4f8;
-  border-color: #ff85ae;
+  background: var(--theme-badge-bg, #fff4f8);
+  border-color: var(--theme-accent-solid, #ff85ae);
 }
 .book-option.has-bg {
   background: #1e293b;
   border-color: rgba(255, 255, 255, 0.25);
   box-shadow: 0 10rpx 24rpx rgba(24, 39, 58, 0.16);
 }
+.book-opt-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.book-avatar-cam {
+  position: absolute;
+  right: -6rpx;
+  bottom: -6rpx;
+  width: 26rpx;
+  height: 26rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  border: 2rpx solid rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.draft-avatar-card {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 1rpx solid var(--theme-divider, #e6eef5);
+  margin-bottom: 18rpx;
+}
+.draft-avatar-preview {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.draft-avatar-cam {
+  position: absolute;
+  right: -6rpx;
+  bottom: -6rpx;
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  border: 2rpx solid rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.draft-avatar-copy {
+  flex: 1;
+  min-width: 0;
+}
+.draft-avatar-title {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.draft-avatar-sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.4;
+}
+.draft-avatar-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.draft-avatar-btn {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff6b9d);
+  font-size: 22rpx;
+  font-weight: 700;
+  text-align: center;
+}
+.draft-avatar-btn.clear {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+}
 .book-option.has-bg.active {
-  border-color: #ff85ae;
-  box-shadow: 0 10rpx 26rpx rgba(255, 107, 157, 0.28);
+  border-color: var(--theme-accent-solid, #ff85ae);
+  box-shadow: 0 10rpx 26rpx rgba(15, 23, 42, 0.32);
 }
 .book-bg-image {
   position: absolute;
@@ -380,8 +505,8 @@ const submitCreateBook = async () => {
   gap: 16rpx;
 }
 .book-option.create-trigger {
-  background: linear-gradient(135deg, #fff2f7 0%, #f1f9ff 100%);
-  border: 2rpx dashed #ff9ab8;
+  background: var(--theme-pill-bg, linear-gradient(135deg, #fff2f7 0%, #f1f9ff 100%));
+  border: 2rpx dashed var(--theme-accent-solid, #ff9ab8);
 }
 .book-opt-badge {
   width: 68rpx;
@@ -409,7 +534,7 @@ const submitCreateBook = async () => {
 .book-opt-name {
   font-size: 29rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -421,8 +546,8 @@ const submitCreateBook = async () => {
 .book-cur-badge {
   padding: 2rpx 12rpx;
   border-radius: 999rpx;
-  background: #ff6b9d;
-  color: #fff;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #fff);
   font-size: 19rpx;
   font-weight: 700;
   flex-shrink: 0;
@@ -431,7 +556,7 @@ const submitCreateBook = async () => {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .book-option.has-bg .book-opt-desc {
   color: rgba(255, 255, 255, 0.88);
@@ -448,8 +573,9 @@ const submitCreateBook = async () => {
   gap: 5rpx;
   padding: 10rpx 14rpx;
   border-radius: 999rpx;
-  background: rgba(90, 124, 154, 0.1);
-  color: #4b6884;
+  background: var(--theme-card-solid, rgba(90, 124, 154, 0.1));
+  color: var(--theme-text-sub, #4b6884);
+  border: 1rpx solid var(--theme-divider, transparent);
   font-size: 21rpx;
   font-weight: 700;
   flex-shrink: 0;
@@ -462,8 +588,8 @@ const submitCreateBook = async () => {
 .book-manage-link {
   padding: 10rpx 16rpx;
   border-radius: 999rpx;
-  background: rgba(78, 133, 135, 0.1);
-  color: #3f7678;
+  background: var(--theme-badge-bg, rgba(78, 133, 135, 0.1));
+  color: var(--theme-badge-text, #3f7678);
   font-size: 23rpx;
   font-weight: 700;
   flex-shrink: 0;
@@ -473,23 +599,39 @@ const submitCreateBook = async () => {
   color: #ffffff;
   border: 1rpx solid rgba(255, 255, 255, 0.34);
 }
+.quick-footer-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx;
+  margin-top: 12rpx;
+}
 .account-entry-row {
   margin-top: 12rpx;
   padding: 22rpx 20rpx;
   border-radius: 18rpx;
-  background: #f5f9fc;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-divider, transparent);
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
+.account-entry-row.half {
+  margin-top: 0;
+  padding: 20rpx 18rpx;
+}
+.entry-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+}
 .account-entry-text {
   font-size: 26rpx;
-  color: #4b6884;
+  color: var(--theme-text-main, #4b6884);
   font-weight: 600;
 }
 .account-entry-arrow {
   font-size: 24rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .book-icon-grid {
   display: flex;
@@ -501,15 +643,15 @@ const submitCreateBook = async () => {
   width: 78rpx;
   height: 78rpx;
   border-radius: 20rpx;
-  background: #f5f8fb;
+  background: var(--theme-surface-soft, #f5f8fb);
   border: 2rpx solid transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .book-icon-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .scene-template-grid {
   display: grid;
@@ -523,12 +665,12 @@ const submitCreateBook = async () => {
   gap: 12rpx;
   padding: 16rpx 14rpx;
   border-radius: 18rpx;
-  background: #f6f9fc;
-  border: 2rpx solid #e6eef5;
+  background: var(--theme-surface-soft, #f6f9fc);
+  border: 2rpx solid var(--theme-input-border, #e6eef5);
 }
 .scene-template-card.active {
-  background: #fff4f8;
-  border-color: #ff85ae;
+  background: var(--theme-badge-bg, #fff4f8);
+  border-color: var(--theme-accent-solid, #ff85ae);
 }
 .scene-icon-badge {
   width: 52rpx;
@@ -547,13 +689,13 @@ const submitCreateBook = async () => {
   display: block;
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .scene-desc {
   display: block;
   margin-top: 2rpx;
   font-size: 20rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -561,8 +703,8 @@ const submitCreateBook = async () => {
 .created-invite-card {
   padding: 36rpx 24rpx 28rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #fff5f9 0%, #f1f9ff 100%);
-  border: 1.5rpx solid rgba(255, 133, 174, 0.35);
+  background: var(--theme-pill-bg, linear-gradient(135deg, #fff5f9 0%, #f1f9ff 100%));
+  border: 1.5rpx solid var(--theme-divider, rgba(255, 133, 174, 0.35));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -580,20 +722,20 @@ const submitCreateBook = async () => {
 .created-invite-name {
   font-size: 32rpx;
   font-weight: 800;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
 }
 .created-invite-desc {
   margin-top: 12rpx;
   font-size: 24rpx;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
   line-height: 1.55;
 }
 .created-invite-ready-tip {
   margin-top: 18rpx;
   padding: 10rpx 20rpx;
   border-radius: 999rpx;
-  background: #ecfdf5;
-  color: #168659;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--theme-inc-color, #168659);
   font-size: 22rpx;
   font-weight: 700;
   display: inline-flex;

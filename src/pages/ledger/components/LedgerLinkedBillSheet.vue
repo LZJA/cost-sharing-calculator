@@ -123,7 +123,7 @@ const billFees = computed(() => {
 .aa-summary-card {
   padding: 20rpx 22rpx;
   border-radius: 22rpx;
-  background: linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%);
+  background: var(--theme-surface-soft, linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%));
   border: 1rpx solid #f4dce6;
   margin-bottom: 20rpx;
 }
@@ -138,20 +138,20 @@ const billFees = computed(() => {
 .aa-kpi-label {
   display: block;
   font-size: 22rpx;
-  color: #7a8da0;
+  color: var(--theme-text-muted, #7a8da0);
 }
 .aa-kpi-val {
   display: block;
   margin-top: 6rpx;
   font-size: 36rpx;
   font-weight: 800;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .aa-kpi-val.small {
   font-size: 28rpx;
 }
 .aa-list {
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
   border-radius: 20rpx;
   padding: 8rpx 18rpx;
   margin-bottom: 20rpx;
@@ -161,7 +161,7 @@ const billFees = computed(() => {
   align-items: center;
   justify-content: space-between;
   padding: 16rpx 0;
-  border-bottom: 1rpx solid #edf2f7;
+  border-bottom: 1rpx solid var(--theme-divider, #edf2f7);
 }
 .aa-member-row:last-child {
   border-bottom: none;
@@ -169,18 +169,18 @@ const billFees = computed(() => {
 .aa-member-name {
   font-size: 26rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .aa-member-net {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-sub, #334e68);
 }
 .aa-member-net.neg {
-  color: #e11d48;
+  color: #ef4444;
 }
 .aa-member-net.teal {
-  color: #0f766e;
+  color: var(--theme-inc-color, #0f766e);
 }
 .entry-share-card {
   margin-bottom: 20rpx;
@@ -194,11 +194,11 @@ const billFees = computed(() => {
 .entry-share-title {
   font-size: 27rpx;
   font-weight: 800;
-  color: #1e293b;
+  color: var(--theme-text-main, #1e293b);
 }
 .entry-share-orig {
   font-size: 22rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
 }
 .aa-list.compact-mb {
   margin-bottom: 6rpx;

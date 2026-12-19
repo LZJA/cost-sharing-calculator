@@ -1,5 +1,5 @@
 <template>
-  <view class="container">
+  <view class="container" :class="themeClass" :style="themeStyle">
     <!-- 头部 -->
     <view class="header-wrap">
       <CustomHeader title="统计分析" />
@@ -318,7 +318,12 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted, getCurrentInstance } from "vue";
+import { onShow } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import { useAppTheme } from "@/utils/theme.js";
+
+const { themeClass, themeStyle, syncChrome } = useAppTheme();
+onShow(() => { syncChrome(false); });
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import ECharts from "./components/ECharts.vue";
 import ShareReportPoster from "./components/ShareReportPoster.vue";
@@ -708,7 +713,7 @@ defineExpose({
   min-height: 100vh;
   padding-bottom: calc(164rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
+  background: var(--theme-bg);
 }
 
 .header-wrap {
@@ -735,20 +740,20 @@ defineExpose({
   height: 70rpx;
   padding: 0 24rpx;
   border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1.5rpx solid rgba(255, 255, 255, 0.9);
-  color: #4b6884;
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.72));
+  border: 1.5rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.9));
+  color: var(--theme-text-sub, #4b6884);
   font-size: 26rpx;
   font-weight: 600;
   white-space: nowrap;
   transition: all 0.2s ease;
 }
 .tab.active {
-  background: #ffffff;
-  color: #d64580;
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-accent-solid, #d64580);
   font-weight: 700;
-  border-color: #ff6b9d;
-  box-shadow: 0 6rpx 18rpx rgba(255, 107, 157, 0.22);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  box-shadow: var(--theme-card-shadow, 0 6rpx 18rpx rgba(255, 107, 157, 0.22));
 }
 .tab-emoji {
   font-size: 28rpx;
@@ -767,9 +772,10 @@ defineExpose({
   justify-content: space-between;
   gap: 16rpx;
   padding: 20rpx 24rpx;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1rpx solid var(--theme-card-border, transparent);
   border-radius: 22rpx;
-  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.07);
+  box-shadow: var(--theme-card-shadow, 0 6rpx 18rpx rgba(90, 124, 154, 0.07));
 }
 .filter-left {
   display: flex;
@@ -778,7 +784,7 @@ defineExpose({
 }
 .filter-text {
   font-size: 27rpx;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
   font-weight: 700;
 }
 .filter-right {
@@ -788,7 +794,7 @@ defineExpose({
 }
 .filter-hint {
   font-size: 22rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   font-weight: 600;
 }
 .filter-arrow {
@@ -799,7 +805,7 @@ defineExpose({
   height: 32rpx;
   font-size: 28rpx;
   line-height: 1;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
 }
 
 .loading-container,
@@ -811,26 +817,27 @@ defineExpose({
   margin: 0 24rpx;
   padding: 96rpx 36rpx;
   border-radius: 28rpx;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.9));
+  border: 1rpx solid var(--theme-card-border, transparent);
+  box-shadow: var(--theme-card-shadow, 0 10rpx 28rpx rgba(90, 124, 154, 0.08));
   gap: 14rpx;
 }
 .loading-text,
 .empty-text {
   font-size: 29rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .empty-hint {
   font-size: 24rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
 }
 .empty-icon-circle {
   width: 108rpx;
   height: 108rpx;
   margin-bottom: 8rpx;
   border-radius: 50%;
-  background: #fff0f6;
+  background: var(--theme-badge-bg, #fff0f6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -841,13 +848,14 @@ defineExpose({
   box-sizing: border-box;
 }
 
-/* 核心指标总览白卡 */
+/* 核心指标总览卡 */
 .overview-card {
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.95));
+  border: 1rpx solid var(--theme-card-border, transparent);
   border-radius: 28rpx;
   padding: 28rpx 26rpx 24rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 12rpx 30rpx rgba(90, 124, 154, 0.09);
+  box-shadow: var(--theme-card-shadow, 0 12rpx 30rpx rgba(90, 124, 154, 0.09));
 }
 .overview-top {
   display: flex;
@@ -855,7 +863,7 @@ defineExpose({
   justify-content: space-between;
   gap: 16rpx;
   padding-bottom: 22rpx;
-  border-bottom: 1rpx solid #eef3f7;
+  border-bottom: 1rpx solid var(--theme-divider, #eef3f7);
 }
 .overview-main {
   flex: 1;
@@ -864,7 +872,7 @@ defineExpose({
 .overview-label {
   display: block;
   font-size: 23rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   font-weight: 600;
   margin-bottom: 8rpx;
 }
@@ -872,7 +880,7 @@ defineExpose({
   display: block;
   font-size: 48rpx;
   font-weight: 900;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
   line-height: 1.1;
   letter-spacing: -0.5rpx;
 }
@@ -886,16 +894,16 @@ defineExpose({
   border-radius: 18rpx;
 }
 .yoy-badge.up {
-  background: #fff0f6;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
 }
 .yoy-badge.down {
-  background: #e8faf2;
-  color: #168659;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--theme-inc-color, #168659);
 }
 .yoy-badge.neutral {
-  background: #f1f5f9;
-  color: #64748b;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-muted, #64748b);
 }
 .yoy-label {
   font-size: 20rpx;
@@ -920,7 +928,7 @@ defineExpose({
   padding: 0 8rpx;
 }
 .overview-cell.divider {
-  border-left: 1rpx solid #eef3f7;
+  border-left: 1rpx solid var(--theme-divider, #eef3f7);
 }
 .cell-label-row {
   display: flex;
@@ -929,32 +937,33 @@ defineExpose({
 }
 .cell-label {
   font-size: 21rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
   font-weight: 600;
 }
 .cell-val {
   font-size: 28rpx;
   font-weight: 800;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
 }
 .cell-val.rose {
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
 }
 .cell-val.teal {
-  color: #1f9d6b;
+  color: var(--theme-inc-color, #1f9d6b);
 }
 .cell-sub {
   font-size: 20rpx;
-  color: #8fa4b8;
+  color: var(--theme-text-muted, #8fa4b8);
 }
 
 .split-container,
 .distribution-container {
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.94));
+  border: 1rpx solid var(--theme-card-border, transparent);
   border-radius: 28rpx;
   padding: 26rpx 26rpx 28rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
+  box-shadow: var(--theme-card-shadow, 0 10rpx 28rpx rgba(90, 124, 154, 0.08));
 }
 .section-title-row {
   display: flex;
@@ -965,7 +974,7 @@ defineExpose({
 .section-title {
   font-size: 29rpx;
   font-weight: 800;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
 }
 
 .split-list,
@@ -1002,7 +1011,7 @@ defineExpose({
 .split-name,
 .distribution-name {
   font-size: 27rpx;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   font-weight: 700;
 }
 .split-val-group {
@@ -1014,32 +1023,32 @@ defineExpose({
 .split-amount,
 .distribution-amount {
   font-size: 28rpx;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
   font-weight: 800;
 }
 .pct-pill {
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: #f1f5f9;
-  color: #5a7c9a;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-sub, #5a7c9a);
   font-size: 20rpx;
   font-weight: 700;
 }
 .pct-pill.pink {
-  background: #fff0f6;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
 }
 
 .split-progress,
 .distribution-progress {
   height: 14rpx;
-  background: #eef3f7;
+  background: var(--theme-surface-soft, #eef3f7);
   border-radius: 999rpx;
   overflow: hidden;
 }
 .split-progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, #ff7eb3 0%, #ff9a9e 100%);
+  background: var(--theme-accent, linear-gradient(90deg, #ff7eb3 0%, #ff9a9e 100%));
   border-radius: 999rpx;
   transition: width 0.4s ease;
 }
@@ -1058,7 +1067,8 @@ defineExpose({
   padding: 8rpx;
   margin-bottom: 16rpx;
   border-radius: 22rpx;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.72));
+  border: 1rpx solid var(--theme-card-border, transparent);
 }
 .chart-tab {
   flex: 1;
@@ -1066,21 +1076,22 @@ defineExpose({
   text-align: center;
   border-radius: 16rpx;
   font-size: 25rpx;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
   font-weight: 600;
   transition: all 0.2s ease;
 }
 .chart-tab.active {
-  background: #ffffff;
-  color: #d64580;
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-accent-solid, #d64580);
   font-weight: 700;
-  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.1);
+  box-shadow: var(--theme-card-shadow, 0 4rpx 12rpx rgba(90, 124, 154, 0.1));
 }
 .chart-container {
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.95));
+  border: 1rpx solid var(--theme-card-border, transparent);
   border-radius: 28rpx;
   padding: 24rpx;
-  box-shadow: 0 10rpx 28rpx rgba(90, 124, 154, 0.08);
+  box-shadow: var(--theme-card-shadow, 0 10rpx 28rpx rgba(90, 124, 154, 0.08));
 }
 .chart-wrapper {
   display: block;
@@ -1104,35 +1115,36 @@ defineExpose({
 .modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
+  background: rgba(15, 23, 42, 0.56);
 }
 .date-sheet {
   position: relative;
   z-index: 1;
   width: 100%;
-  background: #ffffff;
+  background: var(--theme-card-solid, #ffffff);
+  border-top: 1rpx solid var(--theme-card-border, transparent);
   border-radius: 32rpx 32rpx 0 0;
   overflow: hidden;
-  box-shadow: 0 -16rpx 48rpx rgba(15, 23, 42, 0.16);
+  box-shadow: 0 -16rpx 48rpx rgba(15, 23, 42, 0.24);
 }
 .sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   padding: 28rpx 32rpx 22rpx;
-  border-bottom: 1rpx solid #eef3f7;
+  border-bottom: 1rpx solid var(--theme-divider, #eef3f7);
 }
 .modal-title {
   display: block;
   font-size: 32rpx;
   font-weight: 800;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
 }
 .sheet-sub {
   display: block;
   margin-top: 6rpx;
   font-size: 23rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   font-weight: 500;
 }
 .modal-close {
@@ -1142,8 +1154,8 @@ defineExpose({
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #f3f6fa;
-  color: #64748b;
+  background: var(--theme-surface-soft, #f3f6fa);
+  color: var(--theme-text-sub, #64748b);
   font-size: 28rpx;
   flex-shrink: 0;
 }
@@ -1159,7 +1171,7 @@ defineExpose({
 .section-caption {
   display: block;
   margin-bottom: 14rpx;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
   font-weight: 700;
   font-size: 25rpx;
 }
@@ -1171,17 +1183,17 @@ defineExpose({
 .quick-chip {
   padding: 14rpx 24rpx;
   border-radius: 999rpx;
-  background: #f4f7fb;
-  border: 1.5rpx solid #e3ecf4;
-  color: #4b6884;
+  background: var(--theme-surface-soft, #f4f7fb);
+  border: 1.5rpx solid var(--theme-input-border, #e3ecf4);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 24rpx;
   font-weight: 600;
   transition: all 0.15s ease;
 }
 .quick-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .quick-chip:active {
@@ -1200,13 +1212,13 @@ defineExpose({
 .range-box {
   padding: 18rpx 20rpx;
   border-radius: 20rpx;
-  background: #f7fafd;
-  border: 1.5rpx solid #e1ebf3;
+  background: var(--theme-input-bg, #f7fafd);
+  border: 1.5rpx solid var(--theme-input-border, #e1ebf3);
 }
 .range-box-label {
   display: block;
   font-size: 21rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
   font-weight: 600;
   margin-bottom: 8rpx;
 }
@@ -1219,12 +1231,12 @@ defineExpose({
 .range-box-val {
   font-size: 28rpx;
   font-weight: 800;
-  color: #243b53;
+  color: var(--theme-text-main, #243b53);
   white-space: nowrap;
 }
 .range-caret {
   font-size: 26rpx;
-  color: #8ba1af;
+  color: var(--theme-text-muted, #8ba1af);
   line-height: 1;
 }
 .range-arrow-sep {
@@ -1232,7 +1244,7 @@ defineExpose({
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: #fff0f6;
+  background: var(--theme-badge-bg, #fff0f6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1240,12 +1252,12 @@ defineExpose({
 .range-sep-text {
   font-size: 22rpx;
   font-weight: 700;
-  color: #d64580;
+  color: var(--theme-badge-text, #d64580);
 }
 
 .sheet-footer {
   padding: 20rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
-  border-top: 1rpx solid #eef3f7;
+  border-top: 1rpx solid var(--theme-divider, #eef3f7);
   display: flex;
   gap: 16rpx;
 }
@@ -1264,13 +1276,13 @@ defineExpose({
   }
 }
 .btn-primary {
-  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
-  color: #fff;
-  box-shadow: 0 8rpx 20rpx rgba(255, 126, 179, 0.28);
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #fff);
+  box-shadow: var(--theme-card-shadow, 0 8rpx 20rpx rgba(255, 126, 179, 0.28));
 }
 .btn-secondary {
-  background: #edf3f8;
-  color: #5a7c9a;
+  background: var(--theme-surface-soft, #edf3f8);
+  color: var(--theme-text-sub, #5a7c9a);
 }
 
 /* 底部分享按钮（对称居中全宽胶囊） */
@@ -1280,10 +1292,10 @@ defineExpose({
   left: 0;
   right: 0;
   padding: 18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.94));
   backdrop-filter: blur(12px);
-  border-top: 1rpx solid rgba(90, 124, 154, 0.12);
-  box-shadow: 0 -8rpx 24rpx rgba(90, 124, 154, 0.08);
+  border-top: 1rpx solid var(--theme-card-border, rgba(90, 124, 154, 0.12));
+  box-shadow: var(--theme-card-shadow, 0 -8rpx 24rpx rgba(90, 124, 154, 0.08));
   z-index: 20;
   box-sizing: border-box;
 }
@@ -1291,8 +1303,8 @@ defineExpose({
   width: 100%;
   height: 88rpx;
   border-radius: 999rpx;
-  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
-  box-shadow: 0 10rpx 24rpx rgba(255, 126, 179, 0.3);
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  box-shadow: var(--theme-card-shadow, 0 10rpx 24rpx rgba(255, 126, 179, 0.3));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1303,7 +1315,7 @@ defineExpose({
   transform: scale(0.98);
 }
 .share-btn-text {
-  color: #ffffff;
+  color: var(--theme-accent-text, #ffffff);
   font-size: 30rpx;
   font-weight: 700;
 }

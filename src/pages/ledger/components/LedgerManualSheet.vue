@@ -11,7 +11,7 @@
       <view v-if="!editingEntryId" class="target-book-bar" :class="{ shared: targetBook && !targetBook.personal }">
         <view class="target-book-main">
           <text class="target-book-label">将记入：</text>
-          <AppIcon :name="bookVisual(targetBook).icon" :color="bookVisual(targetBook).color" :size="24" />
+          <BookAvatar :book="targetBook" :size="36" :icon-size="22" radius="10rpx" />
           <text class="target-book-name">{{ targetBook?.name || "个人账本" }}</text>
           <text class="target-book-tag">{{ targetBook?.personal ? "私密" : "共享" }}</text>
         </view>
@@ -28,7 +28,13 @@
           :class="{ active: String(targetBookId) === String(b.id) }"
           @tap="pickTargetBook(b.id)"
         >
-          <AppIcon :name="bookVisual(b).icon" :color="String(targetBookId) === String(b.id) ? '#ff6b9d' : bookVisual(b).color" :size="22" />
+          <BookAvatar
+            :book="b"
+            :size="32"
+            :icon-size="20"
+            radius="8rpx"
+            :icon-color="String(targetBookId) === String(b.id) ? '#ff6b9d' : ''"
+          />
           <text>{{ b.name }}</text>
         </view>
       </view>
@@ -242,7 +248,11 @@ import { computed, ref, watch } from "vue";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual, getCategoryVisual, getWalletVisual } from "@/utils/icons.js";
+import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
+
+const { isDarkTheme } = useAppTheme();
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   buildCategoryTree,
@@ -343,13 +353,15 @@ const targetBook = computed(() =>
 
 const categoriesForType = (type) => (type === "INCOME" ? props.incomeCategories : props.expenseCategories);
 const groupsForType = (type) => (type === "INCOME" ? props.incomeGroups : props.expenseGroups);
-const catVisual = (key) =>
-  getCategoryVisual(key, [
+const catVisual = (key) => {
+  const v = getCategoryVisual(key, [
     ...props.expenseCategories,
     ...props.incomeCategories,
     ...props.expenseGroups,
     ...props.incomeGroups,
   ]);
+  return { ...v, bg: resolveBadgeBg(v.color, v.bg, isDarkTheme.value) };
+};
 const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
 
 const categoryTree = computed(() =>
@@ -581,16 +593,16 @@ const deleteEntry = () => {
   margin: 14rpx 28rpx 0;
   padding: 14rpx 20rpx;
   border-radius: 18rpx;
-  background: #f2f7fb;
-  border: 1rpx solid #dde9f3;
+  background: var(--theme-surface-soft, #f2f7fb);
+  border: 1rpx solid var(--theme-input-border, #dde9f3);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12rpx;
 }
 .target-book-bar.shared {
-  background: #eef8f6;
-  border-color: #bfe4dd;
+  background: var(--theme-pill-bg, #eef8f6);
+  border-color: var(--theme-divider, #bfe4dd);
 }
 .target-book-main {
   display: flex;
@@ -601,13 +613,13 @@ const deleteEntry = () => {
 }
 .target-book-label {
   font-size: 23rpx;
-  color: #64748b;
+  color: var(--theme-text-muted, #64748b);
   flex-shrink: 0;
 }
 .target-book-name {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -616,8 +628,8 @@ const deleteEntry = () => {
   font-size: 19rpx;
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
-  background: rgba(78, 133, 135, 0.14);
-  color: #3a7577;
+  background: var(--theme-badge-bg, rgba(78, 133, 135, 0.14));
+  color: var(--theme-badge-text, #3a7577);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -626,7 +638,7 @@ const deleteEntry = () => {
   align-items: center;
   gap: 4rpx;
   font-size: 23rpx;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -646,15 +658,15 @@ const deleteEntry = () => {
   gap: 8rpx;
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
-  background: #f4f7fa;
-  border: 1rpx solid #dce7f0;
+  background: var(--theme-surface-soft, #f4f7fa);
+  border: 1rpx solid var(--theme-input-border, #dce7f0);
   font-size: 23rpx;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .target-book-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
 }
 .readonly-banner {
@@ -662,8 +674,8 @@ const deleteEntry = () => {
   margin: 14rpx 28rpx 0;
   padding: 14rpx 18rpx;
   border-radius: 16rpx;
-  background: #f4f8fb;
-  color: #5a7c9a;
+  background: var(--theme-surface-soft, #f4f8fb);
+  color: var(--theme-text-sub, #5a7c9a);
   font-size: 23rpx;
   line-height: 1.45;
   display: flex;
@@ -675,7 +687,7 @@ const deleteEntry = () => {
 }
 .manual-type-tabs {
   display: flex;
-  background: #f1f5f9;
+  background: var(--theme-surface-soft, #f1f5f9);
   border-radius: 999rpx;
   padding: 6rpx;
   margin-bottom: 20rpx;
@@ -687,21 +699,21 @@ const deleteEntry = () => {
   border-radius: 999rpx;
   font-size: 28rpx;
   font-weight: 600;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .manual-type-tab.active {
-  background: #ff6b9d;
-  color: #fff;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #fff);
 }
 .manual-type-tab.income.active {
-  background: #1f9d6b;
-  color: #fff;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
 }
 .manual-amount-card {
   display: flex;
   align-items: center;
-  background: #f8fafc;
-  border: 2rpx solid #e6eef5;
+  background: var(--theme-input-bg, #f8fafc);
+  border: 2rpx solid var(--theme-input-border, #e6eef5);
   border-radius: 20rpx;
   padding: 18rpx 24rpx;
   margin-bottom: 22rpx;
@@ -709,25 +721,25 @@ const deleteEntry = () => {
 .manual-currency {
   font-size: 40rpx;
   font-weight: 800;
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
   margin-right: 12rpx;
 }
 .manual-amount-input {
   flex: 1;
   font-size: 44rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .manual-amount-display {
   flex: 1;
   font-size: 44rpx;
   font-weight: 800;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
   line-height: 60rpx;
   min-height: 60rpx;
 }
 .manual-amount-display.empty {
-  color: #b0c0cf;
+  color: var(--theme-text-muted, #b0c0cf);
   font-weight: 600;
 }
 .cat-grid {
@@ -739,7 +751,7 @@ const deleteEntry = () => {
 .cat-tile {
   padding: 16rpx 8rpx;
   border-radius: 18rpx;
-  background: #f6f9fc;
+  background: var(--theme-surface-soft, #f6f9fc);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -747,8 +759,8 @@ const deleteEntry = () => {
   border: 2rpx solid transparent;
 }
 .cat-tile.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .cat-icon-badge {
   width: 68rpx;
@@ -760,15 +772,15 @@ const deleteEntry = () => {
 }
 .cat-tile-name {
   font-size: 22rpx;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .sub-cat-panel {
   margin-top: -10rpx;
   margin-bottom: 24rpx;
   padding: 18rpx 18rpx 16rpx;
   border-radius: 20rpx;
-  background: linear-gradient(135deg, #fff7fa 0%, #f5f9fd 100%);
-  border: 1.5rpx solid #ffd8e6;
+  background: var(--theme-pill-bg, linear-gradient(135deg, #fff7fa 0%, #f5f9fd 100%));
+  border: 1.5rpx solid var(--theme-divider, #ffd8e6);
 }
 .sub-cat-panel-head {
   display: flex;
@@ -779,12 +791,12 @@ const deleteEntry = () => {
 .sub-cat-panel-title {
   font-size: 23rpx;
   font-weight: 700;
-  color: #4b6884;
+  color: var(--theme-text-sub, #4b6884);
 }
 .sub-cat-add-link {
   font-size: 22rpx;
   font-weight: 700;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
 }
 .sub-cat-chips {
   display: flex;
@@ -797,18 +809,18 @@ const deleteEntry = () => {
   gap: 8rpx;
   padding: 12rpx 20rpx;
   border-radius: 999rpx;
-  background: #ffffff;
-  border: 1.5rpx solid #e3ecf4;
-  color: #334e68;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1.5rpx solid var(--theme-input-border, #e3ecf4);
+  color: var(--theme-text-main, #334e68);
   font-size: 24rpx;
   font-weight: 600;
 }
 .sub-cat-chip.active {
-  background: #fff0f6;
-  border-color: #ff6b9d;
-  color: #d64580;
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
   font-weight: 700;
-  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.16);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.12);
 }
 .sub-cat-empty-wrap {
   display: flex;
@@ -818,7 +830,7 @@ const deleteEntry = () => {
 }
 .sub-cat-empty-tip {
   font-size: 21rpx;
-  color: #7c95aa;
+  color: var(--theme-text-muted, #7c95aa);
 }
 .pay-chips {
   display: flex;
@@ -828,19 +840,21 @@ const deleteEntry = () => {
 .pay-chip {
   padding: 10rpx 20rpx;
   border-radius: 999rpx;
-  background: #f1f5f9;
+  background: var(--theme-surface-soft, #f1f5f9);
+  border: 1rpx solid var(--theme-divider, transparent);
   font-size: 24rpx;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .pay-chip.active {
-  background: #5a7c9a;
-  color: #fff;
+  background: var(--theme-accent, #5a7c9a);
+  color: var(--theme-accent-text, #fff);
+  border-color: transparent;
   font-weight: 600;
 }
 .manual-edit-footer-wrap {
   flex-shrink: 0;
-  background: #ffffff;
-  border-top: 1rpx solid #eef2f6;
+  background: var(--theme-card-solid, #ffffff);
+  border-top: 1rpx solid var(--theme-divider, #eef2f6);
   padding-top: 12rpx;
 }
 .manual-edit-footer {
@@ -853,8 +867,8 @@ const deleteEntry = () => {
   flex: 0 0 116rpx;
   height: 84rpx;
   border-radius: 999rpx;
-  background: #fff1f2;
-  color: #e11d48;
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
   font-size: 27rpx;
   font-weight: 700;
   display: flex;
@@ -871,10 +885,10 @@ const deleteEntry = () => {
   padding: 0 20rpx;
   border-radius: 999rpx;
   background: linear-gradient(135deg, #4b8fb0 0%, #64b0bd 100%);
-  box-shadow: 0 8rpx 18rpx rgba(75, 143, 176, 0.26);
+  box-shadow: 0 8rpx 18rpx rgba(15, 23, 42, 0.22);
 }
 .manual-voice-edit-btn.recording {
-  background: linear-gradient(135deg, #e04877 0%, #ff6b9d 100%);
+  background: linear-gradient(135deg, #e11d48 0%, #f43f5e 100%);
   transform: scale(0.97);
 }
 .manual-voice-edit-label {
@@ -886,14 +900,14 @@ const deleteEntry = () => {
 .manual-save-btn {
   flex: 1;
   margin: 0;
-  box-shadow: 0 8rpx 18rpx rgba(255, 126, 179, 0.28);
+  box-shadow: 0 8rpx 18rpx rgba(15, 23, 42, 0.18);
 }
 .manual-voice-edit-hint {
   display: block;
   padding: 0 24rpx;
   text-align: center;
   font-size: 20rpx;
-  color: #8fa4b8;
+  color: var(--theme-text-muted, #8fa4b8);
   line-height: 1.4;
 }
 .wallet-field-head {
@@ -905,7 +919,7 @@ const deleteEntry = () => {
 .wallet-field-tip {
   font-size: 20rpx;
   font-weight: 600;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
 }
 .wallet-opt-chip {
   display: inline-flex;
@@ -913,14 +927,16 @@ const deleteEntry = () => {
   gap: 8rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  background: #f2f6fa;
-  color: #4b6884;
+  background: var(--theme-surface-soft, #f2f6fa);
+  border: 1rpx solid var(--theme-divider, transparent);
+  color: var(--theme-text-sub, #4b6884);
   font-size: 22rpx;
   font-weight: 600;
 }
 .wallet-opt-chip.active {
-  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
-  color: #fff;
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #fff);
+  border-color: transparent;
 }
 .wallet-opt-bal {
   font-size: 20rpx;

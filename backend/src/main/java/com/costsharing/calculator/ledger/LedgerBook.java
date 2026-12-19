@@ -29,6 +29,9 @@ public class LedgerBook {
     @Column(nullable = false, length = 16)
     private String icon = "📒";
 
+    @Column(name = "avatar_url", length = 500)
+    private String avatar;
+
     @Column(name = "owner_id", nullable = false)
     private Long ownerId;
 
@@ -41,8 +44,8 @@ public class LedgerBook {
     @Column(length = 500)
     private String background;
 
-    @Column(name = "enable_background", nullable = false)
-    private boolean enableBackground = true;
+    @Column(name = "enable_background")
+    private Boolean enableBackground = true;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

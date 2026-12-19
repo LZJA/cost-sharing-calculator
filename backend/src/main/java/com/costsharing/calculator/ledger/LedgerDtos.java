@@ -161,6 +161,9 @@ public final class LedgerDtos {
         @Size(max = 16, message = "图标过长")
         private String icon;
 
+        @Size(max = 500, message = "头像地址过长")
+        private String avatar;
+
         private Long defaultCalculatorId;
 
         @Size(max = 500, message = "封面图地址过长")
@@ -176,6 +179,11 @@ public final class LedgerDtos {
 
         @Size(max = 16, message = "图标过长")
         private String icon;
+
+        @Size(max = 500, message = "头像地址过长")
+        private String avatar;
+
+        private Boolean clearAvatar;
 
         private Long defaultCalculatorId;
 
@@ -193,7 +201,8 @@ public final class LedgerDtos {
             Long accountId,
             String displayName,
             String role,
-            Instant joinedAt
+            Instant joinedAt,
+            String avatar
     ) {}
 
     public record BookSummary(
@@ -209,7 +218,8 @@ public final class LedgerDtos {
             Long defaultCalculatorId,
             String defaultCalculatorName,
             String background,
-            boolean enableBackground
+            boolean enableBackground,
+            String avatar
     ) {}
 
     public record BookMembersResponse(
@@ -231,7 +241,8 @@ public final class LedgerDtos {
             String bookIcon,
             String ownerName,
             int memberCount,
-            boolean alreadyJoined
+            boolean alreadyJoined,
+            String bookAvatar
     ) {}
 
     public record BookAcceptResult(
@@ -251,7 +262,8 @@ public final class LedgerDtos {
             int paidCount,
             double paidPercentage,
             BigDecimal netSettlement,
-            boolean hasSplitShares
+            boolean hasSplitShares,
+            String avatar
     ) {
         public MemberStat(
                 Long accountId,
@@ -262,7 +274,7 @@ public final class LedgerDtos {
                 int count,
                 double expensePercentage) {
             this(accountId, displayName, role, expense, income, count, expensePercentage,
-                    expense, count, expensePercentage, BigDecimal.ZERO.setScale(2), false);
+                    expense, count, expensePercentage, BigDecimal.ZERO.setScale(2), false, null);
         }
     }
 

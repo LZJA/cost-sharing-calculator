@@ -3,6 +3,7 @@ package com.costsharing.calculator.ledger;
 import com.costsharing.calculator.auth.AccessException;
 import com.costsharing.calculator.auth.Account;
 import com.costsharing.calculator.auth.AccountRepository;
+import com.costsharing.calculator.auth.AuthService;
 import com.costsharing.calculator.auth.CompanionRepository;
 import com.costsharing.calculator.auth.CurrentAccount;
 import com.costsharing.calculator.auth.Tokens;
@@ -170,6 +171,7 @@ public class LedgerBookService {
         LedgerBook book = new LedgerBook();
         book.setName(name);
         book.setIcon(icon);
+        book.setAvatar(AuthService.normalizeAvatarUrl(request.getAvatar()));
         book.setOwnerId(accountId);
         book.setPersonal(false);
         book.setDefaultCalculatorId(calcId);
@@ -202,6 +204,11 @@ public class LedgerBookService {
         }
         if (request.getIcon() != null && !request.getIcon().isBlank()) {
             book.setIcon(request.getIcon().trim());
+        }
+        if (Boolean.TRUE.equals(request.getClearAvatar())) {
+            book.setAvatar(null);
+        } else if (request.getAvatar() != null) {
+            book.setAvatar(AuthService.normalizeAvatarUrl(request.getAvatar()));
         }
         if (Boolean.TRUE.equals(request.getClearDefaultCalculator())) {
             book.setDefaultCalculatorId(null);
@@ -338,7 +345,8 @@ public class LedgerBookService {
                 book.getIcon(),
                 ownerName,
                 Math.max(1, members.size()),
-                joined
+                joined,
+                book.getAvatar()
         );
     }
 
@@ -389,6 +397,17 @@ public class LedgerBookService {
         return map;
     }
 
+    public Map<Long, String> resolveAccountAvatars(Collection<Long> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) return Map.of();
+        Map<Long, String> map = new HashMap<>();
+        accountRepository.findAllById(accountIds).forEach(a -> {
+            if (a.getAvatar() != null && !a.getAvatar().isBlank()) {
+                map.put(a.getId(), a.getAvatar());
+            }
+        });
+        return map;
+    }
+
     public List<LedgerBookMember> findBookMembers(Long bookId) {
         return memberRepository.findByBookIdOrderByJoinedAtAscIdAsc(bookId);
     }
@@ -425,6 +444,7 @@ public class LedgerBookService {
         }
 
         Map<Long, String> accountNames = resolveAccountNames(accountIds);
+        Map<Long, String> accountAvatars = resolveAccountAvatars(accountIds);
         Map<Long, Calculator> calcMap = calcIds.isEmpty()
                 ? Map.of()
                 : calculatorRepository.findAllById(calcIds).stream()
@@ -442,7 +462,8 @@ public class LedgerBookService {
                         m.getAccountId(),
                         accountNames.getOrDefault(m.getAccountId(), "微信用户"),
                         isOwner ? LedgerBookMember.ROLE_OWNER : LedgerBookMember.ROLE_MEMBER,
-                        m.getJoinedAt()
+                        m.getJoinedAt(),
+                        accountAvatars.get(m.getAccountId())
                 ));
             }
             if (!hasOwnerRow) {
@@ -450,7 +471,8 @@ public class LedgerBookService {
                         book.getOwnerId(),
                         accountNames.getOrDefault(book.getOwnerId(), "微信用户"),
                         LedgerBookMember.ROLE_OWNER,
-                        Instant.now()
+                        Instant.now(),
+                        accountAvatars.get(book.getOwnerId())
                 ));
             }
             views.sort(Comparator
@@ -477,7 +499,8 @@ public class LedgerBookService {
                     calcId,
                     calcName,
                     book.getBackground(),
-                    book.isEnableBackground()
+                    !Boolean.FALSE.equals(book.getEnableBackground()),
+                    book.getAvatar()
             ));
         }
         return result;

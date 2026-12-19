@@ -1,10 +1,17 @@
 <template>
-  <view class="sharing-page">
+  <view class="sharing-page" :class="themeClass" :style="themeStyle">
     <CustomHeader title="共同记账邀请" />
     <view class="sharing-card">
       <template v-if="invitation">
         <view class="invite-hero">
-          <text class="invite-icon">{{ invitation.bookIcon || "💑" }}</text>
+          <BookAvatar
+            :avatar="invitation.bookAvatar"
+            :icon="invitation.bookIcon || '💑'"
+            :personal="false"
+            :size="96"
+            :icon-size="48"
+            radius="28rpx"
+          />
           <view class="invite-hero-copy">
             <text class="sharing-title">{{ invitation.ownerName }} 邀请你</text>
             <text class="book-name">加入共享账本「{{ invitation.bookName }}」</text>
@@ -47,9 +54,14 @@
 
 <script setup>
 import { ref } from "vue";
-import { onLoad } from "@dcloudio/uni-app";
+import { onLoad, onShow } from "@dcloudio/uni-app";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import api from "@/api/costSharingApi.js";
+import { useAppTheme } from "@/utils/theme.js";
+
+const { themeClass, themeStyle, syncChrome } = useAppTheme();
+onShow(() => { syncChrome(false); });
 import { trackEvent } from "@/utils/analytics.js";
 import { setActiveLedgerBookId } from "@/utils/ledger.js";
 
@@ -129,7 +141,7 @@ onLoad((options) => {
   line-height: 92rpx;
   text-align: center;
   border-radius: 26rpx;
-  background: #fff2f7;
+  background: var(--theme-badge-bg, #fff2f7);
   font-size: 48rpx;
   flex-shrink: 0;
 }
@@ -138,7 +150,7 @@ onLoad((options) => {
   display: block;
   margin-top: 8rpx;
   font-size: 31rpx;
-  color: #4c7b7c;
+  color: var(--theme-accent-solid, #4c7b7c);
   font-weight: 700;
   line-height: 1.5;
 }
@@ -147,8 +159,8 @@ onLoad((options) => {
   margin-top: 18rpx;
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
-  background: #edf6f3;
-  color: #4a7d80;
+  background: var(--theme-badge-bg, #edf6f3);
+  color: var(--theme-badge-text, #4a7d80);
   font-size: 22rpx;
   font-weight: 600;
 }
@@ -157,20 +169,21 @@ onLoad((options) => {
   margin-top: 16rpx;
   font-size: 24rpx;
   font-weight: 600;
-  color: #5b7988;
+  color: var(--theme-text-sub, #5b7988);
 }
 .accept-btn {
-  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #ffffff);
 }
 .empty-title {
   display: block;
   font-size: 32rpx;
   font-weight: 700;
-  color: #2f4858;
+  color: var(--theme-text-main, #2f4858);
 }
 .home-button {
   background: transparent;
-  color: #6e8b9a;
+  color: var(--theme-text-sub, #6e8b9a);
   margin-top: 24rpx;
   font-size: 27rpx;
 }

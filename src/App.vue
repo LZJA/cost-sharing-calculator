@@ -1,9 +1,11 @@
 <script>
 import { startAccountSession } from "@/api/costSharingApi.js";
 import { flushAnalytics, trackAppOpen } from "@/utils/analytics.js";
+import { getStoredThemeKey, syncThemeSystemChrome } from "@/utils/theme.js";
 export default {
   onLaunch: async function () {
     startAccountSession();
+    syncThemeSystemChrome(getStoredThemeKey(), { includeTabBar: true });
     await new Promise((resolve, reject) => {
       // 初始化云开发
       if (wx.cloud) {
@@ -30,12 +32,13 @@ export default {
 };
 </script>
 
-<style>
+<style lang="scss">
 /*每个页面公共css */
 @import "@/static/iconfont/iconfont.css";
+@import "@/styles/theme-global.scss";
 /* 全局样式 */
 page {
-  background: linear-gradient(135deg, #a8edea 0%, #fed6e3 50%, #ffecd2 100%);
+  background: transparent;
   min-height: 100vh;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "SimHei",

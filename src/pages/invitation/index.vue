@@ -1,5 +1,5 @@
 <template>
-  <view class="sharing-page">
+  <view class="sharing-page" :class="themeClass" :style="themeStyle">
     <CustomHeader title="一起分账" />
     <view class="sharing-card">
       <template v-if="invitation">
@@ -27,9 +27,13 @@
 </template>
 <script setup>
 import { ref } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 import CustomHeader from '@/components/CustomHeader/CustomHeader.vue';
 import api from '@/api/costSharingApi.js';
+import { useAppTheme } from '@/utils/theme.js';
+
+const { themeClass, themeStyle, syncChrome } = useAppTheme();
+onShow(() => { syncChrome(false); });
 const token = ref('');
 const invitation = ref(null);
 const busy = ref(false);
@@ -60,8 +64,8 @@ onLoad((options) => { token.value = options.token || ''; load(); });
 </script>
 <style scoped lang="scss">
 @import '@/styles/sharing.scss';
-.calculator-name { display: block; margin-top: 24rpx; font-size: 32rpx; color: #4c7b7c; line-height: 1.6; }
-.empty-title { display: block; font-size: 32rpx; font-weight: 700; color: #2f4858; }
-.home-button { background: transparent; color: #6e8b9a; margin-top: 24rpx; font-size: 27rpx; }
+.calculator-name { display: block; margin-top: 24rpx; font-size: 32rpx; color: var(--theme-accent-solid, #4c7b7c); line-height: 1.6; }
+.empty-title { display: block; font-size: 32rpx; font-weight: 700; color: var(--theme-text-main, #2f4858); }
+.home-button { background: transparent; color: var(--theme-text-sub, #6e8b9a); margin-top: 24rpx; font-size: 27rpx; }
 .home-button::after { border: none; }
 </style>

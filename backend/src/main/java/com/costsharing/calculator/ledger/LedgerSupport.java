@@ -173,6 +173,7 @@ public class LedgerSupport {
         }
 
         Map<Long, String> names = bookService.resolveAccountNames(statsByAccount.keySet());
+        Map<Long, String> avatars = bookService.resolveAccountAvatars(statsByAccount.keySet());
         BigDecimal finalBorneTotal = totalBorneExpense;
         BigDecimal finalPaidTotal = totalPaidExpense;
         boolean hasSplitShares = entries.stream().anyMatch(LedgerEntry::hasSplitShares);
@@ -208,7 +209,8 @@ public class LedgerSupport {
                             paidCount,
                             paidPct,
                             netSettlement,
-                            hasSplitShares
+                            hasSplitShares,
+                            avatars.get(accId)
                     );
                 })
                 .sorted(Comparator

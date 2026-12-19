@@ -257,7 +257,7 @@ const confirmSplit = () => {
   margin: 0 28rpx 14rpx;
   padding: 6rpx;
   border-radius: 18rpx;
-  background: #f1f5f9;
+  background: var(--theme-surface-soft, #f1f5f9);
   flex-shrink: 0;
 }
 .settle-mode-tab {
@@ -267,18 +267,18 @@ const confirmSplit = () => {
   border-radius: 14rpx;
   font-size: 25rpx;
   font-weight: 700;
-  color: #5a7c9a;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .settle-mode-tab.active {
-  background: #ffffff;
-  color: #ff6b9d;
-  box-shadow: 0 4rpx 12rpx rgba(90, 124, 154, 0.12);
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-accent-solid, #ff6b9d);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.12);
 }
 .aa-summary-card {
   padding: 20rpx 22rpx;
   border-radius: 22rpx;
-  background: linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%);
-  border: 1rpx solid #f4dce6;
+  background: var(--theme-pill-bg, linear-gradient(135deg, #fff5f9 0%, #f3f9fc 100%));
+  border: 1rpx solid var(--theme-divider, #f4dce6);
   margin-bottom: 20rpx;
 }
 .aa-kpi-row {
@@ -292,24 +292,24 @@ const confirmSplit = () => {
 .aa-kpi-label {
   display: block;
   font-size: 22rpx;
-  color: #7a8da0;
+  color: var(--theme-text-muted, #7a8da0);
 }
 .aa-kpi-val {
   display: block;
   margin-top: 6rpx;
   font-size: 36rpx;
   font-weight: 800;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .aa-kpi-val.accent {
-  color: #ff6b9d;
+  color: var(--theme-accent-solid, #ff6b9d);
 }
 .aa-settled-badge {
   margin-top: 14rpx;
   padding: 10rpx 14rpx;
   border-radius: 14rpx;
-  background: #ecfdf5;
-  color: #15803d;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--theme-inc-color, #15803d);
   font-size: 22rpx;
   font-weight: 700;
   display: flex;
@@ -317,7 +317,7 @@ const confirmSplit = () => {
   gap: 8rpx;
 }
 .aa-list {
-  background: #f8fbfd;
+  background: var(--theme-surface-soft, #f8fbfd);
   border-radius: 20rpx;
   padding: 8rpx 18rpx;
   margin-bottom: 20rpx;
@@ -327,7 +327,7 @@ const confirmSplit = () => {
   align-items: center;
   justify-content: space-between;
   padding: 16rpx 0;
-  border-bottom: 1rpx solid #edf2f7;
+  border-bottom: 1rpx solid var(--theme-divider, #edf2f7);
 }
 .aa-member-row:last-child {
   border-bottom: none;
@@ -340,22 +340,22 @@ const confirmSplit = () => {
 .aa-member-name {
   font-size: 26rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .aa-member-sub {
   font-size: 22rpx;
-  color: #7a8da0;
+  color: var(--theme-text-muted, #7a8da0);
 }
 .aa-member-net {
   font-size: 25rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-sub, #334e68);
 }
 .aa-member-net.pos {
-  color: #16a34a;
+  color: var(--theme-inc-color, #16a34a);
 }
 .aa-member-net.neg {
-  color: #e11d48;
+  color: #ef4444;
 }
 .aa-balanced-tip {
   display: flex;
@@ -364,8 +364,8 @@ const confirmSplit = () => {
   gap: 10rpx;
   padding: 28rpx 20rpx;
   border-radius: 20rpx;
-  background: #ecfdf5;
-  color: #15803d;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--theme-inc-color, #15803d);
   font-size: 26rpx;
   font-weight: 700;
 }
@@ -380,8 +380,8 @@ const confirmSplit = () => {
   justify-content: space-between;
   padding: 20rpx 22rpx;
   border-radius: 20rpx;
-  background: #fff2f7;
-  border: 1rpx solid #ffd1e2;
+  background: var(--theme-badge-bg, #fff2f7);
+  border: 1rpx solid var(--theme-divider, #ffd1e2);
 }
 .aa-transfer-names {
   display: flex;
@@ -389,12 +389,12 @@ const confirmSplit = () => {
   gap: 10rpx;
   font-size: 27rpx;
   font-weight: 700;
-  color: #2c3e50;
+  color: var(--theme-text-main, #2c3e50);
 }
 .aa-transfer-amt {
   font-size: 30rpx;
   font-weight: 800;
-  color: #d64580;
+  color: var(--theme-accent-solid, #d64580);
 }
 .settle-scope-tabs {
   display: flex;
@@ -405,24 +405,24 @@ const confirmSplit = () => {
   flex: 1;
   padding: 18rpx 16rpx;
   border-radius: 20rpx;
-  background: #f5f8fb;
-  border: 2rpx solid #e4edf5;
+  background: var(--theme-surface-soft, #f5f8fb);
+  border: 2rpx solid var(--theme-input-border, #e4edf5);
 }
 .settle-scope-tab.active {
-  background: #fff2f7;
-  border-color: #ff6b9d;
+  background: var(--theme-badge-bg, #fff2f7);
+  border-color: var(--theme-accent-solid, #ff6b9d);
 }
 .scope-title {
   display: block;
   font-size: 26rpx;
   font-weight: 700;
-  color: #334e68;
+  color: var(--theme-text-main, #334e68);
 }
 .scope-sub {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #7a93aa;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .settle-pick-entries-row {
   display: flex;
@@ -433,8 +433,8 @@ const confirmSplit = () => {
   margin-bottom: 22rpx;
   padding: 16rpx 20rpx;
   border-radius: 18rpx;
-  background: #f2f8f8;
-  border: 1rpx solid #d4e8e7;
+  background: var(--theme-surface-soft, #f2f8f8);
+  border: 1rpx solid var(--theme-divider, #d4e8e7);
 }
 .settle-pick-left {
   display: flex;
@@ -445,12 +445,12 @@ const confirmSplit = () => {
 }
 .settle-pick-text {
   font-size: 23rpx;
-  color: #3f6f73;
+  color: var(--theme-text-sub, #3f6f73);
   font-weight: 600;
 }
 .settle-pick-go {
   font-size: 23rpx;
-  color: #3a7577;
+  color: var(--theme-accent-solid, #3a7577);
   font-weight: 700;
   flex-shrink: 0;
 }

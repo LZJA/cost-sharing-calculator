@@ -2212,4 +2212,86 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.expenseChangePercent").value(-50.0))
                 .andExpect(jsonPath("$.data.samePeriodChangePercent").value(-50.0));
     }
+
+    @Test
+    void userAndBookAvatarsSyncAcrossBooksInviteStatsAndEntryCount() throws Exception {
+        String userAvatar = "cloud://prod-env/user-avatars/u1.jpg";
+        String bookAvatar = "cloud://prod-env/book-avatars/b1.jpg";
+        String updatedBookAvatar = "cloud://prod-env/book-avatars/b2.jpg";
+
+        mvc.perform(put("/auth/me/avatar")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"avatar\":\"" + userAvatar + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").value(userAvatar));
+
+        String createdBookRaw = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "name": "两人小窝",
+                                  "icon": "💑",
+                                  "avatar": "cloud://prod-env/book-avatars/b1.jpg"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").value(bookAvatar))
+                .andExpect(jsonPath("$.data.members[0].avatar").value(userAvatar))
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(createdBookRaw).path("data").path("id").asLong();
+
+        // 邀请预览包含账本自定义头像
+        String inviteRaw = mvc.perform(post("/ledger/books/" + bookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String inviteToken = json.readTree(inviteRaw).path("data").path("token").asText();
+        mvc.perform(get("/ledger/invitations/" + inviteToken)
+                        .header("Authorization", userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bookAvatar").value(bookAvatar));
+
+        // 记一笔并验证统计成员头像与 /auth/me 累计记账笔数
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    { "type": "EXPENSE", "amount": 58.00, "title": "买菜", "categoryKey": "dining", "entryDate": "2026-03-10" }
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/auth/me").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ledgerEntryCount").value(1));
+
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "3")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberStats[0].avatar").value(userAvatar));
+
+        // 更换与清除账本头像
+        mvc.perform(put("/ledger/books/" + bookId)
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"avatar\":\"" + updatedBookAvatar + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").value(updatedBookAvatar));
+
+        mvc.perform(put("/ledger/books/" + bookId)
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"clearAvatar\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatar").doesNotExist());
+    }
 }
