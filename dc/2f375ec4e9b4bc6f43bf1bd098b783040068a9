@@ -1,0 +1,26 @@
+src/components/AppAvatar/AppAvatar.vue
+  s_6f96874d2acf9a::t_7b93972f311ae2 93-95
+src/pages/mine/index.vue
+  s_6f96874d2acf9a::t_60bbc471ad1bcf 612-618
+src/components/BookAvatar/BookAvatar.vue
+  s_6f96874d2acf9a::t_0f9c5be7243709 100-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "dc2f375ec4e9b4bc6f43bf1bd098b783040068a9",
+  "prompts": {},
+  "sessions": {
+    "s_6f96874d2acf9a": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "d1d1f638-55de-4913-8426-80ef473f1d56",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
