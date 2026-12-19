@@ -597,7 +597,13 @@
       </view>
 
       <view v-if="remainingEntryCount > 0" class="load-more-bar" @tap="loadMoreEntries">
-        <text>展开更多流水（剩余 {{ remainingEntryCount }} 笔）</text>
+        <text>{{ loadingMoreEntries ? "正在加载更多流水…" : `上滑自动加载更多（剩余 ${remainingEntryCount} 笔）` }}</text>
+      </view>
+      <view
+        v-else-if="(ledger.entries || []).length > ENTRY_PAGE_STEP"
+        class="load-more-end"
+      >
+        <text>已展示全部 {{ ledger.entries.length }} 笔流水</text>
       </view>
     </view>
 
@@ -959,7 +965,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
+import { onReachBottom, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
@@ -1045,6 +1051,7 @@ let searchDebounceTimer = null;
 const loaded = ref(false);
 const loadError = ref("");
 const visibleEntryLimit = ref(ENTRY_PAGE_STEP);
+const loadingMoreEntries = ref(false);
 
 // 当前账号与多账本状态
 const currentAccount = ref(null);
@@ -1166,7 +1173,12 @@ const remainingEntryCount = computed(() =>
 const groupedEntries = computed(() => groupEntriesByDate(visibleEntries.value, todayISO));
 
 const loadMoreEntries = () => {
+  if (loadingMoreEntries.value || remainingEntryCount.value <= 0) return;
+  loadingMoreEntries.value = true;
   visibleEntryLimit.value += ENTRY_PAGE_STEP;
+  nextTick(() => {
+    loadingMoreEntries.value = false;
+  });
 };
 
 // 弹窗开关与子组件引用
@@ -2599,6 +2611,29 @@ onShow(async () => {
   await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
 });
 
+const isAnyModalOpen = computed(() =>
+  draftModalVisible.value ||
+  updateModalVisible.value ||
+  manualModalVisible.value ||
+  bookModalVisible.value ||
+  settlementModalVisible.value ||
+  budgetModalVisible.value ||
+  reminderModalVisible.value ||
+  templateModalVisible.value ||
+  customCatModalVisible.value ||
+  exportModalVisible.value ||
+  linkedBillModalVisible.value ||
+  splitModalVisible.value ||
+  transferModalVisible.value
+);
+
+onReachBottom(() => {
+  if (isAnyModalOpen.value || loadError.value) return;
+  if (remainingEntryCount.value > 0) {
+    loadMoreEntries();
+  }
+});
+
 onShareAppMessage((event) => {
   const invite = quickInviteLink.value;
   if (
@@ -3412,12 +3447,18 @@ onUnmounted(() => {
 .load-more-bar {
   padding: 20rpx 24rpx;
   border-radius: 22rpx;
-  background: rgba(255, 255, 255, 0.84);
-  color: #4b6884;
+  background: rgba(255, 255, 255, 0.78);
+  color: #5a7691;
   font-size: 24rpx;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
-  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.06);
+  box-shadow: 0 6rpx 18rpx rgba(90, 124, 154, 0.05);
+}
+.load-more-end {
+  padding: 18rpx 24rpx;
+  color: #829ab1;
+  font-size: 22rpx;
+  text-align: center;
 }
 
 .bottom-dock {

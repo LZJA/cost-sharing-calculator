@@ -5,6 +5,7 @@
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "记账簿",
+        "onReachBottomDistance": 180,
         "enableShareAppMessage": true,
         "enableShareTimeline": true
       }

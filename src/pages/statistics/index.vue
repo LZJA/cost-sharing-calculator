@@ -518,7 +518,7 @@
           <text class="sheet-close" @tap="drilldownVisible = false">✕</text>
         </view>
         <view class="sheet-body-wrap">
-          <scroll-view class="sheet-body-scroll" scroll-y @scrolltolower="loadMoreDrilldown">
+          <scroll-view class="sheet-body-scroll" scroll-y :lower-threshold="120" @scrolltolower="loadMoreDrilldown">
             <view class="sheet-body-inner">
               <view v-if="drilldownLoading && !drilldownEntries.length" class="empty-inline">正在加载明细…</view>
               <view v-else-if="!drilldownEntries.length" class="empty-inline">暂无匹配明细记录</view>
@@ -539,7 +539,7 @@
                   <text v-if="entry.type === 'EXPENSE'" class="top-split" @tap="splitFromDrilldown(entry)">分账</text>
                 </view>
                 <view v-if="drilldownHasMore" class="drilldown-load-more" @tap="loadMoreDrilldown">
-                  <text>{{ drilldownLoading ? "正在加载更多…" : `加载更多（已显示 ${drilldownEntries.length} / ${drilldownTotal} 笔）` }}</text>
+                  <text>{{ drilldownLoading ? "正在加载更多…" : `上滑自动加载更多（已显示 ${drilldownEntries.length} / ${drilldownTotal} 笔）` }}</text>
                 </view>
                 <view v-else-if="drilldownTotal > 30" class="drilldown-load-end">
                   <text>已全部加载 · 共 {{ drilldownTotal }} 笔</text>
@@ -1727,7 +1727,12 @@ onShareTimeline(() => ({
 }
 .sheet-body-scroll {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
 }
 .sheet-sub {
   display: block;
