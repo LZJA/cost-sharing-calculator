@@ -97,6 +97,9 @@ const onImageError = () => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  line-height: 0;
+  font-size: 0;
+  vertical-align: middle;
 }
 </style>
 

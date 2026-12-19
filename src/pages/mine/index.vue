@@ -609,6 +609,13 @@ onShareTimeline(() => ({
 }
 .avatar-trigger {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96rpx;
+  height: 96rpx;
+  line-height: 0;
+  font-size: 0;
   flex-shrink: 0;
   border-radius: 30rpx;
   box-shadow: 0 8rpx 20rpx rgba(15, 23, 42, 0.14);
