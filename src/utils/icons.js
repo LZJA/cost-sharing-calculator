@@ -49,6 +49,9 @@ const ICON_PATHS = {
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  "eye-off": '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.4 0-10-7-10-7a21.5 21.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.4 0 10 7 10 7a21.6 21.6 0 0 1-3.16 4.19"/><path d="M14.12 14.12a3 3 0 0 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/>',
+  "piggy-bank": '<circle cx="12" cy="4.2" r="2.1"/><path d="M5.6 10.2L4.8 6.4l3.6 1.5"/><path d="M18.4 10.2l.8-3.8-3.6 1.5"/><ellipse cx="12" cy="14" rx="7.8" ry="6.4"/><ellipse cx="12" cy="15.3" rx="3.1" ry="2.1"/><circle cx="10.9" cy="15.3" r=".7" fill="{color}" stroke="none"/><circle cx="13.1" cy="15.3" r=".7" fill="{color}" stroke="none"/><circle cx="8.8" cy="12.4" r=".75" fill="{color}" stroke="none"/><circle cx="15.2" cy="12.4" r=".75" fill="{color}" stroke="none"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
 
   // 餐饮美食类图标
@@ -375,6 +378,39 @@ export function getBookVisual(rawIcon, isPersonal = false) {
   return isPersonal
     ? { icon: "book", color: "#ff6b9d", bg: "#fff0f6" }
     : { icon: "users", color: "#4e8587", bg: "#ebf7f7" };
+}
+
+export const WALLET_COLOR_THEMES = {
+  pink: { key: "pink", label: "樱花粉", color: "#d64580", bg: "#fff0f6", border: "rgba(255, 107, 157, 0.28)", softBg: "#fff5f9" },
+  teal: { key: "teal", label: "薄荷青", color: "#2f7d76", bg: "#e6f5f2", border: "rgba(47, 125, 118, 0.26)", softBg: "#eefaf8" },
+  amber: { key: "amber", label: "暖阳橙", color: "#d97706", bg: "#fff7e6", border: "rgba(217, 119, 6, 0.26)", softBg: "#fffaf0" },
+  blue: { key: "blue", label: "晴空蓝", color: "#2563eb", bg: "#edf4ff", border: "rgba(37, 99, 235, 0.24)", softBg: "#f2f7ff" },
+  purple: { key: "purple", label: "薰衣紫", color: "#7c3aed", bg: "#f4f0ff", border: "rgba(124, 58, 237, 0.24)", softBg: "#f8f5ff" },
+};
+
+export const WALLET_ICON_OPTIONS = [
+  { name: "piggy-bank", label: "攒钱" },
+  { name: "travel", label: "旅游" },
+  { name: "home", label: "租房/家" },
+  { name: "heart", label: "恋爱基金" },
+  { name: "gift", label: "愿望礼" },
+  { name: "shield", label: "应急金" },
+  { name: "car", label: "购车" },
+  { name: "coins", label: "零花钱" },
+  { name: "wallet", label: "小荷包" },
+  { name: "graduation-cap", label: "学习" },
+];
+
+export function getWalletVisual(rawIcon, rawColor = "pink") {
+  const theme = WALLET_COLOR_THEMES[String(rawColor || "").toLowerCase()] || WALLET_COLOR_THEMES.pink;
+  const icon = ICON_PATHS[rawIcon] ? rawIcon : "piggy-bank";
+  return {
+    icon,
+    color: theme.color,
+    bg: theme.bg,
+    border: theme.border,
+    softBg: theme.softBg,
+  };
 }
 
 export function getCategoryVisual(categoryKey, customCategories = []) {

@@ -26,6 +26,7 @@ public class LedgerBudgetService {
     private final LedgerBudgetRepository budgetRepository;
     private final LedgerCustomCategoryRepository customCategoryRepository;
     private final LedgerSettlementRepository settlementRepository;
+    private final LedgerWalletService walletService;
     private final LedgerSupport support;
     private final ObjectMapper objectMapper;
 
@@ -95,7 +96,9 @@ public class LedgerBudgetService {
 
     public LedgerDtos.BudgetSummary buildBudgetSummary(Long bookId, int year, int month, List<LedgerEntry> monthEntries) {
         List<LedgerBudget> budgets = budgetRepository.findByBookIdOrderByIdAsc(bookId);
-        BigDecimal totalUsed = LedgerSupport.sumByType(monthEntries, LedgerCategoryCatalog.TYPE_EXPENSE);
+        Set<Long> excludedWalletIds = walletService.findBudgetExcludedWalletIds(bookId);
+        BigDecimal totalUsed = BigDecimal.ZERO;
+        BigDecimal walletExcludedExpense = BigDecimal.ZERO;
 
         BigDecimal monthlyBudget = null;
         List<LedgerBudget> catBudgets = new ArrayList<>();
@@ -113,12 +116,19 @@ public class LedgerBudgetService {
         for (LedgerEntry e : monthEntries) {
             if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType())) {
                 BigDecimal eff = e.effectiveBookAmount();
+                if (e.isWalletFunded() && excludedWalletIds.contains(e.getWalletId())) {
+                    walletExcludedExpense = walletExcludedExpense.add(eff);
+                    continue;
+                }
+                totalUsed = totalUsed.add(eff);
                 usedByCat.merge(e.getCategoryKey(), eff, BigDecimal::add);
                 LedgerCategoryCatalog.ParentGroup parent = LedgerCategoryCatalog.resolveParentGroup(
                         LedgerCategoryCatalog.TYPE_EXPENSE, e.getCategoryKey(), e.getCategoryName(), customs);
                 usedByGroup.merge(parent.key(), eff, BigDecimal::add);
             }
         }
+        totalUsed = LedgerSupport.scale(totalUsed);
+        walletExcludedExpense = LedgerSupport.scale(walletExcludedExpense);
         List<LedgerDtos.CategoryBudgetProgress> catProgress = new ArrayList<>();
         for (LedgerBudget cb : catBudgets) {
             BigDecimal bAmt = LedgerSupport.scale(cb.getAmount());
@@ -146,7 +156,7 @@ public class LedgerBudgetService {
         if (monthlyBudget == null || monthlyBudget.signum() <= 0) {
             return new LedgerDtos.BudgetSummary(
                     null, LedgerSupport.scale(totalUsed), BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                    0.0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), "NONE", catProgress);
+                    0.0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), "NONE", catProgress, walletExcludedExpense);
         }
 
         BigDecimal remaining = LedgerSupport.scale(monthlyBudget.subtract(totalUsed));
@@ -169,7 +179,7 @@ public class LedgerBudgetService {
 
         return new LedgerDtos.BudgetSummary(
                 monthlyBudget, LedgerSupport.scale(totalUsed), remaining, usedPercent, dailyAvailable,
-                budgetStatus(usedPercent), catProgress);
+                budgetStatus(usedPercent), catProgress, walletExcludedExpense);
     }
 
     @Transactional
@@ -181,8 +191,12 @@ public class LedgerBudgetService {
 
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
         LedgerBook book = access.book();
-        List<LedgerEntry> entries = repository
+        List<LedgerEntry> allEntries = repository
                 .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, targetMonth);
+        // 共享荷包支取的消费由公用资金池支付，不计入成员个人垫付 AA 平账。
+        List<LedgerEntry> entries = allEntries.stream()
+                .filter(e -> !e.isWalletFunded())
+                .toList();
 
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, entries);
         List<LedgerDtos.MemberStat> participants = memberStats.stream()

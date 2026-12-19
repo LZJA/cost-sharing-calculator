@@ -26,6 +26,7 @@ public class LedgerSupport {
 
     private final LedgerBookService bookService;
     private final LedgerCustomCategoryRepository customCategoryRepository;
+    private final LedgerWalletRepository walletRepository;
 
     public record PageSlice<T>(List<T> items, int total, int page, int pageSize, boolean hasMore) {}
 
@@ -66,8 +67,10 @@ public class LedgerSupport {
             String memberView) {
         if (entries == null || entries.isEmpty()) return;
         Set<Long> accountIds = new HashSet<>();
+        Set<Long> walletIds = new HashSet<>();
         for (LedgerEntry entry : entries) {
             if (entry.getAccountId() != null) accountIds.add(entry.getAccountId());
+            if (entry.getWalletId() != null) walletIds.add(entry.getWalletId());
             if (entry.getSplitShares() != null) {
                 for (LedgerEntryShare s : entry.getSplitShares()) {
                     if (s != null && s.getAccountId() != null) {
@@ -77,10 +80,20 @@ public class LedgerSupport {
             }
         }
         Map<Long, String> names = bookService.resolveAccountNames(accountIds);
+        Map<Long, String> walletNames = walletIds.isEmpty()
+                ? Map.of()
+                : walletRepository.findByIdIn(walletIds).stream()
+                .collect(Collectors.toMap(LedgerWallet::getId, LedgerWallet::getName, (a, b) -> a));
         String normalizedView = normalizeMemberView(memberView);
         for (LedgerEntry entry : entries) {
             entry.setRecorderName(names.getOrDefault(entry.getAccountId(), "微信用户"));
             entry.setCanEdit(access.isOwner() || Objects.equals(entry.getAccountId(), currentAccountId));
+            if (entry.getWalletId() != null) {
+                String latestWalletName = walletNames.get(entry.getWalletId());
+                if (latestWalletName != null && !latestWalletName.isBlank()) {
+                    entry.setWalletName(latestWalletName);
+                }
+            }
             if (entry.getSplitShares() != null) {
                 for (LedgerEntryShare s : entry.getSplitShares()) {
                     if (s != null && s.getAccountId() != null) {

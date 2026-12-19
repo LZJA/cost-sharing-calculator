@@ -289,4 +289,108 @@ public class LedgerController {
             return ApiResponse.error(e.getMessage());
         }
     }
+
+    // ======================== 攒钱荷包接口 ========================
+
+    @GetMapping("/wallets")
+    public ApiResponse<LedgerDtos.WalletListResponse> listWallets(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(defaultValue = "false") boolean includeArchived) {
+        try {
+            return ApiResponse.success(ledgerService.listWallets(bookId, includeArchived));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/wallets/surplus")
+    public ApiResponse<LedgerDtos.WalletSurplusResponse> getWalletSurplus(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(ledgerService.getWalletSurplus(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/wallets")
+    public ApiResponse<LedgerDtos.WalletSummary> createWallet(
+            @Valid @RequestBody LedgerDtos.CreateWalletRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.createWallet(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/wallets/{id}")
+    public ApiResponse<LedgerDtos.WalletDetailResponse> getWalletDetail(
+            @PathVariable Long id,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) String txType) {
+        try {
+            return ApiResponse.success(ledgerService.getWalletDetail(id, year, month, scope, memberId, txType));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/wallets/{id}")
+    public ApiResponse<LedgerDtos.WalletSummary> updateWallet(
+            @PathVariable Long id,
+            @Valid @RequestBody LedgerDtos.UpdateWalletRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.updateWallet(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/wallets/{id}")
+    public ApiResponse<Void> deleteWallet(@PathVariable Long id) {
+        try {
+            ledgerService.deleteWallet(id);
+            return ApiResponse.success();
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/wallets/{id}/deposit")
+    public ApiResponse<LedgerDtos.WalletDetailResponse> depositWallet(
+            @PathVariable Long id,
+            @Valid @RequestBody LedgerDtos.WalletDepositRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.depositWallet(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/wallets/{id}/withdraw")
+    public ApiResponse<LedgerDtos.WalletDetailResponse> withdrawWallet(
+            @PathVariable Long id,
+            @Valid @RequestBody LedgerDtos.WalletWithdrawRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.withdrawWallet(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/wallets/{id}/transactions/{txId}")
+    public ApiResponse<LedgerDtos.WalletDetailResponse> deleteWalletTransaction(
+            @PathVariable Long id,
+            @PathVariable Long txId) {
+        try {
+            return ApiResponse.success(ledgerService.deleteWalletTransaction(id, txId));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
 }

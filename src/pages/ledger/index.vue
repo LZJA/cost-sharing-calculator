@@ -2,7 +2,7 @@
   <view class="container" :class="{ 'select-mode-pad': selectMode }">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
-    <!-- 胶囊对齐标题栏：多账本切换器 -->
+    <!-- 胶囊对齐标题栏：多账本切换器 + 记账提醒 -->
     <view class="nav-header" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }">
       <view class="book-switcher" @tap="openBookModal(false)">
         <view class="book-switch-badge" :style="{ background: bookVisual(currentBook).bg }">
@@ -11,6 +11,15 @@
         <text class="nav-title">{{ currentBook?.name || "个人账本" }}</text>
         <text v-if="!isPersonalBook && currentBook" class="book-shared-pill">共享·{{ currentBook.memberCount }}人</text>
         <text class="iconfont icon-a-icon-down book-switch-caret"></text>
+      </view>
+      <view
+        v-if="!selectMode"
+        class="nav-bell-btn"
+        :class="{ active: hasActiveReminder }"
+        @tap="openReminderModal"
+      >
+        <AppIcon name="bell" :color="hasActiveReminder ? '#ffffff' : '#5a7c9a'" :size="28" />
+        <text v-if="hasActiveReminder" class="reminder-dot active"></text>
       </view>
     </view>
 
@@ -47,10 +56,6 @@
           退出
         </view>
         <template v-else>
-          <view class="pill-btn reminder-icon-btn" :class="{ active: hasActiveReminder }" @tap="openReminderModal">
-            <AppIcon name="bell" :color="hasActiveReminder ? '#ffffff' : '#5a7c9a'" :size="26" />
-            <text v-if="hasActiveReminder" class="reminder-dot active"></text>
-          </view>
           <view class="pill-btn" @tap="toggleSelectMode">批量管理</view>
           <view v-if="!isPersonalBook" class="pill-btn settle-pill" @tap="openMonthlySettlement">
             月度结算
@@ -68,25 +73,34 @@
       </view>
     </view>
 
-    <!-- 月度汇总卡 -->
+    <!-- 月度汇总卡（融合攒钱荷包 + 独立双隐私小眼睛） -->
     <view class="summary-card">
       <view class="summary-main">
         <view class="summary-col">
-          <text class="summary-label">{{
-            selectedMemberLabel
-              ? `${selectedMemberLabel} · ${isCurrentMonth ? "本月" : "当月"}${memberViewMode === "PAID" ? "先行垫付" : "实际承担"}（元）`
-              : `${isCurrentMonth ? "本月" : "当月"}支出（元）`
-          }}</text>
-          <text class="summary-expense">¥{{ formatMoney(ledger.totalExpense) }}</text>
+          <view class="summary-label-row">
+            <text class="summary-label">{{
+              selectedMemberLabel
+                ? `${selectedMemberLabel} · ${isCurrentMonth ? "本月" : "当月"}${memberViewMode === "PAID" ? "先行垫付" : "实际承担"}（元）`
+                : `${isCurrentMonth ? "本月" : "当月"}支出（元）`
+            }}</text>
+            <view class="privacy-eye-btn" @tap.stop="toggleSummaryPrivacy">
+              <AppIcon :name="summaryPrivacyHidden ? 'eye-off' : 'eye'" color="#5a7c9a" :size="24" />
+            </view>
+            <view v-if="ledgerStreak.streakDays >= 2" class="streak-pill">
+              <AppIcon name="flame" color="#ff6b9d" :size="20" />
+              <text>连续{{ ledgerStreak.streakDays }}天</text>
+            </view>
+          </view>
+          <text class="summary-expense">{{ formatMaskedMoney(ledger.totalExpense, summaryPrivacyHidden) }}</text>
         </view>
         <view class="summary-right">
           <view class="summary-mini">
             <text class="mini-label">{{ isCurrentMonth ? "本月收入" : "当月收入" }}</text>
-            <text class="mini-value income">+¥{{ formatMoney(ledger.totalIncome) }}</text>
+            <text class="mini-value income">{{ formatMaskedMoney(ledger.totalIncome, summaryPrivacyHidden, "+¥") }}</text>
           </view>
           <view class="summary-mini">
             <text class="mini-label">{{ isCurrentMonth ? "本月结余" : "当月结余" }}</text>
-            <text class="mini-value">¥{{ formatMoney(ledger.balance) }}</text>
+            <text class="mini-value">{{ formatMaskedMoney(ledger.balance, summaryPrivacyHidden) }}</text>
           </view>
         </view>
       </view>
@@ -96,14 +110,18 @@
         <view class="budget-strip-top">
           <view class="budget-label-row">
             <AppIcon name="target" :color="budgetColor" :size="24" />
-            <text class="budget-label-text">月度预算 ¥{{ formatMoney(ledger.budget.monthlyBudget) }}</text>
+            <text class="budget-label-text">
+              月度预算 {{ formatMaskedMoney(ledger.budget.monthlyBudget, summaryPrivacyHidden) }}{{ Number(ledger.budget.walletExcludedExpense || 0) > 0 ? "（不含荷包支取）" : "" }}
+            </text>
             <text class="budget-pct-badge" :class="budgetStatusClass">{{ ledger.budget.usedPercent }}%</text>
           </view>
           <text class="budget-remain-text" :class="budgetStatusClass">
             {{
-              ledger.budget.status === "EXCEEDED"
-                ? `已超支 ¥${formatMoney(Math.abs(ledger.budget.remaining))}`
-                : `剩 ¥${formatMoney(ledger.budget.remaining)} · 日均 ¥${formatMoney(ledger.budget.dailyAvailable)}`
+              summaryPrivacyHidden
+                ? "已隐藏"
+                : (ledger.budget.status === "EXCEEDED"
+                    ? `已超支 ¥${formatMoney(Math.abs(ledger.budget.remaining))}`
+                    : `剩 ¥${formatMoney(ledger.budget.remaining)} · 日均 ¥${formatMoney(ledger.budget.dailyAvailable)}`)
             }}
           </text>
         </view>
@@ -122,15 +140,15 @@
         <view class="summary-meta-wrap">
           <view v-if="!isPersonalBook && currentBook?.members?.length" class="avatar-stack">
             <view
-              v-for="m in currentBook.members.slice(0, 4)"
+              v-for="(m, idx) in currentBook.members.slice(0, 4)"
               :key="m.accountId"
               class="mini-avatar"
+              :class="{ alt: idx % 2 === 1 }"
             >{{ m.displayName ? [...m.displayName][0] : "友" }}</view>
           </view>
           <text class="summary-meta">
-            共 {{ ledger.entryCount }} 笔 · {{ isPersonalBook ? "个人私密账本" : `${currentBook?.memberCount || 1}人共同记账` }}
+            共 {{ ledger.entryCount }} 笔 · {{ isPersonalBook ? "个人私密账本" : `${currentBook?.memberCount || 1}人共记` }}
           </text>
-          <text v-if="ledgerStreak.streakDays >= 2" class="streak-pill">连续{{ ledgerStreak.streakDays }}天</text>
         </view>
         <view class="summary-links">
           <view v-if="!hasMonthlyBudget" class="budget-set-pill" @tap="openBudgetModal">
@@ -140,6 +158,75 @@
           <text v-if="isPersonalBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
           <text v-else class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
         </view>
+      </view>
+
+      <!-- 融合攒钱荷包区：空态样式 1（极简单行） / 有荷包态（单行可滑动胶囊 + 点击居中 + 固定新建） -->
+      <view v-if="!selectMode" class="embedded-wallet">
+        <view v-if="!wallets.length" class="wallet-empty-row" @tap="openCreateWallet">
+          <view class="wallet-empty-left">
+            <view class="wallet-empty-ic">
+              <image class="wallet-logo-img" src="/static/icons/piggy-wallet.png" mode="aspectFit" />
+            </view>
+            <view class="wallet-empty-texts">
+              <text class="wallet-empty-title">攒钱荷包</text>
+              <text class="wallet-empty-sub">存每月结余，旅游/应急直接支取</text>
+            </view>
+          </view>
+          <view class="wallet-empty-cta">+ 新建荷包</view>
+        </view>
+
+        <template v-else>
+          <view class="emb-w-head">
+            <view class="emb-w-head-left">
+              <image class="wallet-logo-sm" src="/static/icons/piggy-wallet.png" mode="aspectFit" />
+              <text class="emb-w-title">攒钱荷包</text>
+              <text class="emb-w-total">
+                {{ walletPrivacyHidden ? "共 ****" : `共 ¥${formatMoney(walletTotalBalance)}` }}
+              </text>
+              <view class="privacy-eye-btn pink" @tap.stop="toggleWalletPrivacy">
+                <AppIcon :name="walletPrivacyHidden ? 'eye-off' : 'eye'" color="#d64580" :size="22" />
+              </view>
+            </view>
+            <view class="emb-w-cta" @tap="openQuickSurplusDeposit">
+              <text>结余转入 ›</text>
+            </view>
+          </view>
+
+          <view class="emb-w-scroll-wrap">
+            <scroll-view
+              class="emb-w-scroll"
+              scroll-x
+              scroll-with-animation
+              :scroll-left="walletScrollLeft"
+              :show-scrollbar="false"
+              @scroll="onWalletScroll"
+            >
+              <view class="emb-w-row">
+                <view
+                  v-for="(w, idx) in wallets"
+                  :key="w.id"
+                  :id="'wallet-pill-' + idx"
+                  class="emb-w-pill"
+                  :class="{ active: String(focusedWalletId) === String(w.id) }"
+                  :style="{
+                    background: walletVisual(w).softBg,
+                    borderColor: String(focusedWalletId) === String(w.id) ? walletVisual(w).color : walletVisual(w).border,
+                  }"
+                  @tap="onWalletPillTap(w, idx)"
+                >
+                  <AppIcon :name="walletVisual(w).icon" :color="walletVisual(w).color" :size="24" />
+                  <text class="emb-w-pill-name">{{ w.name }}</text>
+                  <text class="emb-w-pill-amt" :style="{ color: walletVisual(w).color }">
+                    {{ walletPrivacyHidden ? "****" : `¥${formatCompactMoney(w.balance) || formatMoney(w.balance)}` }}
+                  </text>
+                </view>
+              </view>
+            </scroll-view>
+            <view class="emb-w-plus" @tap="openCreateWallet">
+              <AppIcon name="plus" color="#5a7c9a" :size="26" />
+            </view>
+          </view>
+        </template>
       </view>
     </view>
 
@@ -568,8 +655,16 @@
                     <view class="entry-meta-line">
                       <view class="entry-tags">
                         <text v-if="!isPersonalBook && entry.recorderName" class="tag-recorder">
-                          {{ entry.splitShares?.length ? `${entry.recorderName}垫付` : entry.recorderName }}
+                          {{ (!entry.walletId && entry.splitShares?.length) ? `${entry.recorderName}垫付` : entry.recorderName }}
                         </text>
+                        <view
+                          v-if="entry.walletId && entry.walletName"
+                          class="tag-wallet"
+                          @tap.stop="openWalletDetail(entry.walletId)"
+                        >
+                          <AppIcon name="piggy-bank" color="#d64580" :size="18" />
+                          <text>{{ entry.walletName }}支付 ›</text>
+                        </view>
                         <text class="tag-cat">{{ entry.categoryName }}</text>
                         <text class="tag-pay">{{ entry.paymentMethod }}</text>
                         <view v-if="entry.sourceType === 'VOICE'" class="tag-ai">
@@ -744,6 +839,8 @@
       :expense-groups="expenseGroups"
       :income-groups="incomeGroups"
       :payment-methods="paymentMethods"
+      :wallets="wallets"
+      :wallet-privacy-hidden="walletPrivacyHidden"
       @close="draftModalVisible = false"
       @saved="onDraftsSaved"
       @voice-append-start="startDraftVoiceAppend"
@@ -784,6 +881,8 @@
       :expense-groups="expenseGroups"
       :income-groups="incomeGroups"
       :payment-methods="paymentMethods"
+      :wallets="wallets"
+      :wallet-privacy-hidden="walletPrivacyHidden"
       :is-recording="isRecording"
       :manual-voice-editing="manualVoiceEditing"
       :record-seconds="recordSeconds"
@@ -809,6 +908,7 @@
       @switch="switchBook"
       @created="onBookCreated"
       @manage="goManageBook"
+      @cover="openBookCoverActions"
       @open-account="openAccountFromModal"
       @request-calculators="loadCalculatorsSilent"
       @create-invite="generateQuickBookInvite"
@@ -972,6 +1072,12 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import LedgerAiDraftSheet from "./components/LedgerAiDraftSheet.vue";
 import LedgerAiUpdateSheet from "./components/LedgerAiUpdateSheet.vue";
 import LedgerBookSheet from "./components/LedgerBookSheet.vue";
+import {
+  chooseCardBackground,
+  deleteFromCloud,
+  resolveCloudImageUrl,
+  uploadImageWithCompress,
+} from "@/utils/uploadImage.js";
 import LedgerBudgetSheet from "./components/LedgerBudgetSheet.vue";
 import LedgerReminderSheet from "./components/LedgerReminderSheet.vue";
 import LedgerCustomCategorySheet from "./components/LedgerCustomCategorySheet.vue";
@@ -982,7 +1088,7 @@ import LedgerSettlementSheet from "./components/LedgerSettlementSheet.vue";
 import LedgerSplitPickerSheet from "./components/LedgerSplitPickerSheet.vue";
 import LedgerTemplateSheet from "./components/LedgerTemplateSheet.vue";
 import LedgerTransferSheet from "./components/LedgerTransferSheet.vue";
-import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
+import { getBookVisual, getCategoryVisual, getWalletVisual } from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
@@ -1002,9 +1108,12 @@ import {
   exportExcelFile,
   formatCompactMoney,
   formatDateISO,
+  formatMaskedMoney,
   formatMoney,
   groupEntriesByDate,
   isNudgeDismissed,
+  isSummaryPrivacyHidden,
+  isWalletPrivacyHidden,
   pad2,
   recordLedgerSaveMilestone,
   resolveActiveLedgerBook,
@@ -1012,6 +1121,8 @@ import {
   savePendingSplitTransfer,
   selectMonthlySettlementEntries,
   setActiveLedgerBookId,
+  setSummaryPrivacyHidden,
+  setWalletPrivacyHidden,
 } from "@/utils/ledger.js";
 import { generateAaSettlementPoster, generateMonthlyReportPoster } from "@/utils/ledgerPoster.js";
 import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS, createVoiceRecorder } from "@/utils/voiceRecorder.js";
@@ -1052,6 +1163,105 @@ const loaded = ref(false);
 const loadError = ref("");
 const visibleEntryLimit = ref(ENTRY_PAGE_STEP);
 const loadingMoreEntries = ref(false);
+
+// 独立隐私小眼睛 & 攒钱荷包状态
+const summaryPrivacyHidden = ref(isSummaryPrivacyHidden());
+const walletPrivacyHidden = ref(isWalletPrivacyHidden());
+const wallets = ref([]);
+const walletTotalBalance = ref(0);
+const focusedWalletId = ref(null);
+const walletScrollLeft = ref(0);
+let actualWalletScrollLeft = 0;
+
+const walletVisual = (w) => getWalletVisual(w?.icon, w?.color);
+
+const toggleSummaryPrivacy = () => {
+  summaryPrivacyHidden.value = setSummaryPrivacyHidden(!summaryPrivacyHidden.value);
+};
+
+const toggleWalletPrivacy = () => {
+  walletPrivacyHidden.value = setWalletPrivacyHidden(!walletPrivacyHidden.value);
+};
+
+const onWalletScroll = (e) => {
+  actualWalletScrollLeft = Number(e?.detail?.scrollLeft || 0);
+};
+
+const scrollWalletPillToCenter = (selectorId) => {
+  nextTick(() => {
+    try {
+      const query = uni.createSelectorQuery().in(pageInstance?.proxy);
+      query.select(".emb-w-scroll").boundingClientRect();
+      query.select(".emb-w-scroll").scrollOffset();
+      query.select(`#${selectorId}`).boundingClientRect();
+      query.exec((res) => {
+        const scrollRect = res?.[0];
+        const scrollOffset = res?.[1];
+        const itemRect = res?.[2];
+        if (!scrollRect || !itemRect) return;
+        const currentLeft = scrollOffset?.scrollLeft ?? actualWalletScrollLeft;
+        const itemCenter = currentLeft + (itemRect.left - scrollRect.left) + itemRect.width / 2;
+        const targetLeft = Math.max(0, Math.round(itemCenter - scrollRect.width / 2));
+        if (targetLeft === walletScrollLeft.value) {
+          walletScrollLeft.value = Math.max(0, Math.round(currentLeft));
+          nextTick(() => {
+            walletScrollLeft.value = targetLeft;
+          });
+        } else {
+          walletScrollLeft.value = targetLeft;
+        }
+      });
+    } catch (_) {}
+  });
+};
+
+const loadWalletsSilent = async () => {
+  if (activeBookId.value == null) return;
+  try {
+    const res = await api.ledger.wallets({ bookId: activeBookId.value });
+    wallets.value = Array.isArray(res?.wallets) ? res.wallets : [];
+    walletTotalBalance.value = Number(res?.totalBalance || 0);
+    if (wallets.value.length && !wallets.value.some((w) => String(w.id) === String(focusedWalletId.value))) {
+      focusedWalletId.value = wallets.value[0].id;
+    } else if (!wallets.value.length) {
+      focusedWalletId.value = null;
+    }
+  } catch (_) {}
+};
+
+const openWalletDetail = (walletId, extraAction = "") => {
+  if (!walletId) return;
+  const actionQuery = extraAction ? `&action=${encodeURIComponent(extraAction)}` : "";
+  uni.navigateTo({
+    url: `/subpackages/manage/wallet/detail?id=${walletId}&year=${year.value}&month=${month.value}${actionQuery}`,
+  });
+};
+
+const onWalletPillTap = (w, idx) => {
+  if (!w?.id) return;
+  focusedWalletId.value = w.id;
+  scrollWalletPillToCenter(`wallet-pill-${idx}`);
+  setTimeout(() => {
+    openWalletDetail(w.id);
+  }, 110);
+};
+
+const openCreateWallet = () => {
+  const bId = activeBookId.value != null ? activeBookId.value : "";
+  uni.navigateTo({
+    url: `/subpackages/manage/wallet/detail?mode=create&bookId=${bId}&year=${year.value}&month=${month.value}`,
+  });
+};
+
+const openQuickSurplusDeposit = () => {
+  if (!wallets.value.length) {
+    openCreateWallet();
+    return;
+  }
+  const target =
+    wallets.value.find((w) => String(w.id) === String(focusedWalletId.value)) || wallets.value[0];
+  openWalletDetail(target.id, "deposit");
+};
 
 // 当前账号与多账本状态
 const currentAccount = ref(null);
@@ -1438,13 +1648,127 @@ const loadBooks = async () => {
       currentAccount.value ? Promise.resolve(currentAccount.value) : api.auth.me().catch(() => null),
     ]);
     if (me) currentAccount.value = me;
-    books.value = Array.isArray(list) ? list : [];
+    const rawBooks = Array.isArray(list) ? list : [];
+    await Promise.all(
+      rawBooks.map(async (item) => {
+        if (!item?.background) return;
+        const storedBackground = item.background;
+        item.storedBackground = storedBackground;
+        if (storedBackground.startsWith("cloud://")) {
+          item.background = await resolveCloudImageUrl(storedBackground);
+        }
+      })
+    );
+    books.value = rawBooks;
     const resolved = resolveActiveLedgerBook(books.value);
     if (resolved) {
       activeBookId.value = resolved.id;
       setActiveLedgerBookId(resolved.id);
     }
   } catch (_) {}
+};
+
+// 账本切换弹窗封面图设置（复用计算器上传与裁剪工具）
+const openBookCoverActions = (book) => {
+  if (!book?.id || book.currentRole !== "OWNER") return;
+  const rawBg = book.storedBackground || book.background;
+  if (!rawBg) {
+    chooseCardBackground({
+      cardType: `book:${book.id}`,
+      cropWidth: 640,
+      cropHeight: 260,
+      onDirectSelected: setCardBackground,
+    });
+    return;
+  }
+  const enabled = book.enableBackground !== false;
+  const actions = [
+    {
+      label: "更换封面图",
+      run: () =>
+        chooseCardBackground({
+          cardType: `book:${book.id}`,
+          cropWidth: 640,
+          cropHeight: 260,
+          onDirectSelected: setCardBackground,
+        }),
+    },
+    {
+      label: enabled ? "暂时隐藏封面" : "显示封面图",
+      run: () => toggleBookBackgroundEnabled(book, !enabled),
+    },
+    {
+      label: "清除封面图",
+      run: () => clearBookBackground(book),
+    },
+  ];
+  uni.showActionSheet({
+    itemList: actions.map((a) => a.label),
+    success: (res) => actions[res.tapIndex]?.run(),
+  });
+};
+
+const toggleBookBackgroundEnabled = async (book, nextEnabled) => {
+  if (!book?.id) return;
+  try {
+    await api.ledger.updateBook(book.id, { enableBackground: nextEnabled });
+    book.enableBackground = nextEnabled;
+    uni.showToast({ title: nextEnabled ? "已启用封面" : "已隐藏封面", icon: "success" });
+  } catch (_) {}
+};
+
+const clearBookBackground = async (book) => {
+  if (!book?.id) return;
+  const oldBg = book.storedBackground || book.background;
+  try {
+    await api.ledger.updateBook(book.id, { clearBackground: true, enableBackground: true });
+    book.background = "";
+    book.storedBackground = "";
+    if (oldBg?.startsWith("cloud://")) {
+      deleteFromCloud(oldBg).catch((err) => console.error("清理旧账本封面失败", err));
+    }
+    uni.showToast({ title: "已清除封面", icon: "success" });
+  } catch (_) {}
+};
+
+const setCardBackground = async (tempFilePath, cardType = "") => {
+  if (!tempFilePath) return;
+  const targetBookId = String(cardType || "").startsWith("book:")
+    ? String(cardType).slice("book:".length)
+    : String(cardType || "");
+  const book = (books.value || []).find((b) => String(b.id) === targetBookId);
+  if (!book) {
+    uni.showToast({ title: "账本不存在，请刷新后重试", icon: "none" });
+    return;
+  }
+  try {
+    uni.showLoading({ title: "上传中..." });
+    const { fileID } = await uploadImageWithCompress(tempFilePath, {
+      folder: "book-backgrounds",
+      quality: 60,
+      needCompress: true,
+    });
+    const oldBg = book.storedBackground || book.background;
+    await api.ledger.updateBook(book.id, {
+      background: fileID,
+      enableBackground: true,
+    });
+    const resolvedUrl = (await resolveCloudImageUrl(fileID)) || tempFilePath;
+    // 返回页面时 onShow 可能刷新 books.value，按 ID 重新定位当前列表项以保证 UI 立即更新
+    const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book;
+    liveBook.storedBackground = fileID;
+    liveBook.background = resolvedUrl;
+    liveBook.enableBackground = true;
+    if (oldBg?.startsWith("cloud://") && oldBg !== fileID) {
+      deleteFromCloud(oldBg).catch((err) => console.error("清理旧账本封面失败", err));
+    }
+    uni.showToast({ title: "封面设置成功", icon: "success" });
+  } catch (error) {
+    console.error("设置账本封面失败", error);
+    uni.showToast({ title: "设置封面失败，请重试", icon: "none" });
+  } finally {
+    uni.hideLoading();
+  }
 };
 
 const loadMonthData = async () => {
@@ -1499,7 +1823,7 @@ const switchBook = async (book) => {
   quickInviteLink.value = null;
   dismissedNudgeState.value.solo_invite = false;
   bookModalVisible.value = false;
-  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
+  await Promise.all([loadCategories(), loadMonthData(), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
 };
 
 const generateQuickBookInvite = async (targetBook) => {
@@ -1533,7 +1857,7 @@ const onBookCreated = async (created) => {
   quickInviteLink.value = null;
   dismissedNudgeState.value.solo_invite = false;
   await loadBooks();
-  await Promise.all([loadMonthData(), loadTemplatesSilent()]);
+  await Promise.all([loadMonthData(), loadWalletsSilent(), loadTemplatesSilent()]);
 };
 
 const dismissCurrentNudge = (key) => {
@@ -1917,7 +2241,7 @@ const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1 }) => {
     month.value = parts[1];
     selectedDate.value = "";
   }
-  await loadMonthData();
+  await Promise.all([loadMonthData(), loadWalletsSilent()]);
   trackEvent("entry_saved", {
     page: "ledger",
     bookId: activeBookId.value,
@@ -1936,7 +2260,7 @@ const onUpdatesSaved = async ({ lastDateStr }) => {
       selectedDate.value = "";
     }
   }
-  await loadMonthData();
+  await Promise.all([loadMonthData(), loadWalletsSilent()]);
 };
 
 // 手动记账与编辑
@@ -1960,7 +2284,7 @@ const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1 }) => {
     setActiveLedgerBookId(targetBookId);
     selectedMemberId.value = null;
   }
-  await loadMonthData();
+  await Promise.all([loadMonthData(), loadWalletsSilent()]);
   if (!isEdit) {
     trackEvent("entry_saved", {
       page: "ledger",
@@ -1974,7 +2298,7 @@ const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1 }) => {
 const onManualDeleted = async (snapshot) => {
   closeManualModal();
   if (snapshot) showUndoBannerFor(snapshot);
-  await loadMonthData();
+  await Promise.all([loadMonthData(), loadWalletsSilent()]);
 };
 
 // 左滑删除与撤销
@@ -2021,9 +2345,10 @@ const undoLastDelete = async () => {
       paymentMethod: snapshot.paymentMethod || "微信支付",
       sourceType: snapshot.sourceType || "MANUAL",
       rawInput: snapshot.rawInput || "",
+      walletId: snapshot.type === "INCOME" ? null : (snapshot.walletId ?? null),
     }], snapshot.bookId);
     uni.showToast({ title: "已撤销删除", icon: "success" });
-    await loadMonthData();
+    await Promise.all([loadMonthData(), loadWalletsSilent()]);
   } catch (_) {}
 };
 
@@ -2039,7 +2364,7 @@ const handleSwipeClick = (e, entry) => {
       try {
         await api.ledger.delete(entry.id);
         showUndoBannerFor(entry);
-        await loadMonthData();
+        await Promise.all([loadMonthData(), loadWalletsSilent()]);
       } catch (_) {}
     },
   });
@@ -2091,7 +2416,7 @@ const onTransferCompleted = async (res) => {
   transferModalVisible.value = false;
   selectMode.value = false;
   selectedIds.value = [];
-  await loadMonthData();
+  await Promise.all([loadMonthData(), loadWalletsSilent()]);
 
   const verb = res?.mode === "MOVE" ? "移动" : "复制";
   const count = Number(res?.transferredCount || 0);
@@ -2155,7 +2480,7 @@ const batchDeleteSelectedEntries = () => {
         const result = await api.ledger.batchDelete(deletable.map((e) => e.id));
         selectMode.value = false;
         selectedIds.value = [];
-        await loadMonthData();
+        await Promise.all([loadMonthData(), loadWalletsSilent()]);
         const delCount = Number(result?.deletedCount ?? deletable.length);
         const skipCount = Number(result?.skippedNoPermissionCount ?? skipped);
         const tip = skipCount > 0
@@ -2600,6 +2925,8 @@ onMounted(() => {
 });
 
 onShow(async () => {
+  summaryPrivacyHidden.value = isSummaryPrivacyHidden();
+  walletPrivacyHidden.value = isWalletPrivacyHidden();
   const prevBookId = activeBookId.value;
   await loadBooks();
   trackEvent("page_view", { page: "ledger", bookId: activeBookId.value });
@@ -2608,7 +2935,7 @@ onShow(async () => {
     selectedDate.value = "";
     filterCategoryKey.value = "";
   }
-  await Promise.all([loadCategories(), loadMonthData(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
+  await Promise.all([loadCategories(), loadMonthData(), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
 });
 
 const isAnyModalOpen = computed(() =>
@@ -2667,6 +2994,10 @@ onUnmounted(() => {
   if (addMyMpTipTimer) clearTimeout(addMyMpTipTimer);
   if (saveFeedbackTimer) clearTimeout(saveFeedbackTimer);
 });
+
+defineExpose({
+  setCardBackground,
+});
 </script>
 
 <style lang="scss" scoped>
@@ -2682,8 +3013,24 @@ onUnmounted(() => {
 .nav-header {
   display: flex;
   align-items: center;
+  gap: 12rpx;
   padding: 0 0 6rpx;
   box-sizing: border-box;
+}
+.nav-bell-btn {
+  position: relative;
+  width: 58rpx;
+  height: 58rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4rpx 14rpx rgba(90, 124, 154, 0.08);
+}
+.nav-bell-btn.active {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
 }
 .nav-title {
   font-size: 38rpx;
@@ -2842,10 +3189,31 @@ onUnmounted(() => {
   border: 1rpx solid rgba(255, 255, 255, 0.9);
   margin-bottom: 22rpx;
 }
-.summary-main { display: flex; justify-content: space-between; align-items: flex-end; gap: 20rpx; }
-.summary-label { display: block; font-size: 24rpx; color: #7a93aa; margin-bottom: 8rpx; }
-.summary-expense { font-size: 50rpx; font-weight: 800; color: #334e68; letter-spacing: -1rpx; }
-.summary-right { display: flex; flex-direction: column; gap: 10rpx; align-items: flex-end; }
+.summary-main { display: flex; justify-content: space-between; align-items: flex-end; gap: 16rpx; }
+.summary-left { min-width: 0; flex: 1; }
+.summary-label-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx 10rpx;
+  margin-bottom: 8rpx;
+}
+.summary-label { display: block; font-size: 24rpx; color: #7a93aa; }
+.privacy-eye-btn {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: rgba(90, 124, 154, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.privacy-eye-btn.pink {
+  background: rgba(255, 107, 157, 0.13);
+}
+.summary-expense { font-size: 50rpx; font-weight: 800; color: #334e68; letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
+.summary-right { display: flex; flex-direction: column; gap: 10rpx; align-items: flex-end; flex-shrink: 0; }
 .summary-mini { display: flex; align-items: baseline; gap: 10rpx; }
 .mini-label { font-size: 22rpx; color: #7a93aa; }
 .mini-value { font-size: 26rpx; font-weight: 700; color: #4b6884; }
@@ -2854,12 +3222,13 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12rpx;
   margin-top: 20rpx;
   padding-top: 16rpx;
   border-top: 1rpx solid rgba(90, 124, 154, 0.12);
 }
-.summary-meta-wrap { display: flex; align-items: center; gap: 10rpx; min-width: 0; }
-.avatar-stack { display: flex; align-items: center; }
+.summary-meta-wrap { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; }
+.avatar-stack { display: flex; align-items: center; flex-shrink: 0; }
 .mini-avatar {
   width: 38rpx;
   height: 38rpx;
@@ -2877,8 +3246,20 @@ onUnmounted(() => {
   margin-left: -8rpx;
   flex-shrink: 0;
 }
+.mini-avatar.alt {
+  background: #fceaf1;
+  color: #d64580;
+}
 .mini-avatar:first-child { margin-left: 0; }
-.summary-meta { font-size: 22rpx; color: #7a93aa; }
+.summary-meta {
+  font-size: 22rpx;
+  color: #7a93aa;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
 .summary-links { display: flex; align-items: center; gap: 14rpx; flex-shrink: 0; }
 .budget-set-pill {
   display: inline-flex;
@@ -2894,6 +3275,159 @@ onUnmounted(() => {
   line-height: 1.2;
 }
 .summary-link { font-size: 24rpx; color: #ff6b9d; font-weight: 600; }
+
+/* 融合攒钱荷包区（空态样式1 + 单行可滑动紧凑荷包胶囊） */
+.embedded-wallet {
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx dashed rgba(90, 124, 154, 0.24);
+}
+.wallet-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.wallet-empty-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  min-width: 0;
+  flex: 1;
+}
+.wallet-empty-ic {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 18rpx;
+  background: #fff3f8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wallet-logo-img {
+  width: 48rpx;
+  height: 48rpx;
+  display: block;
+}
+.wallet-logo-sm {
+  width: 34rpx;
+  height: 34rpx;
+  display: block;
+  flex-shrink: 0;
+}
+.wallet-empty-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+.wallet-empty-title {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: #3c5873;
+}
+.wallet-empty-sub {
+  font-size: 21rpx;
+  color: #7c92a6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wallet-empty-cta {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #fff0f6 0%, #eefaf8 100%);
+  border: 1rpx solid rgba(255, 107, 157, 0.36);
+  color: #d64580;
+  font-size: 22rpx;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.emb-w-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.emb-w-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.emb-w-title {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: #3c5873;
+}
+.emb-w-total {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #d64580;
+  font-variant-numeric: tabular-nums;
+}
+.emb-w-cta {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 21rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.emb-w-scroll-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.emb-w-scroll {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  white-space: nowrap;
+}
+.emb-w-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 4rpx 2rpx 0;
+}
+.emb-w-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(255, 107, 157, 0.24);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.emb-w-pill.active {
+  box-shadow: 0 4rpx 14rpx rgba(255, 107, 157, 0.18);
+}
+.emb-w-pill-name {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #3c5873;
+}
+.emb-w-pill-amt {
+  font-size: 23rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.emb-w-plus {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  border: 1rpx dashed rgba(90, 124, 154, 0.42);
+  background: rgba(248, 250, 252, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 
 .budget-strip {
   margin-top: 18rpx;
@@ -3442,6 +3976,18 @@ onUnmounted(() => {
 }
 .tag-split { background: #e8faf2; color: #168659; font-weight: 600; }
 .tag-split.clickable { text-decoration: underline; }
+.tag-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #fff0f6;
+  color: #d64580;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1;
+}
 .entry-note { display: block; margin-top: 8rpx; font-size: 22rpx; color: #829ab1; }
 
 .load-more-bar {
@@ -3698,12 +4244,17 @@ onUnmounted(() => {
 }
 
 .streak-pill {
-  padding: 3rpx 12rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: #fff0f6;
+  background: linear-gradient(90deg, #fff1f6, #fff6ec);
+  border: 1rpx solid rgba(255, 112, 166, 0.24);
   color: #d64580;
   font-size: 20rpx;
   font-weight: 700;
+  line-height: 1.25;
   flex-shrink: 0;
 }
 

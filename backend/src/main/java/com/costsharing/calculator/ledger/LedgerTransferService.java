@@ -35,6 +35,7 @@ public class LedgerTransferService {
     private final LedgerBookService bookService;
     private final LedgerCustomCategoryRepository customCategoryRepository;
     private final LedgerSettlementRepository settlementRepository;
+    private final LedgerWalletService walletService;
 
     private record AnalyzedItem(
             LedgerEntry entry,
@@ -110,7 +111,10 @@ public class LedgerTransferService {
         }
 
         List<String> syncCategoryNames = collectMissingCustomCategoryNames(potentialTransferEntries, sourceCustoms, targetCustoms);
-        List<String> settledWarnings = collectSettledMonthWarnings(sourceBook, targetBook, mode, potentialTransferEntries);
+        List<String> settledWarnings = new ArrayList<>(collectSettledMonthWarnings(sourceBook, targetBook, mode, potentialTransferEntries));
+        if (MODE_MOVE.equals(mode) && potentialTransferEntries.stream().anyMatch(LedgerEntry::isWalletFunded)) {
+            settledWarnings.add("所选记录含从原账本攒钱荷包支取的流水，移出后将自动解绑并退回原荷包余额");
+        }
 
         return new LedgerDtos.TransferPreviewResponse(
                 sourceBook.getId(),
@@ -195,6 +199,9 @@ public class LedgerTransferService {
                     : LedgerSupport.scale(src.getAmount());
 
             if (MODE_MOVE.equals(mode)) {
+                if (src.isWalletFunded()) {
+                    walletService.unlinkEntryWallet(src);
+                }
                 src.setBookId(targetBook.getId());
                 src.setOriginEntryId(rootOriginId);
                 src.setCategoryKey(targetCat.key());
@@ -242,6 +249,8 @@ public class LedgerTransferService {
                 copy.setLinkedCalculatorId(item.splitShareApplied() ? src.getLinkedCalculatorId() : null);
                 copy.setLinkedCalculatorName(item.splitShareApplied() ? src.getLinkedCalculatorName() : null);
                 copy.setSplitSynced(item.splitShareApplied());
+                copy.setWalletId(null);
+                copy.setWalletName(null);
                 copy.setOriginEntryId(rootOriginId);
                 toSave.add(copy);
                 copiedCount++;

@@ -239,6 +239,7 @@ const confirmApply = async () => {
         paymentMethod: a.paymentMethod || "微信支付",
         sourceType: a.sourceType || "VOICE",
         rawInput: a.rawInput || "",
+        walletId: a.type === "INCOME" ? null : (a.walletId ?? null),
       });
       lastDateStr = a.entryDate || lastDateStr;
     }

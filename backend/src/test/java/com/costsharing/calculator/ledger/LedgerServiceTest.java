@@ -2146,4 +2146,70 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.createdEntries[1].title").value("晚餐"))
                 .andExpect(jsonPath("$.data.createdEntries[1].amount").value(7.50));
     }
+
+    @Test
+    void statisticsSupportsSamePeriodComparisonForInProgressAndFullComparisonForCompleted() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now(LedgerSupport.CHINA_ZONE);
+        java.time.YearMonth currentYm = java.time.YearMonth.from(today);
+        java.time.YearMonth prevYm = currentYm.minusMonths(1);
+        java.time.YearMonth completedYm = currentYm.minusMonths(2);
+        java.time.YearMonth completedPrevYm = currentYm.minusMonths(3);
+
+        String created = mvc.perform(post("/ledger/books").header("Authorization", userA)
+                        .contentType("application/json").content("{\"name\":\"同期测试账本\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(created).path("data").path("id").asLong();
+
+        boolean hasLatePrevDay = today.getDayOfMonth() < prevYm.lengthOfMonth();
+        String latePrevEntry = hasLatePrevDay
+                ? ",{\"type\":\"EXPENSE\",\"amount\":500.00,\"categoryKey\":\"shopping\",\"title\":\"上月末大额\",\"entryDate\":\""
+                  + prevYm.atEndOfMonth() + "\"}"
+                : "";
+
+        mvc.perform(post("/ledger/entries").header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":150.00,"categoryKey":"dining","title":"本月1号午餐","entryDate":"%s"},
+                                    {"type":"EXPENSE","amount":100.00,"categoryKey":"dining","title":"上月1号午餐","entryDate":"%s"}%s,
+                                    {"type":"EXPENSE","amount":200.00,"categoryKey":"dining","title":"历史月消费","entryDate":"%s"},
+                                    {"type":"EXPENSE","amount":400.00,"categoryKey":"dining","title":"更早历史月消费","entryDate":"%s"}
+                                  ]
+                                }
+                                """.formatted(
+                                bookId,
+                                currentYm.atDay(1),
+                                prevYm.atDay(1),
+                                latePrevEntry,
+                                completedYm.atDay(10),
+                                completedPrevYm.atDay(10))))
+                .andExpect(status().isOk());
+
+        // 1. 当月进行中：samePeriodCompared = true，previousSamePeriodExpense 仅统计上月 1 日~今日
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", String.valueOf(currentYm.getYear()))
+                        .param("month", String.valueOf(currentYm.getMonthValue()))
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.samePeriodCompared").value(true))
+                .andExpect(jsonPath("$.data.previousExpense").value(hasLatePrevDay ? 600.0 : 100.0))
+                .andExpect(jsonPath("$.data.previousSamePeriodExpense").value(100.0))
+                .andExpect(jsonPath("$.data.samePeriodChangePercent").value(50.0));
+
+        // 2. 已完结历史月：samePeriodCompared = false，按整月对比
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", String.valueOf(completedYm.getYear()))
+                        .param("month", String.valueOf(completedYm.getMonthValue()))
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.samePeriodCompared").value(false))
+                .andExpect(jsonPath("$.data.previousExpense").value(400.0))
+                .andExpect(jsonPath("$.data.previousSamePeriodExpense").value(400.0))
+                .andExpect(jsonPath("$.data.expenseChangePercent").value(-50.0))
+                .andExpect(jsonPath("$.data.samePeriodChangePercent").value(-50.0));
+    }
 }

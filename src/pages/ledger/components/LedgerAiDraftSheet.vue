@@ -113,6 +113,19 @@
                       <text class="iconfont icon-a-icon-down pill-caret"></text>
                     </view>
                   </picker>
+                  <picker
+                    v-if="draft.type === 'EXPENSE' && availableWallets.length"
+                    mode="selector"
+                    :range="walletPickerLabels"
+                    :value="walletPickerIndex(draft.walletId)"
+                    @change="onPickDraftWallet(draft, $event)"
+                  >
+                    <view class="draft-pill" :class="{ 'wallet-active': Boolean(draft.walletId) }">
+                      <AppIcon name="piggy-bank" :color="draft.walletId ? '#d64580' : '#5a7c9a'" :size="24" />
+                      <text>{{ draftWalletLabel(draft) }}</text>
+                      <text class="iconfont icon-a-icon-down pill-caret"></text>
+                    </view>
+                  </picker>
                 </view>
                 <input v-model="draft.note" class="draft-note-input" placeholder="备注（可选）" />
               </view>
@@ -172,6 +185,8 @@ const props = defineProps({
   expenseGroups: { type: Array, default: () => [] },
   incomeGroups: { type: Array, default: () => [] },
   paymentMethods: { type: Array, default: () => [] },
+  wallets: { type: Array, default: () => [] },
+  walletPrivacyHidden: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["close", "saved", "voice-append-start", "voice-end", "voice-cancel"]);
@@ -184,6 +199,41 @@ const editingAmountIdx = ref(-1);
 const saving = ref(false);
 const targetBookId = ref(null);
 const bookPickerOpen = ref(false);
+const localWallets = ref([]);
+
+const availableWallets = computed(() => {
+  const list = String(targetBookId.value ?? props.activeBookId) === String(props.activeBookId)
+    ? (props.wallets || [])
+    : localWallets.value;
+  return list.filter((w) => w && !w.archived);
+});
+const walletPickerLabels = computed(() => [
+  "不从荷包支取",
+  ...availableWallets.value.map((w) =>
+    props.walletPrivacyHidden ? w.name : `${w.name}（剩 ¥${formatMoney(w.balance)}）`
+  ),
+]);
+const walletPickerIndex = (walletId) => {
+  if (!walletId) return 0;
+  const idx = availableWallets.value.findIndex((w) => String(w.id) === String(walletId));
+  return idx >= 0 ? idx + 1 : 0;
+};
+const draftWalletLabel = (draft) => {
+  if (!draft?.walletId) return "不用荷包";
+  const hit = availableWallets.value.find((w) => String(w.id) === String(draft.walletId));
+  return hit ? `${hit.name}支付` : (draft.walletName ? `${draft.walletName}支付` : "不用荷包");
+};
+const onPickDraftWallet = (draft, e) => {
+  const idx = Number(e?.detail?.value || 0);
+  if (idx <= 0) {
+    draft.walletId = null;
+    draft.walletName = null;
+  } else {
+    const w = availableWallets.value[idx - 1];
+    draft.walletId = w ? w.id : null;
+    draft.walletName = w ? w.name : null;
+  }
+};
 
 const targetBook = computed(() =>
   resolveActiveLedgerBook(props.books, targetBookId.value ?? props.activeBookId)
@@ -223,6 +273,7 @@ watch(
     activeCatIdx.value = -1;
     editingAmountIdx.value = -1;
     targetBookId.value = props.activeBookId;
+    localWallets.value = [...(props.wallets || [])];
     bookPickerOpen.value = false;
   },
   { immediate: true }
@@ -247,14 +298,32 @@ const handleClose = () => {
   emit("close");
 };
 
-const pickTargetBook = (bookId) => {
+const pickTargetBook = async (bookId) => {
   targetBookId.value = bookId;
   bookPickerOpen.value = false;
+  drafts.value.forEach((d) => {
+    d.walletId = null;
+    d.walletName = null;
+  });
+  if (String(bookId) === String(props.activeBookId)) {
+    localWallets.value = [...(props.wallets || [])];
+    return;
+  }
+  try {
+    const res = await api.ledger.wallets({ bookId });
+    localWallets.value = res?.wallets || [];
+  } catch (_) {
+    localWallets.value = [];
+  }
 };
 
 const switchType = (draft, nextType) => {
   if (draft.type === nextType) return;
   draft.type = nextType;
+  if (nextType === "INCOME") {
+    draft.walletId = null;
+    draft.walletName = null;
+  }
   const fallback = categoriesForType(nextType)[0];
   if (fallback) {
     draft.categoryKey = fallback.key;
@@ -327,6 +396,7 @@ const confirmSave = async () => {
       paymentMethod: item.paymentMethod || "微信支付",
       sourceType: item.sourceType || "TEXT",
       rawInput: item.rawInput || localTranscript.value,
+      walletId: item.type === "EXPENSE" ? (item.walletId ?? null) : null,
     });
   }
   const resolvedTargetId = targetBookId.value ?? props.activeBookId;
@@ -578,7 +648,8 @@ const confirmSave = async () => {
 }
 .draft-sub-row {
   display: flex;
-  gap: 12rpx;
+  flex-wrap: wrap;
+  gap: 10rpx;
 }
 .draft-pill {
   display: inline-flex;
@@ -591,6 +662,12 @@ const confirmSave = async () => {
   font-size: 22rpx;
   line-height: 1;
   color: #5a7c9a;
+}
+.draft-pill.wallet-active {
+  background: #fff0f6;
+  color: #d64580;
+  border-color: rgba(255, 107, 157, 0.42);
+  font-weight: 700;
 }
 .draft-append-row {
   display: flex;

@@ -28,6 +28,7 @@ public class LedgerService {
     private final LedgerEntryService entryService;
     private final LedgerStatisticsService statisticsService;
     private final LedgerTransferService transferService;
+    private final LedgerWalletService walletService;
 
     public Map<String, Object> categories() {
         return categoryService.categories();
@@ -198,6 +199,47 @@ public class LedgerService {
     public LedgerDtos.ExportExcelResponse exportExcel(
             Long bookId, Integer year, Integer month, Long memberId, String memberView) {
         return statisticsService.exportExcel(bookId, year, month, memberId, memberView);
+    }
+
+    public List<LedgerWallet> findActiveWalletsForBook(Long bookId) {
+        return walletService.findActiveWalletsForBook(bookId);
+    }
+
+    public LedgerDtos.WalletListResponse listWallets(Long bookId, boolean includeArchived) {
+        return walletService.listWallets(bookId, includeArchived);
+    }
+
+    public LedgerDtos.WalletSurplusResponse getWalletSurplus(Long bookId, Integer year, Integer month) {
+        return walletService.getSurplusSummary(bookId, year, month);
+    }
+
+    public LedgerDtos.WalletSummary createWallet(LedgerDtos.CreateWalletRequest request) {
+        return walletService.createWallet(request);
+    }
+
+    public LedgerDtos.WalletSummary updateWallet(Long walletId, LedgerDtos.UpdateWalletRequest request) {
+        return walletService.updateWallet(walletId, request);
+    }
+
+    public void deleteWallet(Long walletId) {
+        walletService.deleteWallet(walletId);
+    }
+
+    public LedgerDtos.WalletDetailResponse getWalletDetail(
+            Long walletId, Integer year, Integer month, String scope, Long memberId, String txType) {
+        return walletService.getWalletDetail(walletId, year, month, scope, memberId, txType);
+    }
+
+    public LedgerDtos.WalletDetailResponse depositWallet(Long walletId, LedgerDtos.WalletDepositRequest request) {
+        return walletService.deposit(walletId, request);
+    }
+
+    public LedgerDtos.WalletDetailResponse withdrawWallet(Long walletId, LedgerDtos.WalletWithdrawRequest request) {
+        return walletService.withdrawManual(walletId, request);
+    }
+
+    public LedgerDtos.WalletDetailResponse deleteWalletTransaction(Long walletId, Long txId) {
+        return walletService.deleteTransaction(walletId, txId);
     }
 
     static List<LedgerDtos.SettlementTransfer> simplifyDebts(List<LedgerDtos.SettlementMemberBalance> balances) {

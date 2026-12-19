@@ -271,7 +271,16 @@ export default {
     applySplitResult: (data) => request('/ledger/entries/apply-split-result', 'POST', data),
     previewTransfer: (data) => request('/ledger/entries/transfer/preview', 'POST', data),
     executeTransfer: (data) => request('/ledger/entries/transfer/execute', 'POST', data),
-    statistics: (params = {}) => request('/ledger/statistics', 'GET', params)
+    statistics: (params = {}) => request('/ledger/statistics', 'GET', params),
+    wallets: (params = {}) => request('/ledger/wallets', 'GET', params),
+    walletSurplus: (params = {}) => request('/ledger/wallets/surplus', 'GET', params),
+    createWallet: (data) => request('/ledger/wallets', 'POST', data),
+    walletDetail: (id, params = {}) => request(`/ledger/wallets/${id}`, 'GET', params),
+    updateWallet: (id, data) => request(`/ledger/wallets/${id}`, 'PUT', data),
+    deleteWallet: (id) => request(`/ledger/wallets/${id}`, 'DELETE'),
+    depositWallet: (id, data) => request(`/ledger/wallets/${id}/deposit`, 'POST', data),
+    withdrawWallet: (id, data) => request(`/ledger/wallets/${id}/withdraw`, 'POST', data),
+    deleteWalletTransaction: (walletId, txId) => request(`/ledger/wallets/${walletId}/transactions/${txId}`, 'DELETE')
   },
   ai: {
     asr: (filePath) => uploadRequest('/ai/asr', filePath, {}, '正在转写语音…'),

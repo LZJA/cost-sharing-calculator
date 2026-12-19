@@ -96,7 +96,9 @@
               {{
                 selectedMemberName
                   ? `${selectedMemberName} · ${memberCompareMode === "PAID" ? "先行垫付" : "实际承担"}`
-                  : (periodType === "MONTH" ? "本月总支出" : "本年总支出")
+                  : (periodType === "MONTH"
+                    ? (periodPhase.isCurrent ? "本月总支出" : `${month}月总支出`)
+                    : (periodPhase.isCurrent ? "本年总支出" : `${year}年总支出`))
               }}
             </text>
             <text v-if="selectedMemberId !== null" class="kpi-reset-pill" @tap="selectMemberFilter(null)">
@@ -104,9 +106,8 @@
             </text>
           </view>
           <text class="kpi-val">¥{{ formatMoney(stats.totalExpense) }}</text>
-          <text class="kpi-sub" :class="{ up: stats.expenseChangePercent > 0, down: stats.expenseChangePercent < 0 }">
-            较上期 {{ stats.expenseChangePercent > 0 ? "▲" : stats.expenseChangePercent < 0 ? "▼" : "─" }}
-            {{ Math.abs(stats.expenseChangePercent || 0) }}%
+          <text class="kpi-sub" :class="kpiComparison.tone">
+            {{ kpiComparison.text }}
           </text>
         </view>
         <view class="kpi-card">
@@ -126,10 +127,16 @@
         <view class="card-head">
           <view class="card-title-row">
             <AppIcon name="target" :color="statsBudgetColor" :size="30" />
-            <text class="card-title">月度预算进度</text>
+            <text class="card-title">{{ periodPhase.isCompleted ? "月度预算达成" : "月度预算进度" }}</text>
           </view>
           <text class="budget-stats-badge" :class="statsBudgetClass">
-            {{ stats.budget.status === "EXCEEDED" ? "已超支" : stats.budget.status === "WARNING" ? "接近上限" : "节奏健康" }} · {{ stats.budget.usedPercent }}%
+            {{
+              stats.budget.status === "EXCEEDED"
+                ? "已超支"
+                : (periodPhase.isCompleted
+                  ? "预算达标"
+                  : (stats.budget.status === "WARNING" ? "接近上限" : "节奏健康"))
+            }} · {{ stats.budget.usedPercent }}%
           </text>
         </view>
         <view class="budget-stats-nums">
@@ -140,7 +147,9 @@
             {{
               stats.budget.status === "EXCEEDED"
                 ? `超支 ¥${formatMoney(Math.abs(stats.budget.remaining))}`
-                : `剩余 ¥${formatMoney(stats.budget.remaining)}（日均可用 ¥${formatMoney(stats.budget.dailyAvailable)}）`
+                : (periodPhase.isCompleted
+                  ? `结余预算 ¥${formatMoney(stats.budget.remaining)}`
+                  : `剩余 ¥${formatMoney(stats.budget.remaining)}（日均可用 ¥${formatMoney(stats.budget.dailyAvailable)}）`)
             }}
           </text>
         </view>
@@ -163,12 +172,12 @@
         </view>
       </view>
 
-      <!-- 账单小结卡片（纯本地统计规则计算，实时更新） -->
+      <!-- 账单小结卡片（进行中进度管控 / 已完结复盘；月初样本不足且无预算预警时自动隐藏） -->
       <view v-if="ledgerSummary" class="section-card summary-digest-card">
         <view class="card-head">
           <view class="card-title-row">
             <AppIcon name="file-text" color="#ff6b9d" :size="30" />
-            <text class="card-title">{{ selectedMemberName ? `${selectedMemberName}的` : "" }}{{ periodType === "MONTH" ? "月度账单小结" : "年度账单小结" }}</text>
+            <text class="card-title">{{ ledgerSummary.title }}</text>
           </view>
           <text class="digest-badge" :class="ledgerSummary.badge.tone">
             {{ ledgerSummary.badge.text }}
@@ -577,8 +586,10 @@ import {
   exportExcelFile,
   formatCompactMoney,
   formatDateISO,
+  formatExpenseComparison,
   formatMoney,
   resolveActiveLedgerBook,
+  resolveStatsPeriodPhase,
   savePendingSplitTransfer,
   selectMonthlySettlementEntries,
   setActiveLedgerBookId,
@@ -692,6 +703,9 @@ const stats = ref({
   entryCount: 0,
   previousExpense: 0,
   expenseChangePercent: 0,
+  previousSamePeriodExpense: 0,
+  samePeriodChangePercent: 0,
+  samePeriodCompared: false,
   expenseCategories: [],
   incomeCategories: [],
   expenseCategoryGroups: [],
@@ -741,6 +755,21 @@ const catVisual = (key) => getCategoryVisual(key, [
 ]);
 const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
 
+const periodPhase = computed(() =>
+  resolveStatsPeriodPhase({
+    periodType: periodType.value,
+    year: year.value,
+    month: periodType.value === "MONTH" ? month.value : null,
+  })
+);
+const kpiComparison = computed(() =>
+  formatExpenseComparison({
+    ...stats.value,
+    periodType: periodType.value,
+    year: year.value,
+    month: periodType.value === "MONTH" ? month.value : null,
+  })
+);
 const hasBudget = computed(
   () =>
     selectedMemberId.value === null &&
@@ -756,11 +785,15 @@ const ledgerSummary = computed(() =>
     selectedMemberName: selectedMemberName.value || null,
   })
 );
-const statsBudgetColor = computed(() => budgetStatusColor(stats.value?.budget?.status));
+const statsBudgetColor = computed(() => {
+  const s = stats.value?.budget?.status;
+  if (periodPhase.value.isCompleted && s === "WARNING") return "#4cc9a0";
+  return budgetStatusColor(s);
+});
 const statsBudgetClass = computed(() => {
   const s = stats.value?.budget?.status;
   if (s === "EXCEEDED") return "exceeded";
-  if (s === "WARNING") return "warning";
+  if (s === "WARNING" && !periodPhase.value.isCompleted) return "warning";
   return "";
 });
 

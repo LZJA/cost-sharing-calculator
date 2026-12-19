@@ -17,9 +17,11 @@ import {
   computeAaSettlement,
   groupEntriesByDate,
   formatCompactMoney,
+  formatExpenseComparison,
   inferSplitSyncCategory,
   resolveActiveLedgerBook,
   resolveCategoryParentKey,
+  resolveStatsPeriodPhase,
   selectMonthlySettlementEntries,
   sortCalculatorsForBook,
   summarizeFeeAllocations,
@@ -38,10 +40,18 @@ import {
   recordLedgerSaveMilestone,
   isNudgeDismissed,
   dismissNudge,
+  formatMaskedMoney,
+  isSummaryPrivacyHidden,
+  setSummaryPrivacyHidden,
+  isWalletPrivacyHidden,
+  setWalletPrivacyHidden,
 } from "../src/utils/ledger.js";
 import {
   CUSTOM_CATEGORY_ICON_GROUPS,
   CUSTOM_CATEGORY_ICON_OPTIONS,
+  WALLET_COLOR_THEMES,
+  WALLET_ICON_OPTIONS,
+  getWalletVisual,
   getSvgIconDataUri,
   getCategoryVisual,
   getBookVisual,
@@ -380,11 +390,16 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
   const deps = {
     ref,
     computed,
+    defineExpose() {},
     onLoad: (fn) => { loadFn = fn; },
     onShareAppMessage: (fn) => { shareFn = fn; },
     getBookVisual,
     LEDGER_BOOK_ICONS,
     setActiveLedgerBookId() {},
+    chooseCardBackground() {},
+    deleteFromCloud: async () => {},
+    resolveCloudImageUrl: async (url) => url || "",
+    uploadImageWithCompress: async () => ({ fileID: "cloud://mock/book-backgrounds/a.jpg" }),
     api: {
       ledger: {
         bookMembers: async () => {
@@ -473,12 +488,107 @@ test("极简 AA 清算、预算色值、自定义分类图标、账本图标与�
   assert.equal(VOICE_WARNING_SECONDS, 45);
 });
 
-test("纯规则账单小结能精准输出预算节奏预警、大额剔除日均、高频小额与共享对账建议", () => {
-  const empty = buildLedgerSummary({ periodType: "MONTH", year: 2026, month: 12, entryCount: 0 });
-  assert.equal(empty.isEmpty, true);
-  assert.equal(empty.badge.text, "待记账");
+test("纯规则账单小结严格区分起步隐藏、进行中同期管控与已完结复盘", () => {
+  // 1. 空数据与未来月份：直接隐藏整张卡片
+  const empty = buildLedgerSummary(
+    { periodType: "MONTH", year: 2026, month: 12, entryCount: 0 },
+    new Date("2026-12-19T12:00:00+08:00")
+  );
+  assert.equal(empty, null);
 
-  // 12月10日（进度32%），预算已花70%，含一笔大额购物和高频奶茶
+  const future = buildLedgerSummary(
+    { periodType: "MONTH", year: 2027, month: 1, entryCount: 1, totalExpense: 100 },
+    new Date("2026-12-19T12:00:00+08:00")
+  );
+  assert.equal(future, null);
+  assert.equal(
+    formatExpenseComparison(
+      { periodType: "MONTH", year: 2027, month: 1, totalExpense: 0, previousExpense: 1000 },
+      new Date("2026-12-19T12:00:00+08:00")
+    ).text,
+    "周期尚未开始"
+  );
+
+  // 2. 月初 2 号、刚记 2 笔且未触发预算预警：直接隐藏整张小结卡片（绝不拿 2 天和上月整月算“节流有效”）
+  const earlyMonthHidden = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 12,
+      personal: true,
+      totalExpense: 52,
+      totalIncome: 0,
+      balance: -52,
+      avgExpense: 26,
+      entryCount: 2,
+      previousExpense: 3000,
+      expenseChangePercent: -98.3,
+      previousSamePeriodExpense: 120,
+      samePeriodChangePercent: -56.7,
+      samePeriodCompared: true,
+      expenseCategories: [{ categoryKey: "dining", categoryName: "餐饮", amount: 52, count: 2, percentage: 100 }],
+      topExpenses: [{ id: 1, title: "午饭", amount: 30, categoryName: "餐饮", entryDate: "2026-12-02" }],
+      trend: Array.from({ length: 31 }, (_, i) => ({ label: `${i + 1}日`, expense: i < 2 ? 26 : 0, income: 0, count: i < 2 ? 1 : 0 })),
+    },
+    new Date("2026-12-02T12:00:00+08:00")
+  );
+  assert.equal(earlyMonthHidden, null);
+
+  // 月中第 8 天但样本仅 2 笔且无预算预警：同样隐藏
+  const sparseMidMonth = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 12,
+      personal: true,
+      totalExpense: 88,
+      totalIncome: 0,
+      avgExpense: 11,
+      entryCount: 2,
+      previousExpense: 2000,
+      expenseChangePercent: -95.6,
+      expenseCategories: [{ categoryKey: "dining", categoryName: "餐饮", amount: 88, count: 2, percentage: 100 }],
+    },
+    new Date("2026-12-08T12:00:00+08:00")
+  );
+  assert.equal(sparseMidMonth, null);
+
+  // 3. 例外：即便月初 2 号，只要触发预算已用 >= 50% / 预警 / 超支，仍然展示预算进度提醒
+  const earlyMonthBudgetAlert = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 12,
+      personal: true,
+      totalExpense: 1500,
+      totalIncome: 0,
+      avgExpense: 750,
+      entryCount: 1,
+      previousExpense: 2000,
+      previousSamePeriodExpense: 50,
+      samePeriodChangePercent: 2900,
+      samePeriodCompared: true,
+      budget: {
+        monthlyBudget: 2000,
+        used: 1500,
+        remaining: 500,
+        usedPercent: 75,
+        dailyAvailable: 16.67,
+        status: "NORMAL",
+        categoryProgress: [],
+      },
+      expenseCategories: [{ categoryKey: "rent", categoryName: "房租", amount: 1500, count: 1, percentage: 100 }],
+      topExpenses: [{ id: 1, title: "房租", amount: 1500, categoryName: "房租", entryDate: "2026-12-02" }],
+    },
+    new Date("2026-12-02T12:00:00+08:00")
+  );
+  assert.ok(earlyMonthBudgetAlert);
+  assert.equal(earlyMonthBudgetAlert.phase, "IN_PROGRESS");
+  assert.equal(earlyMonthBudgetAlert.title, "12月消费进度");
+  assert.equal(earlyMonthBudgetAlert.badge.text, "节奏偏快");
+  assert.ok(!earlyMonthBudgetAlert.tags.some((t) => t.label.includes("较同期")));
+
+  // 4. 当月进行中（12月10日，进度32%），预算已花70%，含大额羽绒服和高频奶茶：去噪月末推算 + 同期进度
   const personalMonth = buildLedgerSummary(
     {
       periodType: "MONTH",
@@ -490,8 +600,11 @@ test("纯规则账单小结能精准输出预算节奏预警、大额剔除日�
       balance: 3600,
       avgExpense: 140,
       entryCount: 11,
-      previousExpense: 1200,
-      expenseChangePercent: 16.7,
+      previousExpense: 3000,
+      expenseChangePercent: -53.3,
+      previousSamePeriodExpense: 900,
+      samePeriodChangePercent: 55.6,
+      samePeriodCompared: true,
       budget: {
         monthlyBudget: 2000,
         used: 1400,
@@ -516,14 +629,69 @@ test("纯规则账单小结能精准输出预算节奏预警、大额剔除日�
     },
     new Date("2026-12-10T12:00:00+08:00")
   );
+  assert.equal(personalMonth.phase, "IN_PROGRESS");
+  assert.equal(personalMonth.title, "12月消费进度");
   assert.equal(personalMonth.badge.text, "节奏偏快");
   assert.match(personalMonth.headline, /预算已用 70%/);
+  // 剔除 900 羽绒服后，日常 500 / 10天 = 50/天，月末去噪推算 = 900 + 50*31 = 2450（而非 140*31=4340）
+  assert.ok(personalMonth.highlights.some((h) => h.label === "月末推算" && h.text.includes("2450.00")));
   assert.ok(personalMonth.highlights.some((h) => h.label === "支出重心" && h.text.includes("奶茶零食")));
   assert.ok(personalMonth.highlights.some((h) => h.label === "大额拉升" && h.text.includes("买羽绒服")));
+  assert.ok(personalMonth.tags.some((t) => t.label.includes("已过 10/31 天")));
+  assert.ok(personalMonth.tags.some((t) => t.label.includes("较同期 +55.6%")));
+  assert.ok(!personalMonth.tags.some((t) => t.label.includes("零消费")));
   assert.ok(personalMonth.tips.some((t) => t.includes("日均花销控制")));
   assert.ok(personalMonth.tips.some((t) => t.includes("奶茶零食")));
 
-  // 共享账本输出成员 AA 对账结论
+  // 5. 当月进行中无预算：对比上月同期（而不是拿 12 天 600 去和上月整月 3000 比说“省下 80%”）
+  const inProgressSamePeriod = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 12,
+      personal: true,
+      totalExpense: 600,
+      totalIncome: 0,
+      balance: -600,
+      avgExpense: 50,
+      entryCount: 6,
+      previousExpense: 3000,
+      expenseChangePercent: -80,
+      previousSamePeriodExpense: 400,
+      samePeriodChangePercent: 50,
+      samePeriodCompared: true,
+      expenseCategories: [
+        { categoryKey: "dining", categoryName: "餐饮", amount: 400, count: 4, percentage: 66.7 },
+        { categoryKey: "transport", categoryName: "交通", amount: 200, count: 2, percentage: 33.3 },
+      ],
+      topExpenses: [{ id: 1, title: "聚餐", amount: 150, categoryName: "餐饮", entryDate: "2026-12-08" }],
+      trend: Array.from({ length: 31 }, (_, i) => ({ label: `${i + 1}日`, expense: i < 6 ? 100 : 0, income: 0, count: i < 6 ? 1 : 0 })),
+    },
+    new Date("2026-12-12T12:00:00+08:00")
+  );
+  assert.equal(inProgressSamePeriod.badge.text, "进度偏快");
+  assert.match(inProgressSamePeriod.headline, /较上月同期多花 ¥200\.00（\+50%）/);
+  assert.ok(inProgressSamePeriod.highlights.some((h) => h.label === "同期对比" && h.text.includes("上月同期（1~12日）")));
+  assert.ok(inProgressSamePeriod.highlights.some((h) => h.label === "月末推算"));
+  assert.equal(
+    formatExpenseComparison(
+      {
+        periodType: "MONTH",
+        year: 2026,
+        month: 12,
+        totalExpense: 600,
+        previousExpense: 3000,
+        expenseChangePercent: -80,
+        previousSamePeriodExpense: 400,
+        samePeriodChangePercent: 50,
+        samePeriodCompared: true,
+      },
+      new Date("2026-12-12T12:00:00+08:00")
+    ).text,
+    "较上月同期 ▲ 50%"
+  );
+
+  // 6. 已完结月份（11月）：完整复盘、整月环比、零消费天数；不强行输出垫付/AA补差
   const sharedMonth = buildLedgerSummary(
     {
       periodType: "MONTH",
@@ -555,11 +723,53 @@ test("纯规则账单小结能精准输出预算节奏预警、大额剔除日�
     },
     new Date("2026-12-06T12:00:00+08:00")
   );
+  assert.equal(sharedMonth.phase, "COMPLETED");
+  assert.equal(sharedMonth.title, "11月账单复盘");
   assert.equal(sharedMonth.badge.text, "节流有效");
   assert.ok(sharedMonth.tags.some((t) => t.label.includes("零消费 25 天")));
-  assert.ok(sharedMonth.highlights.some((h) => h.label === "共享对账" && h.text.includes("小红 转给 小李 ¥200.00")));
+  assert.ok(!sharedMonth.tags.some((t) => t.label.includes("待结差额")));
+  assert.ok(!sharedMonth.highlights.some((h) => h.label === "共享对账" || h.label === "当前垫付"));
+  assert.ok(sharedMonth.highlights.some((h) => h.label === "环比变化" && h.text.includes("减少 ¥300.00")));
+  assert.equal(
+    formatExpenseComparison(
+      { periodType: "MONTH", year: 2026, month: 11, totalExpense: 1000, previousExpense: 1300, expenseChangePercent: -23.1 },
+      new Date("2026-12-06T12:00:00+08:00")
+    ).text,
+    "较上月 ▼ 23.1%"
+  );
 
-  // 共享账本按单人筛选时：展示该成员占账本比例，不展示全员 AA 转账建议或误提示未设预算
+  // 7. 已完结月份有预算且未超支：显示“预算达标”且不出现“日均可用 / 剩余天数”
+  const completedBudgetMonth = buildLedgerSummary(
+    {
+      periodType: "MONTH",
+      year: 2026,
+      month: 11,
+      personal: true,
+      totalExpense: 1700,
+      totalIncome: 0,
+      avgExpense: 56.67,
+      entryCount: 15,
+      previousExpense: 2000,
+      expenseChangePercent: -15,
+      budget: {
+        monthlyBudget: 2000,
+        used: 1700,
+        remaining: 300,
+        usedPercent: 85,
+        dailyAvailable: 300,
+        status: "WARNING",
+        categoryProgress: [],
+      },
+      expenseCategories: [{ categoryKey: "dining", categoryName: "餐饮", amount: 1700, count: 15, percentage: 100 }],
+      trend: Array.from({ length: 30 }, (_, i) => ({ label: `${i + 1}日`, expense: i < 15 ? 113.33 : 0, income: 0, count: i < 15 ? 1 : 0 })),
+    },
+    new Date("2026-12-06T12:00:00+08:00")
+  );
+  assert.equal(completedBudgetMonth.badge.text, "预算达标");
+  assert.match(completedBudgetMonth.headline, /守住预算/);
+  assert.doesNotMatch(completedBudgetMonth.headline, /日均可用/);
+
+  // 8. 共享账本按单人筛选（已完结月份）：展示该成员占账本比例，不展示全员 AA 转账建议或误提示未设预算
   const memberScoped = buildLedgerSummary(
     {
       periodType: "MONTH",
@@ -592,10 +802,21 @@ test("纯规则账单小结能精准输出预算节奏预警、大额剔除日�
     },
     new Date("2026-12-06T12:00:00+08:00")
   );
+  assert.equal(memberScoped.title, "小红的11月账单复盘");
   assert.match(memberScoped.headline, /^小红11月共支出/);
   assert.ok(memberScoped.tags.some((t) => t.label === "占账本 30%"));
   assert.ok(!memberScoped.highlights.some((h) => h.label === "共享对账"));
-  assert.ok(!memberScoped.tips.some((t) => t.includes("未设月度预算")));
+  assert.ok(!memberScoped.tips.some((t) => t.includes("未设预算")));
+
+  // 9. 年度视图：1月初样本少时隐藏；历史完整年度显示年度复盘
+  assert.equal(
+    buildLedgerSummary(
+      { periodType: "YEAR", year: 2026, totalExpense: 200, entryCount: 2, expenseCategories: [{ categoryKey: "dining", categoryName: "餐饮", amount: 200, count: 2, percentage: 100 }] },
+      new Date("2026-01-03T12:00:00+08:00")
+    ),
+    null
+  );
+  assert.equal(resolveStatsPeriodPhase({ periodType: "YEAR", year: 2025 }, new Date("2026-12-19T12:00:00+08:00")).phase, "COMPLETED");
 });
 
 test("二级分类树构建、自定义分类归属与大类统计聚合正确计算占比", () => {
@@ -1293,4 +1514,94 @@ test("个人回写保留免摊费用的零额映射，不把同伴单独承担�
     { key: "b", details: [{ sourceKey: "food", amount: 35 }, { sourceKey: "drink", amount: 50 }] },
   ], { a: 101, b: null }, [{ key: "food" }, { key: "drink" }]);
   assert.deepEqual(mapped, { food: { 101: 65 }, drink: {} });
+});
+
+test("攒钱荷包视觉图标、独立双隐私小眼睛持久化与月度结算自动排除荷包支取", () => {
+  assert.ok(getSvgIconDataUri("eye", "#5a7c9a").startsWith("data:image/svg+xml;base64,"));
+  assert.ok(getSvgIconDataUri("eye-off", "#d64580").startsWith("data:image/svg+xml;base64,"));
+  assert.ok(getSvgIconDataUri("piggy-bank", "#d64580").startsWith("data:image/svg+xml;base64,"));
+  assert.ok(WALLET_ICON_OPTIONS.length >= 8);
+  assert.equal(getWalletVisual("travel", "teal").color, WALLET_COLOR_THEMES.teal.color);
+  assert.equal(getWalletVisual("unknown_icon", "unknown_color").icon, "piggy-bank");
+
+  // 独立双隐私小眼睛互不影响
+  const store = new Map();
+  const prevUni = globalThis.uni;
+  globalThis.uni = {
+    getStorageSync: (k) => store.get(k),
+    setStorageSync: (k, v) => store.set(k, v),
+  };
+  try {
+    assert.equal(isSummaryPrivacyHidden(), false);
+    assert.equal(isWalletPrivacyHidden(), false);
+    setWalletPrivacyHidden(true);
+    assert.equal(isWalletPrivacyHidden(), true);
+    assert.equal(isSummaryPrivacyHidden(), false);
+    assert.equal(formatMaskedMoney(3200, isWalletPrivacyHidden()), "****");
+    assert.equal(formatMaskedMoney(1860.5, isSummaryPrivacyHidden()), "¥1860.50");
+    setSummaryPrivacyHidden(true);
+    assert.equal(formatMaskedMoney(1860.5, isSummaryPrivacyHidden(), "+¥"), "****");
+  } finally {
+    globalThis.uni = prevUni;
+  }
+
+  // 月度结算待分账列表自动跳过荷包支取的消费
+  const pending = selectMonthlySettlementEntries([
+    { id: 1, type: "EXPENSE", amount: 200, walletId: 9, walletName: "旅游基金" },
+    { id: 2, type: "EXPENSE", amount: 68 },
+  ]);
+  assert.deepEqual(pending.entries.map((e) => e.id), [2]);
+  assert.equal(pending.totalAmount, 68);
+});
+
+test("封面图工具支持云链接缓存解析与自定义裁剪尺寸透传", async () => {
+  const { resolveCloudImageUrl, chooseCardBackground } = await import("../src/utils/uploadImage.js");
+  let tempCalls = 0;
+  let navigatedUrl = "";
+  let directPath = "";
+  const prevWx = globalThis.wx;
+  const prevUni = globalThis.uni;
+  globalThis.wx = {
+    cloud: {
+      getTempFileURL: ({ fileList, success }) => {
+        tempCalls++;
+        success({ fileList: [{ tempFileURL: `https://cdn.example.com/${fileList[0].slice(8)}` }] });
+      },
+    },
+  };
+  globalThis.uni = {
+    chooseImage: ({ success }) => success({ tempFilePaths: ["/tmp/demo.jpg"] }),
+    showModal: ({ success }) => success({ confirm: true }),
+    navigateTo: ({ url }) => { navigatedUrl = url; },
+    showToast() {},
+  };
+  try {
+    assert.equal(await resolveCloudImageUrl("https://cdn.example.com/a.jpg"), "https://cdn.example.com/a.jpg");
+    const u1 = await resolveCloudImageUrl("cloud://env/wallet-backgrounds/1.jpg");
+    const u2 = await resolveCloudImageUrl("cloud://env/wallet-backgrounds/1.jpg");
+    assert.equal(u1, u2);
+    assert.equal(tempCalls, 1);
+
+    chooseCardBackground({
+      cardType: "book:9",
+      cropWidth: 640,
+      cropHeight: 260,
+      onDirectSelected: (p) => { directPath = p; },
+    });
+    assert.ok(navigatedUrl.includes("/subpackages/manage/imageCrop/index"));
+    assert.ok(navigatedUrl.includes("cardType=book%3A9"));
+    assert.ok(navigatedUrl.includes("width=640"));
+    assert.ok(navigatedUrl.includes("height=260"));
+    assert.equal(directPath, "");
+
+    globalThis.uni.showModal = ({ success }) => success({ confirm: false });
+    chooseCardBackground({
+      cardType: "wallet:3",
+      onDirectSelected: (p) => { directPath = p; },
+    });
+    assert.equal(directPath, "/tmp/demo.jpg");
+  } finally {
+    globalThis.wx = prevWx;
+    globalThis.uni = prevUni;
+  }
 });

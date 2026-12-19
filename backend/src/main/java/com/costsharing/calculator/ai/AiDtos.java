@@ -41,8 +41,25 @@ public final class AiDtos {
             String entryDate,
             String paymentMethod,
             String sourceType,
-            String rawInput
-    ) {}
+            String rawInput,
+            Long walletId,
+            String walletName
+    ) {
+        public LedgerDraft(
+                String type,
+                BigDecimal amount,
+                String categoryKey,
+                String categoryName,
+                String categoryEmoji,
+                String title,
+                String note,
+                String entryDate,
+                String paymentMethod,
+                String sourceType,
+                String rawInput) {
+            this(type, amount, categoryKey, categoryName, categoryEmoji, title, note, entryDate, paymentMethod, sourceType, rawInput, null, null);
+        }
+    }
 
     public record LedgerUpdateProposal(
             Long entryId,

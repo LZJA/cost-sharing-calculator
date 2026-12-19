@@ -5,6 +5,7 @@ import com.costsharing.calculator.ledger.LedgerCustomCategory;
 import com.costsharing.calculator.ledger.LedgerDtos;
 import com.costsharing.calculator.ledger.LedgerEntry;
 import com.costsharing.calculator.ledger.LedgerService;
+import com.costsharing.calculator.ledger.LedgerWallet;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -74,12 +75,13 @@ public class AiLedgerParserService {
         String safeSource = normalizeSource(sourceType);
         List<LedgerCustomCategory> customCategories = ledgerService.findCustomCategoriesForBook(bookId);
         List<LedgerEntry> editableCandidates = ledgerService.findEditableEntriesForAi(bookId, year, month, targetEntryId);
+        List<LedgerWallet> activeWallets = ledgerService.findActiveWalletsForBook(bookId);
 
-        String systemPrompt = buildLedgerSystemPrompt(baseDate, customCategories, editableCandidates, targetEntryId);
+        String systemPrompt = buildLedgerSystemPrompt(baseDate, customCategories, editableCandidates, activeWallets, targetEntryId);
         String userPrompt = "用户原话：" + text.trim();
         String rawJson = aiGateway.chatJson(systemPrompt, userPrompt, 0.1, 1800);
 
-        return parseLedgerResponse(rawJson, text.trim(), baseDate, safeSource, customCategories, editableCandidates, targetEntryId);
+        return parseLedgerResponse(rawJson, text.trim(), baseDate, safeSource, customCategories, editableCandidates, activeWallets, targetEntryId);
     }
 
     public AiDtos.LedgerInsightResponse generateInsight(Integer year, Integer month) {
@@ -181,7 +183,16 @@ public class AiLedgerParserService {
             LocalDate baseDate,
             List<LedgerCustomCategory> customCategories,
             List<LedgerEntry> editableCandidates,
+            List<LedgerWallet> activeWallets,
             Long targetEntryId) {
+        StringBuilder walletBlock = new StringBuilder();
+        if (activeWallets != null && !activeWallets.isEmpty()) {
+            walletBlock.append("\n当前账本可用的攒钱荷包（仅当用户明确说从某荷包/基金/钱包支取、支付或扣款时填写 walletId；未提及则 walletId 为 null）：\n");
+            for (LedgerWallet w : activeWallets) {
+                walletBlock.append("- [walletId=").append(w.getId()).append("] ")
+                        .append(w.getName()).append("（当前余额 ¥").append(w.getBalance()).append("）\n");
+            }
+        }
         StringBuilder existingBlock = new StringBuilder();
         if (editableCandidates != null && !editableCandidates.isEmpty()) {
             existingBlock.append("\n当前账本可修改的已有记录（按页面展示顺序从上到下编号 #1 为第一条，#2 为第二条…）：\n");
@@ -218,6 +229,7 @@ public class AiLedgerParserService {
                 当前参考日期：%s（%s）。请将“今天、昨天、前天、大前天、上周X、X月X号”等相对时间准确换算为 YYYY-MM-DD；新增未提及日期时默认使用 %s。
 
                 允许的分类如下（必须严格从下列 categoryKey 中选择）：
+                %s
                 %s
                 %s
                 %s
@@ -280,7 +292,8 @@ public class AiLedgerParserService {
                       "title": "买苹果",
                       "note": "水果店",
                       "entryDate": "%s",
-                      "paymentMethod": "微信支付"
+                      "paymentMethod": "微信支付",
+                      "walletId": null
                     }
                   ]
                 }
@@ -308,6 +321,7 @@ public class AiLedgerParserService {
                 chineseDayOfWeek(baseDate),
                 baseDate,
                 LedgerCategoryCatalog.promptCategorySpec(customCategories),
+                walletBlock,
                 existingBlock,
                 modeDirective,
                 baseDate,
@@ -322,6 +336,7 @@ public class AiLedgerParserService {
             String rawJson, String transcript, LocalDate baseDate, String sourceType,
             List<LedgerCustomCategory> customCategories,
             List<LedgerEntry> editableCandidates,
+            List<LedgerWallet> activeWallets,
             Long targetEntryId) {
         try {
             JsonNode root = objectMapper.readTree(extractJsonObject(rawJson));
@@ -359,6 +374,7 @@ public class AiLedgerParserService {
                         title = category.name();
                     }
                     String payment = LedgerCategoryCatalog.normalizePaymentMethod(item.path("paymentMethod").asText(""));
+                    LedgerWallet matchedWallet = resolveMatchedWallet(type, item, transcript, title, note, activeWallets);
                     drafts.add(new AiDtos.LedgerDraft(
                             type,
                             amount,
@@ -370,7 +386,9 @@ public class AiLedgerParserService {
                             entryDate.toString(),
                             payment,
                             sourceType,
-                            truncate(transcript, 500)
+                            truncate(transcript, 500),
+                            matchedWallet != null ? matchedWallet.getId() : null,
+                            matchedWallet != null ? matchedWallet.getName() : null
                     ));
                 }
             }
@@ -472,7 +490,9 @@ public class AiLedgerParserService {
                         nextDate.toString(),
                         nextPayment,
                         original.getSourceType(),
-                        original.getRawInput()
+                        original.getRawInput(),
+                        LedgerCategoryCatalog.TYPE_INCOME.equals(nextType) ? null : original.getWalletId(),
+                        LedgerCategoryCatalog.TYPE_INCOME.equals(nextType) ? null : original.getWalletName()
                 );
 
                 List<String> changedFields = detectChangedFields(before, after);
@@ -510,8 +530,59 @@ public class AiLedgerParserService {
                 e.getEntryDate() != null ? e.getEntryDate().toString() : "",
                 e.getPaymentMethod(),
                 e.getSourceType(),
-                e.getRawInput()
+                e.getRawInput(),
+                e.getWalletId(),
+                e.getWalletName()
         );
+    }
+
+    private LedgerWallet resolveMatchedWallet(
+            String type,
+            JsonNode item,
+            String transcript,
+            String title,
+            String note,
+            List<LedgerWallet> activeWallets) {
+        if (LedgerCategoryCatalog.TYPE_INCOME.equals(type) || activeWallets == null || activeWallets.isEmpty()) {
+            return null;
+        }
+        Long parsedId = null;
+        JsonNode walletIdNode = item.path("walletId");
+        if (walletIdNode.isIntegralNumber()) {
+            parsedId = Long.valueOf(walletIdNode.asLong());
+        } else if (walletIdNode.isTextual()) {
+            parsedId = parseLongOrNull(walletIdNode.asText());
+        }
+        if (parsedId != null) {
+            for (LedgerWallet w : activeWallets) {
+                if (Objects.equals(w.getId(), parsedId)) return w;
+            }
+        }
+        String parsedName = readOptionalText(item.path("walletName"));
+        if (parsedName != null) {
+            for (LedgerWallet w : activeWallets) {
+                if (w.getName().equalsIgnoreCase(parsedName) || w.getName().contains(parsedName) || parsedName.contains(w.getName())) {
+                    return w;
+                }
+            }
+        }
+        // 兜底：若用户原话明确提到“从/用 + 荷包名”或包含精确荷包名，自动绑定荷包。
+        String combined = ((transcript == null ? "" : transcript) + " " + (title == null ? "" : title) + " " + (note == null ? "" : note)).trim();
+        if (combined.isEmpty()) return null;
+        boolean mentionsWalletCue = combined.contains("荷包") || combined.contains("基金")
+                || combined.contains("钱包") || combined.contains("支取") || combined.contains("从") || combined.contains("用");
+        if (!mentionsWalletCue) return null;
+        List<LedgerWallet> hits = new ArrayList<>();
+        for (LedgerWallet w : activeWallets) {
+            String name = w.getName() == null ? "" : w.getName().trim();
+            if (name.length() >= 2 && combined.contains(name)) {
+                hits.add(w);
+            }
+        }
+        if (hits.size() == 1) {
+            return hits.get(0);
+        }
+        return null;
     }
 
     private List<String> detectChangedFields(AiDtos.LedgerDraft before, AiDtos.LedgerDraft after) {

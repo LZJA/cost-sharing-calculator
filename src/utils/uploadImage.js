@@ -162,3 +162,81 @@ export const uploadImageWithCompress = async (tempFilePath, options = {}) => {
   }
 }
 
+const TEMP_URL_CACHE_TTL_MS = 60 * 60 * 1000
+const tempUrlCache = new Map()
+
+/**
+ * 解析云存储 fileID 为可渲染的临时访问链接（带 1 小时内存缓存，非 cloud:// 原样返回）
+ * @param {String} fileIdOrUrl
+ * @returns {Promise<String>}
+ */
+export const resolveCloudImageUrl = async (fileIdOrUrl) => {
+  const raw = String(fileIdOrUrl || '').trim()
+  if (!raw) return ''
+  if (!raw.startsWith('cloud://')) return raw
+
+  const cached = tempUrlCache.get(raw)
+  if (cached && cached.expiresAt > Date.now() && cached.url) {
+    return cached.url
+  }
+  try {
+    const url = await getTempFileURL(raw)
+    if (url) {
+      tempUrlCache.set(raw, { url, expiresAt: Date.now() + TEMP_URL_CACHE_TTL_MS })
+      return url
+    }
+    return raw
+  } catch (error) {
+    console.error('解析云存储图片链接失败:', error)
+    return raw
+  }
+}
+
+/**
+ * 选择卡片封面图并可选进入裁剪页（与计算器卡片背景一致的交互）
+ * 裁剪确认后会回调上一页暴露的 setCardBackground(finalPath, cardType)
+ * @param {Object} options
+ */
+export const chooseCardBackground = ({
+  cardType = '',
+  cropWidth = 600,
+  cropHeight = 400,
+  onDirectSelected = null
+} = {}) => {
+  uni.chooseImage({
+    count: 1,
+    sourceType: ['album'],
+    sizeType: ['compressed'],
+    success: (res) => {
+      const tempFilePath = res?.tempFilePaths?.[0]
+      if (!tempFilePath) return
+      uni.showModal({
+        title: '图片处理',
+        content: '是否要裁剪图片？',
+        success: (modalRes) => {
+          if (modalRes.confirm) {
+            uni.navigateTo({
+              url: `/subpackages/manage/imageCrop/index?imagePath=${encodeURIComponent(
+                tempFilePath
+              )}&cardType=${encodeURIComponent(String(cardType))}&width=${cropWidth}&height=${cropHeight}`,
+              fail: () => {
+                if (typeof onDirectSelected === 'function') {
+                  onDirectSelected(tempFilePath, cardType)
+                }
+              }
+            })
+          } else if (typeof onDirectSelected === 'function') {
+            onDirectSelected(tempFilePath, cardType)
+          }
+        }
+      })
+    },
+    fail: (err) => {
+      if (err?.errMsg && err.errMsg.includes('cancel')) return
+      console.error('选择图片失败', err)
+      uni.showToast({ title: '选择图片失败', icon: 'none' })
+    }
+  })
+}
+
+

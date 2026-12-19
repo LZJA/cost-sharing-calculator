@@ -198,10 +198,35 @@ public class LedgerStatisticsService {
 
         YearMonth ym = YearMonth.of(year, month);
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
-        int elapsedDays = (today.getYear() == year && today.getMonthValue() == month)
+        YearMonth currentYm = YearMonth.from(today);
+        boolean isCurrentMonth = ym.equals(currentYm);
+        boolean isFutureMonth = ym.isAfter(currentYm);
+        int elapsedDays = isCurrentMonth
                 ? Math.max(1, today.getDayOfMonth())
                 : ym.lengthOfMonth();
         BigDecimal avgExpense = totalExpense.divide(BigDecimal.valueOf(elapsedDays), 2, RoundingMode.HALF_UP);
+
+        BigDecimal prevSamePeriodExpense;
+        double samePeriodChangePercent;
+        boolean samePeriodCompared;
+        if (isCurrentMonth) {
+            int cutoffDay = today.getDayOfMonth();
+            List<LedgerEntry> prevSamePeriodEntries = prevEntries.stream()
+                    .filter(e -> e.getEntryDate() != null && e.getEntryDate().getDayOfMonth() <= cutoffDay)
+                    .toList();
+            prevSamePeriodExpense = LedgerSupport.sumByType(
+                    prevSamePeriodEntries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
+            samePeriodChangePercent = LedgerSupport.changePercent(totalExpense, prevSamePeriodExpense);
+            samePeriodCompared = true;
+        } else if (isFutureMonth) {
+            prevSamePeriodExpense = BigDecimal.ZERO;
+            samePeriodChangePercent = 0.0;
+            samePeriodCompared = false;
+        } else {
+            prevSamePeriodExpense = prevExpense;
+            samePeriodChangePercent = LedgerSupport.changePercent(totalExpense, prevExpense);
+            samePeriodCompared = false;
+        }
 
         Map<Integer, BigDecimal[]> byDay = new HashMap<>();
         for (LedgerEntry entry : entries) {
@@ -262,7 +287,10 @@ public class LedgerStatisticsService {
                 top,
                 budget,
                 memberId,
-                selectedMemberName
+                selectedMemberName,
+                LedgerSupport.scale(prevSamePeriodExpense),
+                samePeriodChangePercent,
+                samePeriodCompared
         );
     }
 
@@ -282,8 +310,32 @@ public class LedgerStatisticsService {
         BigDecimal prevExpense = LedgerSupport.sumByType(prevEntries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
 
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
-        int elapsedMonths = today.getYear() == year ? Math.max(1, today.getMonthValue()) : 12;
+        boolean isCurrentYear = year == today.getYear();
+        boolean isFutureYear = year > today.getYear();
+        int elapsedMonths = isCurrentYear ? Math.max(1, today.getMonthValue()) : 12;
         BigDecimal avgExpense = totalExpense.divide(BigDecimal.valueOf(elapsedMonths), 2, RoundingMode.HALF_UP);
+
+        BigDecimal prevSamePeriodExpense;
+        double samePeriodChangePercent;
+        boolean samePeriodCompared;
+        if (isCurrentYear) {
+            LocalDate prevCutoff = today.minusYears(1);
+            List<LedgerEntry> prevSamePeriodEntries = prevEntries.stream()
+                    .filter(e -> e.getEntryDate() != null && !e.getEntryDate().isAfter(prevCutoff))
+                    .toList();
+            prevSamePeriodExpense = LedgerSupport.sumByType(
+                    prevSamePeriodEntries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
+            samePeriodChangePercent = LedgerSupport.changePercent(totalExpense, prevSamePeriodExpense);
+            samePeriodCompared = true;
+        } else if (isFutureYear) {
+            prevSamePeriodExpense = BigDecimal.ZERO;
+            samePeriodChangePercent = 0.0;
+            samePeriodCompared = false;
+        } else {
+            prevSamePeriodExpense = prevExpense;
+            samePeriodChangePercent = LedgerSupport.changePercent(totalExpense, prevExpense);
+            samePeriodCompared = false;
+        }
 
         Map<Integer, BigDecimal[]> byMonth = new HashMap<>();
         for (LedgerEntry entry : entries) {
@@ -340,7 +392,10 @@ public class LedgerStatisticsService {
                 top,
                 null,
                 memberId,
-                selectedMemberName
+                selectedMemberName,
+                LedgerSupport.scale(prevSamePeriodExpense),
+                samePeriodChangePercent,
+                samePeriodCompared
         );
     }
 

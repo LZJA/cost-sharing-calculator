@@ -104,6 +104,13 @@
           }
         },
         {
+          "path": "wallet/detail",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "攒钱荷包"
+          }
+        },
+        {
           "path": "imageCrop/index",
           "style": {
             "navigationStyle": "custom",

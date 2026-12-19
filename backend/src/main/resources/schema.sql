@@ -142,6 +142,8 @@ CREATE TABLE IF NOT EXISTS ledger_books (
     owner_id BIGINT NOT NULL COMMENT '创建者账号ID',
     is_personal BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否个人默认账本',
     default_calculator_id BIGINT COMMENT '默认关联的分账计算器ID',
+    background VARCHAR(500) COMMENT '可选：账本封面背景图（云文件ID或URL）',
+    enable_background BOOLEAN NOT NULL DEFAULT TRUE COMMENT '是否启用账本封面背景图',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_ledger_book_owner_personal (owner_id, is_personal)
@@ -194,6 +196,8 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     split_synced BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已完成分账实际承担回写',
     split_fee_name VARCHAR(60) COMMENT '可选：分账归属费用项名称',
     origin_entry_id BIGINT COMMENT '跨账本流转根源流水ID（血缘去重）',
+    wallet_id BIGINT COMMENT '可选：支取来源攒钱荷包ID',
+    wallet_name VARCHAR(60) COMMENT '可选：支取来源攒钱荷包名称快照',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY uk_ledger_book_origin (book_id, origin_entry_id),
@@ -203,6 +207,53 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     INDEX idx_ledger_book_date (book_id, entry_date),
     INDEX idx_ledger_book_ym_date (book_id, year, month, entry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI语音记账簿流水';
+
+-- ============================================
+-- 记账本内攒钱荷包与资金变动明细
+-- ============================================
+CREATE TABLE IF NOT EXISTS ledger_wallets (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    book_id BIGINT NOT NULL COMMENT '所属记账本ID',
+    name VARCHAR(60) NOT NULL COMMENT '荷包名称（如旅游基金/日常攒钱）',
+    icon VARCHAR(32) NOT NULL DEFAULT 'wallet' COMMENT '图标标识',
+    color VARCHAR(24) NOT NULL DEFAULT 'pink' COMMENT '主题色：pink/teal/amber/blue/purple',
+    background VARCHAR(500) COMMENT '可选：荷包详情大卡封面图（云文件ID或URL）',
+    enable_background BOOLEAN NOT NULL DEFAULT TRUE COMMENT '是否启用荷包封面图',
+    balance DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '当前余额',
+    target_amount DECIMAL(12, 2) COMMENT '可选：攒钱目标金额',
+    monthly_plan_amount DECIMAL(12, 2) COMMENT '可选：每月建议存入金额',
+    exclude_from_budget BOOLEAN NOT NULL DEFAULT TRUE COMMENT '支取是否不占日常月度预算',
+    archived BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已归档',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '排序值',
+    created_by BIGINT NOT NULL COMMENT '创建人账号ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_ledger_wallet_book (book_id, archived, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='记账本攒钱荷包';
+
+CREATE TABLE IF NOT EXISTS ledger_wallet_transactions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    wallet_id BIGINT NOT NULL COMMENT '所属荷包ID',
+    book_id BIGINT NOT NULL COMMENT '所属记账本ID',
+    account_id BIGINT NOT NULL COMMENT '操作人账号ID',
+    tx_type VARCHAR(20) NOT NULL COMMENT '类型：DEPOSIT存入 / ENTRY_EXPENSE记账支取 / MANUAL_OUT手动转出',
+    source_type VARCHAR(24) NOT NULL COMMENT '来源：MONTHLY_SURPLUS结余转入 / DIRECT直接存入 / LEDGER_ENTRY记账支取 / MANUAL手动转出',
+    amount DECIMAL(12, 2) NOT NULL COMMENT '变动金额（正数）',
+    balance_after DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '该笔变动后的荷包余额快照',
+    tx_date DATE NOT NULL COMMENT '发生日期',
+    year INT NOT NULL COMMENT '年份',
+    month INT NOT NULL COMMENT '月份(1-12)',
+    source_year INT COMMENT '结余来源年份（MONTHLY_SURPLUS时有值）',
+    source_month INT COMMENT '结余来源月份（MONTHLY_SURPLUS时有值）',
+    linked_entry_id BIGINT COMMENT '关联的记账流水ID（ENTRY_EXPENSE时有值且唯一）',
+    title VARCHAR(100) NOT NULL COMMENT '摘要标题',
+    note VARCHAR(300) COMMENT '备注',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uk_wallet_tx_entry (linked_entry_id),
+    INDEX idx_wtx_wallet_ym (wallet_id, year, month, tx_date),
+    INDEX idx_wtx_book_surplus (book_id, account_id, source_type, source_year, source_month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='攒钱荷包资金变动明细';
 
 -- ============================================
 -- 月度预算与分类预算（按账本维度）

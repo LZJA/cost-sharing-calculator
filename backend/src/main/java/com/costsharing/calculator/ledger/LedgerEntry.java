@@ -102,6 +102,12 @@ public class LedgerEntry {
     @Column(name = "origin_entry_id")
     private Long originEntryId;
 
+    @Column(name = "wallet_id")
+    private Long walletId;
+
+    @Column(name = "wallet_name", length = 60)
+    private String walletName;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -134,6 +140,11 @@ public class LedgerEntry {
         // 空快照表示该笔由账本外成员承担，null 才表示没有逐笔份额。
         return splitShares != null && (!splitShares.isEmpty() || Boolean.TRUE.equals(splitSynced))
                 && !LedgerCategoryCatalog.TYPE_INCOME.equals(type);
+    }
+
+    /** 是否由记账本内的攒钱荷包支取（仅支出有效）。 */
+    public boolean isWalletFunded() {
+        return walletId != null && !LedgerCategoryCatalog.TYPE_INCOME.equals(type);
     }
 
     /** 账本维度下的有效消费金额（若有原位分摊份额则取账本成员实担之和，避免外部人员报销部分虚增账本总支出）。 */

@@ -38,6 +38,12 @@ public class LedgerBook {
     @Column(name = "default_calculator_id")
     private Long defaultCalculatorId;
 
+    @Column(length = 500)
+    private String background;
+
+    @Column(name = "enable_background", nullable = false)
+    private boolean enableBackground = true;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

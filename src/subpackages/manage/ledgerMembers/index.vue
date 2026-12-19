@@ -4,15 +4,28 @@
 
     <!-- 账本设置 & 默认分账计算器（创建者可编辑） -->
     <view v-if="book" class="sharing-card">
-      <view class="book-head">
-        <view class="book-big-badge" :style="{ background: bookVisual(book).bg }">
-          <AppIcon :name="bookVisual(book).icon" :color="bookVisual(book).color" :size="44" />
-        </view>
-        <view class="book-head-copy">
-          <text class="sharing-title">{{ book.name }}</text>
-          <text class="book-meta">
-            {{ book.personal ? "个人私密账本" : `共享账本 · 共 ${members.length} 人` }}
-          </text>
+      <view class="book-head" :class="{ 'has-bg': hasBookBg }">
+        <image
+          v-if="hasBookBg"
+          class="book-head-bg"
+          mode="aspectFill"
+          :src="bookBgDisplayUrl"
+        />
+        <view v-if="hasBookBg" class="book-head-overlay"></view>
+        <view class="book-head-inner">
+          <view class="book-big-badge" :style="hasBookBg ? {} : { background: bookVisual(book).bg }">
+            <AppIcon :name="bookVisual(book).icon" :color="hasBookBg ? '#ffffff' : bookVisual(book).color" :size="44" />
+          </view>
+          <view class="book-head-copy">
+            <text class="sharing-title">{{ book.name }}</text>
+            <text class="book-meta">
+              {{ book.personal ? "个人私密账本" : `共享账本 · 共 ${members.length} 人` }}
+            </text>
+          </view>
+          <view v-if="currentRole === 'OWNER'" class="book-cover-action" @tap="openBookCoverActions">
+            <AppIcon name="image" :color="hasBookBg ? '#ffffff' : '#5a7c9a'" :size="24" />
+            <text>封面</text>
+          </view>
         </view>
       </view>
 
@@ -140,11 +153,19 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import api from "@/api/costSharingApi.js";
 import { getBookVisual } from "@/utils/icons.js";
 import { LEDGER_BOOK_ICONS, setActiveLedgerBookId } from "@/utils/ledger.js";
+import {
+  chooseCardBackground,
+  deleteFromCloud,
+  resolveCloudImageUrl,
+  uploadImageWithCompress,
+} from "@/utils/uploadImage.js";
 
 const bookVisual = (b) => getBookVisual(b?.icon, b?.personal === true);
 
 const bookId = ref("");
 const book = ref(null);
+const bookBgDisplayUrl = ref("");
+const hasBookBg = computed(() => Boolean(bookBgDisplayUrl.value && book.value?.enableBackground !== false));
 const members = ref([]);
 const invitations = ref([]);
 const currentRole = ref("");
@@ -196,11 +217,16 @@ const refresh = async () => {
     currentRole.value = res.currentRole || "";
     calculators.value = calcList || [];
     if (book.value) {
+      bookBgDisplayUrl.value = book.value.background
+        ? await resolveCloudImageUrl(book.value.background)
+        : "";
       editForm.value = {
         name: book.value.name || "",
         icon: book.value.icon || "💑",
         defaultCalculatorId: book.value.defaultCalculatorId || null,
       };
+    } else {
+      bookBgDisplayUrl.value = "";
     }
     error.value = "";
     if (link.value && !invitations.value.some((i) => i.id === link.value.id)) {
@@ -335,15 +361,158 @@ onShareAppMessage((event) => {
   }
   return { title: "小脑瓜共享记账分账 · 一起轻松记账", path: "/pages/ledger/index" };
 });
+
+const openBookCoverActions = () => {
+  if (!book.value?.id || currentRole.value !== "OWNER") return;
+  if (!book.value.background) {
+    chooseCardBackground({
+      cardType: `book:${book.value.id}`,
+      cropWidth: 640,
+      cropHeight: 260,
+      onDirectSelected: setCardBackground,
+    });
+    return;
+  }
+  const enabled = book.value.enableBackground !== false;
+  const actions = [
+    {
+      label: "更换封面图",
+      run: () =>
+        chooseCardBackground({
+          cardType: `book:${book.value.id}`,
+          cropWidth: 640,
+          cropHeight: 260,
+          onDirectSelected: setCardBackground,
+        }),
+    },
+    {
+      label: enabled ? "暂时隐藏封面" : "显示封面图",
+      run: async () => {
+        try {
+          await api.ledger.updateBook(book.value.id, { enableBackground: !enabled });
+          book.value.enableBackground = !enabled;
+          uni.showToast({ title: !enabled ? "已启用封面" : "已隐藏封面", icon: "success" });
+        } catch (_) {}
+      },
+    },
+    {
+      label: "清除封面图",
+      run: async () => {
+        const oldBg = book.value.background;
+        try {
+          await api.ledger.updateBook(book.value.id, { clearBackground: true, enableBackground: true });
+          book.value.background = null;
+          bookBgDisplayUrl.value = "";
+          if (oldBg?.startsWith("cloud://")) {
+            deleteFromCloud(oldBg).catch(() => {});
+          }
+          uni.showToast({ title: "已清除封面", icon: "success" });
+        } catch (_) {}
+      },
+    },
+  ];
+  uni.showActionSheet({
+    itemList: actions.map((a) => a.label),
+    success: (res) => actions[res.tapIndex]?.run(),
+  });
+};
+
+const setCardBackground = async (tempFilePath) => {
+  if (!tempFilePath || !book.value?.id) return;
+  try {
+    uni.showLoading({ title: "上传中..." });
+    const { fileID } = await uploadImageWithCompress(tempFilePath, {
+      folder: "book-backgrounds",
+      quality: 60,
+      needCompress: true,
+    });
+    const oldBg = book.value.background;
+    await api.ledger.updateBook(book.value.id, {
+      background: fileID,
+      enableBackground: true,
+    });
+    book.value.background = fileID;
+    book.value.enableBackground = true;
+    bookBgDisplayUrl.value = (await resolveCloudImageUrl(fileID)) || tempFilePath;
+    if (oldBg?.startsWith("cloud://") && oldBg !== fileID) {
+      deleteFromCloud(oldBg).catch(() => {});
+    }
+    uni.showToast({ title: "封面设置成功", icon: "success" });
+  } catch (err) {
+    console.error("设置账本封面失败", err);
+    uni.showToast({ title: "设置封面失败，请重试", icon: "none" });
+  } finally {
+    uni.hideLoading();
+  }
+};
+
+defineExpose({
+  setCardBackground,
+});
 </script>
 
 <style scoped lang="scss">
 @import "@/styles/sharing.scss";
 .book-head {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22rpx;
+  margin-bottom: 24rpx;
+}
+.book-head.has-bg {
+  padding: 24rpx 22rpx;
+  background: #1e293b;
+}
+.book-head-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 22rpx;
+  z-index: 0;
+}
+.book-head-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.28) 0%, rgba(15, 23, 42, 0.65) 100%);
+  z-index: 1;
+}
+.book-head-inner {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 20rpx;
-  margin-bottom: 24rpx;
+}
+.book-head.has-bg .book-big-badge {
+  background: rgba(255, 255, 255, 0.22);
+  border: 1rpx solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(8px);
+}
+.book-head.has-bg .sharing-title {
+  color: #ffffff;
+  text-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.4);
+}
+.book-head.has-bg .book-meta {
+  color: rgba(255, 255, 255, 0.88);
+}
+.book-cover-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f1f6fa;
+  color: #4b6884;
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.book-head.has-bg .book-cover-action {
+  background: rgba(15, 23, 42, 0.38);
+  color: #ffffff;
+  border: 1rpx solid rgba(255, 255, 255, 0.34);
 }
 .book-big-icon {
   width: 88rpx;

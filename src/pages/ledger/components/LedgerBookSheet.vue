@@ -45,26 +45,56 @@
                 v-for="b in books"
                 :key="b.id"
                 class="book-option"
-                :class="{ active: currentBook && String(currentBook.id) === String(b.id) }"
+                :class="{
+                  active: currentBook && String(currentBook.id) === String(b.id),
+                  'has-bg': hasBookBg(b),
+                }"
                 @tap="$emit('switch', b)"
               >
-                <view class="book-opt-badge" :style="{ background: bookVisual(b).bg }">
-                  <AppIcon :name="bookVisual(b).icon" :color="bookVisual(b).color" :size="34" />
-                </view>
-                <view class="book-opt-info">
-                  <view class="book-opt-top">
-                    <text class="book-opt-name">{{ b.name }}</text>
-                    <text v-if="currentBook && String(currentBook.id) === String(b.id)" class="book-cur-badge">当前</text>
+                <image
+                  v-if="hasBookBg(b)"
+                  class="book-bg-image"
+                  mode="aspectFill"
+                  :src="b.background"
+                />
+                <view v-if="hasBookBg(b)" class="book-bg-overlay"></view>
+
+                <view class="book-opt-content">
+                  <view
+                    class="book-opt-badge"
+                    :style="hasBookBg(b) ? {} : { background: bookVisual(b).bg }"
+                  >
+                    <AppIcon
+                      :name="bookVisual(b).icon"
+                      :color="hasBookBg(b) ? '#ffffff' : bookVisual(b).color"
+                      :size="34"
+                    />
                   </view>
-                  <text class="book-opt-desc">
-                    {{ b.personal ? "仅自己可见 · 个人私密账本" : `${b.memberCount}人共记 · ${b.currentRole === "OWNER" ? "我创建的" : "受邀加入"}${b.defaultCalculatorName ? ` · 默认分账：${b.defaultCalculatorName}` : ""}` }}
-                  </text>
+                  <view class="book-opt-info">
+                    <view class="book-opt-top">
+                      <text class="book-opt-name">{{ b.name }}</text>
+                      <text v-if="currentBook && String(currentBook.id) === String(b.id)" class="book-cur-badge">当前</text>
+                    </view>
+                    <text class="book-opt-desc">
+                      {{ b.personal ? "仅自己可见 · 个人私密账本" : `${b.memberCount}人共记 · ${b.currentRole === "OWNER" ? "我创建的" : "受邀加入"}${b.defaultCalculatorName ? ` · 默认分账：${b.defaultCalculatorName}` : ""}` }}
+                    </text>
+                  </view>
+                  <view class="book-opt-actions">
+                    <view
+                      v-if="b.currentRole === 'OWNER'"
+                      class="book-cover-btn"
+                      @tap.stop="$emit('cover', b)"
+                    >
+                      <AppIcon name="image" :color="hasBookBg(b) ? '#ffffff' : '#5a7c9a'" :size="22" />
+                      <text>封面</text>
+                    </view>
+                    <text
+                      v-if="!b.personal"
+                      class="book-manage-link"
+                      @tap.stop="$emit('manage', b.id)"
+                    >管理 ›</text>
+                  </view>
                 </view>
-                <text
-                  v-if="!b.personal"
-                  class="book-manage-link"
-                  @tap.stop="$emit('manage', b.id)"
-                >管理 ›</text>
               </view>
 
               <view class="book-option create-trigger" @tap="enterCreateMode">
@@ -194,7 +224,7 @@ const props = defineProps({
   creatingInvite: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["close", "switch", "created", "manage", "open-account", "request-calculators", "create-invite"]);
+const emit = defineEmits(["close", "switch", "created", "manage", "cover", "open-account", "request-calculators", "create-invite"]);
 
 const bookIconOptions = LEDGER_BOOK_ICONS;
 const sceneTemplates = SHARED_BOOK_SCENE_TEMPLATES;
@@ -211,6 +241,7 @@ const hasReadyInviteForCreated = computed(() => {
 });
 
 const bookVisual = (book) => getBookVisual(book?.icon, book?.personal !== false);
+const hasBookBg = (book) => Boolean(book?.background && book?.enableBackground !== false);
 
 const createBookCalcLabels = computed(() => [
   "暂不关联（结算时手动选择）",
@@ -296,6 +327,8 @@ const submitCreateBook = async () => {
 @import "./sheet-base.scss";
 
 .book-option {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 18rpx;
@@ -308,6 +341,43 @@ const submitCreateBook = async () => {
 .book-option.active {
   background: #fff4f8;
   border-color: #ff85ae;
+}
+.book-option.has-bg {
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10rpx 24rpx rgba(24, 39, 58, 0.16);
+}
+.book-option.has-bg.active {
+  border-color: #ff85ae;
+  box-shadow: 0 10rpx 26rpx rgba(255, 107, 157, 0.28);
+}
+.book-bg-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 20rpx;
+  z-index: 0;
+}
+.book-bg-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 20rpx;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.28) 0%,
+    rgba(15, 23, 42, 0.48) 55%,
+    rgba(15, 23, 42, 0.66) 100%
+  );
+  z-index: 1;
+}
+.book-opt-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
 }
 .book-option.create-trigger {
   background: linear-gradient(135deg, #fff2f7 0%, #f1f9ff 100%);
@@ -322,14 +392,31 @@ const submitCreateBook = async () => {
   justify-content: center;
   flex-shrink: 0;
 }
+.book-option.has-bg .book-opt-badge {
+  background: rgba(255, 255, 255, 0.22);
+  border: 1rpx solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(8px);
+}
 .book-opt-info {
   flex: 1;
   min-width: 0;
+}
+.book-opt-top {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
 }
 .book-opt-name {
   font-size: 29rpx;
   font-weight: 700;
   color: #334e68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-option.has-bg .book-opt-name {
+  color: #ffffff;
+  text-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.42);
 }
 .book-cur-badge {
   padding: 2rpx 12rpx;
@@ -338,12 +425,39 @@ const submitCreateBook = async () => {
   color: #fff;
   font-size: 19rpx;
   font-weight: 700;
+  flex-shrink: 0;
 }
 .book-opt-desc {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
   color: #7a93aa;
+}
+.book-option.has-bg .book-opt-desc {
+  color: rgba(255, 255, 255, 0.88);
+}
+.book-opt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.book-cover-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(90, 124, 154, 0.1);
+  color: #4b6884;
+  font-size: 21rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.book-option.has-bg .book-cover-btn {
+  background: rgba(15, 23, 42, 0.38);
+  color: #ffffff;
+  border: 1rpx solid rgba(255, 255, 255, 0.34);
 }
 .book-manage-link {
   padding: 10rpx 16rpx;
@@ -353,6 +467,11 @@ const submitCreateBook = async () => {
   font-size: 23rpx;
   font-weight: 700;
   flex-shrink: 0;
+}
+.book-option.has-bg .book-manage-link {
+  background: rgba(15, 23, 42, 0.38);
+  color: #ffffff;
+  border: 1rpx solid rgba(255, 255, 255, 0.34);
 }
 .account-entry-row {
   margin-top: 12rpx;

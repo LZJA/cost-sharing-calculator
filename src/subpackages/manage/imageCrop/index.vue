@@ -8,8 +8,8 @@
       <QfImageCropper
         ref="cropper"
         :src="imagePath"
-        :width="600"
-        :height="400"
+        :width="cropWidth"
+        :height="cropHeight"
         :show-border="true"
         :show-grid="true"
         :show-angle="true"
@@ -37,6 +37,8 @@ const statusBarHeight = ref(0);
 // 图片信息
 const imagePath = ref("");
 const cardType = ref("");
+const cropWidth = ref(600);
+const cropHeight = ref(400);
 
 // 裁剪器引用
 const cropper = ref(null);
@@ -56,7 +58,15 @@ onMounted(() => {
   const options = currentPage.options;
 
   imagePath.value = decodeURIComponent(options.imagePath || "");
-  cardType.value = options.cardType || "";
+  cardType.value = decodeURIComponent(options.cardType || "");
+  const parsedW = Number(options.width);
+  const parsedH = Number(options.height);
+  if (Number.isFinite(parsedW) && parsedW >= 200 && parsedW <= 1200) {
+    cropWidth.value = Math.round(parsedW);
+  }
+  if (Number.isFinite(parsedH) && parsedH >= 150 && parsedH <= 1200) {
+    cropHeight.value = Math.round(parsedH);
+  }
 });
 
 // 图片加载完成

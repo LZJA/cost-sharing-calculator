@@ -33,6 +33,7 @@ public class LedgerEntryService {
     private final LedgerCustomCategoryRepository customCategoryRepository;
     private final LedgerBudgetService budgetService;
     private final LedgerTemplateService templateService;
+    private final LedgerWalletService walletService;
     private final LedgerSupport support;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -104,7 +105,20 @@ public class LedgerEntryService {
             applyRequest(entry, req, customs);
             entries.add(entry);
         }
+        walletService.validateWalletsForBatchCreate(access.book().getId(), entries, requests);
         List<LedgerEntry> saved = repository.saveAll(entries);
+        boolean anyWalletLinked = false;
+        for (int i = 0; i < saved.size(); i++) {
+            LedgerEntry entry = saved.get(i);
+            LedgerDtos.EntryRequest req = requests.get(i);
+            if (req.getWalletId() != null && !LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
+                walletService.syncWalletForNewEntry(entry, req.getWalletId(), accountId);
+                anyWalletLinked = true;
+            }
+        }
+        if (anyWalletLinked) {
+            saved = repository.saveAll(saved);
+        }
         support.enrichEntries(saved, access, accountId, customs);
         publishSharedEntriesEventIfNeeded(access.book(), accountId, saved);
         log.info("记账簿批量入账成功: bookId={}, accountId={}, count={}", access.book().getId(), accountId, saved.size());
@@ -121,12 +135,14 @@ public class LedgerEntryService {
             throw new AccessException(403, "仅记账人本人或账本创建者可修改此记录");
         }
         BigDecimal oldAmount = entry.getAmount();
+        Long oldWalletId = entry.getWalletId();
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(access.book().getId());
         applyRequest(entry, request, customs);
         if (entry.hasSplitShares() && oldAmount != null && oldAmount.signum() > 0
                 && entry.getAmount() != null && oldAmount.compareTo(entry.getAmount()) != 0) {
             rescaleEntrySplitShares(entry, oldAmount, entry.getAmount());
         }
+        walletService.syncWalletForUpdatedEntry(entry, oldWalletId, request.getWalletId(), accountId);
         LedgerEntry saved = repository.save(entry);
         support.enrichEntries(List.of(saved), access, accountId, customs);
         return saved;
@@ -140,6 +156,9 @@ public class LedgerEntryService {
         LedgerBookService.AccessibleBook access = support.resolveEntryAccess(entry, accountId);
         if (!access.isOwner() && !Objects.equals(entry.getAccountId(), accountId)) {
             throw new AccessException(403, "仅记账人本人或账本创建者可删除此记录");
+        }
+        if (entry.getWalletId() != null) {
+            walletService.unlinkEntryWallet(entry);
         }
         repository.delete(entry);
     }
@@ -182,6 +201,7 @@ public class LedgerEntryService {
         if (deletable.isEmpty()) {
             throw new AccessException(403, "所选记录均为同伴录入，仅记账人本人或账本创建者可删除");
         }
+        walletService.unlinkEntryWallets(deletable);
         repository.deleteAll(deletable);
         log.info("记账簿批量删除成功: accountId={}, deleted={}, skipped={}",
                 accountId, deletable.size(), skippedNoPermission);

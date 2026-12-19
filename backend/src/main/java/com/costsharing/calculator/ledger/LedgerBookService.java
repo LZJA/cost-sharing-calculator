@@ -173,6 +173,8 @@ public class LedgerBookService {
         book.setOwnerId(accountId);
         book.setPersonal(false);
         book.setDefaultCalculatorId(calcId);
+        book.setBackground(normalizeBackground(request.getBackground()));
+        book.setEnableBackground(request.getEnableBackground() == null || Boolean.TRUE.equals(request.getEnableBackground()));
         book = bookRepository.save(book);
 
         LedgerBookMember ownerMember = new LedgerBookMember();
@@ -206,6 +208,14 @@ public class LedgerBookService {
         } else if (request.getDefaultCalculatorId() != null) {
             validateAccessibleCalculator(request.getDefaultCalculatorId(), accountId);
             book.setDefaultCalculatorId(request.getDefaultCalculatorId());
+        }
+        if (Boolean.TRUE.equals(request.getClearBackground())) {
+            book.setBackground(null);
+        } else if (request.getBackground() != null) {
+            book.setBackground(normalizeBackground(request.getBackground()));
+        }
+        if (request.getEnableBackground() != null) {
+            book.setEnableBackground(request.getEnableBackground());
         }
 
         book = bookRepository.save(book);
@@ -465,10 +475,18 @@ public class LedgerBookService {
                     views.size(),
                     views,
                     calcId,
-                    calcName
+                    calcName,
+                    book.getBackground(),
+                    book.isEnableBackground()
             ));
         }
         return result;
+    }
+
+    private String normalizeBackground(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : LedgerSupport.trimToMax(trimmed, 500);
     }
 
     private void validateAccessibleCalculator(Long calculatorId, Long accountId) {

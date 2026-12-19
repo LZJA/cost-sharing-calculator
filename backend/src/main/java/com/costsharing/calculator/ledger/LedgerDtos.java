@@ -38,6 +38,8 @@ public final class LedgerDtos {
         private String paymentMethod;
         private String sourceType;
         private String rawInput;
+        /** 可选：从当前账本的指定攒钱荷包支取（仅支出有效）。 */
+        private Long walletId;
     }
 
     @Data
@@ -160,6 +162,11 @@ public final class LedgerDtos {
         private String icon;
 
         private Long defaultCalculatorId;
+
+        @Size(max = 500, message = "封面图地址过长")
+        private String background;
+
+        private Boolean enableBackground;
     }
 
     @Data
@@ -173,6 +180,13 @@ public final class LedgerDtos {
         private Long defaultCalculatorId;
 
         private Boolean clearDefaultCalculator;
+
+        @Size(max = 500, message = "封面图地址过长")
+        private String background;
+
+        private Boolean clearBackground;
+
+        private Boolean enableBackground;
     }
 
     public record BookMemberView(
@@ -193,7 +207,9 @@ public final class LedgerDtos {
             int memberCount,
             List<BookMemberView> members,
             Long defaultCalculatorId,
-            String defaultCalculatorName
+            String defaultCalculatorName,
+            String background,
+            boolean enableBackground
     ) {}
 
     public record BookMembersResponse(
@@ -346,8 +362,21 @@ public final class LedgerDtos {
             double usedPercent,
             BigDecimal dailyAvailable,
             String status,
-            List<CategoryBudgetProgress> categoryProgress
-    ) {}
+            List<CategoryBudgetProgress> categoryProgress,
+            BigDecimal walletExcludedExpense
+    ) {
+        public BudgetSummary(
+                BigDecimal monthlyBudget,
+                BigDecimal used,
+                BigDecimal remaining,
+                double usedPercent,
+                BigDecimal dailyAvailable,
+                String status,
+                List<CategoryBudgetProgress> categoryProgress) {
+            this(monthlyBudget, used, remaining, usedPercent, dailyAvailable, status, categoryProgress,
+                    BigDecimal.ZERO.setScale(2));
+        }
+    }
 
     @Data
     public static class TemplateRequest {
@@ -666,6 +695,181 @@ public final class LedgerDtos {
             List<LedgerEntry> topExpenses,
             BudgetSummary budget,
             Long selectedMemberId,
-            String selectedMemberName
+            String selectedMemberName,
+            BigDecimal previousSamePeriodExpense,
+            double samePeriodChangePercent,
+            boolean samePeriodCompared
+    ) {}
+
+    // ======================== 攒钱荷包（按记账本隔离） ========================
+
+    @Data
+    public static class CreateWalletRequest {
+        private Long bookId;
+
+        @NotBlank(message = "请填写荷包名称")
+        @Size(max = 60, message = "荷包名称不能超过 60 个字")
+        private String name;
+
+        @Size(max = 32, message = "图标标识过长")
+        private String icon;
+
+        @Size(max = 24, message = "主题色过长")
+        private String color;
+
+        @Size(max = 500, message = "封面图地址过长")
+        private String background;
+
+        private Boolean enableBackground;
+
+        @DecimalMin(value = "0.01", message = "目标金额必须大于 0")
+        private BigDecimal targetAmount;
+
+        @DecimalMin(value = "0.01", message = "每月定存计划金额必须大于 0")
+        private BigDecimal monthlyPlanAmount;
+
+        private Boolean excludeFromBudget;
+    }
+
+    @Data
+    public static class UpdateWalletRequest {
+        @Size(max = 60, message = "荷包名称不能超过 60 个字")
+        private String name;
+
+        @Size(max = 32, message = "图标标识过长")
+        private String icon;
+
+        @Size(max = 24, message = "主题色过长")
+        private String color;
+
+        @Size(max = 500, message = "封面图地址过长")
+        private String background;
+
+        private Boolean clearBackground;
+
+        private Boolean enableBackground;
+
+        private BigDecimal targetAmount;
+        private Boolean clearTargetAmount;
+
+        private BigDecimal monthlyPlanAmount;
+        private Boolean clearMonthlyPlanAmount;
+
+        private Boolean excludeFromBudget;
+        private Boolean archived;
+    }
+
+    @Data
+    public static class WalletDepositRequest {
+        @NotNull(message = "存入金额不能为空")
+        @DecimalMin(value = "0.01", message = "存入金额必须大于 0")
+        private BigDecimal amount;
+
+        /** MONTHLY_SURPLUS（从某月个人结余转入）或 DIRECT（直接存入）。 */
+        private String sourceType;
+
+        private Integer sourceYear;
+        private Integer sourceMonth;
+        private LocalDate txDate;
+
+        @Size(max = 100, message = "标题不能超过 100 个字")
+        private String title;
+
+        @Size(max = 300, message = "备注不能超过 300 个字")
+        private String note;
+    }
+
+    @Data
+    public static class WalletWithdrawRequest {
+        @NotNull(message = "转出金额不能为空")
+        @DecimalMin(value = "0.01", message = "转出金额必须大于 0")
+        private BigDecimal amount;
+
+        private LocalDate txDate;
+
+        @Size(max = 100, message = "标题不能超过 100 个字")
+        private String title;
+
+        @Size(max = 300, message = "备注不能超过 300 个字")
+        private String note;
+    }
+
+    public record WalletSummary(
+            Long id,
+            Long bookId,
+            String name,
+            String icon,
+            String color,
+            String background,
+            boolean enableBackground,
+            BigDecimal balance,
+            BigDecimal targetAmount,
+            BigDecimal monthlyPlanAmount,
+            boolean excludeFromBudget,
+            boolean archived,
+            BigDecimal totalDeposited,
+            BigDecimal totalWithdrawn,
+            double progressPercent
+    ) {}
+
+    public record WalletListResponse(
+            Long bookId,
+            String bookName,
+            boolean personal,
+            BigDecimal totalBalance,
+            int activeCount,
+            List<WalletSummary> wallets
+    ) {}
+
+    public record WalletSurplusResponse(
+            Long bookId,
+            int year,
+            int month,
+            BigDecimal myIncome,
+            BigDecimal myNonWalletExpense,
+            BigDecimal rawBalance,
+            BigDecimal alreadyTransferred,
+            BigDecimal availableSurplus
+    ) {}
+
+    public record WalletMemberDepositStat(
+            Long accountId,
+            String displayName,
+            BigDecimal depositedAmount,
+            int depositCount,
+            BigDecimal withdrawnAmount
+    ) {}
+
+    public record WalletTransactionView(
+            Long id,
+            Long walletId,
+            Long accountId,
+            String operatorName,
+            String txType,
+            String sourceType,
+            BigDecimal amount,
+            BigDecimal balanceAfter,
+            LocalDate txDate,
+            Integer sourceYear,
+            Integer sourceMonth,
+            Long linkedEntryId,
+            String title,
+            String note,
+            boolean canDelete
+    ) {}
+
+    public record WalletDetailResponse(
+            WalletSummary wallet,
+            String bookName,
+            boolean personal,
+            boolean canManage,
+            String scope,
+            int year,
+            int month,
+            BigDecimal periodDeposited,
+            BigDecimal periodWithdrawn,
+            BigDecimal periodNetChange,
+            List<WalletMemberDepositStat> memberDeposits,
+            List<WalletTransactionView> transactions
     ) {}
 }

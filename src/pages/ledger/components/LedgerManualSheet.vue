@@ -144,6 +144,37 @@
                 </view>
               </picker>
             </view>
+            <view v-if="form.type === 'EXPENSE' && availableWallets.length" class="form-row">
+              <view class="wallet-field-head">
+                <text class="form-row-label" style="margin-bottom:0">从攒钱荷包支取</text>
+                <text v-if="selectedWallet" class="wallet-field-tip">将自动扣减荷包余额</text>
+              </view>
+              <view class="pay-chips">
+                <view
+                  class="wallet-opt-chip"
+                  :class="{ active: !form.walletId }"
+                  @tap="!editingReadOnly && selectWallet(null)"
+                >
+                  <text>不使用</text>
+                </view>
+                <view
+                  v-for="w in availableWallets"
+                  :key="w.id"
+                  class="wallet-opt-chip"
+                  :class="{ active: String(form.walletId) === String(w.id) }"
+                  @tap="!editingReadOnly && selectWallet(w)"
+                >
+                  <AppIcon
+                    :name="walletVisual(w).icon"
+                    :color="String(form.walletId) === String(w.id) ? '#ffffff' : walletVisual(w).color"
+                    :size="22"
+                  />
+                  <text>{{ w.name }}</text>
+                  <text class="wallet-opt-bal">{{ walletPrivacyHidden ? "****" : `¥${formatMoney(w.balance)}` }}</text>
+                </view>
+              </view>
+              <text v-if="walletInsufficientText" class="wallet-warn-text">{{ walletInsufficientText }}</text>
+            </view>
             <view class="form-row">
               <text class="form-row-label">支付方式</text>
               <view class="pay-chips">
@@ -211,11 +242,12 @@ import { computed, ref, watch } from "vue";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
+import { getBookVisual, getCategoryVisual, getWalletVisual } from "@/utils/icons.js";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   buildCategoryTree,
   formatDateISO,
+  formatMoney,
   resolveActiveLedgerBook,
   resolveCategoryParentKey,
 } from "@/utils/ledger.js";
@@ -235,6 +267,8 @@ const props = defineProps({
   expenseGroups: { type: Array, default: () => [] },
   incomeGroups: { type: Array, default: () => [] },
   paymentMethods: { type: Array, default: () => [] },
+  wallets: { type: Array, default: () => [] },
+  walletPrivacyHidden: { type: Boolean, default: false },
   isRecording: { type: Boolean, default: false },
   manualVoiceEditing: { type: Boolean, default: false },
   recordSeconds: { type: Number, default: 0 },
@@ -255,6 +289,32 @@ const editingAmount = ref(false);
 const parentKey = ref("cat_food");
 const targetBookId = ref(null);
 const bookPickerOpen = ref(false);
+const localWallets = ref([]);
+
+const availableWallets = computed(() => {
+  const list = localWallets.value.length || String(targetBookId.value ?? props.activeBookId) !== String(props.activeBookId)
+    ? localWallets.value
+    : (props.wallets || []);
+  return list.filter((w) => w && !w.archived);
+});
+const selectedWallet = computed(() =>
+  availableWallets.value.find((w) => String(w.id) === String(form.value.walletId)) || null
+);
+const walletVisual = (w) => getWalletVisual(w?.icon, w?.color);
+
+const walletInsufficientText = computed(() => {
+  if (form.value.type !== "EXPENSE" || !selectedWallet.value) return "";
+  const amt = Number(form.value.amount || 0);
+  if (!Number.isFinite(amt) || amt <= 0) return "";
+  let usable = Number(selectedWallet.value.balance || 0);
+  if (editingEntryId.value && String(props.entry?.walletId) === String(selectedWallet.value.id)) {
+    usable += Number(props.entry?.amount || 0);
+  }
+  if (amt > usable + 0.0001) {
+    return `荷包「${selectedWallet.value.name}」余额不足（可用 ¥${formatMoney(usable)}）`;
+  }
+  return "";
+});
 
 function createEmptyForm(dateStr) {
   const first = props.expenseCategories[0] || DEFAULT_EXPENSE_CATEGORIES[0];
@@ -269,6 +329,7 @@ function createEmptyForm(dateStr) {
     entryDate: dateStr,
     paymentMethod: "微信支付",
     sourceType: "MANUAL",
+    walletId: null,
   };
 }
 
@@ -314,7 +375,9 @@ watch(
       return;
     }
     bookPickerOpen.value = false;
+    localWallets.value = [...(props.wallets || [])];
     if (props.entry) {
+      targetBookId.value = props.activeBookId;
       form.value = {
         type: props.entry.type || "EXPENSE",
         amount: String(Number(props.entry.amount || 0).toFixed(2)),
@@ -326,6 +389,7 @@ watch(
         entryDate: props.entry.entryDate || props.todayISO,
         paymentMethod: props.entry.paymentMethod || "微信支付",
         sourceType: props.entry.sourceType || "MANUAL",
+        walletId: props.entry.walletId ?? null,
       };
     } else {
       targetBookId.value = props.activeBookId;
@@ -392,14 +456,32 @@ const handleClose = () => {
   emit("close");
 };
 
-const pickTargetBook = (bookId) => {
+const pickTargetBook = async (bookId) => {
   targetBookId.value = bookId;
   bookPickerOpen.value = false;
+  form.value.walletId = null;
+  if (String(bookId) === String(props.activeBookId)) {
+    localWallets.value = [...(props.wallets || [])];
+    return;
+  }
+  try {
+    const res = await api.ledger.wallets({ bookId });
+    localWallets.value = res?.wallets || [];
+  } catch (_) {
+    localWallets.value = [];
+  }
+};
+
+const selectWallet = (w) => {
+  form.value.walletId = w ? w.id : null;
 };
 
 const switchType = (nextType) => {
   if (form.value.type === nextType) return;
   form.value.type = nextType;
+  if (nextType === "INCOME") {
+    form.value.walletId = null;
+  }
   const first = categoriesForType(nextType)[0];
   if (first) {
     selectCategory(first);
@@ -455,6 +537,7 @@ const saveEntry = async () => {
     entryDate: form.value.entryDate || props.todayISO,
     paymentMethod: form.value.paymentMethod || "微信支付",
     sourceType: form.value.sourceType || "MANUAL",
+    walletId: form.value.type === "EXPENSE" ? (form.value.walletId ?? null) : null,
   };
   const resolvedTargetId = targetBookId.value ?? props.activeBookId;
   saving.value = true;
@@ -812,5 +895,43 @@ const deleteEntry = () => {
   font-size: 20rpx;
   color: #8fa4b8;
   line-height: 1.4;
+}
+.wallet-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+.wallet-field-tip {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #d64580;
+}
+.wallet-opt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f2f6fa;
+  color: #4b6884;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.wallet-opt-chip.active {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%);
+  color: #fff;
+}
+.wallet-opt-bal {
+  font-size: 20rpx;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+.wallet-warn-text {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #e11d48;
+  font-weight: 600;
 }
 </style>
