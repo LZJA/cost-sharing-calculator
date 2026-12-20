@@ -15,7 +15,7 @@
         />
         <view class="account-avatar-actions">
           <text class="sharing-title">个人头像</text>
-          <text class="sharing-note compact">自动同步到共享账本、统计排行与同伴列表</text>
+          <text class="sharing-note compact">用于个人主页与账单记录展示</text>
           <view class="avatar-btn-row">
             <button
               class="mini-avatar-btn primary"
@@ -46,10 +46,10 @@
     </view>
 
     <view class="sharing-card">
-      <text class="sharing-title">给同伴看的名字</text>
-      <text class="sharing-note">使用当前微信账号登录。这个名字用于同伴列表，和参与分账的人员名字相互独立。</text>
+      <text class="sharing-title">我的显示名称</text>
+      <text class="sharing-note">使用当前微信账号登录，用于在记账明细与分账记录中标识记录人，与分账方案里的费用承担人名称相互独立。</text>
       <input v-model="displayName" class="sharing-input" maxlength="40" placeholder="例如：李子" />
-      <button class="sharing-primary" :loading="busy" :disabled="busy || !account" @tap="save">保存名字</button>
+      <button class="sharing-primary" :loading="busy" :disabled="busy || !account" @tap="save">保存名称</button>
       <text v-if="error" class="sharing-error">{{ error }}</text>
     </view>
 

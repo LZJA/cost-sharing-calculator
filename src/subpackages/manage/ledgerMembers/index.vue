@@ -1,9 +1,28 @@
 <template>
   <view class="sharing-page" :class="themeClass" :style="themeStyle">
-    <CustomHeader title="账本与成员" />
+    <CustomHeader title="账本设置" />
 
+    <!-- 未带账本参数进入时的引导缺省态 -->
+    <view v-if="!bookId" class="sharing-card">
+      <text class="sharing-title">暂未选择账本</text>
+      <text class="sharing-note">请返回记账簿，在需要管理的账本中打开账本设置。</text>
+      <button class="sharing-primary" @tap="goLedger">返回记账簿</button>
+    </view>
+
+    <!-- 加载中 / 加载失败缺省态 -->
+    <view v-else-if="!book" class="sharing-card">
+      <text v-if="loading && !error" class="sharing-note">正在读取账本信息…</text>
+      <template v-else>
+        <text class="sharing-title">暂无法读取账本信息</text>
+        <text v-if="error" class="sharing-error">{{ error }}</text>
+        <button class="sharing-primary" @tap="refresh">重新加载</button>
+        <button class="home-button" @tap="goLedger">返回记账簿</button>
+      </template>
+    </view>
+
+    <template v-else>
     <!-- 账本设置 & 默认分账计算器（创建者可编辑） -->
-    <view v-if="book" class="sharing-card">
+    <view class="sharing-card">
       <view class="book-head" :class="{ 'has-bg': hasBookBg }">
         <image
           v-if="hasBookBg"
@@ -87,11 +106,11 @@
       </template>
     </view>
 
-    <!-- 成员列表 -->
+    <!-- 使用人列表 -->
     <view class="sharing-card">
-      <text class="sharing-title">共同记账成员</text>
+      <text class="sharing-title">账本使用人</text>
       <text class="sharing-note">
-        所有成员都可查看流水、统计和新增记账；同伴仅可编辑或删除自己记的账，创建者可管理成员、账本设置与全部记录。
+        用于管理该账本的收支录入与统计查看权限：使用人可记录及核对收支明细，仅可修改本人录入的账目；管理员可维护账本配置与全部记录。
       </text>
       <view v-for="person in members" :key="person.accountId" class="person-row">
         <view class="person-info">
@@ -106,7 +125,7 @@
           />
           <view class="person-text">
             <text class="person-name">{{ person.displayName }}</text>
-            <text class="person-role">{{ person.role === "OWNER" ? "创建者" : "同伴" }}</text>
+            <text class="person-role">{{ person.role === "OWNER" ? "管理员" : "使用人" }}</text>
           </view>
         </view>
         <button
@@ -118,48 +137,49 @@
       <text v-if="error" class="sharing-error" @tap="refresh">{{ error }} · 点击重试</text>
     </view>
 
-    <!-- 微信邀请同伴（仅创建者可见） -->
-    <view v-if="currentRole === 'OWNER' && book && !book.personal" class="sharing-card">
-      <text class="sharing-title">邀请新同伴</text>
+    <!-- 添加账本使用人（仅管理员可见） -->
+    <view v-if="currentRole === 'OWNER' && !book.personal" class="sharing-card">
+      <text class="sharing-title">添加账本使用人</text>
       <text class="sharing-note">
-        每份邀请限一人加入，7 天内有效。对方打开微信邀请卡片并确认后，即可一起在这个账本里记账与对账。
+        每个链接限一人加入，7 天内有效。对方打开卡片并确认后，即可在此账本内记账与核对收支。
       </text>
       <button class="sharing-primary" :loading="busy" :disabled="busy" @tap="createInvite">
-        生成一份微信邀请
+        生成加入链接
       </button>
       <view v-if="link" class="ready-invite">
-        <text>邀请已准备好，发送给一位同伴</text>
+        <text>加入链接已生成，可发送给对应成员</text>
         <button class="sharing-primary share-btn" open-type="share" data-invite="true">
-          发送微信邀请卡片
+          转发加入卡片
         </button>
       </view>
       <view v-for="invite in invitations" :key="invite.id" class="person-row">
         <view class="invite-copy">
-          <text class="person-name">待使用的邀请 #{{ invite.id }}</text>
+          <text class="person-name">待确认链接 #{{ invite.id }}</text>
           <text class="person-role">{{ expiry(invite.expiresAt) }} 到期</text>
         </view>
         <button class="text-button" @tap="revokeInvite(invite.id)">撤销</button>
       </view>
-      <text class="sharing-note">移除同伴会同时撤销所有未使用邀请，历史记账记录保留。</text>
+      <text class="sharing-note">移除使用人会同时撤销未确认链接，历史记账记录保留。</text>
     </view>
 
-    <!-- 退出或解散共享账本 -->
-    <view v-if="book && !book.personal" class="sharing-card danger-card">
+    <!-- 退出或删除账本 -->
+    <view v-if="!book.personal" class="sharing-card danger-card">
       <template v-if="currentRole === 'OWNER'">
-        <text class="sharing-title">解散共享账本</text>
+        <text class="sharing-title">删除此账本</text>
         <text class="sharing-note">
-          解散后将删除该账本下的所有流水与邀请，且无法恢复。建议先完成月度分账结算后再操作。
+          删除后将清空该账本下的所有流水与权限记录，且无法恢复。建议先完成月度分账结算后再操作。
         </text>
-        <button class="danger-outline-btn" @tap="dissolveBook">解散共享账本</button>
+        <button class="danger-outline-btn" @tap="dissolveBook">删除此账本</button>
       </template>
       <template v-else>
-        <text class="sharing-title">退出共享账本</text>
+        <text class="sharing-title">退出此账本</text>
         <text class="sharing-note">
           退出后你将不再看到此账本，也不再参与记账；你之前记下的历史流水会保留在账本中，避免对账缺口。
         </text>
-        <button class="danger-outline-btn" @tap="leaveBook">退出此共享账本</button>
+        <button class="danger-outline-btn" @tap="leaveBook">退出此账本</button>
       </template>
     </view>
+    </template>
   </view>
 </template>
 
@@ -195,9 +215,11 @@ const currentRole = ref("");
 const calculators = ref([]);
 const link = ref(null);
 const busy = ref(false);
+const loading = ref(false);
 const savingBook = ref(false);
 const error = ref("");
 const iconOptions = LEDGER_BOOK_ICONS;
+const goLedger = () => uni.switchTab({ url: "/pages/ledger/index" });
 
 const editForm = ref({
   name: "",
@@ -229,6 +251,7 @@ const onCalculatorPick = (e) => {
 
 const refresh = async () => {
   if (!bookId.value) return;
+  loading.value = true;
   try {
     const [res, calcList] = await Promise.all([
       api.ledger.bookMembers(bookId.value),
@@ -261,7 +284,9 @@ const refresh = async () => {
     invitations.value = [];
     currentRole.value = "";
     link.value = null;
-    error.value = e?.message || "加载账本成员失败";
+    error.value = e?.message || "加载账本设置失败";
+  } finally {
+    loading.value = false;
   }
 };
 
@@ -545,6 +570,15 @@ defineExpose({
 
 <style scoped lang="scss">
 @import "@/styles/sharing.scss";
+.home-button {
+  background: transparent;
+  color: var(--theme-text-sub, #6e8b9a);
+  margin-top: 20rpx;
+  font-size: 27rpx;
+}
+.home-button::after {
+  border: none;
+}
 .book-head {
   position: relative;
   overflow: hidden;
