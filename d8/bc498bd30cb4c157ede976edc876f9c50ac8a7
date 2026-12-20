@@ -1,0 +1,30 @@
+backend/src/test/java/com/costsharing/calculator/service/AccountAccessTest.java
+  s_e982a31016bb88::t_f92fe0cef00315 166-167
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_e982a31016bb88::t_19b92d409f4852 18,23,27
+src/pages/mine/index.vue
+  s_e982a31016bb88::t_db163ced0908c6 35-41
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_e982a31016bb88::t_f4c042e1043bca 32-34
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_e982a31016bb88::t_5856ae9a4c62d7 2272-2293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "d8bc498bd30cb4c157ede976edc876f9c50ac8a7",
+  "prompts": {},
+  "sessions": {
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
