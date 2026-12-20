@@ -163,7 +163,8 @@ class AccountAccessTest {
                         .content("{\"avatar\":\"" + avatar + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.avatar").value(avatar))
-                .andExpect(jsonPath("$.data.ledgerEntryCount").value(0));
+                .andExpect(jsonPath("$.data.ledgerEntryCount").value(0))
+                .andExpect(jsonPath("$.data.ledgerDaysCount").value(0));
         mvc.perform(get("/auth/me").header("Authorization", owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.avatar").value(avatar));

@@ -15,15 +15,16 @@ public class AuthService {
     private final AccountRegistration registration;
     private final LedgerEntryRepository ledgerEntries;
     public record LoginResult(String token, Account account) {}
-    public record AccountProfile(Long id, String displayName, String themeKey, String avatar, long ledgerEntryCount) {}
+    public record AccountProfile(Long id, String displayName, String themeKey, String avatar, long ledgerEntryCount, long ledgerDaysCount) {}
 
     public AccountProfile profile(Account account) {
         if (account == null) throw new AccessException(401, "请重新登录");
         long count = ledgerEntries.countByAccountId(account.getId());
+        long days = count > 0 ? ledgerEntries.countDistinctEntryDateByAccountId(account.getId()) : 0L;
         String resolvedTheme = (account.getThemeKey() == null || account.getThemeKey().isBlank())
                 ? "mint-sakura"
                 : account.getThemeKey();
-        return new AccountProfile(account.getId(), account.getDisplayName(), resolvedTheme, account.getAvatar(), count);
+        return new AccountProfile(account.getId(), account.getDisplayName(), resolvedTheme, account.getAvatar(), count, days);
     }
 
     @Transactional

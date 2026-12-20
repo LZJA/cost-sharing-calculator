@@ -2269,7 +2269,28 @@ class LedgerServiceTest {
 
         mvc.perform(get("/auth/me").header("Authorization", userA))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.ledgerEntryCount").value(1));
+                .andExpect(jsonPath("$.data.ledgerEntryCount").value(1))
+                .andExpect(jsonPath("$.data.ledgerDaysCount").value(1));
+
+        // 同一天再记一笔不增加天数，另一天记一笔天数 +1
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    { "type": "EXPENSE", "amount": 18.00, "title": "咖啡", "categoryKey": "dining", "entryDate": "2026-03-10" },
+                                    { "type": "EXPENSE", "amount": 26.00, "title": "午饭", "categoryKey": "dining", "entryDate": "2026-03-12" }
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/auth/me").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ledgerEntryCount").value(3))
+                .andExpect(jsonPath("$.data.ledgerDaysCount").value(2));
 
         mvc.perform(get("/ledger/statistics")
                         .param("bookId", String.valueOf(bookId))

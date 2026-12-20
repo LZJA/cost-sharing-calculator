@@ -32,7 +32,13 @@
             </view>
           </view>
           <text class="profile-sub">
-            {{ account?.id ? `已累计记账 ${Number(account.ledgerEntryCount || 0)} 笔` : "正在加载账号信息…" }}
+            {{
+              account?.id
+                ? account.ledgerDaysCount != null
+                  ? `已累计记账 ${Number(account.ledgerDaysCount || 0)} 天 · ${Number(account.ledgerEntryCount || 0)} 笔`
+                  : `已累计记账 ${Number(account.ledgerEntryCount || 0)} 笔`
+                : "正在加载账号信息…"
+            }}
           </text>
         </view>
       </view>
