@@ -279,12 +279,73 @@ export const deleteFromCloud = (fileIdOrUrl, { ossDeleter = null } = {}) => {
  * 使用离屏 2D Canvas 将图片等比缩放到 2x 目标像素上限，降低上传体积与首屏流量。
  * 不支持离屏 Canvas 的环境自动回退原路径，不影响主流程。
  */
-export const resizeImageTo2x = (tempFilePath, maxWidth = 720, maxHeight = 0, quality = 80) => {
+const isAlphaFormatPath = (filePath) => {
+  const clean = String(filePath || "").split("?")[0].toLowerCase();
+  return clean.endsWith(".png") || clean.endsWith(".webp");
+};
+
+export const MAX_GIF_UPLOAD_BYTES = 2 * 1024 * 1024;
+
+export const isGifFormatPath = (filePath) => {
+  const clean = String(filePath || "").split(/[?#]/)[0].toLowerCase();
+  return clean.endsWith(".gif");
+};
+
+const getLocalFileSizeBytes = (filePath) =>
+  new Promise((resolve) => {
+    if (!filePath || typeof uni === "undefined") {
+      resolve(0);
+      return;
+    }
+    try {
+      const fsm = typeof uni.getFileSystemManager === "function"
+        ? uni.getFileSystemManager()
+        : (typeof wx !== "undefined" && typeof wx.getFileSystemManager === "function"
+            ? wx.getFileSystemManager()
+            : null);
+      if (fsm && typeof fsm.getFileInfo === "function") {
+        fsm.getFileInfo({
+          filePath,
+          success: (res) => resolve(Number(res?.size || 0)),
+          fail: () => resolve(0),
+        });
+        return;
+      }
+      if (typeof uni.getFileInfo === "function") {
+        uni.getFileInfo({
+          filePath,
+          success: (res) => resolve(Number(res?.size || 0)),
+          fail: () => resolve(0),
+        });
+        return;
+      }
+    } catch (_) {}
+    resolve(0);
+  });
+
+export const validateGifSizeLimit = async (tempFilePath, maxBytes = MAX_GIF_UPLOAD_BYTES) => {
+  if (!isGifFormatPath(tempFilePath)) return true;
+  const size = await getLocalFileSizeBytes(tempFilePath);
+  if (size > maxBytes) {
+    const maxMb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+    const msg = `动图不能超过 ${maxMb}MB，推荐使用轻巧表情包或微动图以保证首页流畅`;
+    if (typeof uni !== "undefined" && typeof uni.showToast === "function") {
+      uni.showToast({ title: msg, icon: "none", duration: 2600 });
+    }
+    const err = new Error(msg);
+    err.code = "GIF_TOO_LARGE";
+    throw err;
+  }
+  return true;
+};
+
+export const resizeImageTo2x = (tempFilePath, maxWidth = 720, maxHeight = 0, quality = 80, { preserveAlpha = false } = {}) => {
   return new Promise((resolve) => {
     if (!tempFilePath || typeof uni === "undefined" || typeof uni.getImageInfo !== "function") {
       resolve(tempFilePath);
       return;
     }
+    const keepPng = Boolean(preserveAlpha || isAlphaFormatPath(tempFilePath));
     uni.getImageInfo({
       src: tempFilePath,
       success: (info) => {
@@ -322,7 +383,7 @@ export const resizeImageTo2x = (tempFilePath, maxWidth = 720, maxHeight = 0, qua
                 canvas,
                 destWidth: target.width,
                 destHeight: target.height,
-                fileType: "jpg",
+                fileType: keepPng ? "png" : "jpg",
                 quality: Math.max(0.5, Math.min(0.95, quality / 100)),
                 success: (res) => resolve(res?.tempFilePath || tempFilePath),
                 fail: () => resolve(tempFilePath),
@@ -376,7 +437,14 @@ export const uploadImageWithCompress = async (tempFilePath, options = {}) => {
     maxHeight = 0,
     quality = 0,
     needCompress = true,
+    policyFetcher = null,
   } = options;
+
+  // GIF 动图校验 ≤ 2MB 后跳过 Canvas 缩放与有损压缩，完整保留全部动画帧
+  if (isGifFormatPath(tempFilePath)) {
+    await validateGifSizeLimit(tempFilePath);
+    return uploadToCloud(tempFilePath, folder, { policyFetcher });
+  }
 
   const spec = slot || maxWidth
     ? resolveImageSlotSpec({ slot, width: maxWidth, height: maxHeight, quality })
@@ -384,11 +452,15 @@ export const uploadImageWithCompress = async (tempFilePath, options = {}) => {
   const finalQuality = quality > 0 ? quality : spec.quality;
 
   let finalPath = tempFilePath;
+  const keepAlpha = isAlphaFormatPath(tempFilePath);
   if (needCompress) {
-    finalPath = await resizeImageTo2x(finalPath, spec.width, spec.height, finalQuality);
-    finalPath = await compressImage(finalPath, finalQuality);
+    finalPath = await resizeImageTo2x(finalPath, spec.width, spec.height, finalQuality, { preserveAlpha: keepAlpha });
+    // PNG / WebP 透明贴纸跳过 uni.compressImage，避免被微信强制转为不透明 JPG 丢失透明底
+    if (!keepAlpha) {
+      finalPath = await compressImage(finalPath, finalQuality);
+    }
   }
-  return uploadToCloud(finalPath, folder);
+  return uploadToCloud(finalPath, folder, { policyFetcher });
 };
 
 // 16ms 并发请求合并器：把同一渲染帧内散落的 N 次 resolveCloudImageUrl 自动合并成 1 次批量 RPC
@@ -506,10 +578,23 @@ export const chooseCardBackground = ({
   uni.chooseImage({
     count: 1,
     sourceType: ["album"],
-    sizeType: ["compressed"],
-    success: (res) => {
+    // 同时开放 original 与 compressed，确保用户在相册勾选原图上传 GIF 动图时不被系统压成静态 JPG
+    sizeType: ["original", "compressed"],
+    success: async (res) => {
       const tempFilePath = res?.tempFilePaths?.[0];
       if (!tempFilePath) return;
+      // GIF 动图不可走 Canvas 裁剪（否则只剩首帧），先校验 <= 2MB 后直接保留动效上传
+      if (isGifFormatPath(tempFilePath)) {
+        try {
+          await validateGifSizeLimit(tempFilePath);
+        } catch (_) {
+          return;
+        }
+        if (typeof onDirectSelected === "function") {
+          onDirectSelected(tempFilePath, cardType);
+        }
+        return;
+      }
       uni.showModal({
         title: "图片处理",
         content: "是否要裁剪图片？",

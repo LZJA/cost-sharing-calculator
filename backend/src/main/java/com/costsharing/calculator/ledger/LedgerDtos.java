@@ -949,6 +949,38 @@ public final class LedgerDtos {
             String recorderName
     ) {}
 
+    public record OverviewBookBudget(
+            Long bookId,
+            String bookName,
+            boolean personal,
+            int memberCount,
+            BudgetSummary budget,
+            PeriodTotals monthSummary
+    ) {
+        public OverviewBookBudget(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                int memberCount,
+                BudgetSummary budget) {
+            this(bookId, bookName, personal, memberCount, budget, null);
+        }
+    }
+
+    public record OverviewCalculatorItem(
+            Long id,
+            String name,
+            String avatar,
+            int memberCount,
+            int feeCount,
+            long billCount,
+            long unsettledCount,
+            String latestBillPeriod,
+            BigDecimal latestBillTotal,
+            boolean latestBillUnsettled,
+            boolean pinned
+    ) {}
+
     public record OverviewResponse(
             Long bookId,
             String bookName,
@@ -960,6 +992,7 @@ public final class LedgerDtos {
             PeriodTotals monthSummary,
             PeriodTotals yearSummary,
             PeriodTotals weekSummary,
+            PeriodTotals daySummary,
             BudgetSummary budget,
             List<OverviewCategoryAmount> categoryAmounts,
             List<WalletSummary> wallets,
@@ -967,6 +1000,33 @@ public final class LedgerDtos {
             List<OverviewRecentEntry> recentEntries,
             List<TemplateView> quickTemplates,
             long ledgerEntryCount,
-            long ledgerDaysCount
-    ) {}
+            long ledgerDaysCount,
+            List<OverviewBookBudget> bookBudgets,
+            List<OverviewCalculatorItem> calculators
+    ) {
+        public OverviewResponse(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                int memberCount,
+                String currentRole,
+                int year,
+                int month,
+                PeriodTotals monthSummary,
+                PeriodTotals yearSummary,
+                PeriodTotals weekSummary,
+                BudgetSummary budget,
+                List<OverviewCategoryAmount> categoryAmounts,
+                List<WalletSummary> wallets,
+                BigDecimal walletTotalBalance,
+                List<OverviewRecentEntry> recentEntries,
+                List<TemplateView> quickTemplates,
+                long ledgerEntryCount,
+                long ledgerDaysCount) {
+            this(bookId, bookName, personal, memberCount, currentRole, year, month,
+                    monthSummary, yearSummary, weekSummary, null, budget, categoryAmounts,
+                    wallets, walletTotalBalance, recentEntries, quickTemplates,
+                    ledgerEntryCount, ledgerDaysCount, List.of(), List.of());
+        }
+    }
 }

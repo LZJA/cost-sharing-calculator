@@ -75,15 +75,22 @@ export function isAliyunOssUrl(url) {
   return false;
 }
 
+export function isGifImageUrl(url) {
+  const clean = String(url || "").trim().split(/[?#]/)[0].toLowerCase();
+  return clean.endsWith(".gif");
+}
+
 /**
  * 为阿里云 OSS 图片链接追加 2x 尺寸缩放 + 自动旋转 + 转 WebP + 质量压缩参数。
- * - 自动跳过本地临时路径、data URI、cloud:// 未解析 ID、非 OSS 签名链接及已包含 x-oss-process 的链接。
+ * - 自动跳过本地临时路径、data URI、cloud:// 未解析 ID、GIF 动图、非 OSS 签名链接及已包含 x-oss-process 的链接。
  * - 传 forceOssProcess: true 可用于已绑定独立 CDN 域名的阿里云 OSS。
  */
 export function buildOptimizedImageUrl(url, options = {}) {
   const raw = String(url || "").trim();
   if (!raw || !/^https?:\/\//i.test(raw)) return raw;
   if (/[?&]x-oss-process=/i.test(raw)) return raw;
+  // GIF 动图原样返回，避免 OSS 静态缩放/转 WebP 丢失动画帧
+  if (isGifImageUrl(raw)) return raw;
 
   const opts = typeof options === "string" ? { slot: options } : (options || {});
   const shouldApplyOss = Boolean(opts.forceOssProcess) || isAliyunOssUrl(raw);

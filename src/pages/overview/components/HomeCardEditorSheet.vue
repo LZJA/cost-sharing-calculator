@@ -5,7 +5,7 @@
       <view class="ed-head">
         <view>
           <text class="ed-title">装扮 · {{ cardMeta?.name || "卡片" }}</text>
-          <text class="ed-sub">上方画布实时预览 · 自由调节内容、字号、位置与文字底板</text>
+          <text class="ed-sub">上方画布实时预览 · 1项固定展示，2项及以上支持滑动且每页可独立配色换图</text>
         </view>
         <view class="ed-close" @tap="$emit('close')">
           <AppIcon name="x" color="#7a93aa" :size="28" />
@@ -18,8 +18,26 @@
           <text>内容与排版</text>
         </view>
         <view class="ed-tab" :class="{ active: activeTab === 'style' }" @tap="activeTab = 'style'">
-          <text>格数与操作</text>
+          <text>格数与外观</text>
         </view>
+      </view>
+
+      <!-- 多页卡片子页切换条（选择当前要单独装扮/编辑哪一页，与上方画布联动） -->
+      <view v-if="editorSlides.length > 1" class="ed-slide-bar">
+        <text class="ed-slide-bar-lbl">当前子页</text>
+        <scroll-view class="ed-slide-scroll" scroll-x :show-scrollbar="false">
+          <view class="ed-slide-row">
+            <view
+              v-for="(sl, sIdx) in editorSlides"
+              :key="sl.key"
+              class="ed-slide-pill"
+              :class="{ active: sIdx === activeSlideIndex }"
+              @tap="pickEditorSlide(sIdx)"
+            >
+              <text>{{ sIdx + 1 }}/{{ editorSlides.length }} {{ sl.shortTitle || sl.bookName || sl.label || "页" }}</text>
+            </view>
+          </view>
+        </scroll-view>
       </view>
 
       <scroll-view class="ed-scroll" scroll-y>
@@ -28,6 +46,19 @@
           <template v-if="activeTab === 'content'">
             <!-- ① 收支核心卡 -->
             <template v-if="draft.type === 'summary'">
+              <text class="ed-label">选择卡内页（勾选 1 项固定显示，勾选 2 项及以上左右滑动切换）</text>
+              <view class="ed-chips">
+                <view
+                  v-for="opt in summarySlideOptions"
+                  :key="opt.key"
+                  class="ed-chip"
+                  :class="{ on: activeSummarySlideKeys.includes(opt.key) }"
+                  @tap="toggleSummarySlide(opt.key)"
+                >
+                  <text>{{ activeSummarySlideKeys.includes(opt.key) ? "✓ " : "+ " }}{{ opt.label }}</text>
+                </view>
+              </view>
+
               <text class="ed-label">选择展示的指标（可多选）</text>
               <view class="ed-chips">
                 <view
@@ -42,18 +73,18 @@
               </view>
             </template>
 
-            <!-- ② 周期收支卡 -->
+            <!-- ② 周期收支卡（年 / 月 / 周 / 日自由多选） -->
             <template v-else-if="draft.type === 'period'">
-              <text class="ed-label">选择统计周期</text>
-              <view class="ed-seg-3">
+              <text class="ed-label">勾选统计维度（选 1 项固定单卡，选 2～4 项可左右滑动切换；也可复制出多张分别放年、月日）</text>
+              <view class="ed-chips">
                 <view
                   v-for="p in PERIOD_OPTIONS"
                   :key="p.key"
-                  class="ed-seg"
-                  :class="{ active: draft.cfg.period === p.key }"
-                  @tap="draft.cfg.period = p.key"
+                  class="ed-chip"
+                  :class="{ on: activePeriods.includes(p.key) }"
+                  @tap="togglePeriodOption(p.key)"
                 >
-                  <text>{{ p.label }}</text>
+                  <text>{{ activePeriods.includes(p.key) ? "✓ " : "+ " }}{{ p.label }}</text>
                 </view>
               </view>
             </template>
@@ -78,7 +109,7 @@
                 </view>
               </view>
 
-              <text class="ed-label">统计周期</text>
+              <text class="ed-label">默认统计周期（首页轻点 (月) 标签也可原地轮切）</text>
               <view class="ed-seg-3">
                 <view
                   v-for="p in CAT_PERIOD_OPTIONS"
@@ -107,7 +138,54 @@
 
             <!-- ④ 圆环月度预算卡 -->
             <template v-else-if="draft.type === 'budget'">
-              <text class="ed-label">默认展示预算维度（共享账本支持随时切换）</text>
+              <text class="ed-label">快捷范围预设</text>
+              <view class="ed-seg-3">
+                <view
+                  class="ed-seg"
+                  :class="{ active: !hasExplicitBudgetSlides && (draft.cfg.bookFilter || 'all') === 'all' }"
+                  @tap="pickBudgetPreset('all')"
+                >
+                  <text>所有账本</text>
+                </view>
+                <view
+                  class="ed-seg"
+                  :class="{ active: !hasExplicitBudgetSlides && draft.cfg.bookFilter === 'personal' }"
+                  @tap="pickBudgetPreset('personal')"
+                >
+                  <text>个人账本</text>
+                </view>
+                <view
+                  class="ed-seg"
+                  :class="{ active: !hasExplicitBudgetSlides && draft.cfg.bookFilter === 'shared' }"
+                  @tap="pickBudgetPreset('shared')"
+                >
+                  <text>共享账本</text>
+                </view>
+              </view>
+
+              <template v-if="books.length > 1">
+                <text class="ed-label">自由勾选要放进卡里的预算页（选 1 项固定不滑动，选 2 项及以上左右滑动）</text>
+                <view class="ed-chips">
+                  <view
+                    class="ed-chip"
+                    :class="{ on: isBudgetSlideChecked('all') }"
+                    @tap="toggleBudgetSlide('all')"
+                  >
+                    <text>{{ isBudgetSlideChecked("all") ? "✓ " : "+ " }}所有账本汇总</text>
+                  </view>
+                  <view
+                    v-for="b in books"
+                    :key="b.id"
+                    class="ed-chip"
+                    :class="{ on: isBudgetSlideChecked(`book:${b.id}`) }"
+                    @tap="toggleBudgetSlide(`book:${b.id}`)"
+                  >
+                    <text>{{ isBudgetSlideChecked(`book:${b.id}`) ? "✓ " : "+ " }}{{ b.name }}（{{ b.personal ? "个人" : "共享" }}）</text>
+                  </view>
+                </view>
+              </template>
+
+              <text class="ed-label">默认展示预算维度（共享/汇总支持随时切换）</text>
               <view class="ed-seg-2">
                 <view
                   class="ed-seg"
@@ -135,16 +213,23 @@
               </view>
             </template>
 
-            <!-- ⑤ 纪念日 / 倒计时卡 -->
+            <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条） -->
             <template v-else-if="draft.type === 'countdown'">
-              <text class="ed-label">计时方式</text>
+              <view class="ed-multi-head">
+                <text class="ed-label no-top">卡内纪念日（{{ countdownItems.length }}/5，1条固定、多条左右滑动）</text>
+                <view v-if="countdownItems.length < 5" class="ed-add-mini" @tap="addCountdownItem">
+                  <text>+ 加一条</text>
+                </view>
+              </view>
+
+              <text class="ed-label">当前页计时方式</text>
               <view class="ed-seg-2">
                 <view
                   v-for="m in COUNTDOWN_MODES"
                   :key="m.key"
                   class="ed-seg"
-                  :class="{ active: draft.cfg.mode === m.key }"
-                  @tap="draft.cfg.mode = m.key"
+                  :class="{ active: currentCountdownItem.mode === m.key }"
+                  @tap="updateCountdownItem({ mode: m.key })"
                 >
                   <text>{{ m.label }}</text>
                 </view>
@@ -152,42 +237,53 @@
 
               <text class="ed-label">卡片名称（如：相恋纪念 / 距离过年 / 生日）</text>
               <input
-                v-model="draft.cfg.label"
+                :value="currentCountdownItem.label"
                 class="ed-input"
                 maxlength="12"
                 placeholder="例如：距离过年"
+                @input="(e) => updateCountdownItem({ label: e.detail.value })"
               />
 
-              <template v-if="draft.cfg.mode !== 'streak'">
+              <template v-if="currentCountdownItem.mode !== 'streak'">
                 <text class="ed-label">目标 / 起始日期</text>
-                <picker mode="date" :value="draft.cfg.targetDate || '2027-02-06'" @change="onCountdownDateChange">
+                <picker
+                  mode="date"
+                  :value="currentCountdownItem.targetDate || '2027-02-06'"
+                  @change="onCountdownDateChange"
+                >
                   <view class="ed-picker">
-                    <text>{{ draft.cfg.targetDate || "点击选择日期" }}</text>
+                    <text>{{ currentCountdownItem.targetDate || "点击选择日期" }}</text>
                     <text class="ed-picker-arrow">›</text>
                   </view>
                 </picker>
               </template>
+
+              <view v-if="countdownItems.length > 1" class="ed-del-slide-row">
+                <view class="ed-del-slide-btn" @tap="removeCurrentCountdownItem">
+                  <text>删除当前这条倒计时</text>
+                </view>
+              </view>
             </template>
 
-            <!-- ⑥ 攒钱荷包卡 -->
+            <!-- ⑥ 攒钱荷包卡（自由勾选 1 个或多个荷包滑动） -->
             <template v-else-if="draft.type === 'wallet'">
-              <text class="ed-label">展示哪个荷包（可添加多张荷包卡分别展示）</text>
+              <text class="ed-label">勾选展示的荷包（选 1 项固定显示，选多项可左右滑动切换并直接存钱）</text>
               <view class="ed-chips">
                 <view
                   class="ed-chip"
-                  :class="{ on: String(draft.cfg.walletId || 'ALL') === 'ALL' }"
-                  @tap="draft.cfg.walletId = 'ALL'"
+                  :class="{ on: activeWalletIds.includes('ALL') }"
+                  @tap="toggleWalletOption('ALL')"
                 >
-                  <text>全部荷包汇总</text>
+                  <text>{{ activeWalletIds.includes("ALL") ? "✓ " : "+ " }}全部荷包汇总</text>
                 </view>
                 <view
                   v-for="w in wallets"
                   :key="w.id"
                   class="ed-chip"
-                  :class="{ on: String(draft.cfg.walletId) === String(w.id) }"
-                  @tap="draft.cfg.walletId = String(w.id)"
+                  :class="{ on: activeWalletIds.includes(String(w.id)) }"
+                  @tap="toggleWalletOption(String(w.id))"
                 >
-                  <text>{{ w.name }}</text>
+                  <text>{{ activeWalletIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.name }}</text>
                 </view>
               </view>
               <view class="ed-chips">
@@ -201,7 +297,31 @@
               </view>
             </template>
 
-            <!-- ⑦ 近期流水卡 -->
+            <!-- ⑦ 分账计算器卡（自由勾选 1 个或多个分账方案） -->
+            <template v-else-if="draft.type === 'calculator'">
+              <text class="ed-label">勾选要展示的分账方案（不勾选时自动展示常用方案；选 1 个固定、选多个左右滑动）</text>
+              <view v-if="calculators.length" class="ed-chips">
+                <view
+                  class="ed-chip"
+                  :class="{ on: !(draft.cfg.calculatorIds || []).length }"
+                  @tap="draft.cfg.calculatorIds = []"
+                >
+                  <text>{{ !(draft.cfg.calculatorIds || []).length ? "✓ " : "" }}自动全部常用方案</text>
+                </view>
+                <view
+                  v-for="calc in calculators"
+                  :key="calc.id"
+                  class="ed-chip"
+                  :class="{ on: (draft.cfg.calculatorIds || []).includes(String(calc.id)) }"
+                  @tap="toggleCalculatorOption(String(calc.id))"
+                >
+                  <text>{{ (draft.cfg.calculatorIds || []).includes(String(calc.id)) ? "✓ " : "+ " }}{{ calc.avatar || "🧮" }} {{ calc.name }}</text>
+                </view>
+              </view>
+              <text v-else class="ed-hint">你还没有创建分账计算器，可在底部「分账计算」页创建后自动同步到这里。</text>
+            </template>
+
+            <!-- ⑧ 近期流水卡（自由勾选多视角） -->
             <template v-else-if="draft.type === 'recent'">
               <text class="ed-label">显示条数</text>
               <view class="ed-seg-3">
@@ -215,66 +335,72 @@
                   <text>最近 {{ n }} 笔</text>
                 </view>
               </view>
-              <text class="ed-label">筛选口径</text>
-              <view class="ed-seg-3">
+              <text class="ed-label">筛选视角（选 1 项固定，选 2～3 项可左右滑动切换）</text>
+              <view class="ed-chips">
                 <view
-                  class="ed-seg"
-                  :class="{ active: (draft.cfg.filter || 'all') === 'all' }"
-                  @tap="draft.cfg.filter = 'all'"
+                  v-for="opt in RECENT_FILTER_OPTIONS"
+                  :key="opt.key"
+                  class="ed-chip"
+                  :class="{ on: activeRecentFilters.includes(opt.key) }"
+                  @tap="toggleRecentFilter(opt.key)"
                 >
-                  <text>全部收支</text>
-                </view>
-                <view
-                  class="ed-seg"
-                  :class="{ active: draft.cfg.filter === 'expense' }"
-                  @tap="draft.cfg.filter = 'expense'"
-                >
-                  <text>仅看支出</text>
-                </view>
-                <view
-                  class="ed-seg"
-                  :class="{ active: draft.cfg.filter === 'mine' }"
-                  @tap="draft.cfg.filter = 'mine'"
-                >
-                  <text>仅本人</text>
+                  <text>{{ activeRecentFilters.includes(opt.key) ? "✓ " : "+ " }}{{ opt.label }}</text>
                 </view>
               </view>
             </template>
 
-            <!-- ⑧ 贴纸 / 画报卡 -->
+            <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册） -->
             <template v-else-if="draft.type === 'poster'">
-              <text class="ed-label">叠加内容</text>
+              <view class="ed-multi-head">
+                <text class="ed-label no-top">画报页数（{{ posterSlides.length }}/5，1页单图、多页左右滑动翻相册）</text>
+                <view v-if="posterSlides.length < 5" class="ed-add-mini" @tap="addPosterSlide">
+                  <text>+ 加一页</text>
+                </view>
+              </view>
+
+              <text class="ed-label">本页叠加内容</text>
               <view class="ed-seg-2">
                 <view
                   v-for="pm in POSTER_MODES"
                   :key="pm.key"
                   class="ed-seg"
-                  :class="{ active: (draft.cfg.overlayMode || 'slogan') === pm.key }"
-                  @tap="draft.cfg.overlayMode = pm.key"
+                  :class="{ active: (currentPosterSlide.overlayMode || 'slogan') === pm.key }"
+                  @tap="updatePosterSlide({ overlayMode: pm.key })"
                 >
                   <text>{{ pm.label }}</text>
                 </view>
               </view>
-              <template v-if="(draft.cfg.overlayMode || 'slogan') === 'slogan'">
-                <text class="ed-label">主文案（20字内）</text>
+              <template v-if="(currentPosterSlide.overlayMode || 'slogan') === 'slogan'">
+                <text class="ed-label">本页主文案（20字内）</text>
                 <input
-                  v-model="draft.cfg.slogan"
+                  :value="currentPosterSlide.slogan"
                   class="ed-input"
                   maxlength="20"
                   placeholder="例如：今年攒下 3 万！"
+                  @input="(e) => updatePosterSlide({ slogan: e.detail.value })"
                 />
-                <text class="ed-label">副标小字（选填，18字内）</text>
+                <text class="ed-label">本页副标小字（选填，18字内）</text>
                 <input
-                  v-model="draft.cfg.subSlogan"
+                  :value="currentPosterSlide.subSlogan"
                   class="ed-input"
                   maxlength="18"
                   placeholder="例如：自律带来自由 ✨"
+                  @input="(e) => updatePosterSlide({ subSlogan: e.detail.value })"
                 />
               </template>
+
+              <view class="ed-bg-actions" style="margin-top: 16rpx;">
+                <view class="ed-bg-btn primary" @tap="emitPickImage">
+                  <text>{{ activeStyleObj.bgImage ? "更换本页美图" : "上传本页美图" }}</text>
+                </view>
+                <view v-if="posterSlides.length > 1" class="ed-bg-btn danger" @tap="removeCurrentPosterSlide">
+                  <text>删除本页</text>
+                </view>
+              </view>
             </template>
 
-            <!-- 通用数据卡自定义标题（留空沿用默认名） -->
-            <template v-if="['summary', 'category', 'wallet', 'period'].includes(draft.type)">
+            <!-- 通用数据卡自定义标题（单页时生效，留空沿用默认名） -->
+            <template v-if="['summary', 'category', 'wallet', 'period'].includes(draft.type) && editorSlides.length <= 1">
               <text class="ed-label">自定义卡片标题（选填，留空显示默认）</text>
               <input
                 v-model="draft.cfg.customTitle"
@@ -284,17 +410,19 @@
               />
             </template>
 
-            <!-- 通用灵活排版：字号大小 + 九宫格位置 + 文字底板开关与配色 -->
-            <template v-if="draft.type !== 'poster' || (draft.cfg.overlayMode || 'slogan') !== 'pure'">
+            <!-- 通用灵活排版：支持每页独立字号、九宫格位置、文字颜色与文字底板 -->
+            <template v-if="draft.type !== 'poster' || (currentPosterSlide.overlayMode || 'slogan') !== 'pure'">
               <view class="ed-divider"></view>
-              <text class="ed-label">字体大小</text>
+              <text class="ed-label">
+                {{ editorSlides.length > 1 ? `本页字体大小（第 ${activeSlideIndex + 1} 页独立生效）` : "字体大小" }}
+              </text>
               <view class="ed-seg-4">
                 <view
                   v-for="fs in FONT_SCALE_OPTIONS"
                   :key="fs.key"
                   class="ed-seg"
-                  :class="{ active: (draft.fontScale || 'md') === fs.key }"
-                  @tap="draft.fontScale = fs.key"
+                  :class="{ active: (activeStyleObj.fontScale || 'md') === fs.key }"
+                  @tap="updateActiveStyle({ fontScale: fs.key })"
                 >
                   <text>{{ fs.label }}</text>
                 </view>
@@ -308,8 +436,8 @@
                   class="ed-pos-cell"
                   :class="{
                     active:
-                      (draft.textVAlign || defaultVAlign) === cell.v &&
-                      (draft.textAlign || defaultHAlign) === cell.h,
+                      (activeStyleObj.textVAlign || defaultVAlign) === cell.v &&
+                      (activeStyleObj.textAlign || defaultHAlign) === cell.h,
                   }"
                   @tap="pickTextPos(cell)"
                 >
@@ -318,21 +446,23 @@
                 </view>
               </view>
 
-              <text class="ed-label">文字颜色（点彩虹圆自由取色）</text>
+              <text class="ed-label">
+                {{ editorSlides.length > 1 ? "本页文字颜色（点彩虹圆自由取色）" : "文字颜色（点彩虹圆自由取色）" }}
+              </text>
               <view class="ed-swatches">
                 <view
                   class="ed-swatch rainbow"
                   :class="{ active: openPadKey === 'textColor' || isCustomTextColor }"
                   @tap="togglePad('textColor')"
                 >
-                  <view v-if="isCustomTextColor" class="ed-rainbow-inner" :style="{ background: draft.textColor }"></view>
+                  <view v-if="isCustomTextColor" class="ed-rainbow-inner" :style="{ background: activeStyleObj.textColor }"></view>
                   <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
                 </view>
                 <view
                   v-for="col in QUICK_CARD_TEXT_COLORS"
                   :key="col || 'auto-tc'"
                   class="ed-swatch"
-                  :class="{ active: (draft.textColor || '') === col, auto: !col }"
+                  :class="{ active: (activeStyleObj.textColor || '') === col, auto: !col }"
                   :style="col ? { background: col } : {}"
                   @tap="pickDraftColor('textColor', col)"
                 >
@@ -341,11 +471,11 @@
               </view>
               <HsvColorPad
                 v-if="openPadKey === 'textColor'"
-                :model-value="draft.textColor || ''"
+                :model-value="activeStyleObj.textColor || ''"
                 fallback-hex="#2F4860"
                 title="自定义文字颜色"
-                @changing="(hex) => (draft.textColor = hex)"
-                @change="(hex) => (draft.textColor = hex)"
+                @changing="(hex) => updateActiveStyle({ textColor: hex })"
+                @change="(hex) => updateActiveStyle({ textColor: hex })"
                 @close="openPadKey = ''"
               />
 
@@ -355,14 +485,14 @@
                   v-for="bm in TEXT_BG_MODES"
                   :key="bm.key"
                   class="ed-seg"
-                  :class="{ active: (draft.textBgMode || defaultTextBgMode) === bm.key }"
-                  @tap="draft.textBgMode = bm.key"
+                  :class="{ active: (activeStyleObj.textBgMode || defaultTextBgMode) === bm.key }"
+                  @tap="updateActiveStyle({ textBgMode: bm.key })"
                 >
                   <text>{{ bm.label }}</text>
                 </view>
               </view>
 
-              <template v-if="(draft.textBgMode || defaultTextBgMode) !== 'none'">
+              <template v-if="(activeStyleObj.textBgMode || defaultTextBgMode) !== 'none'">
                 <text class="ed-label">底板颜色（点彩虹圆自由取色）</text>
                 <view class="ed-swatches">
                   <view
@@ -370,14 +500,14 @@
                     :class="{ active: openPadKey === 'textBgColor' || isCustomTextBgColor }"
                     @tap="togglePad('textBgColor')"
                   >
-                    <view v-if="isCustomTextBgColor" class="ed-rainbow-inner" :style="{ background: draft.textBgColor }"></view>
+                    <view v-if="isCustomTextBgColor" class="ed-rainbow-inner" :style="{ background: activeStyleObj.textBgColor }"></view>
                     <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
                   </view>
                   <view
                     v-for="col in QUICK_TEXT_BG_COLORS"
                     :key="col || 'auto-tb'"
                     class="ed-swatch"
-                    :class="{ active: (draft.textBgColor || '') === col, auto: !col }"
+                    :class="{ active: (activeStyleObj.textBgColor || '') === col, auto: !col }"
                     :style="col ? { background: col } : {}"
                     @tap="pickDraftColor('textBgColor', col)"
                   >
@@ -386,30 +516,30 @@
                 </view>
                 <HsvColorPad
                   v-if="openPadKey === 'textBgColor'"
-                  :model-value="draft.textBgColor || ''"
+                  :model-value="activeStyleObj.textBgColor || ''"
                   fallback-hex="#FFFFFF"
                   title="自定义文字底板颜色"
-                  @changing="(hex) => (draft.textBgColor = hex)"
-                  @change="(hex) => (draft.textBgColor = hex)"
+                  @changing="(hex) => updateActiveStyle({ textBgColor: hex })"
+                  @change="(hex) => updateActiveStyle({ textBgColor: hex })"
                   @close="openPadKey = ''"
                 />
                 <view class="ed-slider-row">
                   <text class="ed-label">底板不透明度</text>
-                  <text class="ed-val">{{ Math.round(Number(draft.textBgOpacity ?? 84)) }}%</text>
+                  <text class="ed-val">{{ Math.round(Number(activeStyleObj.textBgOpacity ?? 84)) }}%</text>
                 </view>
                 <slider
-                  :value="Math.round(Number(draft.textBgOpacity ?? 84))"
+                  :value="Math.round(Number(activeStyleObj.textBgOpacity ?? 84))"
                   :min="15"
                   :max="100"
                   :block-size="18"
-                  @change="(e) => (draft.textBgOpacity = Number(e.detail.value || 84))"
-                  @changing="(e) => (draft.textBgOpacity = Number(e.detail.value || 84))"
+                  @change="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value || 84) })"
+                  @changing="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value || 84) })"
                 />
               </template>
             </template>
           </template>
 
-          <!-- Tab 2: 占据格数与外观装扮 -->
+          <!-- Tab 2: 占据格数与每页独立外观装扮 -->
           <template v-else>
             <text class="ed-label">占据单元格规格（12 列自动密排）</text>
             <view class="ed-span-grid">
@@ -425,21 +555,23 @@
               </view>
             </view>
 
-            <text class="ed-label">卡片底色（点彩虹圆自由取色，空圆跟随全局主题）</text>
+            <text class="ed-label">
+              {{ editorSlides.length > 1 ? `第 ${activeSlideIndex + 1} 页独立底色（点彩虹圆自由取色）` : "卡片底色（点彩虹圆自由取色，空圆跟随全局主题）" }}
+            </text>
             <view class="ed-swatches">
               <view
                 class="ed-swatch rainbow"
                 :class="{ active: openPadKey === 'bgColor' || isCustomBgColor }"
                 @tap="togglePad('bgColor')"
               >
-                <view v-if="isCustomBgColor" class="ed-rainbow-inner" :style="{ background: draft.bgColor }"></view>
+                <view v-if="isCustomBgColor" class="ed-rainbow-inner" :style="{ background: activeStyleObj.bgColor }"></view>
                 <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
               </view>
               <view
                 v-for="col in QUICK_CARD_BG_COLORS"
                 :key="col || 'auto'"
                 class="ed-swatch"
-                :class="{ active: (draft.bgColor || '') === col, auto: !col }"
+                :class="{ active: (activeStyleObj.bgColor || '') === col, auto: !col }"
                 :style="col ? { background: col } : {}"
                 @tap="pickDraftColor('bgColor', col)"
               >
@@ -448,20 +580,22 @@
             </view>
             <HsvColorPad
               v-if="openPadKey === 'bgColor'"
-              :model-value="draft.bgColor || ''"
+              :model-value="activeStyleObj.bgColor || ''"
               fallback-hex="#FFE4EF"
               title="自定义卡片背景色"
-              @changing="(hex) => (draft.bgColor = hex)"
-              @change="(hex) => (draft.bgColor = hex)"
+              @changing="(hex) => updateActiveStyle({ bgColor: hex })"
+              @change="(hex) => updateActiveStyle({ bgColor: hex })"
               @close="openPadKey = ''"
             />
 
-            <text class="ed-label">背景图快捷操作（精细缩放与位置可在底部「贴图取色」实时调）</text>
+            <text class="ed-label">
+              {{ editorSlides.length > 1 ? `第 ${activeSlideIndex + 1} 页独立背景图（精细缩放与位置可在底部「贴图取色」实时调）` : "背景图快捷操作（精细缩放与位置可在底部「贴图取色」实时调）" }}
+            </text>
             <view class="ed-bg-actions">
-              <view class="ed-bg-btn primary" @tap="$emit('pick-image', draft)">
-                <text>{{ draft.bgImage ? "更换背景图" : "上传相册图" }}</text>
+              <view class="ed-bg-btn primary" @tap="emitPickImage">
+                <text>{{ activeStyleObj.bgImage ? "更换背景图" : "上传相册图" }}</text>
               </view>
-              <view v-if="draft.bgImage" class="ed-bg-btn danger" @tap="clearBgImage">
+              <view v-if="activeStyleObj.bgImage" class="ed-bg-btn danger" @tap="clearBgImage">
                 <text>清除图片</text>
               </view>
             </view>
@@ -497,31 +631,82 @@ import {
   QUICK_CARD_TEXT_COLORS,
   QUICK_TEXT_BG_COLORS,
   TEXT_POSITION_GRID,
+  buildCardSlides,
+  patchCardSlideStyle,
+  resolveEffectiveSlideCard,
 } from "@/utils/homeLayout.js";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   card: { type: Object, default: null },
+  overview: { type: Object, default: null },
   categories: { type: Array, default: () => [] },
   wallets: { type: Array, default: () => [] },
+  books: { type: Array, default: () => [] },
+  calculators: { type: Array, default: () => [] },
+  initialSlideIndex: { type: Number, default: 0 },
 });
 
-const emit = defineEmits(["close", "save", "preview", "delete", "duplicate", "move", "pick-image"]);
+const emit = defineEmits(["close", "save", "preview", "slide-change", "delete", "duplicate", "move", "pick-image"]);
 
 const activeTab = ref("content");
 const draft = ref(null);
-const openPadKey = ref(""); // "" | "textColor" | "textBgColor" | "bgColor"
+const activeSlideIndex = ref(0);
+const openPadKey = ref("");
+
+const editorSlides = computed(() => {
+  if (!draft.value) return [];
+  return buildCardSlides(draft.value, props.overview || { bookBudgets: [], wallets: props.wallets, calculators: props.calculators });
+});
+
+watch(
+  () => editorSlides.value.length,
+  (len) => {
+    if (len > 0 && activeSlideIndex.value >= len) {
+      activeSlideIndex.value = len - 1;
+    }
+  }
+);
+
+const activeSlideKey = computed(() => {
+  const list = editorSlides.value;
+  if (!list.length) return "";
+  return list[Math.min(activeSlideIndex.value, list.length - 1)]?.key || "";
+});
+
+const activeStyleObj = computed(() => {
+  if (!draft.value) return {};
+  if (editorSlides.value.length <= 1) return draft.value;
+  return resolveEffectiveSlideCard(draft.value, activeSlideKey.value) || draft.value;
+});
+
+const pickEditorSlide = (idx) => {
+  activeSlideIndex.value = Math.max(0, Math.min(editorSlides.value.length - 1, idx));
+  if (draft.value?.uid) {
+    emit("slide-change", { cardUid: draft.value.uid, index: activeSlideIndex.value });
+  }
+};
+
+const updateActiveStyle = (patch) => {
+  if (!draft.value || !patch) return;
+  draft.value = patchCardSlideStyle(
+    draft.value,
+    activeSlideKey.value,
+    patch,
+    editorSlides.value.length
+  );
+};
 
 const isCustomTextColor = computed(() => {
-  const c = String(draft.value?.textColor || "");
+  const c = String(activeStyleObj.value?.textColor || "");
   return Boolean(c) && !QUICK_CARD_TEXT_COLORS.includes(c);
 });
 const isCustomTextBgColor = computed(() => {
-  const c = String(draft.value?.textBgColor || "");
+  const c = String(activeStyleObj.value?.textBgColor || "");
   return Boolean(c) && !QUICK_TEXT_BG_COLORS.includes(c);
 });
 const isCustomBgColor = computed(() => {
-  const c = String(draft.value?.bgColor || "");
+  const c = String(activeStyleObj.value?.bgColor || "");
   return Boolean(c) && !QUICK_CARD_BG_COLORS.includes(c);
 });
 
@@ -531,7 +716,7 @@ const togglePad = (key) => {
 
 const pickDraftColor = (field, col) => {
   if (!draft.value) return;
-  draft.value[field] = col;
+  updateActiveStyle({ [field]: col });
   if (openPadKey.value === field) openPadKey.value = "";
 };
 
@@ -548,12 +733,19 @@ const PERIOD_OPTIONS = [
   { key: "year", label: "本年" },
   { key: "month", label: "本月" },
   { key: "week", label: "本周" },
+  { key: "day", label: "今日" },
 ];
 
 const CAT_PERIOD_OPTIONS = [
   { key: "month", label: "本月 (月)" },
   { key: "year", label: "本年 (年)" },
   { key: "total", label: "累计 (总)" },
+];
+
+const RECENT_FILTER_OPTIONS = [
+  { key: "all", label: "全部收支" },
+  { key: "expense", label: "仅看支出" },
+  { key: "mine", label: "仅本人" },
 ];
 
 const COUNTDOWN_MODES = [
@@ -588,18 +780,273 @@ const defaultTextBgMode = computed(() =>
 
 const pickTextPos = (cell) => {
   if (!draft.value || !cell) return;
-  draft.value.textVAlign = cell.v;
-  draft.value.textAlign = cell.h;
+  updateActiveStyle({ textVAlign: cell.v, textAlign: cell.h });
 };
 
 const cardMeta = computed(() =>
   CARD_TYPE_CATALOG.find((c) => c.type === draft.value?.type) || null
 );
 
+// ① Summary 多页选项
+const summarySlideOptions = computed(() => {
+  const opts = [{ key: "current", label: "当前账本(月)" }];
+  if ((props.books || []).length > 1) {
+    opts.push({ key: "all", label: "所有账本汇总" });
+    for (const b of props.books) {
+      opts.push({ key: `book:${b.id}`, label: `${b.name}(${b.personal ? "个人" : "共享"})` });
+    }
+  }
+  opts.push({ key: "period:year", label: "本年累计" });
+  opts.push({ key: "period:week", label: "本周收支" });
+  opts.push({ key: "period:day", label: "今日收支" });
+  return opts;
+});
+
+const activeSummarySlideKeys = computed(() => {
+  const list = draft.value?.cfg?.summarySlides;
+  return Array.isArray(list) && list.length ? list : ["current"];
+});
+
+const toggleSummarySlide = (key) => {
+  const cur = [...activeSummarySlideKeys.value];
+  const idx = cur.indexOf(key);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(key);
+  }
+  draft.value.cfg.summarySlides = cur;
+};
+
+// ② Period 年月周日自由多选
+const activePeriods = computed(() => {
+  const list = draft.value?.cfg?.periods;
+  if (Array.isArray(list) && list.length) return list;
+  return [draft.value?.cfg?.period || "year"];
+});
+
+const togglePeriodOption = (key) => {
+  const cur = [...activePeriods.value];
+  const idx = cur.indexOf(key);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(key);
+  }
+  draft.value.cfg.periods = cur;
+  draft.value.cfg.period = cur[0];
+};
+
+// ④ Budget 预设 + 自由勾选
+const hasExplicitBudgetSlides = computed(() =>
+  Array.isArray(draft.value?.cfg?.budgetSlides) && draft.value.cfg.budgetSlides.length > 0
+);
+
+const effectiveBudgetPresetKeys = () => {
+  const list = props.books || [];
+  const f = String(draft.value?.cfg?.bookFilter || "all");
+  if (f === "personal") {
+    const p = list.find((b) => b.personal) || list[0];
+    return p ? [`book:${p.id}`] : [];
+  }
+  if (f === "shared") {
+    return list.filter((b) => !b.personal).map((b) => `book:${b.id}`);
+  }
+  if (f.startsWith("book:")) return [f];
+  return list.length > 1 ? ["all", ...list.map((b) => `book:${b.id}`)] : list.map((b) => `book:${b.id}`);
+};
+
+const isBudgetSlideChecked = (key) => {
+  const active = hasExplicitBudgetSlides.value
+    ? draft.value.cfg.budgetSlides
+    : effectiveBudgetPresetKeys();
+  return active.includes(key);
+};
+
+const pickBudgetPreset = (key) => {
+  draft.value.cfg.bookFilter = key;
+  draft.value.cfg.budgetSlides = [];
+};
+
+const toggleBudgetSlide = (key) => {
+  const cur = hasExplicitBudgetSlides.value
+    ? [...draft.value.cfg.budgetSlides]
+    : effectiveBudgetPresetKeys();
+  const idx = cur.indexOf(key);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(key);
+  }
+  draft.value.cfg.budgetSlides = cur;
+};
+
+// ⑤ Countdown 多条管理
+const countdownItems = computed(() => {
+  const list = draft.value?.cfg?.items;
+  if (Array.isArray(list) && list.length) return list;
+  return [{
+    id: "main",
+    mode: draft.value?.cfg?.mode || "countdown",
+    label: draft.value?.cfg?.label || "距离春节",
+    targetDate: draft.value?.cfg?.targetDate || "2027-02-06",
+  }];
+});
+
+const currentCountdownItem = computed(() =>
+  countdownItems.value[Math.min(activeSlideIndex.value, countdownItems.value.length - 1)] || countdownItems.value[0]
+);
+
+const ensureCountdownItemsArray = () => {
+  if (!Array.isArray(draft.value.cfg.items) || !draft.value.cfg.items.length) {
+    draft.value.cfg.items = countdownItems.value.map((x) => ({ ...x }));
+  }
+};
+
+const updateCountdownItem = (patch) => {
+  ensureCountdownItemsArray();
+  const idx = Math.min(activeSlideIndex.value, draft.value.cfg.items.length - 1);
+  draft.value.cfg.items[idx] = { ...draft.value.cfg.items[idx], ...patch };
+  if (idx === 0) {
+    draft.value.cfg.mode = draft.value.cfg.items[0].mode;
+    draft.value.cfg.label = draft.value.cfg.items[0].label;
+    draft.value.cfg.targetDate = draft.value.cfg.items[0].targetDate;
+  }
+};
+
+const addCountdownItem = () => {
+  ensureCountdownItemsArray();
+  if (draft.value.cfg.items.length >= 5) return;
+  draft.value.cfg.items.push({
+    id: `cd_${Date.now().toString(36).slice(-4)}`,
+    mode: "countdown",
+    label: "重要日子",
+    targetDate: "2027-01-01",
+  });
+  pickEditorSlide(draft.value.cfg.items.length - 1);
+};
+
+const removeCurrentCountdownItem = () => {
+  ensureCountdownItemsArray();
+  if (draft.value.cfg.items.length <= 1) return;
+  const idx = Math.min(activeSlideIndex.value, draft.value.cfg.items.length - 1);
+  draft.value.cfg.items.splice(idx, 1);
+  pickEditorSlide(Math.max(0, idx - 1));
+};
+
+// ⑥ Wallet 多选
+const activeWalletIds = computed(() => {
+  const list = draft.value?.cfg?.walletIds;
+  if (Array.isArray(list) && list.length) return list.map(String);
+  return [String(draft.value?.cfg?.walletId || "ALL")];
+});
+
+const toggleWalletOption = (idStr) => {
+  const cur = [...activeWalletIds.value];
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(idStr);
+  }
+  draft.value.cfg.walletIds = cur;
+  draft.value.cfg.walletId = cur[0];
+};
+
+// ⑦ Calculator 多选
+const toggleCalculatorOption = (idStr) => {
+  const cur = Array.isArray(draft.value.cfg.calculatorIds)
+    ? draft.value.cfg.calculatorIds.map(String)
+    : [];
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) {
+    cur.splice(idx, 1);
+  } else {
+    cur.push(idStr);
+  }
+  draft.value.cfg.calculatorIds = cur;
+};
+
+// ⑧ Recent 多视角勾选
+const activeRecentFilters = computed(() => {
+  const list = draft.value?.cfg?.filters;
+  if (Array.isArray(list) && list.length) return list;
+  return [draft.value?.cfg?.filter || "all"];
+});
+
+const toggleRecentFilter = (key) => {
+  const cur = [...activeRecentFilters.value];
+  const idx = cur.indexOf(key);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(key);
+  }
+  draft.value.cfg.filters = cur;
+  draft.value.cfg.filter = cur[0];
+};
+
+// ⑨ Poster 多页相册管理
+const posterSlides = computed(() => {
+  const list = draft.value?.cfg?.slides;
+  if (Array.isArray(list) && list.length) return list;
+  return [{
+    id: "main",
+    overlayMode: draft.value?.cfg?.overlayMode || "slogan",
+    slogan: draft.value?.cfg?.slogan || "好好生活，慢慢攒钱",
+    subSlogan: draft.value?.cfg?.subSlogan || "",
+  }];
+});
+
+const currentPosterSlide = computed(() =>
+  posterSlides.value[Math.min(activeSlideIndex.value, posterSlides.value.length - 1)] || posterSlides.value[0]
+);
+
+const ensurePosterSlidesArray = () => {
+  if (!Array.isArray(draft.value.cfg.slides) || !draft.value.cfg.slides.length) {
+    draft.value.cfg.slides = posterSlides.value.map((x) => ({ ...x }));
+  }
+};
+
+const updatePosterSlide = (patch) => {
+  ensurePosterSlidesArray();
+  const idx = Math.min(activeSlideIndex.value, draft.value.cfg.slides.length - 1);
+  draft.value.cfg.slides[idx] = { ...draft.value.cfg.slides[idx], ...patch };
+  if (idx === 0) {
+    draft.value.cfg.overlayMode = draft.value.cfg.slides[0].overlayMode;
+    draft.value.cfg.slogan = draft.value.cfg.slides[0].slogan;
+    draft.value.cfg.subSlogan = draft.value.cfg.slides[0].subSlogan;
+  }
+};
+
+const addPosterSlide = () => {
+  ensurePosterSlidesArray();
+  if (draft.value.cfg.slides.length >= 5) return;
+  draft.value.cfg.slides.push({
+    id: `p_${Date.now().toString(36).slice(-4)}`,
+    overlayMode: "slogan",
+    slogan: "记录美好生活 ✨",
+    subSlogan: "",
+  });
+  pickEditorSlide(draft.value.cfg.slides.length - 1);
+};
+
+const removeCurrentPosterSlide = () => {
+  ensurePosterSlidesArray();
+  if (draft.value.cfg.slides.length <= 1) return;
+  const idx = Math.min(activeSlideIndex.value, draft.value.cfg.slides.length - 1);
+  draft.value.cfg.slides.splice(idx, 1);
+  pickEditorSlide(Math.max(0, idx - 1));
+};
+
 const filteredCategoryOptions = computed(() => {
   const wantType = draft.value?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
   const list = (props.categories || []).filter((c) => c.type === wantType);
-  // 去重优先保留大类和常用收入子类
   const seen = new Set();
   const res = [];
   for (const item of list) {
@@ -619,6 +1066,8 @@ watch(
     openPadKey.value = "";
     draft.value = JSON.parse(JSON.stringify(card));
     if (!draft.value.cfg) draft.value.cfg = {};
+    if (!draft.value.slideStyles) draft.value.slideStyles = {};
+    activeSlideIndex.value = Math.max(0, Number(props.initialSlideIndex || 0));
     setTimeout(() => {
       syncingInitial = false;
     }, 0);
@@ -662,11 +1111,18 @@ const pickCategory = (cat) => {
 };
 
 const onCountdownDateChange = (e) => {
-  draft.value.cfg.targetDate = e?.detail?.value || "";
+  updateCountdownItem({ targetDate: e?.detail?.value || "" });
+};
+
+const emitPickImage = () => {
+  emit("pick-image", {
+    card: JSON.parse(JSON.stringify(draft.value)),
+    slideKey: editorSlides.value.length > 1 ? activeSlideKey.value : "",
+  });
 };
 
 const clearBgImage = () => {
-  draft.value.bgImage = "";
+  updateActiveStyle({ bgImage: "" });
 };
 
 const handleSave = () => {
@@ -691,7 +1147,7 @@ const handleSave = () => {
 .ed-sheet {
   position: relative;
   z-index: 2;
-  max-height: 62vh;
+  max-height: 68vh;
   display: flex;
   flex-direction: column;
   background: var(--theme-card-solid, #ffffff);
@@ -704,7 +1160,8 @@ const handleSave = () => {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 28rpx 28rpx 16rpx;
+  gap: 12rpx;
+  padding: 26rpx 28rpx 16rpx;
 }
 .ed-title {
   display: block;
@@ -715,7 +1172,7 @@ const handleSave = () => {
 .ed-sub {
   display: block;
   margin-top: 4rpx;
-  font-size: 22rpx;
+  font-size: 21rpx;
   color: var(--theme-text-muted, #7a93aa);
 }
 .ed-close {
@@ -729,165 +1186,239 @@ const handleSave = () => {
   flex-shrink: 0;
 }
 .ed-tabs {
+  margin: 0 28rpx 12rpx;
+  padding: 6rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10rpx;
-  margin: 0 28rpx 14rpx;
-  padding: 6rpx;
-  border-radius: 18rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
+  gap: 6rpx;
 }
 .ed-tab {
   text-align: center;
-  padding: 12rpx 0;
-  border-radius: 14rpx;
+  padding: 14rpx 0;
+  border-radius: 16rpx;
   font-size: 25rpx;
-  font-weight: 600;
-  color: var(--theme-text-muted, #7a93aa);
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .ed-tab.active {
   background: var(--theme-card-solid, #ffffff);
   color: var(--theme-text-main, #2f4860);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
+}
+.ed-slide-bar {
+  margin: 0 28rpx 12rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.ed-slide-bar-lbl {
+  font-size: 20rpx;
+  font-weight: 800;
+  color: var(--theme-text-muted, #7a93aa);
+  flex-shrink: 0;
+}
+.ed-slide-scroll {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ed-slide-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.ed-slide-pill {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.2));
+  font-size: 21rpx;
   font-weight: 700;
-  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
+  color: var(--theme-text-sub, #5a7c9a);
+  flex-shrink: 0;
+}
+.ed-slide-pill.active {
+  background: var(--theme-accent, #ff6b9d);
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
 }
 .ed-scroll {
   flex: 1;
-  min-height: 0;
-  max-height: 56vh;
+  min-height: 220rpx;
+  max-height: 44vh;
 }
 .ed-body {
-  padding: 10rpx 28rpx 28rpx;
+  padding: 4rpx 28rpx 28rpx;
+}
+.ed-multi-head {
   display: flex;
-  flex-direction: column;
-  gap: 16rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-top: 18rpx;
+  margin-bottom: 10rpx;
+}
+.ed-add-mini {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff6b9d);
+  font-size: 22rpx;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.ed-del-slide-row {
+  margin-top: 16rpx;
+  display: flex;
+  justify-content: flex-end;
+}
+.ed-del-slide-btn {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.ed-hint {
+  display: block;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: var(--theme-text-muted, #7a93aa);
+  padding: 12rpx 16rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
 }
 .ed-label {
   display: block;
-  font-size: 24rpx;
+  margin-top: 20rpx;
+  margin-bottom: 10rpx;
+  font-size: 23rpx;
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
-  margin-top: 4rpx;
+}
+.ed-label.no-top {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.ed-body > .ed-label:first-child {
+  margin-top: 6rpx;
+}
+.ed-divider {
+  height: 1rpx;
+  margin: 24rpx 0 8rpx;
+  background: var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+.ed-seg-2,
+.ed-seg-3,
+.ed-seg-4 {
+  display: grid;
+  gap: 10rpx;
+}
+.ed-seg-2 { grid-template-columns: repeat(2, 1fr); }
+.ed-seg-3 { grid-template-columns: repeat(3, 1fr); }
+.ed-seg-4 { grid-template-columns: repeat(4, 1fr); }
+.ed-seg {
+  padding: 15rpx 10rpx;
+  border-radius: 16rpx;
+  text-align: center;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.ed-seg.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-accent-solid, #ff6b9d);
 }
 .ed-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 .ed-chip {
-  padding: 12rpx 22rpx;
+  padding: 10rpx 18rpx;
   border-radius: 999rpx;
-  font-size: 23rpx;
-  font-weight: 600;
   background: var(--theme-surface-soft, #f5f9fc);
-  color: var(--theme-text-sub, #5a7c9a);
   border: 2rpx solid transparent;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .ed-chip.on {
+  background: var(--theme-badge-bg, #fff0f6);
   border-color: var(--theme-accent-solid, #ff6b9d);
-  background: var(--theme-pill-bg, #fff5f9);
   color: var(--theme-accent-solid, #ff6b9d);
 }
-.ed-seg-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12rpx;
-}
-.ed-seg-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12rpx;
-}
-.ed-seg {
-  text-align: center;
-  padding: 15rpx 10rpx;
-  border-radius: 16rpx;
-  font-size: 23rpx;
-  font-weight: 600;
-  background: var(--theme-surface-soft, #f5f9fc);
-  color: var(--theme-text-sub, #5a7c9a);
-  border: 2rpx solid transparent;
-}
-.ed-seg.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  background: var(--theme-pill-bg, #fff5f9);
-  color: var(--theme-accent-solid, #ff6b9d);
-}
-.ed-input,
-.ed-picker {
-  height: 78rpx;
+.ed-input {
+  height: 76rpx;
   padding: 0 22rpx;
-  border-radius: 18rpx;
-  background: var(--theme-input-bg, #f7fafd);
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
   border: 1rpx solid var(--theme-input-border, #e2ebf2);
   color: var(--theme-text-main, #2f4860);
-  font-size: 27rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.ed-picker {
+  height: 76rpx;
+  padding: 0 22rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--theme-text-main, #2f4860);
 }
 .ed-picker-arrow {
   font-size: 32rpx;
   color: var(--theme-text-muted, #7a93aa);
 }
-.ed-span-grid {
+.ed-pos-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12rpx;
+  gap: 10rpx;
 }
-.ed-span-item {
+.ed-pos-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
   padding: 14rpx 8rpx;
-  border-radius: 16rpx;
-  text-align: center;
+  border-radius: 14rpx;
   background: var(--theme-surface-soft, #f5f9fc);
   border: 2rpx solid transparent;
 }
-.ed-span-item.active {
+.ed-pos-cell.active {
+  background: var(--theme-badge-bg, #fff0f6);
   border-color: var(--theme-accent-solid, #ff6b9d);
-  background: var(--theme-pill-bg, #fff5f9);
 }
-.ed-span-name {
-  display: block;
-  font-size: 23rpx;
+.ed-pos-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: var(--theme-text-muted, #7a93aa);
+}
+.ed-pos-cell.active .ed-pos-dot {
+  background: var(--theme-accent-solid, #ff6b9d);
+}
+.ed-pos-lbl {
+  font-size: 22rpx;
   font-weight: 700;
-  color: var(--theme-text-main, #2f4860);
+  color: var(--theme-text-sub, #5a7c9a);
 }
-.ed-span-desc {
-  display: block;
-  margin-top: 4rpx;
-  font-size: 19rpx;
-  color: var(--theme-text-muted, #7a93aa);
-}
-.ed-bg-actions {
-  display: flex;
-  gap: 14rpx;
-}
-.ed-bg-btn {
-  flex: 1;
-  text-align: center;
-  padding: 18rpx 12rpx;
-  border-radius: 18rpx;
-  font-size: 25rpx;
-  font-weight: 700;
-}
-.ed-bg-btn.primary {
-  background: var(--theme-pill-bg, #fff5f9);
+.ed-pos-cell.active .ed-pos-lbl {
   color: var(--theme-accent-solid, #ff6b9d);
-  border: 2rpx solid var(--theme-accent-solid, #ff6b9d);
-}
-.ed-bg-btn.danger {
-  flex: 0 0 180rpx;
-  background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
-}
-.ed-slider-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.ed-val {
-  font-size: 23rpx;
-  color: var(--theme-text-muted, #7a93aa);
 }
 .ed-swatches {
   display: flex;
@@ -898,32 +1429,93 @@ const handleSave = () => {
   width: 58rpx;
   height: 58rpx;
   border-radius: 50%;
-  border: 2rpx solid rgba(15, 23, 42, 0.16);
+  border: 3rpx solid rgba(148, 163, 184, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+}
+.ed-swatch.active {
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  box-shadow: 0 0 0 4rpx rgba(255, 107, 157, 0.22);
 }
 .ed-swatch.auto {
   background: var(--theme-surface-soft, #f5f9fc);
 }
 .ed-swatch.rainbow {
-  background: conic-gradient(#ff5c93, #f59e0b, #10b981, #38bdf8, #8b5cf6, #ff5c93);
+  background: conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444);
   border-color: rgba(255, 255, 255, 0.9);
 }
 .ed-rainbow-inner {
-  width: 30rpx;
-  height: 30rpx;
+  width: 34rpx;
+  height: 34rpx;
   border-radius: 50%;
   border: 3rpx solid #ffffff;
 }
-.ed-swatch.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  box-shadow: 0 0 0 4rpx var(--theme-badge-bg, #fff0f6);
-}
 .ed-auto-txt {
-  font-size: 18rpx;
+  font-size: 19rpx;
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
+}
+.ed-slider-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12rpx;
+}
+.ed-val {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+.ed-span-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+}
+.ed-span-item {
+  padding: 16rpx 18rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+}
+.ed-span-item.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+}
+.ed-span-name {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.ed-span-desc {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.ed-bg-actions {
+  display: flex;
+  gap: 12rpx;
+}
+.ed-bg-btn {
+  flex: 1;
+  height: 74rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25rpx;
+  font-weight: 700;
+}
+.ed-bg-btn.primary {
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+}
+.ed-bg-btn.danger {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
 }
 .ed-ops {
   display: grid;
@@ -931,13 +1523,13 @@ const handleSave = () => {
   gap: 10rpx;
 }
 .ed-op-btn {
-  text-align: center;
   padding: 14rpx 6rpx;
   border-radius: 14rpx;
-  font-size: 22rpx;
-  font-weight: 600;
+  text-align: center;
   background: var(--theme-surface-soft, #f5f9fc);
-  color: var(--theme-text-main, #2f4860);
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .ed-op-btn.danger {
   background: rgba(239, 68, 68, 0.1);
@@ -947,15 +1539,15 @@ const handleSave = () => {
   display: grid;
   grid-template-columns: 1fr 1.6fr;
   gap: 16rpx;
-  padding: 16rpx 28rpx 22rpx;
+  padding: 16rpx 28rpx 20rpx;
   border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
 }
 .ed-btn {
   margin: 0;
-  height: 82rpx;
-  line-height: 82rpx;
+  height: 80rpx;
+  line-height: 80rpx;
   border-radius: 22rpx;
-  font-size: 28rpx;
+  font-size: 27rpx;
   font-weight: 700;
 }
 .ed-btn::after {
@@ -968,47 +1560,5 @@ const handleSave = () => {
 .ed-btn.primary {
   background: var(--theme-accent, #ff6b9d);
   color: var(--theme-accent-text, #ffffff);
-}
-.ed-divider {
-  height: 1rpx;
-  background: var(--theme-divider, rgba(90, 124, 154, 0.14));
-  margin: 6rpx 0;
-}
-.ed-seg-4 {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10rpx;
-}
-.ed-pos-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10rpx;
-}
-.ed-pos-cell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6rpx;
-  padding: 12rpx 8rpx;
-  border-radius: 14rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
-  border: 2rpx solid transparent;
-  color: var(--theme-text-sub, #5a7c9a);
-}
-.ed-pos-cell.active {
-  background: var(--theme-badge-bg, #fff0f6);
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  color: var(--theme-badge-text, #d6336c);
-}
-.ed-pos-dot {
-  width: 10rpx;
-  height: 10rpx;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.65;
-}
-.ed-pos-lbl {
-  font-size: 21rpx;
-  font-weight: 700;
 }
 </style>

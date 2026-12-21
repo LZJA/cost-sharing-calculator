@@ -431,6 +431,24 @@
       </template>
     </view>
 
+    <!-- 多页卡片子页切换条（每页独立背景图与配色） -->
+    <view v-if="selectedCard && selectedSlides.length > 1" class="dk-slide-strip">
+      <text class="dk-slide-lbl">装扮子页</text>
+      <scroll-view class="dk-slide-scroll" scroll-x :show-scrollbar="false">
+        <view class="dk-slide-row">
+          <view
+            v-for="(sl, sIdx) in selectedSlides"
+            :key="sl.key"
+            class="dk-slide-chip"
+            :class="{ active: sIdx === activeSlideIndex }"
+            @tap="$emit('select-slide', sIdx)"
+          >
+            <text>{{ sIdx + 1 }}/{{ selectedSlides.length }} {{ sl.shortTitle || sl.bookName || sl.label || "页" }}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
     <!-- 底部主 Dock 栏：随是否选中卡片自动切换 -->
     <view v-if="selectedCard" class="dk-bar cols-4">
       <view
@@ -513,6 +531,8 @@ const instance = getCurrentInstance();
 const props = defineProps({
   visible: { type: Boolean, default: false },
   selectedCard: { type: Object, default: null },
+  selectedSlides: { type: Array, default: () => [] },
+  activeSlideIndex: { type: Number, default: 0 },
   activeSuiteKey: { type: String, default: "" },
   extractedPalette: { type: Object, default: null },
   accentColor: { type: String, default: "#ff5c93" },
@@ -528,6 +548,7 @@ const emit = defineEmits([
   "clear-image",
   "patch-card",
   "live-patch-card",
+  "select-slide",
   "sync-style-all",
   "cycle-span",
   "open-content-editor",
@@ -737,6 +758,46 @@ const currentSpanShort = computed(() => {
   border-radius: 999rpx;
   background: var(--theme-divider, rgba(148, 163, 184, 0.4));
   margin: 0 auto 14rpx;
+}
+.dk-slide-strip {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+}
+.dk-slide-lbl {
+  font-size: 20rpx;
+  font-weight: 800;
+  color: var(--theme-text-muted, #7a93aa);
+  flex-shrink: 0;
+}
+.dk-slide-scroll {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.dk-slide-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.dk-slide-chip {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.2));
+  font-size: 20rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  flex-shrink: 0;
+}
+.dk-slide-chip.active {
+  background: var(--theme-accent, #ff5c93);
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
 }
 .dk-panel {
   margin-bottom: 16rpx;

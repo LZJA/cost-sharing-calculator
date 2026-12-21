@@ -8,10 +8,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
+
 @Repository
 public interface BillRepository extends JpaRepository<Bill, Long> {
 
     long countByCalculatorId(Long calculatorId);
+
+    @Query("SELECT b.calculatorId, COUNT(b.id), SUM(CASE WHEN b.unsettled = true THEN 1 ELSE 0 END) FROM Bill b WHERE b.calculatorId IN :calcIds GROUP BY b.calculatorId")
+    List<Object[]> summarizeCountsByCalculatorIds(@Param("calcIds") Collection<Long> calcIds);
+
+    @Query("SELECT b.calculatorId, b.year, b.month, b.totalAmount, b.unsettled, b.id FROM Bill b WHERE b.calculatorId IN :calcIds ORDER BY b.year DESC, b.month DESC, b.id DESC")
+    List<Object[]> findBillBriefsByCalculatorIds(@Param("calcIds") Collection<Long> calcIds);
 
     @Query("SELECT b FROM Bill b WHERE b.calculatorId = :calculatorId AND " +
            "(:year IS NULL OR b.year = :year) AND " +

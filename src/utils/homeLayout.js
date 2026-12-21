@@ -18,7 +18,7 @@ export const CARD_TYPE_CATALOG = [
   {
     type: "summary",
     name: "收支核心卡",
-    desc: "本月支出/收入/结余/账单数，卡内字段可勾选",
+    desc: "本月支出/收入/结余/账单数，支持多账本/多周期滑动切换",
     defaultSpan: "span-12",
     icon: "wallet",
     tag: "核心",
@@ -26,7 +26,7 @@ export const CARD_TYPE_CATALOG = [
   {
     type: "budget",
     name: "圆环月度预算",
-    desc: "直观圆环占比 + 日均消费，共享账本支持整本/个人双轨",
+    desc: "直观圆环占比 + 日均消费，支持自选单本或多账本滑动",
     defaultSpan: "span-12x2",
     icon: "target",
     tag: "圆环",
@@ -34,15 +34,15 @@ export const CARD_TYPE_CATALOG = [
   {
     type: "period",
     name: "周期收支卡",
-    desc: "本年 / 本月 / 本周 +收入 / -支出对比",
+    desc: "年 / 月 / 周 / 日自由勾选，1项固定、多项可左右滑动",
     defaultSpan: "span-3",
     icon: "calendar",
-    tag: "年度/周度",
+    tag: "年月日",
   },
   {
     type: "category",
     name: "单分类收支卡",
-    desc: "任选餐饮/交通/工资/理财等分类，看月/年/累计金额",
+    desc: "任选餐饮/交通/工资/理财等分类，轻点周期标可原地切月/年/总",
     defaultSpan: "span-3",
     icon: "tag",
     tag: "单分类",
@@ -50,7 +50,7 @@ export const CARD_TYPE_CATALOG = [
   {
     type: "countdown",
     name: "纪念日 / 倒计时",
-    desc: "相恋天数、距过年/生日剩几天、记账打卡天数",
+    desc: "相恋天数、距过年/生日、记账打卡，支持叠放多条滑动",
     defaultSpan: "span-4",
     icon: "clock",
     tag: "倒计时",
@@ -58,15 +58,23 @@ export const CARD_TYPE_CATALOG = [
   {
     type: "wallet",
     name: "攒钱荷包卡",
-    desc: "全部荷包汇总或指定单个荷包，可放多个荷包卡",
+    desc: "单荷包或勾选多个荷包左右滑动，直达存钱与进度条",
     defaultSpan: "span-6",
     icon: "piggy-bank",
     tag: "多实例",
   },
   {
+    type: "calculator",
+    name: "分账计算器",
+    desc: "直达常用分账方案，看最新账单与待结状态，多方案可滑动",
+    defaultSpan: "span-6",
+    icon: "calculator",
+    tag: "分账直达",
+  },
+  {
     type: "recent",
     name: "近期账单列表",
-    desc: "展示最近 2～5 笔收支，一键直达完整记账簿",
+    desc: "展示最近 2～5 笔收支，支持全部/支出/仅本人滑动切换",
     defaultSpan: "span-12x2",
     icon: "list",
     tag: "高频",
@@ -74,7 +82,7 @@ export const CARD_TYPE_CATALOG = [
   {
     type: "poster",
     name: "贴纸 / 画报卡",
-    desc: "放角色美图、纯图装饰或存钱小目标标语",
+    desc: "单图画报或添加 2～5 张变身手账相册，每页独立图文配色",
     defaultSpan: "span-6x2",
     icon: "image",
     tag: "装扮灵魂",
@@ -152,24 +160,48 @@ export function getSpanMeta(spanKey) {
   return GRID_SPANS.find((s) => s.key === spanKey) || GRID_SPANS[2];
 }
 
+export const SLIDE_STYLE_FIELDS = [
+  "bgColor",
+  "bgOpacity",
+  "bgImage",
+  "bgFit",
+  "bgPosX",
+  "bgPosY",
+  "bgScale",
+  "bgImageOpacity",
+  "bgRadius",
+  "bgMask",
+  "textColor",
+  "fontScale",
+  "textAlign",
+  "textVAlign",
+  "textBgMode",
+  "textBgColor",
+  "textBgOpacity",
+];
+
+export const SLIDE_STYLE_FIELD_SET = new Set(SLIDE_STYLE_FIELDS);
+
 export function defaultCfgForType(type) {
   switch (type) {
     case "summary":
-      return { fields: ["expense", "income", "balance", "count"] };
+      return { fields: ["expense", "income", "balance", "count"], summarySlides: [] };
     case "budget":
-      return { scope: "book", showDailyHint: true };
+      return { scope: "book", bookFilter: "all", budgetSlides: [], showDailyHint: true };
     case "period":
-      return { period: "year" }; // "week" | "month" | "year"
+      return { period: "year", periods: ["year"] }; // "year" | "month" | "week" | "day"
     case "category":
       return { categoryKey: "cat_food", categoryName: "餐饮美食", entryType: "EXPENSE", period: "month" };
     case "countdown":
-      return { label: "距离春节", targetDate: "2027-02-06", mode: "countdown" }; // "countdown" | "countup" | "annual" | "streak"
+      return { label: "距离春节", targetDate: "2027-02-06", mode: "countdown", items: [] };
     case "wallet":
-      return { walletId: "ALL", showProgress: true };
+      return { walletId: "ALL", walletIds: [], showProgress: true };
+    case "calculator":
+      return { calculatorIds: [] };
     case "recent":
-      return { limit: 3, filter: "all" }; // "all" | "expense" | "mine"
+      return { limit: 3, filter: "all", filters: [] }; // "all" | "expense" | "mine"
     case "poster":
-      return { overlayMode: "slogan", slogan: "今年攒下 3 万！" }; // "pure" | "slogan" | "date" | "streak"
+      return { overlayMode: "slogan", slogan: "今年攒下 3 万！", slides: [] }; // "pure" | "slogan" | "date" | "streak"
     default:
       return {};
   }
@@ -200,8 +232,116 @@ export function createCardInstance(type, overrides = {}) {
     textBgMode: overrides.textBgMode ?? (safeType === "poster" ? "pill" : "none"),
     textBgColor: overrides.textBgColor ?? "",
     textBgOpacity: overrides.textBgOpacity ?? 84,
+    slideStyles: overrides.slideStyles && typeof overrides.slideStyles === "object" ? overrides.slideStyles : {},
     cfg: { ...baseCfg, ...(overrides.cfg || {}) },
   });
+}
+
+function normalizeSingleSlideStyle(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const out = {};
+  if (raw.bgColor !== undefined) out.bgColor = raw.bgColor ? normalizeHexColor(raw.bgColor, "") : "";
+  if (raw.bgOpacity !== undefined) out.bgOpacity = clampNum(raw.bgOpacity, 20, 100, 94);
+  if (raw.bgImage !== undefined) out.bgImage = typeof raw.bgImage === "string" ? raw.bgImage.trim().slice(0, 500) : "";
+  if (raw.bgFit !== undefined) out.bgFit = raw.bgFit === "sticker" || String(raw.bgFit).startsWith("sticker") ? "sticker" : "cover";
+  if (raw.bgPosX !== undefined) out.bgPosX = clampNum(raw.bgPosX, 0, 100, 50);
+  if (raw.bgPosY !== undefined) out.bgPosY = clampNum(raw.bgPosY, 0, 100, 50);
+  if (raw.bgScale !== undefined) {
+    const isSt = out.bgFit === "sticker" || raw.bgFit === "sticker";
+    out.bgScale = isSt ? clampNum(raw.bgScale, 20, 96, 52) : clampNum(raw.bgScale, 100, 220, 100);
+  }
+  if (raw.bgImageOpacity !== undefined) out.bgImageOpacity = clampNum(raw.bgImageOpacity, 15, 100, 100);
+  if (raw.bgRadius !== undefined) out.bgRadius = [0, 20, 999].includes(Number(raw.bgRadius)) ? Number(raw.bgRadius) : clampNum(raw.bgRadius, 0, 999, 20);
+  if (raw.bgMask !== undefined) out.bgMask = clampNum(raw.bgMask, 0, 75, 10);
+  if (raw.textColor !== undefined) out.textColor = raw.textColor ? normalizeHexColor(raw.textColor, "") : "";
+  if (raw.fontScale !== undefined && ["sm", "md", "lg", "xl"].includes(raw.fontScale)) out.fontScale = raw.fontScale;
+  if (raw.textAlign !== undefined && ["left", "center", "right"].includes(raw.textAlign)) out.textAlign = raw.textAlign;
+  if (raw.textVAlign !== undefined && ["", "top", "middle", "bottom"].includes(raw.textVAlign)) out.textVAlign = raw.textVAlign;
+  if (raw.textBgMode !== undefined && ["none", "pill", "card"].includes(raw.textBgMode)) out.textBgMode = raw.textBgMode;
+  if (raw.textBgColor !== undefined) out.textBgColor = raw.textBgColor ? normalizeHexColor(raw.textBgColor, "") : "";
+  if (raw.textBgOpacity !== undefined) out.textBgOpacity = clampNum(raw.textBgOpacity, 15, 100, 84);
+  return Object.keys(out).length ? out : null;
+}
+
+function normalizeSlideStylesMap(rawMap) {
+  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return {};
+  const entries = Object.entries(rawMap).slice(0, 12);
+  const res = {};
+  for (const [k, v] of entries) {
+    const key = String(k || "").trim().slice(0, 48);
+    if (!key) continue;
+    const norm = normalizeSingleSlideStyle(v);
+    if (norm) res[key] = norm;
+  }
+  return res;
+}
+
+/**
+ * 解析卡片当前页（slideKey）生效的完整样式对象：页级独立样式覆盖卡片默认样式，未覆写字段无缝继承卡片默认值。
+ */
+export function resolveEffectiveSlideCard(card, slideKey = "") {
+  if (!card) return null;
+  const key = String(slideKey || "");
+  const override = key && card.slideStyles && typeof card.slideStyles === "object"
+    ? card.slideStyles[key]
+    : null;
+  if (!override || typeof override !== "object") return card;
+  return { ...card, ...override };
+}
+
+/**
+ * 向卡片或某张子页写入样式补丁：
+ * - 单页卡片直接写卡级字段（保持结构最简）；
+ * - 多页卡片且指定 slideKey 时，仅将样式字段写入 card.slideStyles[slideKey]，实现每页独立底色/文字色/背景图。
+ */
+export function patchCardSlideStyle(card, slideKey = "", patch = {}, slideCount = 1) {
+  if (!card || !patch || typeof patch !== "object") return card;
+  const key = String(slideKey || "");
+  if (slideCount <= 1 || !key) {
+    const next = { ...card, ...patch };
+    if (key && next.slideStyles?.[key]) {
+      const nextMap = { ...next.slideStyles };
+      const cleaned = { ...nextMap[key] };
+      for (const field of Object.keys(patch)) {
+        if (SLIDE_STYLE_FIELD_SET.has(field)) delete cleaned[field];
+      }
+      if (Object.keys(cleaned).length) nextMap[key] = cleaned;
+      else delete nextMap[key];
+      next.slideStyles = nextMap;
+    }
+    return next;
+  }
+
+  const cardPatch = {};
+  const slidePatch = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (SLIDE_STYLE_FIELD_SET.has(k)) slidePatch[k] = v;
+    else cardPatch[k] = v;
+  }
+  const nextSlideStyles = { ...(card.slideStyles || {}) };
+  if (Object.keys(slidePatch).length) {
+    nextSlideStyles[key] = { ...(nextSlideStyles[key] || {}), ...slidePatch };
+  }
+  return { ...card, ...cardPatch, slideStyles: nextSlideStyles };
+}
+
+/**
+ * 收集整个首页布局中所有被引用到的图片地址（含悬浮钮、卡片默认背景图与每张子页独立背景图）
+ */
+export function collectLayoutImageUrls(layoutObj) {
+  const urls = new Set();
+  if (!layoutObj || typeof layoutObj !== "object") return [];
+  if (layoutObj.fabImage) urls.add(String(layoutObj.fabImage).trim());
+  const cards = Array.isArray(layoutObj.cards) ? layoutObj.cards : [];
+  for (const c of cards) {
+    if (c?.bgImage) urls.add(String(c.bgImage).trim());
+    if (c?.slideStyles && typeof c.slideStyles === "object") {
+      for (const s of Object.values(c.slideStyles)) {
+        if (s?.bgImage) urls.add(String(s.bgImage).trim());
+      }
+    }
+  }
+  return Array.from(urls).filter(Boolean);
 }
 
 function clampNum(val, min, max, fallback) {
@@ -276,6 +416,7 @@ export function normalizeCard(raw) {
 
   const baseCfg = defaultCfgForType(type);
   const cfg = raw.cfg && typeof raw.cfg === "object" ? { ...baseCfg, ...raw.cfg } : baseCfg;
+  const slideStyles = normalizeSlideStylesMap(raw.slideStyles);
   return {
     uid: String(raw.uid || makeUid(type.slice(0, 3))).slice(0, 40),
     type,
@@ -297,6 +438,7 @@ export function normalizeCard(raw) {
     textBgMode,
     textBgColor,
     textBgOpacity,
+    slideStyles,
     cfg,
   };
 }
@@ -1022,6 +1164,7 @@ export function normalizeOverviewResponse(raw) {
   const ms = raw.monthSummary || {};
   const ys = raw.yearSummary || {};
   const ws = raw.weekSummary || {};
+  const ds = raw.daySummary || {};
   const budgetBase = normalizeBudgetBucket(raw.budget);
   const budget = budgetBase
     ? {
@@ -1029,10 +1172,57 @@ export function normalizeOverviewResponse(raw) {
         personalBudget: normalizeBudgetBucket(raw.budget?.personalBudget),
       }
     : null;
+  const rawBookBudgets = Array.isArray(raw.bookBudgets) ? raw.bookBudgets : [];
+  let bookBudgets = rawBookBudgets
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const bBase = normalizeBudgetBucket(item.budget);
+      const bms = item.monthSummary || null;
+      return {
+        bookId: item.bookId ?? null,
+        bookName: String(item.bookName || (item.personal ? "个人账本" : "共享账本")),
+        personal: Boolean(item.personal),
+        memberCount: Number(item.memberCount || (item.personal ? 1 : 2)),
+        budget: bBase
+          ? {
+              ...bBase,
+              personalBudget: normalizeBudgetBucket(item.budget?.personalBudget),
+            }
+          : null,
+        monthSummary: bms
+          ? {
+              expense: Number(bms.expense ?? 0) || 0,
+              income: Number(bms.income ?? 0) || 0,
+              balance: Number(bms.balance ?? 0) || 0,
+              entryCount: Number(bms.entryCount ?? 0) || 0,
+              avgDailyExpense: Number(bms.avgDailyExpense ?? 0) || 0,
+            }
+          : null,
+      };
+    });
+  if (!bookBudgets.length && (raw.bookId != null || budget)) {
+    bookBudgets = [
+      {
+        bookId: raw.bookId ?? null,
+        bookName: String(raw.bookName || (raw.personal !== false ? "个人账本" : "共享账本")),
+        personal: raw.personal !== false,
+        memberCount: Number(raw.memberCount || (raw.personal !== false ? 1 : 2)),
+        budget,
+        monthSummary: {
+          expense: Number(ms.expense ?? raw.monthExpense ?? 0) || 0,
+          income: Number(ms.income ?? raw.monthIncome ?? 0) || 0,
+          balance: Number(ms.balance ?? raw.monthBalance ?? 0) || 0,
+          entryCount: Number(ms.entryCount ?? raw.monthEntryCount ?? 0) || 0,
+          avgDailyExpense: Number(ms.avgDailyExpense ?? raw.monthAvgDailyExpense ?? 0) || 0,
+        },
+      },
+    ];
+  }
   const categories = Array.isArray(raw.categoryAmounts)
     ? raw.categoryAmounts
     : (Array.isArray(raw.categories) ? raw.categories : []);
   const wallets = Array.isArray(raw.wallets) ? raw.wallets : [];
+  const calculators = Array.isArray(raw.calculators) ? raw.calculators : [];
   const recentEntries = Array.isArray(raw.recentEntries) ? raw.recentEntries : [];
   const quickTemplates = Array.isArray(raw.quickTemplates) ? raw.quickTemplates : [];
 
@@ -1045,18 +1235,691 @@ export function normalizeOverviewResponse(raw) {
     monthAvgDailyExpense: Number(ms.avgDailyExpense ?? raw.monthAvgDailyExpense ?? 0) || 0,
     yearExpense: Number(ys.expense ?? raw.yearExpense ?? 0) || 0,
     yearIncome: Number(ys.income ?? raw.yearIncome ?? 0) || 0,
+    yearBalance: Number(ys.balance ?? (Number(ys.income ?? 0) - Number(ys.expense ?? 0))) || 0,
+    yearEntryCount: Number(ys.entryCount ?? 0) || 0,
+    yearAvgDailyExpense: Number(ys.avgDailyExpense ?? 0) || 0,
     weekExpense: Number(ws.expense ?? raw.weekExpense ?? 0) || 0,
     weekIncome: Number(ws.income ?? raw.weekIncome ?? 0) || 0,
+    weekBalance: Number(ws.balance ?? (Number(ws.income ?? 0) - Number(ws.expense ?? 0))) || 0,
+    weekEntryCount: Number(ws.entryCount ?? 0) || 0,
+    weekAvgDailyExpense: Number(ws.avgDailyExpense ?? 0) || 0,
+    dayExpense: Number(ds.expense ?? raw.dayExpense ?? 0) || 0,
+    dayIncome: Number(ds.income ?? raw.dayIncome ?? 0) || 0,
+    dayBalance: Number(ds.balance ?? (Number(ds.income ?? 0) - Number(ds.expense ?? 0))) || 0,
+    dayEntryCount: Number(ds.entryCount ?? 0) || 0,
     ledgerEntryCount: Number(raw.ledgerEntryCount ?? 0) || 0,
     ledgerDaysCount: Number(raw.ledgerDaysCount ?? 0) || 0,
     walletTotalBalance: Number(raw.walletTotalBalance ?? 0) || 0,
     budget,
+    bookBudgets,
     categories,
     categoryAmounts: categories,
     wallets,
+    calculators,
     recentEntries,
     quickTemplates,
   };
+}
+
+function roundMoney2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function roundPercent1(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+
+function resolveMonthRemainingDays(year, month, nowInput = null) {
+  const now = nowInput instanceof Date ? nowInput : new Date();
+  const y = Number(year) || now.getFullYear();
+  const m = Number(month) || (now.getMonth() + 1);
+  const daysInMonth = new Date(y, m, 0).getDate() || 30;
+  const curY = now.getFullYear();
+  const curM = now.getMonth() + 1;
+  if (y === curY && m === curM) {
+    return Math.max(1, daysInMonth - now.getDate() + 1);
+  }
+  if (y > curY || (y === curY && m > curM)) {
+    return daysInMonth;
+  }
+  return 1;
+}
+
+function resolveBudgetStatus(limit, pct) {
+  if (!(limit > 0)) return "NONE";
+  if (pct > 100) return "EXCEEDED";
+  if (pct >= 80) return "WARNING";
+  return "NORMAL";
+}
+
+/**
+ * 汇总多本账本的月度预算（同时输出「整本合计」与「我的实担合计」双维度）
+ */
+export function aggregateBudgetItems(items = [], year = null, month = null, nowInput = null) {
+  const list = Array.isArray(items) ? items : [];
+  const remainingDays = resolveMonthRemainingDays(year, month, nowInput);
+
+  let bookLimit = 0;
+  let bookUsed = 0;
+  let bookAvgDaily = 0;
+  let bookConfiguredCount = 0;
+
+  let myLimit = 0;
+  let myUsed = 0;
+  let myAvgDaily = 0;
+  let myConfiguredCount = 0;
+
+  for (const item of list) {
+    const b = item?.budget;
+    if (!b) continue;
+    const lim = Math.max(0, Number(b.monthlyBudget || 0));
+    const used = Math.max(0, Number(b.used ?? b.usedAmount ?? 0));
+    const avg = Math.max(0, Number(b.avgDailyUsed || 0));
+    if (lim > 0) {
+      bookLimit += lim;
+      bookConfiguredCount++;
+    }
+    bookUsed += used;
+    bookAvgDaily += avg;
+
+    if (item.personal) {
+      if (lim > 0) {
+        myLimit += lim;
+        myConfiguredCount++;
+      }
+      myUsed += used;
+      myAvgDaily += avg;
+    } else {
+      const pb = b.personalBudget;
+      const pLim = Math.max(0, Number(pb?.monthlyBudget || 0));
+      const pUsed = Math.max(0, Number(pb?.used ?? pb?.usedAmount ?? 0));
+      const pAvg = Math.max(0, Number(pb?.avgDailyUsed || 0));
+      if (pLim > 0) {
+        myLimit += pLim;
+        myConfiguredCount++;
+      }
+      myUsed += pUsed;
+      myAvgDaily += pAvg;
+    }
+  }
+
+  bookLimit = roundMoney2(bookLimit);
+  bookUsed = roundMoney2(bookUsed);
+  bookAvgDaily = roundMoney2(bookAvgDaily);
+  const bookRemaining = bookLimit > 0 ? roundMoney2(bookLimit - bookUsed) : 0;
+  const bookPct = bookLimit > 0 ? roundPercent1((bookUsed * 100) / bookLimit) : 0;
+  const bookDaily = bookRemaining > 0 ? roundMoney2(bookRemaining / remainingDays) : 0;
+
+  myLimit = roundMoney2(myLimit);
+  myUsed = roundMoney2(myUsed);
+  myAvgDaily = roundMoney2(myAvgDaily);
+  const myRemaining = myLimit > 0 ? roundMoney2(myLimit - myUsed) : 0;
+  const myPct = myLimit > 0 ? roundPercent1((myUsed * 100) / myLimit) : 0;
+  const myDaily = myRemaining > 0 ? roundMoney2(myRemaining / remainingDays) : 0;
+
+  return {
+    monthlyBudget: bookLimit,
+    used: bookUsed,
+    usedAmount: bookUsed,
+    remaining: bookRemaining,
+    remainingAmount: bookRemaining,
+    usedPercent: bookPct,
+    dailyAvailable: bookDaily,
+    dailyRemaining: bookDaily,
+    avgDailyUsed: bookAvgDaily,
+    status: resolveBudgetStatus(bookLimit, bookPct),
+    bookCount: list.length,
+    configuredCount: bookConfiguredCount,
+    personalBudget: {
+      monthlyBudget: myLimit,
+      used: myUsed,
+      usedAmount: myUsed,
+      remaining: myRemaining,
+      remainingAmount: myRemaining,
+      usedPercent: myPct,
+      dailyAvailable: myDaily,
+      dailyRemaining: myDaily,
+      avgDailyUsed: myAvgDaily,
+      status: resolveBudgetStatus(myLimit, myPct),
+      configuredCount: myConfiguredCount,
+    },
+  };
+}
+
+/**
+ * 根据预算卡配置（所有账本 / 仅个人账本 / 共享账本 / 指定账本）构建可左右滑动的预算卡片页列表
+ */
+export function buildBudgetSlides(overview = null, cardCfg = {}, nowInput = null) {
+  const rawItems = Array.isArray(overview?.bookBudgets) && overview.bookBudgets.length
+    ? overview.bookBudgets
+    : (overview && (overview.bookId != null || overview.budget)
+        ? [
+            {
+              bookId: overview.bookId ?? null,
+              bookName: overview.bookName || (overview.personal !== false ? "个人账本" : "共享账本"),
+              personal: overview.personal !== false,
+              memberCount: Number(overview.memberCount || (overview.personal !== false ? 1 : 2)),
+              budget: overview.budget || null,
+            },
+          ]
+        : []);
+
+  const toBookSlide = (item) => {
+    const isPersonal = Boolean(item.personal);
+    const name = String(item.bookName || (isPersonal ? "个人账本" : "共享账本"));
+    return {
+      key: `book:${item.bookId ?? "default"}`,
+      kind: "book",
+      bookId: item.bookId ?? null,
+      bookName: name,
+      personal: isPersonal,
+      memberCount: Number(item.memberCount || (isPersonal ? 1 : 2)),
+      badgeText: isPersonal ? name : `${name} · 共享账本`,
+      shortTitle: name,
+      typeLabel: isPersonal ? "个人" : "共享",
+      canToggleScope: !isPersonal,
+      budget: item.budget || null,
+    };
+  };
+
+  const filter = String(cardCfg?.bookFilter || "all");
+  if (!rawItems.length) return [];
+
+  // 若用户显式勾选了具体的预算页列表（如 ["book:1", "book:2"] 或 ["book:1"]），严格按勾选数量与顺序生成
+  const explicitSlides = Array.isArray(cardCfg?.budgetSlides)
+    ? cardCfg.budgetSlides.map((s) => String(s || "").trim()).filter(Boolean)
+    : [];
+  if (explicitSlides.length) {
+    const out = [];
+    const seen = new Set();
+    for (const key of explicitSlides) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (key === "all") {
+        const allBudget = aggregateBudgetItems(rawItems, overview?.year, overview?.month, nowInput);
+        out.push({
+          key: "all",
+          kind: "all",
+          bookId: null,
+          bookName: "所有账本",
+          personal: false,
+          memberCount: rawItems.length,
+          badgeText: `所有账本 · 共${rawItems.length}本`,
+          shortTitle: `所有账本(${rawItems.length}本)`,
+          typeLabel: "全部汇总",
+          canToggleScope: true,
+          budget: allBudget,
+        });
+      } else if (key.startsWith("book:")) {
+        const idStr = key.slice(5);
+        const found = rawItems.find((i) => String(i.bookId) === idStr);
+        if (found) out.push(toBookSlide(found));
+      }
+    }
+    if (out.length) return out;
+  }
+
+  if (filter === "personal") {
+    const found = rawItems.find((i) => i.personal) || rawItems[0];
+    return found ? [toBookSlide(found)] : [];
+  }
+
+  if (filter === "shared") {
+    const sharedItems = rawItems.filter((i) => !i.personal);
+    if (!sharedItems.length) {
+      return [
+        {
+          key: "empty:shared",
+          kind: "empty_shared",
+          bookId: null,
+          bookName: "共享账本",
+          personal: false,
+          memberCount: 0,
+          badgeText: "共享账本 · 暂未加入",
+          shortTitle: "暂无共享账本",
+          typeLabel: "共享",
+          canToggleScope: false,
+          budget: null,
+        },
+      ];
+    }
+    if (sharedItems.length === 1) {
+      return [toBookSlide(sharedItems[0])];
+    }
+    const agg = aggregateBudgetItems(sharedItems, overview?.year, overview?.month, nowInput);
+    return [
+      {
+        key: "shared_all",
+        kind: "all_shared",
+        bookId: null,
+        bookName: "全部共享账本",
+        personal: false,
+        memberCount: sharedItems.length,
+        badgeText: `全部共享账本 · 共${sharedItems.length}本`,
+        shortTitle: `全部共享(${sharedItems.length}本)`,
+        typeLabel: "共享汇总",
+        canToggleScope: true,
+        budget: agg,
+      },
+      ...sharedItems.map(toBookSlide),
+    ];
+  }
+
+  if (filter.startsWith("book:")) {
+    const targetId = filter.slice(5);
+    const found = rawItems.find((i) => String(i.bookId) === targetId)
+      || rawItems.find((i) => String(i.bookId) === String(overview?.bookId))
+      || rawItems[0];
+    return found ? [toBookSlide(found)] : [];
+  }
+
+  // 默认 "all"：单账本直接显示单本；多账本展示「所有账本汇总 + 各单本」，支持左右滑动切换
+  if (rawItems.length <= 1) {
+    return rawItems.map(toBookSlide);
+  }
+  const allBudget = aggregateBudgetItems(rawItems, overview?.year, overview?.month, nowInput);
+  return [
+    {
+      key: "all",
+      kind: "all",
+      bookId: null,
+      bookName: "所有账本",
+      personal: false,
+      memberCount: rawItems.length,
+      badgeText: `所有账本 · 共${rawItems.length}本`,
+      shortTitle: `所有账本(${rawItems.length}本)`,
+      typeLabel: "全部汇总",
+      canToggleScope: true,
+      budget: allBudget,
+    },
+    ...rawItems.map(toBookSlide),
+  ];
+}
+
+/**
+ * 解析单页预算滑块的展示指标
+ */
+export function resolveBudgetSlideMetrics(slide = null, preferredScope = "book") {
+  const effectiveScope = slide?.canToggleScope && preferredScope === "mine" ? "mine" : "book";
+  const b = slide?.budget;
+  if (!b) {
+    return {
+      configured: false,
+      limit: 0,
+      used: 0,
+      remaining: 0,
+      usedPercent: 0,
+      exceeded: false,
+      avgDailyUsed: 0,
+      dailyRemaining: 0,
+      status: "UNSET",
+      effectiveScope,
+    };
+  }
+  const bucket = effectiveScope === "mine" ? b.personalBudget : b;
+  const limit = Number(bucket?.monthlyBudget || 0);
+  const used = Number(bucket?.used ?? bucket?.usedAmount ?? 0);
+  const remaining = Number(bucket?.remaining ?? bucket?.remainingAmount ?? (limit - used));
+  return {
+    configured: limit > 0,
+    limit,
+    used,
+    remaining,
+    usedPercent: Number(bucket?.usedPercent || 0),
+    exceeded: bucket?.status === "EXCEEDED" || (limit > 0 && remaining < 0),
+    avgDailyUsed: Number(bucket?.avgDailyUsed || 0),
+    dailyRemaining: Number(bucket?.dailyAvailable ?? bucket?.dailyRemaining ?? 0),
+    status: bucket?.status || (limit > 0 ? "NORMAL" : "UNSET"),
+    effectiveScope,
+  };
+}
+
+const PERIOD_META_MAP = {
+  year: { key: "year", label: "本年", short: "年" },
+  month: { key: "month", label: "本月", short: "月" },
+  week: { key: "week", label: "本周", short: "周" },
+  day: { key: "day", label: "今日", short: "日" },
+};
+
+const RECENT_FILTER_LABEL_MAP = {
+  all: "全部收支",
+  expense: "仅看支出",
+  mine: "仅本人",
+};
+
+/**
+ * 统一多页叠放滑块解析器：适用于全部 9 种首页卡片。
+ * 规则：返回数组长度 <= 1 时为静态单卡（不支持滑动）；>= 2 时自动开启手指左右滑动切换，每页拥有唯一 key 支持独立样式与背景图。
+ */
+export function buildCardSlides(card = null, overview = null, nowInput = null) {
+  if (!card || !card.type) return [];
+  const cfg = card.cfg || {};
+  const ov = overview || {};
+
+  // ① 圆环月度预算卡
+  if (card.type === "budget") {
+    return buildBudgetSlides(ov, cfg, nowInput);
+  }
+
+  // ② 周期收支卡（年 / 月 / 周 / 日自由组合）
+  if (card.type === "period") {
+    const rawList = Array.isArray(cfg.periods) && cfg.periods.length
+      ? cfg.periods
+      : [cfg.period || "year"];
+    const seen = new Set();
+    const valid = [];
+    for (const p of rawList) {
+      if (PERIOD_META_MAP[p] && !seen.has(p)) {
+        seen.add(p);
+        valid.push(p);
+      }
+    }
+    const keys = valid.length ? valid : ["year"];
+    return keys.map((p) => {
+      const meta = PERIOD_META_MAP[p];
+      let income = 0;
+      let expense = 0;
+      if (p === "day") {
+        income = Number(ov.dayIncome || 0);
+        expense = Number(ov.dayExpense || 0);
+      } else if (p === "week") {
+        income = Number(ov.weekIncome || 0);
+        expense = Number(ov.weekExpense || 0);
+      } else if (p === "month") {
+        income = Number(ov.monthIncome || 0);
+        expense = Number(ov.monthExpense || 0);
+      } else {
+        income = Number(ov.yearIncome || 0);
+        expense = Number(ov.yearExpense || 0);
+      }
+      return {
+        key: `period:${p}`,
+        period: p,
+        label: meta.label,
+        shortTitle: meta.label,
+        income,
+        expense,
+      };
+    });
+  }
+
+  // ③ 收支核心卡（支持按账本或多周期叠放滑动）
+  if (card.type === "summary") {
+    const rawKeys = Array.isArray(cfg.summarySlides) && cfg.summarySlides.length
+      ? cfg.summarySlides
+      : ["current"];
+    const booksList = Array.isArray(ov.bookBudgets) ? ov.bookBudgets : [];
+    const curMonth = Number(ov.month || (new Date().getMonth() + 1));
+    const seen = new Set();
+    const slides = [];
+    for (const rawKey of rawKeys) {
+      const k = String(rawKey || "").trim();
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      if (k === "current") {
+        slides.push({
+          key: "current",
+          shortTitle: `${curMonth}月`,
+          badgeText: ov.bookName || (ov.personal !== false ? "个人账本" : "共享账本"),
+          kickerPrefix: `${curMonth}月`,
+          expense: Number(ov.monthExpense || 0),
+          income: Number(ov.monthIncome || 0),
+          balance: Number(ov.monthBalance || 0),
+          count: Number(ov.monthEntryCount || 0),
+          avgDaily: Number(ov.monthAvgDailyExpense || 0),
+        });
+      } else if (k === "all") {
+        const exp = roundMoney2(booksList.reduce((acc, b) => acc + Number(b.monthSummary?.expense || 0), 0));
+        const inc = roundMoney2(booksList.reduce((acc, b) => acc + Number(b.monthSummary?.income || 0), 0));
+        const cnt = booksList.reduce((acc, b) => acc + Number(b.monthSummary?.entryCount || 0), 0);
+        const avg = roundMoney2(booksList.reduce((acc, b) => acc + Number(b.monthSummary?.avgDailyExpense || 0), 0));
+        slides.push({
+          key: "all",
+          shortTitle: "所有账本",
+          badgeText: `所有账本 · 共${Math.max(1, booksList.length)}本`,
+          kickerPrefix: `${curMonth}月 · 全部账本`,
+          expense: booksList.length ? exp : Number(ov.monthExpense || 0),
+          income: booksList.length ? inc : Number(ov.monthIncome || 0),
+          balance: booksList.length ? roundMoney2(inc - exp) : Number(ov.monthBalance || 0),
+          count: booksList.length ? cnt : Number(ov.monthEntryCount || 0),
+          avgDaily: booksList.length ? avg : Number(ov.monthAvgDailyExpense || 0),
+        });
+      } else if (k.startsWith("book:")) {
+        const idStr = k.slice(5);
+        const found = booksList.find((b) => String(b.bookId) === idStr);
+        if (found) {
+          const ms = found.monthSummary || {};
+          slides.push({
+            key: k,
+            bookId: found.bookId,
+            shortTitle: found.bookName,
+            badgeText: found.personal ? found.bookName : `${found.bookName} · 共享`,
+            kickerPrefix: `${curMonth}月 · ${found.bookName}`,
+            expense: Number(ms.expense || 0),
+            income: Number(ms.income || 0),
+            balance: Number(ms.balance ?? (Number(ms.income || 0) - Number(ms.expense || 0))),
+            count: Number(ms.entryCount || 0),
+            avgDaily: Number(ms.avgDailyExpense || 0),
+          });
+        }
+      } else if (k === "period:year" || k === "period:week" || k === "period:day") {
+        const p = k.slice(7);
+        const meta = PERIOD_META_MAP[p];
+        const expense = p === "year" ? Number(ov.yearExpense || 0) : (p === "week" ? Number(ov.weekExpense || 0) : Number(ov.dayExpense || 0));
+        const income = p === "year" ? Number(ov.yearIncome || 0) : (p === "week" ? Number(ov.weekIncome || 0) : Number(ov.dayIncome || 0));
+        const balance = p === "year" ? Number(ov.yearBalance ?? (income - expense)) : (p === "week" ? Number(ov.weekBalance ?? (income - expense)) : Number(ov.dayBalance ?? (income - expense)));
+        const count = p === "year" ? Number(ov.yearEntryCount || 0) : (p === "week" ? Number(ov.weekEntryCount || 0) : Number(ov.dayEntryCount || 0));
+        const avgDaily = p === "year" ? Number(ov.yearAvgDailyExpense || 0) : (p === "week" ? Number(ov.weekAvgDailyExpense || 0) : expense);
+        slides.push({
+          key: k,
+          shortTitle: meta.label,
+          badgeText: `${ov.bookName || "当前账本"} · ${meta.label}`,
+          kickerPrefix: meta.label,
+          expense,
+          income,
+          balance,
+          count,
+          avgDaily,
+        });
+      }
+    }
+    if (slides.length) return slides;
+    return [
+      {
+        key: "current",
+        shortTitle: `${curMonth}月`,
+        badgeText: ov.bookName || "当前账本",
+        kickerPrefix: `${curMonth}月`,
+        expense: Number(ov.monthExpense || 0),
+        income: Number(ov.monthIncome || 0),
+        balance: Number(ov.monthBalance || 0),
+        count: Number(ov.monthEntryCount || 0),
+        avgDaily: Number(ov.monthAvgDailyExpense || 0),
+      },
+    ];
+  }
+
+  // ④ 攒钱荷包卡（自由勾选全部汇总或单个/多个荷包）
+  if (card.type === "wallet") {
+    const wallets = Array.isArray(ov.wallets) ? ov.wallets : [];
+    const rawIds = Array.isArray(cfg.walletIds) && cfg.walletIds.length
+      ? cfg.walletIds.map((x) => String(x))
+      : [String(cfg.walletId || "ALL")];
+    const seen = new Set();
+    const slides = [];
+    for (const idStr of rawIds) {
+      if (!idStr || seen.has(idStr)) continue;
+      seen.add(idStr);
+      if (idStr === "ALL") {
+        const total = wallets.length
+          ? wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0)
+          : Number(ov.walletTotalBalance || 0);
+        slides.push({
+          key: "wallet:ALL",
+          walletId: null,
+          title: "攒钱荷包",
+          shortTitle: "全部荷包",
+          sub: wallets.length ? `${wallets.length}个荷包` : "待创建",
+          balance: total,
+          hasTarget: false,
+          pct: 0,
+        });
+      } else {
+        const found = wallets.find((w) => String(w.id) === idStr);
+        if (found) {
+          const target = Number(found.targetAmount || 0);
+          const bal = Number(found.balance || 0);
+          const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((bal / target) * 100))) : 0;
+          slides.push({
+            key: `wallet:${found.id}`,
+            walletId: found.id,
+            title: found.name || "荷包",
+            shortTitle: found.name || "荷包",
+            sub: target > 0 ? `${pct}%` : "",
+            balance: bal,
+            hasTarget: target > 0,
+            pct,
+          });
+        }
+      }
+    }
+    if (slides.length) return slides;
+    const total = wallets.length
+      ? wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0)
+      : Number(ov.walletTotalBalance || 0);
+    return [
+      {
+        key: "wallet:ALL",
+        walletId: null,
+        title: "攒钱荷包",
+        shortTitle: "全部荷包",
+        sub: wallets.length ? `${wallets.length}个荷包` : "待创建",
+        balance: total,
+        hasTarget: false,
+        pct: 0,
+      },
+    ];
+  }
+
+  // ⑤ 近期账单列表（支持 全部 / 仅支出 / 仅本人 多视角滑动）
+  if (card.type === "recent") {
+    const rawFilters = Array.isArray(cfg.filters) && cfg.filters.length
+      ? cfg.filters
+      : [cfg.filter || "all"];
+    const seen = new Set();
+    const keys = [];
+    for (const f of rawFilters) {
+      if (RECENT_FILTER_LABEL_MAP[f] && !seen.has(f)) {
+        seen.add(f);
+        keys.push(f);
+      }
+    }
+    const finalKeys = keys.length ? keys : ["all"];
+    return finalKeys.map((f) => ({
+      key: `recent:${f}`,
+      filter: f,
+      label: RECENT_FILTER_LABEL_MAP[f],
+      shortTitle: RECENT_FILTER_LABEL_MAP[f],
+    }));
+  }
+
+  // ⑥ 纪念日 / 倒计时（1～5 条自由叠放）
+  if (card.type === "countdown") {
+    const rawItems = Array.isArray(cfg.items) && cfg.items.length
+      ? cfg.items.slice(0, 5)
+      : [{ id: "main", mode: cfg.mode || "countdown", label: cfg.label || "距离春节", targetDate: cfg.targetDate || "2027-02-06" }];
+    return rawItems.map((item, idx) => {
+      const id = String(item?.id || `cd_${idx}`);
+      const disp = computeCountdownDisplay(item || {}, ov.ledgerDaysCount || 0, nowInput);
+      return {
+        key: `cd:${id}`,
+        id,
+        mode: item?.mode || "countdown",
+        label: item?.label || disp.sub,
+        targetDate: item?.targetDate || "",
+        shortTitle: disp.sub,
+        headline: disp.headline,
+        sub: disp.sub,
+        days: disp.days,
+      };
+    });
+  }
+
+  // ⑦ 贴纸 / 画报卡（1～5 页变身迷你手账相册）
+  if (card.type === "poster") {
+    const rawSlides = Array.isArray(cfg.slides) && cfg.slides.length
+      ? cfg.slides.slice(0, 5)
+      : [{ id: "main", overlayMode: cfg.overlayMode || "slogan", slogan: cfg.slogan || "好好生活，慢慢攒钱", subSlogan: cfg.subSlogan || "" }];
+    return rawSlides.map((sl, idx) => {
+      const id = String(sl?.id || `p_${idx}`);
+      const overlayMode = sl?.overlayMode || "slogan";
+      return {
+        key: `poster:${id}`,
+        id,
+        overlayMode,
+        slogan: String(sl?.slogan ?? ""),
+        subSlogan: String(sl?.subSlogan ?? ""),
+        shortTitle: String(sl?.slogan || "").trim().slice(0, 6) || `画报${idx + 1}`,
+      };
+    });
+  }
+
+  // ⑧ 分账计算器卡片（自由勾选 1 个或多个分账方案，空选时自动列出常用方案）
+  if (card.type === "calculator") {
+    const allCalcs = Array.isArray(ov.calculators) ? ov.calculators : [];
+    const selectedIds = Array.isArray(cfg.calculatorIds)
+      ? cfg.calculatorIds.map((id) => String(id)).filter(Boolean)
+      : [];
+    let picked = [];
+    if (selectedIds.length) {
+      const seen = new Set();
+      for (const idStr of selectedIds) {
+        if (seen.has(idStr)) continue;
+        seen.add(idStr);
+        const found = allCalcs.find((c) => String(c.id) === idStr);
+        if (found) picked.push(found);
+      }
+    } else {
+      picked = allCalcs.slice(0, 5);
+    }
+    if (!picked.length) {
+      return [
+        {
+          key: "calc:empty",
+          empty: true,
+          id: null,
+          name: "分账计算器",
+          shortTitle: "分账计算",
+          avatar: "🧮",
+          memberCount: 0,
+          feeCount: 0,
+          billCount: 0,
+          unsettledCount: 0,
+          latestBillPeriod: "",
+          latestBillTotal: null,
+          latestBillUnsettled: false,
+        },
+      ];
+    }
+    return picked.map((c) => ({
+      key: `calc:${c.id}`,
+      empty: false,
+      id: c.id,
+      name: c.name || "分账方案",
+      shortTitle: c.name || "分账方案",
+      avatar: c.avatar || "🧮",
+      memberCount: Number(c.memberCount || 0),
+      feeCount: Number(c.feeCount || 0),
+      billCount: Number(c.billCount || 0),
+      unsettledCount: Number(c.unsettledCount || 0),
+      latestBillPeriod: c.latestBillPeriod || "",
+      latestBillTotal: c.latestBillTotal != null ? Number(c.latestBillTotal) : null,
+      latestBillUnsettled: Boolean(c.latestBillUnsettled),
+    }));
+  }
+
+  // ⑨ 单分类收支卡（不横滑，轻点周期标切换）
+  return [{ key: "main", shortTitle: cfg.categoryName || "分类" }];
 }
 
 export function nextSpanKey(currentSpan) {
@@ -1083,6 +1946,8 @@ export function buildDefaultHomeLayout() {
     version: 1,
     fabStyle: "circle", // "circle" | "pill" | "hidden"
     fabIcon: "edit", // "edit" | "plus" | "mic"
+    fabImage: "", // 自定义卡通小图按钮（OSS / cloud://）
+    fabImageFit: "circle", // "circle" 圆形头像 | "sticker" 透明贴纸原形
     cards: buildTemplateCards("daily-warm"),
   };
 }
@@ -1095,12 +1960,16 @@ export function normalizeHomeLayout(raw) {
   if (!obj || typeof obj !== "object") return buildDefaultHomeLayout();
   const fabStyle = ["circle", "pill", "hidden"].includes(obj.fabStyle) ? obj.fabStyle : "circle";
   const fabIcon = ["edit", "plus", "mic"].includes(obj.fabIcon) ? obj.fabIcon : "edit";
+  const fabImage = typeof obj.fabImage === "string" ? obj.fabImage.trim().slice(0, 500) : "";
+  const fabImageFit = obj.fabImageFit === "sticker" ? "sticker" : "circle";
   const rawCards = Array.isArray(obj.cards) ? obj.cards : [];
   const cards = rawCards.map(normalizeCard).filter(Boolean).slice(0, 24);
   return {
     version: 1,
     fabStyle,
     fabIcon,
+    fabImage,
+    fabImageFit,
     cards: cards.length ? cards : buildTemplateCards("daily-warm"),
   };
 }

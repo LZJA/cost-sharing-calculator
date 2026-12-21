@@ -92,10 +92,23 @@ export function extractCoverImageFromHomeLayout(layoutInput) {
     try { obj = JSON.parse(layoutInput); } catch (_) { obj = null; }
   }
   const cards = Array.isArray(obj?.cards) ? obj.cards : [];
-  const posterImg = cards.find((c) => c?.type === "poster" && c?.bgImage)?.bgImage;
-  if (posterImg) return String(posterImg).trim().slice(0, 500);
-  const anyImg = cards.find((c) => c?.bgImage)?.bgImage;
-  return anyImg ? String(anyImg).trim().slice(0, 500) : "";
+  const firstSlideImg = (c) => {
+    if (c?.bgImage) return String(c.bgImage).trim().slice(0, 500);
+    const styles = c?.slideStyles && typeof c.slideStyles === "object" ? Object.values(c.slideStyles) : [];
+    const found = styles.find((s) => s?.bgImage)?.bgImage;
+    return found ? String(found).trim().slice(0, 500) : "";
+  };
+  for (const c of cards) {
+    if (c?.type === "poster") {
+      const img = firstSlideImg(c);
+      if (img) return img;
+    }
+  }
+  for (const c of cards) {
+    const img = firstSlideImg(c);
+    if (img) return img;
+  }
+  return "";
 }
 
 export function normalizeSavedCustomTheme(raw, idx = 0) {

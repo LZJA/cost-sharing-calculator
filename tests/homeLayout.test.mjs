@@ -4,9 +4,13 @@ import assert from "node:assert/strict";
 import {
   HOME_STYLE_SUITES,
   HOME_TEMPLATES,
+  aggregateBudgetItems,
   applyStyleToAllCards,
+  buildBudgetSlides,
+  buildCardSlides,
   buildDefaultHomeLayout,
   buildTemplateCards,
+  collectLayoutImageUrls,
   computeCardImageStyles,
   computeCountdownDisplay,
   computeTextBackdropStyle,
@@ -16,20 +20,27 @@ import {
   normalizeCard,
   normalizeHomeLayout,
   normalizeOverviewResponse,
+  patchCardSlideStyle,
   reorderCards,
+  resolveBudgetSlideMetrics,
+  resolveEffectiveSlideCard,
   setPendingLedgerAction,
 } from "../src/utils/homeLayout.js";
 import {
   buildOptimizedImageUrl,
   computeTarget2xDimensions,
   getHomeCardImageSlot,
+  isGifImageUrl,
   registerOssImageHosts,
 } from "../src/utils/imageOptimize.js";
 import {
+  MAX_GIF_UPLOAD_BYTES,
   deleteFromCloud,
+  isGifFormatPath,
   isManagedImageUrl,
   resolveCloudImageUrl,
   resolveCloudImageUrlsBatch,
+  uploadImageWithCompress,
   uploadToCloud,
 } from "../src/utils/uploadImage.js";
 import { extractPaletteFromPixels } from "../src/utils/colorExtract.js";
@@ -575,8 +586,322 @@ test("阿里云 OSS 直传签名上传与双兼容清理：直传 OSS 返回公�
     // 历史 cloud:// 图片继续走 wx.cloud.deleteFile
     await deleteFromCloud("cloud://prod-env/old.jpg");
     assert.deepEqual(deletedCloudIds, ["cloud://prod-env/old.jpg"]);
+
+    // 悬浮记账钮自定义图片（圆形头像 / 透明贴纸）规范化
+    const normFab = normalizeHomeLayout({
+      fabStyle: "circle",
+      fabImage: res.fileID,
+      fabImageFit: "sticker",
+      cards: [{ uid: "c1", type: "summary", span: "span-12" }],
+    });
+    assert.equal(normFab.fabImage, res.fileID);
+    assert.equal(normFab.fabImageFit, "sticker");
   } finally {
     globalThis.uni = prevUni;
     globalThis.wx = prevWx;
+  }
+});
+
+test("多账本可滑动预算卡：所有账本汇总、个人账本、共享账本与指定账本筛选", () => {
+  const overview = normalizeOverviewResponse({
+    bookId: 2,
+    bookName: "温暖小窝",
+    personal: false,
+    memberCount: 2,
+    year: 2026,
+    month: 12,
+    budget: {
+      monthlyBudget: 5000,
+      used: 2000,
+      remaining: 3000,
+      usedPercent: 40,
+      dailyAvailable: 300,
+      avgDailyUsed: 100,
+      status: "NORMAL",
+      personalBudget: {
+        monthlyBudget: 2500,
+        used: 1200,
+        remaining: 1300,
+        usedPercent: 48,
+        dailyAvailable: 130,
+        avgDailyUsed: 60,
+        status: "NORMAL",
+      },
+    },
+    bookBudgets: [
+      {
+        bookId: 1,
+        bookName: "个人账本",
+        personal: true,
+        memberCount: 1,
+        budget: {
+          monthlyBudget: 3000,
+          used: 1000,
+          remaining: 2000,
+          usedPercent: 33.3,
+          dailyAvailable: 200,
+          avgDailyUsed: 50,
+          status: "NORMAL",
+          personalBudget: { monthlyBudget: 0, used: 1000, remaining: 0, usedPercent: 0, dailyAvailable: 0, avgDailyUsed: 50, status: "NONE" },
+        },
+      },
+      {
+        bookId: 2,
+        bookName: "温暖小窝",
+        personal: false,
+        memberCount: 2,
+        budget: {
+          monthlyBudget: 5000,
+          used: 2000,
+          remaining: 3000,
+          usedPercent: 40,
+          dailyAvailable: 300,
+          avgDailyUsed: 100,
+          status: "NORMAL",
+          personalBudget: {
+            monthlyBudget: 2500,
+            used: 1200,
+            remaining: 1300,
+            usedPercent: 48,
+            dailyAvailable: 130,
+            avgDailyUsed: 60,
+            status: "NORMAL",
+          },
+        },
+      },
+    ],
+  });
+
+  const fixedNow = new Date(2026, 11, 22); // 2026-12-22 -> 剩余 10 天
+
+  // 1. 默认 "all"：返回 [所有账本汇总, 个人账本, 温暖小窝] 3 页可滑动
+  const allSlides = buildBudgetSlides(overview, { bookFilter: "all" }, fixedNow);
+  assert.equal(allSlides.length, 3);
+  assert.equal(allSlides[0].kind, "all");
+  assert.equal(allSlides[0].badgeText, "所有账本 · 共2本");
+  assert.equal(allSlides[1].bookName, "个人账本");
+  assert.equal(allSlides[1].canToggleScope, false);
+  assert.equal(allSlides[2].bookName, "温暖小窝");
+  assert.equal(allSlides[2].canToggleScope, true);
+
+  // 汇总页：整本维度 = 3000+5000=8000，已消费 1000+2000=3000，剩余 5000，日均剩余 500
+  const allBookMetrics = resolveBudgetSlideMetrics(allSlides[0], "book");
+  assert.equal(allBookMetrics.configured, true);
+  assert.equal(allBookMetrics.limit, 8000);
+  assert.equal(allBookMetrics.used, 3000);
+  assert.equal(allBookMetrics.remaining, 5000);
+  assert.equal(allBookMetrics.dailyRemaining, 500);
+
+  // 汇总页：我的维度 = 个人账本 3000 + 共享我的 2500 = 5500，我已承担 1000+1200=2200，剩余 3300
+  const allMineMetrics = resolveBudgetSlideMetrics(allSlides[0], "mine");
+  assert.equal(allMineMetrics.limit, 5500);
+  assert.equal(allMineMetrics.used, 2200);
+  assert.equal(allMineMetrics.remaining, 3300);
+  assert.equal(allMineMetrics.usedPercent, 40);
+  assert.equal(allMineMetrics.dailyRemaining, 330);
+
+  // 2. 仅个人账本
+  const personalSlides = buildBudgetSlides(overview, { bookFilter: "personal" }, fixedNow);
+  assert.equal(personalSlides.length, 1);
+  assert.equal(personalSlides[0].bookId, 1);
+  assert.equal(resolveBudgetSlideMetrics(personalSlides[0], "mine").effectiveScope, "book");
+
+  // 3. 仅共享账本
+  const sharedSlides = buildBudgetSlides(overview, { bookFilter: "shared" }, fixedNow);
+  assert.equal(sharedSlides.length, 1);
+  assert.equal(sharedSlides[0].bookId, 2);
+  assert.equal(sharedSlides[0].badgeText, "温暖小窝 · 共享账本");
+
+  // 4. 指定某个账本
+  const specificSlides = buildBudgetSlides(overview, { bookFilter: "book:2" }, fixedNow);
+  assert.equal(specificSlides.length, 1);
+  assert.equal(specificSlides[0].bookId, 2);
+
+  // 5. 单账本账号不生成冗余汇总页
+  const singleOv = normalizeOverviewResponse({
+    bookId: 1,
+    bookName: "个人账本",
+    personal: true,
+    year: 2026,
+    month: 12,
+    budget: { monthlyBudget: 3000, used: 1000, remaining: 2000, usedPercent: 33.3, dailyAvailable: 200, avgDailyUsed: 50, status: "NORMAL" },
+  });
+  const singleSlides = buildBudgetSlides(singleOv, { bookFilter: "all" }, fixedNow);
+  assert.equal(singleSlides.length, 1);
+  assert.equal(singleSlides[0].bookId, 1);
+
+  // 6. aggregateBudgetItems 空安全
+  const emptyAgg = aggregateBudgetItems([], 2026, 12, fixedNow);
+  assert.equal(emptyAgg.monthlyBudget, 0);
+  assert.equal(emptyAgg.status, "NONE");
+});
+
+test("统一多页叠放滑块与每页独立样式：年月日自由选、预算自选页数、荷包/计算器/画报相册与每页独立背景图", () => {
+  const overview = normalizeOverviewResponse({
+    bookId: 2,
+    bookName: "温暖小窝",
+    personal: false,
+    year: 2026,
+    month: 12,
+    monthSummary: { expense: 2000, income: 6000, balance: 4000, entryCount: 18, avgDailyExpense: 100 },
+    yearSummary: { expense: 24000, income: 80000, balance: 56000, entryCount: 210, avgDailyExpense: 68 },
+    weekSummary: { expense: 420, income: 0, balance: -420, entryCount: 5, avgDailyExpense: 60 },
+    daySummary: { expense: 88, income: 0, balance: -88, entryCount: 2, avgDailyExpense: 88 },
+    bookBudgets: [
+      {
+        bookId: 1,
+        bookName: "个人账本",
+        personal: true,
+        budget: { monthlyBudget: 3000, used: 900, remaining: 2100, usedPercent: 30, dailyAvailable: 210, avgDailyUsed: 45, status: "NORMAL" },
+        monthSummary: { expense: 900, income: 5000, balance: 4100, entryCount: 10, avgDailyExpense: 45 },
+      },
+      {
+        bookId: 2,
+        bookName: "温暖小窝",
+        personal: false,
+        budget: { monthlyBudget: 5000, used: 2000, remaining: 3000, usedPercent: 40, dailyAvailable: 300, avgDailyUsed: 100, status: "NORMAL" },
+        monthSummary: { expense: 2000, income: 6000, balance: 4000, entryCount: 18, avgDailyExpense: 100 },
+      },
+    ],
+    wallets: [
+      { id: 11, name: "旅行基金", balance: 3200, targetAmount: 10000 },
+      { id: 12, name: "应急储蓄", balance: 8500, targetAmount: 20000 },
+    ],
+    calculators: [
+      { id: 101, name: "两人生活分账", avatar: "🏠", memberCount: 2, feeCount: 4, billCount: 6, unsettledCount: 1, latestBillPeriod: "2026年12月", latestBillTotal: 2380, latestBillUnsettled: true },
+      { id: 102, name: "水电燃气分摊", avatar: "⚡", memberCount: 2, feeCount: 3, billCount: 12, unsettledCount: 0, latestBillPeriod: "2026年11月", latestBillTotal: 420, latestBillUnsettled: false },
+    ],
+  });
+
+  // 1. 周期卡：可仅选1项（年，不滑动），也可一张卡选「月+日」（2页滑动）
+  const yearOnlyCard = createCardInstance("period", { cfg: { periods: ["year"] } });
+  assert.equal(buildCardSlides(yearOnlyCard, overview).length, 1);
+
+  const monthDayCard = createCardInstance("period", { cfg: { periods: ["month", "day"] } });
+  const mdSlides = buildCardSlides(monthDayCard, overview);
+  assert.equal(mdSlides.length, 2);
+  assert.equal(mdSlides[0].label, "本月");
+  assert.equal(mdSlides[0].expense, 2000);
+  assert.equal(mdSlides[1].label, "今日");
+  assert.equal(mdSlides[1].expense, 88);
+
+  // 2. 预算卡自由勾选页数：只选1本不滑动，加入温暖小窝后变2页滑动
+  const budOne = createCardInstance("budget", { cfg: { budgetSlides: ["book:1"] } });
+  assert.equal(buildCardSlides(budOne, overview).length, 1);
+  const budTwo = createCardInstance("budget", { cfg: { budgetSlides: ["book:1", "book:2"] } });
+  const budTwoSlides = buildCardSlides(budTwo, overview);
+  assert.equal(budTwoSlides.length, 2);
+  assert.equal(budTwoSlides[0].bookName, "个人账本");
+  assert.equal(budTwoSlides[1].bookName, "温暖小窝");
+
+  // 3. 每页独立样式与背景图互不串扰
+  let styledBud = patchCardSlideStyle(budTwo, "book:1", { bgColor: "#E8F3FF", bgImage: "https://image.higheq.top/p1.jpg" }, 2);
+  styledBud = patchCardSlideStyle(styledBud, "book:2", { bgColor: "#FFE4EF", bgImage: "https://image.higheq.top/p2.jpg", textColor: "#4A1D34" }, 2);
+  const normStyled = normalizeCard(styledBud);
+  const eff1 = resolveEffectiveSlideCard(normStyled, "book:1");
+  const eff2 = resolveEffectiveSlideCard(normStyled, "book:2");
+  assert.equal(eff1.bgColor, "#E8F3FF");
+  assert.equal(eff1.bgImage, "https://image.higheq.top/p1.jpg");
+  assert.equal(eff2.bgColor, "#FFE4EF");
+  assert.equal(eff2.bgImage, "https://image.higheq.top/p2.jpg");
+  assert.equal(eff2.textColor, "#4A1D34");
+
+  const imgs = collectLayoutImageUrls({ cards: [normStyled] });
+  assert.ok(imgs.includes("https://image.higheq.top/p1.jpg"));
+  assert.ok(imgs.includes("https://image.higheq.top/p2.jpg"));
+
+  // 4. 分账计算器卡：默认展示全部常用方案（2页），或锁定单方案（1页不滑动）
+  const calcAll = createCardInstance("calculator");
+  assert.equal(buildCardSlides(calcAll, overview).length, 2);
+  const calcSingle = createCardInstance("calculator", { cfg: { calculatorIds: ["101"] } });
+  const calcSingleSlides = buildCardSlides(calcSingle, overview);
+  assert.equal(calcSingleSlides.length, 1);
+  assert.equal(calcSingleSlides[0].name, "两人生活分账");
+  assert.equal(calcSingleSlides[0].unsettledCount, 1);
+
+  // 5. 荷包/收支/近期账单/倒计时/画报相册多页
+  const walMulti = createCardInstance("wallet", { cfg: { walletIds: ["11", "12"] } });
+  assert.equal(buildCardSlides(walMulti, overview).length, 2);
+
+  const sumMulti = createCardInstance("summary", { cfg: { summarySlides: ["all", "book:1", "book:2"] } });
+  const sumSlides = buildCardSlides(sumMulti, overview);
+  assert.equal(sumSlides.length, 3);
+  assert.equal(sumSlides[0].expense, 2900);
+
+  const posterAlbum = createCardInstance("poster", {
+    cfg: {
+      slides: [
+        { id: "p1", overlayMode: "slogan", slogan: "去冰岛看极光" },
+        { id: "p2", overlayMode: "slogan", slogan: "今年攒下 5 万" },
+      ],
+    },
+  });
+  assert.equal(buildCardSlides(posterAlbum, overview).length, 2);
+});
+
+test("GIF 动图支持：原样直传跳过缩放压缩、读取跳过 OSS 静态转码、超过 2MB 自动拦截", async () => {
+  const gifUrl = "https://image.higheq.top/cost-sharing/home-card-backgrounds/7/1797000000-abcdef123456.gif";
+  assert.equal(isGifImageUrl(gifUrl), true);
+  assert.equal(isGifFormatPath("/tmp/kitty.GIF"), true);
+  assert.equal(buildOptimizedImageUrl(gifUrl, { slot: "home-span-6" }), gifUrl);
+
+  const prevUni = globalThis.uni;
+  let compressCalled = 0;
+  let uploadedCount = 0;
+  let currentMockSize = 1024 * 1024; // 1MB
+  globalThis.uni = {
+    showLoading: () => {},
+    hideLoading: () => {},
+    showToast: () => {},
+    compressImage: () => {
+      compressCalled++;
+    },
+    getFileSystemManager: () => ({
+      getFileInfo: ({ success }) => success({ size: currentMockSize }),
+    }),
+    uploadFile: ({ success }) => {
+      uploadedCount++;
+      success({ statusCode: 200 });
+    },
+  };
+  try {
+    const policyFetcher = async ({ fileName, contentType }) => {
+      assert.equal(fileName, "img.gif");
+      assert.equal(contentType, "image/gif");
+      return {
+        host: "https://my-bucket.oss-cn-hangzhou.aliyuncs.com",
+        objectKey: "cost-sharing/home-card-backgrounds/7/1797000000-abcdef123456.gif",
+        publicUrl: gifUrl,
+        accessKeyId: "ak",
+        policy: "pol",
+        signature: "sig",
+        successActionStatus: "200",
+      };
+    };
+
+    const res = await uploadImageWithCompress("/tmp/dance.gif", {
+      folder: "home-card-backgrounds",
+      slot: "home-span-6",
+      needCompress: true,
+      policyFetcher,
+    });
+    assert.equal(res.fileID, gifUrl);
+    assert.equal(compressCalled, 0);
+    assert.equal(uploadedCount, 1);
+
+    currentMockSize = MAX_GIF_UPLOAD_BYTES + 1024;
+    await assert.rejects(
+      () =>
+        uploadImageWithCompress("/tmp/huge.gif", {
+          folder: "home-card-backgrounds",
+          slot: "home-span-6",
+          needCompress: true,
+          policyFetcher,
+        }),
+      (err) => err?.code === "GIF_TOO_LARGE"
+    );
+    assert.equal(uploadedCount, 1);
+  } finally {
+    globalThis.uni = prevUni;
   }
 });

@@ -1,6 +1,9 @@
 package com.costsharing.calculator.ledger;
 
 import com.costsharing.calculator.auth.CurrentAccount;
+import com.costsharing.calculator.entity.Calculator;
+import com.costsharing.calculator.repository.BillRepository;
+import com.costsharing.calculator.repository.CalculatorRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,8 @@ public class LedgerOverviewService {
     private final LedgerWalletService walletService;
     private final LedgerTemplateService templateService;
     private final LedgerCustomCategoryRepository customCategoryRepository;
+    private final CalculatorRepository calculatorRepository;
+    private final BillRepository billRepository;
 
     @Transactional(readOnly = true)
     public LedgerDtos.OverviewResponse getOverview(Long bookId, Integer year, Integer month) {
@@ -50,7 +55,8 @@ public class LedgerOverviewService {
         BigDecimal monthExp = BigDecimal.ZERO, monthInc = BigDecimal.ZERO;
         BigDecimal yearExp = BigDecimal.ZERO, yearInc = BigDecimal.ZERO;
         BigDecimal weekExp = BigDecimal.ZERO, weekInc = BigDecimal.ZERO;
-        int monthCount = 0, yearCount = 0, weekCount = 0;
+        BigDecimal dayExp = BigDecimal.ZERO, dayInc = BigDecimal.ZERO;
+        int monthCount = 0, yearCount = 0, weekCount = 0, dayCount = 0;
 
         // 分类聚合：同时聚合子分类 key 与一级大类 parentKey，方便卡片直接选大类（如「餐饮美食」）或具体子类
         Map<String, CategoryBucket> bucketMap = new LinkedHashMap<>();
@@ -64,6 +70,7 @@ public class LedgerOverviewService {
             boolean inMonth = d.getYear() == targetYear && d.getMonthValue() == targetMonth;
             boolean inYear = d.getYear() == targetYear;
             boolean inWeek = !d.isBefore(weekStart) && !d.isAfter(weekEnd);
+            boolean inDay = d.equals(today);
 
             if (inMonth) {
                 monthEntries.add(e);
@@ -80,6 +87,11 @@ public class LedgerOverviewService {
                 weekCount++;
                 if (isExpense) weekExp = weekExp.add(amt);
                 else weekInc = weekInc.add(amt);
+            }
+            if (inDay) {
+                dayCount++;
+                if (isExpense) dayExp = dayExp.add(amt);
+                else dayInc = dayInc.add(amt);
             }
 
             String type = isExpense ? LedgerCategoryCatalog.TYPE_EXPENSE : LedgerCategoryCatalog.TYPE_INCOME;
@@ -115,6 +127,7 @@ public class LedgerOverviewService {
         LedgerDtos.PeriodTotals monthSummary = buildPeriodTotals(monthExp, monthInc, monthCount, elapsedMonthDays);
         LedgerDtos.PeriodTotals yearSummary = buildPeriodTotals(yearExp, yearInc, yearCount, elapsedYearDays);
         LedgerDtos.PeriodTotals weekSummary = buildPeriodTotals(weekExp, weekInc, weekCount, elapsedWeekDays);
+        LedgerDtos.PeriodTotals daySummary = buildPeriodTotals(dayExp, dayInc, dayCount, 1);
 
         LedgerDtos.BudgetSummary budgetSummary = budgetService.buildBudgetSummary(
                 resolvedBookId, targetYear, targetMonth, monthEntries);
@@ -165,6 +178,10 @@ public class LedgerOverviewService {
                 ? entryRepository.countDistinctEntryDateByAccountId(currentUserId)
                 : 0L;
 
+        List<LedgerDtos.OverviewBookBudget> bookBudgets = buildAccessibleBookBudgets(
+                currentUserId, book, budgetSummary, monthSummary, memberCount, targetYear, targetMonth, elapsedMonthDays);
+        List<LedgerDtos.OverviewCalculatorItem> calculators = buildAccessibleCalculators(currentUserId);
+
         return new LedgerDtos.OverviewResponse(
                 resolvedBookId,
                 book.getName(),
@@ -176,6 +193,7 @@ public class LedgerOverviewService {
                 monthSummary,
                 yearSummary,
                 weekSummary,
+                daySummary,
                 budgetSummary,
                 categoryAmounts,
                 walletList.wallets(),
@@ -183,8 +201,145 @@ public class LedgerOverviewService {
                 recentEntries,
                 templatesRes.templates(),
                 userEntries,
-                userDays
+                userDays,
+                bookBudgets,
+                calculators
         );
+    }
+
+    private List<LedgerDtos.OverviewCalculatorItem> buildAccessibleCalculators(Long currentUserId) {
+        if (currentUserId == null) return List.of();
+        List<Calculator> all = calculatorRepository.findAccessible(currentUserId).stream()
+                .filter(c -> !Boolean.TRUE.equals(c.getArchived()))
+                .sorted(Comparator
+                        .comparing((Calculator c) -> Boolean.TRUE.equals(c.getPinned())).reversed()
+                        .thenComparing(Calculator::getId, Comparator.reverseOrder()))
+                .toList();
+        if (all.isEmpty()) return List.of();
+
+        List<Long> calcIds = all.stream().map(Calculator::getId).toList();
+        Map<Long, long[]> countsMap = new HashMap<>();
+        for (Object[] row : billRepository.summarizeCountsByCalculatorIds(calcIds)) {
+            if (row == null || row.length < 3 || row[0] == null) continue;
+            long cid = ((Number) row[0]).longValue();
+            long total = row[1] != null ? ((Number) row[1]).longValue() : 0L;
+            long unsettled = row[2] != null ? ((Number) row[2]).longValue() : 0L;
+            countsMap.put(cid, new long[]{total, unsettled});
+        }
+        Map<Long, Object[]> latestMap = new HashMap<>();
+        for (Object[] row : billRepository.findBillBriefsByCalculatorIds(calcIds)) {
+            if (row == null || row.length < 5 || row[0] == null) continue;
+            long cid = ((Number) row[0]).longValue();
+            latestMap.putIfAbsent(cid, row);
+        }
+
+        List<LedgerDtos.OverviewCalculatorItem> items = new ArrayList<>(all.size());
+        for (Calculator c : all) {
+            long[] counts = countsMap.getOrDefault(c.getId(), new long[]{0L, 0L});
+            Object[] latest = latestMap.get(c.getId());
+            String latestPeriod = null;
+            BigDecimal latestTotal = null;
+            boolean latestUnsettled = false;
+            if (latest != null) {
+                Integer y = latest[1] != null ? ((Number) latest[1]).intValue() : null;
+                Integer m = latest[2] != null ? ((Number) latest[2]).intValue() : null;
+                if (y != null && m != null) {
+                    latestPeriod = String.format("%d年%02d月", y, m);
+                }
+                if (latest[3] instanceof BigDecimal bd) {
+                    latestTotal = LedgerSupport.scale(bd);
+                } else if (latest[3] instanceof Number n) {
+                    latestTotal = LedgerSupport.scale(BigDecimal.valueOf(n.doubleValue()));
+                }
+                latestUnsettled = Boolean.TRUE.equals(latest[4]);
+            }
+            int memberCount = (c.getConfig() != null && c.getConfig().getMembers() != null)
+                    ? c.getConfig().getMembers().size() : 0;
+            int feeCount = (c.getConfig() != null && c.getConfig().getFees() != null)
+                    ? c.getConfig().getFees().size() : 0;
+            items.add(new LedgerDtos.OverviewCalculatorItem(
+                    c.getId(),
+                    c.getName(),
+                    c.getAvatar(),
+                    memberCount,
+                    feeCount,
+                    counts[0],
+                    counts[1],
+                    latestPeriod,
+                    latestTotal,
+                    latestUnsettled,
+                    Boolean.TRUE.equals(c.getPinned())
+            ));
+        }
+        return items;
+    }
+
+    private List<LedgerDtos.OverviewBookBudget> buildAccessibleBookBudgets(
+            Long currentUserId,
+            LedgerBook resolvedBook,
+            LedgerDtos.BudgetSummary resolvedBudget,
+            LedgerDtos.PeriodTotals resolvedMonthSummary,
+            int resolvedMemberCount,
+            int targetYear,
+            int targetMonth,
+            int elapsedMonthDays) {
+        Long resolvedBookId = resolvedBook.getId();
+        List<LedgerBook> accessibleBooks = bookService.listAccessibleBookEntitiesReadOnly(currentUserId, resolvedBook);
+        if (accessibleBooks.isEmpty()) {
+            return List.of(new LedgerDtos.OverviewBookBudget(
+                    resolvedBookId, resolvedBook.getName(), resolvedBook.isPersonal(), resolvedMemberCount,
+                    resolvedBudget, resolvedMonthSummary));
+        }
+
+        List<Long> otherBookIds = new ArrayList<>();
+        List<Long> otherSharedBookIds = new ArrayList<>();
+        for (LedgerBook b : accessibleBooks) {
+            if (!Objects.equals(b.getId(), resolvedBookId)) {
+                otherBookIds.add(b.getId());
+                if (!b.isPersonal()) {
+                    otherSharedBookIds.add(b.getId());
+                }
+            }
+        }
+
+        Map<Long, List<LedgerEntry>> otherEntriesByBook = new HashMap<>();
+        if (!otherBookIds.isEmpty()) {
+            List<LedgerEntry> otherEntries = entryRepository
+                    .findByBookIdInAndYearAndMonthOrderByEntryDateDescIdDesc(otherBookIds, targetYear, targetMonth);
+            for (LedgerEntry e : otherEntries) {
+                if (e.getBookId() != null) {
+                    otherEntriesByBook.computeIfAbsent(e.getBookId(), k -> new ArrayList<>()).add(e);
+                }
+            }
+        }
+        Map<Long, Integer> sharedMemberCounts = otherSharedBookIds.isEmpty()
+                ? Map.of()
+                : bookService.countMembersByBookIds(otherSharedBookIds);
+
+        List<LedgerDtos.OverviewBookBudget> result = new ArrayList<>(accessibleBooks.size());
+        for (LedgerBook b : accessibleBooks) {
+            if (Objects.equals(b.getId(), resolvedBookId)) {
+                result.add(new LedgerDtos.OverviewBookBudget(
+                        resolvedBookId, b.getName(), b.isPersonal(), resolvedMemberCount,
+                        resolvedBudget, resolvedMonthSummary));
+            } else {
+                List<LedgerEntry> monthEntries = otherEntriesByBook.getOrDefault(b.getId(), List.of());
+                LedgerDtos.BudgetSummary summary = budgetService.buildBudgetSummary(
+                        b.getId(), targetYear, targetMonth, monthEntries);
+                BigDecimal exp = BigDecimal.ZERO;
+                BigDecimal inc = BigDecimal.ZERO;
+                for (LedgerEntry e : monthEntries) {
+                    BigDecimal amt = e.effectiveBookAmount();
+                    if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType())) exp = exp.add(amt);
+                    else inc = inc.add(amt);
+                }
+                LedgerDtos.PeriodTotals bookMonthTotals = buildPeriodTotals(exp, inc, monthEntries.size(), elapsedMonthDays);
+                int mc = b.isPersonal() ? 1 : Math.max(1, sharedMemberCounts.getOrDefault(b.getId(), 1));
+                result.add(new LedgerDtos.OverviewBookBudget(
+                        b.getId(), b.getName(), b.isPersonal(), mc, summary, bookMonthTotals));
+            }
+        }
+        return result;
     }
 
     private void seedKnownCategories(Map<String, CategoryBucket> bucketMap, List<LedgerCustomCategory> customs) {

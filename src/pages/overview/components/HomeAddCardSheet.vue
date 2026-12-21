@@ -59,13 +59,75 @@
                 v-for="ic in FAB_ICONS"
                 :key="ic.key"
                 class="fab-style-item"
-                :class="{ active: fabIcon === ic.key }"
+                :class="{ active: !fabImage && fabIcon === ic.key }"
                 @tap="$emit('change-fab-icon', ic.key)"
               >
                 <text class="fs-name">{{ ic.label }}</text>
               </view>
             </view>
           </template>
+
+          <!-- 自定义图片（极简圆钮：卡通小图 / 透明贴纸；双键药丸：药丸背景图） -->
+          <view v-if="fabStyle === 'circle' || fabStyle === 'pill'" class="fab-custom-card" :class="{ active: Boolean(fabImage) }">
+            <view class="fcc-top">
+              <view
+                class="fcc-preview"
+                :class="
+                  fabStyle === 'pill'
+                    ? (fabImage ? 'pill' : 'pill-empty')
+                    : (fabImage ? (fabImageFit === 'sticker' ? 'sticker' : 'circle') : 'empty')
+                "
+                @tap="$emit('pick-fab-image')"
+              >
+                <image
+                  v-if="fabImage"
+                  class="fcc-img"
+                  :src="fabImage"
+                  :mode="fabStyle === 'circle' && fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+                />
+                <AppIcon v-else name="image" :color="accentColor" :size="34" />
+              </view>
+              <view class="fcc-copy">
+                <view class="fcc-title-row">
+                  <text class="fcc-title">{{ fabStyle === "pill" ? "自定义药丸背景图" : "自定义卡通小图按钮" }}</text>
+                  <text v-if="fabImage" class="fcc-tag">使用中</text>
+                </view>
+                <text class="fcc-desc">{{
+                  fabStyle === "pill"
+                    ? "上传插画、风景或卡通图铺满双键药丸底色，自动柔光护字"
+                    : "上传 Hello Kitty、宠物头像或透明 PNG 贴纸当记账钮"
+                }}</text>
+              </view>
+            </view>
+
+            <view class="fcc-actions">
+              <view class="fcc-btn primary" @tap="$emit('pick-fab-image')">
+                <AppIcon name="image" color="#ffffff" :size="22" raw-color />
+                <text>{{ fabImage ? "换一张图" : (fabStyle === "pill" ? "上传背景图" : "上传小图") }}</text>
+              </view>
+              <template v-if="fabImage">
+                <template v-if="fabStyle === 'circle'">
+                  <view
+                    class="fcc-btn"
+                    :class="{ active: fabImageFit === 'circle' }"
+                    @tap="$emit('change-fab-image-fit', 'circle')"
+                  >
+                    <text>圆形头像</text>
+                  </view>
+                  <view
+                    class="fcc-btn"
+                    :class="{ active: fabImageFit === 'sticker' }"
+                    @tap="$emit('change-fab-image-fit', 'sticker')"
+                  >
+                    <text>透明贴纸</text>
+                  </view>
+                </template>
+                <view class="fcc-btn danger" @tap="$emit('clear-fab-image')">
+                  <text>{{ fabStyle === "pill" ? "清除背景" : "清除" }}</text>
+                </view>
+              </template>
+            </view>
+          </view>
         </view>
       </scroll-view>
     </view>
@@ -81,9 +143,19 @@ defineProps({
   accentColor: { type: String, default: "#ff6b9d" },
   fabStyle: { type: String, default: "circle" },
   fabIcon: { type: String, default: "edit" },
+  fabImage: { type: String, default: "" },
+  fabImageFit: { type: String, default: "circle" },
 });
 
-defineEmits(["close", "add-card", "change-fab-style", "change-fab-icon"]);
+defineEmits([
+  "close",
+  "add-card",
+  "change-fab-style",
+  "change-fab-icon",
+  "pick-fab-image",
+  "clear-fab-image",
+  "change-fab-image-fit",
+]);
 
 const FAB_STYLES = [
   { key: "circle", label: "极简圆钮", desc: "轻点菜单/长按语音" },
@@ -256,6 +328,128 @@ const FAB_ICONS = [
   margin-top: 4rpx;
   font-size: 19rpx;
   color: var(--theme-text-muted, #7a93aa);
+}
+.fab-custom-card {
+  margin-top: 16rpx;
+  padding: 18rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+}
+.fab-custom-card.active {
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  background: var(--theme-pill-bg, #fff5f9);
+}
+.fcc-top {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.fcc-preview {
+  width: 88rpx;
+  height: 88rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.fcc-preview.empty {
+  border-radius: 50%;
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx dashed var(--theme-accent-solid, #ff6b9d);
+}
+.fcc-preview.circle {
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3rpx solid #ffffff;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
+}
+.fcc-preview.sticker {
+  border-radius: 16rpx;
+  background: transparent;
+}
+.fcc-preview.pill,
+.fcc-preview.pill-empty {
+  width: 132rpx;
+  height: 70rpx;
+  border-radius: 999rpx;
+}
+.fcc-preview.pill {
+  background: #ffffff;
+  border: 3rpx solid #ffffff;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
+}
+.fcc-preview.pill-empty {
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx dashed var(--theme-accent-solid, #ff6b9d);
+}
+.fcc-img {
+  width: 100%;
+  height: 100%;
+}
+.fcc-copy {
+  flex: 1;
+  min-width: 0;
+}
+.fcc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.fcc-title {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.fcc-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 18rpx;
+  font-weight: 700;
+}
+.fcc-desc {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.4;
+}
+.fcc-actions {
+  margin-top: 14rpx;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.fcc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.18));
+  font-size: 21rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.fcc-btn.primary {
+  background: var(--theme-accent, #ff6b9d);
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+}
+.fcc-btn.active {
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-accent-solid, #ff6b9d);
+  background: var(--theme-badge-bg, #fff0f6);
+}
+.fcc-btn.danger {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.24);
+  background: rgba(239, 68, 68, 0.08);
 }
 .tpl-list {
   display: flex;

@@ -2390,5 +2390,46 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.budget.monthlyBudget").value(2000.0))
                 .andExpect(jsonPath("$.data.budget.personalBudget.monthlyBudget").value(300.0))
                 .andExpect(jsonPath("$.data.budget.personalBudget.used").value(80.0));
+
+        // 额外验证多账本预算汇总（bookBudgets 包含个人账本 + 共享账本，各算各的互不串账）
+        String booksJson = mvc.perform(get("/ledger/books").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long personalBookId = json.readTree(booksJson).path("data").get(0).path("id").asLong();
+
+        mvc.perform(post("/ledger/entries").header("Authorization", userA).contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    { "type": "EXPENSE", "amount": 45.50, "title": "咖啡", "categoryKey": "dining", "entryDate": "2026-04-07" }
+                                  ]
+                                }
+                                """.formatted(personalBookId)))
+                .andExpect(status().isOk());
+        mvc.perform(put("/ledger/budgets").header("Authorization", userA).contentType("application/json")
+                        .content("{\"bookId\":" + personalBookId + ",\"monthlyBudget\":1000,\"scope\":\"BOOK\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/ledger/overview")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "4")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bookBudgets.length()").value(2))
+                .andExpect(jsonPath("$.data.bookBudgets[0].personal").value(true))
+                .andExpect(jsonPath("$.data.bookBudgets[0].budget.monthlyBudget").value(1000.0))
+                .andExpect(jsonPath("$.data.bookBudgets[0].budget.used").value(45.5))
+                .andExpect(jsonPath("$.data.bookBudgets[0].monthSummary.expense").value(45.5))
+                .andExpect(jsonPath("$.data.bookBudgets[1].bookId").value(bookId))
+                .andExpect(jsonPath("$.data.bookBudgets[1].personal").value(false))
+                .andExpect(jsonPath("$.data.bookBudgets[1].budget.monthlyBudget").value(2000.0))
+                .andExpect(jsonPath("$.data.bookBudgets[1].budget.used").value(200.0))
+                .andExpect(jsonPath("$.data.bookBudgets[1].monthSummary.expense").value(200.0))
+                .andExpect(jsonPath("$.data.bookBudgets[1].budget.personalBudget.monthlyBudget").value(500.0))
+                .andExpect(jsonPath("$.data.bookBudgets[1].budget.personalBudget.used").value(120.0))
+                .andExpect(jsonPath("$.data.daySummary.expense").isNumber())
+                .andExpect(jsonPath("$.data.calculators").isArray());
     }
 }

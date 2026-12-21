@@ -153,7 +153,7 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, ref, watch } from "vue";
+import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import {
   buildCustomThemeDefinition,
   hexToHsv,
@@ -179,6 +179,7 @@ const draft = ref(normalizeCustomTheme(props.initialCustom));
 const hsv = ref({ h: 340, s: 0.08, v: 1 });
 const hexInput = ref(draft.value.bgColor);
 let cachedRect = null;
+let hydratingDraft = false;
 
 const BG_SWATCHES = [
   { name: "甜粉猫", hex: "#FFEAF2" },
@@ -228,6 +229,7 @@ watch(
   () => props.visible,
   (val) => {
     if (!val) return;
+    hydratingDraft = true;
     const base = normalizeCustomTheme(props.initialCustom);
     if (!props.initialCustom?.accentColor && props.fallbackAccent) {
       base.accentColor = normalizeHexColor(props.fallbackAccent, base.accentColor);
@@ -236,9 +238,9 @@ watch(
     colorTarget.value = "bg";
     cachedRect = null;
     syncPickerFromActiveHex();
-    if (props.livePreview) {
-      emit("preview", { ...draft.value });
-    }
+    nextTick(() => {
+      hydratingDraft = false;
+    });
   },
   { immediate: true }
 );
@@ -246,7 +248,7 @@ watch(
 watch(
   draft,
   (val) => {
-    if (props.visible && props.livePreview) {
+    if (props.visible && props.livePreview && !hydratingDraft) {
       emit("preview", { ...val });
     }
   },

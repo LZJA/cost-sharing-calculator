@@ -65,46 +65,46 @@
         :class="[
           card.span,
           `type-${card.type}`,
-          `fs-${card.fontScale || 'md'}`,
+          `fs-${effCard(card).fontScale || 'md'}`,
           {
-            'has-custom-text': Boolean(card.textColor),
+            'has-custom-text': Boolean(effCard(card).textColor),
             'editing-wiggle': editMode && dragIndex !== idx && selectedCardUid !== card.uid,
             'is-selected': editMode && selectedCardUid === card.uid,
             'is-dragging': dragIndex === idx,
             'is-drop-target': dragIndex !== -1 && dragOverIndex === idx && dragIndex !== idx,
           },
         ]"
-        :style="cardSurfaceStyle(card)"
+        :style="cardSurfaceStyle(effCard(card))"
         @tap.stop="onCardTap(card, idx)"
         @longpress="onCardLongPress(idx, $event)"
       >
-        <!-- 背景图层：铺满（支持缩放/XY焦点/透明/遮罩） OR 自由贴纸（支持XY位置/大小/圆角/透明） -->
-        <template v-if="resolvedCardImage(card)">
+        <!-- 背景图层：支持卡片默认与每张子页独立背景图（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸） -->
+        <template v-if="resolvedCardImage(effCard(card))">
           <image
-            v-if="cardImageMeta(card).mode === 'cover'"
+            v-if="cardImageMeta(effCard(card)).mode === 'cover'"
             class="card-bg-cover"
-            :src="resolvedCardImage(card)"
+            :src="resolvedCardImage(effCard(card))"
             mode="aspectFill"
             lazy-load
             webp
-            :style="cardImageMeta(card).style"
+            :style="cardImageMeta(effCard(card)).style"
           />
           <view
-            v-if="cardImageMeta(card).mode === 'cover' && Number(card.bgMask || 0) > 0"
+            v-if="cardImageMeta(effCard(card)).mode === 'cover' && Number(effCard(card).bgMask || 0) > 0"
             class="card-bg-mask"
-            :style="{ background: cardMaskRgba(card) }"
+            :style="{ background: cardMaskRgba(effCard(card)) }"
           ></view>
           <view
-            v-if="cardImageMeta(card).mode === 'sticker'"
+            v-if="cardImageMeta(effCard(card)).mode === 'sticker'"
             class="card-sticker-stage"
           >
             <image
               class="card-sticker-free"
-              :src="resolvedCardImage(card)"
-              :mode="cardImageMeta(card).isCircle ? 'aspectFill' : 'aspectFit'"
+              :src="resolvedCardImage(effCard(card))"
+              :mode="cardImageMeta(effCard(card)).isCircle ? 'aspectFill' : 'aspectFit'"
               lazy-load
               webp
-              :style="cardImageMeta(card).style"
+              :style="cardImageMeta(effCard(card)).style"
             />
           </view>
         </template>
@@ -144,20 +144,57 @@
           <text>{{ shortSpanLabel(card.span) }}</text>
         </view>
 
-        <!-- 卡片主体内容层（支持九宫格位置/对齐与可选文字底板） -->
-        <view class="card-inner" :style="cardInnerStyle(card)">
-          <!-- ① 收支核心卡 -->
+        <!-- 卡片主体内容层（支持通用多页左右滑动切换 + 九宫格位置/对齐与每页独立文字底板） -->
+        <view
+          class="card-inner"
+          :class="{ 'has-mini-dots': showBottomMiniDots(card) }"
+          :style="[cardInnerStyle(effCard(card)), cardSwipeTransformStyle(card)]"
+          @touchstart="onCardSwipeStart(card, $event)"
+          @touchmove="onCardSwipeMove(card, $event)"
+          @touchend="onCardSwipeEnd(card)"
+          @touchcancel="onCardSwipeEnd(card)"
+        >
+          <!-- ① 收支核心卡（支持多账本 / 多周期左右滑动切换） -->
           <template v-if="card.type === 'summary'">
-            <view class="card-text-box" :style="dataCardBackdropStyle(card)">
+            <view class="card-text-box" :style="dataCardBackdropStyle(effCard(card))">
               <view class="sum-head">
-                <text class="card-kicker">{{ card.cfg?.customTitle || `${currentMonth}月 · ${summaryLeadLabel(card)}` }}</text>
-                <view class="eye-btn" @tap.stop="togglePrivacy">
-                  <AppIcon
-                    :name="privacyHidden ? 'eye-off' : 'eye'"
-                    :color="card.textColor || theme.textMuted"
-                    :size="24"
-                    :raw-color="Boolean(card.textColor)"
-                  />
+                <view class="sum-head-left">
+                  <text class="card-kicker">{{ summaryCardKicker(card) }}</text>
+                </view>
+                <view class="sum-head-right">
+                  <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                    <view
+                      class="bud-pager-arrow"
+                      :class="{ disabled: cardSlideIndex(card) <= 0 }"
+                      @tap.stop="stepCardSlide(card, -1)"
+                    >
+                      <text>‹</text>
+                    </view>
+                    <view class="bud-pager-dots">
+                      <view
+                        v-for="(sl, sIdx) in cardSlides(card)"
+                        :key="sl.key"
+                        class="bud-pager-dot"
+                        :class="{ active: sIdx === cardSlideIndex(card) }"
+                        @tap.stop="setCardSlideIndex(card, sIdx)"
+                      ></view>
+                    </view>
+                    <view
+                      class="bud-pager-arrow"
+                      :class="{ disabled: cardSlideIndex(card) >= cardSlides(card).length - 1 }"
+                      @tap.stop="stepCardSlide(card, 1)"
+                    >
+                      <text>›</text>
+                    </view>
+                  </view>
+                  <view class="eye-btn" @tap.stop="togglePrivacy">
+                    <AppIcon
+                      :name="privacyHidden ? 'eye-off' : 'eye'"
+                      :color="effCard(card).textColor || theme.textMuted"
+                      :size="24"
+                      :raw-color="Boolean(effCard(card).textColor)"
+                    />
+                  </view>
                 </view>
               </view>
               <text class="sum-big" :class="{ compact: isNarrowSpan(card.span), half: card.span === 'span-6' }">
@@ -176,125 +213,171 @@
             </view>
           </template>
 
-          <!-- ② 圆环月度预算卡（支持整本 / 我的个人双轨） -->
+          <!-- ② 圆环月度预算卡（支持所有账本 / 个人账本 / 共享账本自由勾选 + 左右滑动切换） -->
           <template v-else-if="card.type === 'budget'">
-            <view class="bud-head">
-              <view class="bud-title-group">
-                <text class="card-title">本月预算</text>
-                <view v-if="!isPersonalBook" class="bud-scope-seg" @tap.stop>
+            <view class="bud-swipe-area">
+              <view class="bud-head">
+                <view class="bud-title-group">
+                  <text class="card-title">本月预算</text>
+                  <view v-if="activeBudgetSlide(card)?.canToggleScope" class="bud-scope-seg" @tap.stop>
+                    <view
+                      class="bud-scope-opt"
+                      :class="{ active: effectiveBudgetScope(card) === 'book' }"
+                      @tap.stop="toggleBudgetCardScope(card, 'book')"
+                    >
+                      <text>整本</text>
+                    </view>
+                    <view
+                      class="bud-scope-opt"
+                      :class="{ active: effectiveBudgetScope(card) === 'mine' }"
+                      @tap.stop="toggleBudgetCardScope(card, 'mine')"
+                    >
+                      <text>我的</text>
+                    </view>
+                  </view>
+                </view>
+                <view class="bud-limit-btn" @tap.stop="openBudgetModal(card)">
+                  <text class="bud-limit-txt">
+                    {{
+                      budgetInfo(card).configured
+                        ? formatMaskedMoney(budgetInfo(card).limit, privacyHidden, "")
+                        : "去设置"
+                    }}
+                  </text>
+                  <AppIcon
+                    name="edit"
+                    :color="effCard(card).textColor || theme.accentSolid"
+                    :size="22"
+                    :raw-color="Boolean(effCard(card).textColor)"
+                  />
+                </view>
+              </view>
+
+              <!-- 账本来源小标题 + 左右滑动页码指示（单页时不显示指示器） -->
+              <view class="bud-book-bar">
+                <view class="bud-book-pill">
                   <view
-                    class="bud-scope-opt"
-                    :class="{ active: effectiveBudgetScope(card) === 'book' }"
-                    @tap.stop="toggleBudgetCardScope(card, 'book')"
+                    class="bud-book-dot"
+                    :class="activeBudgetSlide(card)?.kind === 'all' || activeBudgetSlide(card)?.kind === 'all_shared' ? 'all' : (activeBudgetSlide(card)?.personal ? 'personal' : 'shared')"
+                  ></view>
+                  <text class="bud-book-txt">
+                    {{ activeBudgetSlide(card)?.badgeText || (currentBook?.name || "个人账本") }}
+                  </text>
+                </view>
+                <view
+                  v-if="cardSlides(card).length > 1"
+                  class="bud-pager"
+                  @tap.stop
+                >
+                  <view
+                    class="bud-pager-arrow"
+                    :class="{ disabled: cardSlideIndex(card) <= 0 }"
+                    @tap.stop="stepCardSlide(card, -1)"
                   >
-                    <text>整本</text>
+                    <text>‹</text>
+                  </view>
+                  <view class="bud-pager-dots">
+                    <view
+                      v-for="(sl, sIdx) in cardSlides(card)"
+                      :key="sl.key"
+                      class="bud-pager-dot"
+                      :class="{ active: sIdx === cardSlideIndex(card) }"
+                      @tap.stop="setCardSlideIndex(card, sIdx)"
+                    ></view>
                   </view>
                   <view
-                    class="bud-scope-opt"
-                    :class="{ active: effectiveBudgetScope(card) === 'mine' }"
-                    @tap.stop="toggleBudgetCardScope(card, 'mine')"
+                    class="bud-pager-arrow"
+                    :class="{ disabled: cardSlideIndex(card) >= cardSlides(card).length - 1 }"
+                    @tap.stop="stepCardSlide(card, 1)"
                   >
-                    <text>我的</text>
+                    <text>›</text>
                   </view>
                 </view>
               </view>
-              <view class="bud-limit-btn" @tap.stop="openBudgetModal">
-                <text class="bud-limit-txt">
+
+              <template v-if="budgetInfo(card).configured">
+                <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
+                  <view class="bud-ring" :style="budgetRingStyle(card)">
+                    <view class="bud-ring-hole" :style="budgetHoleStyle(effCard(card))">
+                      <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card) }">
+                        {{ Math.round(budgetInfo(card).usedPercent) }}%
+                      </text>
+                    </view>
+                  </view>
+                  <view class="bud-stats">
+                    <view class="bud-stat-col">
+                      <text class="bud-stat-num">
+                        {{ formatMaskedMoney(budgetInfo(card).used, privacyHidden, "") }}
+                      </text>
+                      <text class="bud-stat-label">
+                        {{ effectiveBudgetScope(card) === "mine" ? "我已承担" : "已消费" }}
+                      </text>
+                    </view>
+                    <view class="bud-stat-divider"></view>
+                    <view class="bud-stat-col">
+                      <text
+                        class="bud-stat-num"
+                        :style="{ color: budgetInfo(card).exceeded ? '#dc2626' : '#15803d' }"
+                      >
+                        {{
+                          formatMaskedMoney(
+                            Math.abs(budgetInfo(card).remaining),
+                            privacyHidden,
+                            budgetInfo(card).exceeded ? "-" : ""
+                          )
+                        }}
+                      </text>
+                      <text class="bud-stat-label">
+                        {{ budgetInfo(card).exceeded ? "已超支" : "剩余额度" }}
+                      </text>
+                    </view>
+                  </view>
+                </view>
+
+                <view
+                  v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'"
+                  class="bud-daily"
+                >
+                  <view class="bud-daily-row">
+                    <view class="bud-dot-label">
+                      <view class="bud-dot amber"></view>
+                      <text>本月日均消费</text>
+                    </view>
+                    <text class="bud-daily-val">
+                      {{ formatMaskedMoney(budgetInfo(card).avgDailyUsed, privacyHidden, "") }}
+                    </text>
+                  </view>
+                  <view class="bud-daily-row">
+                    <view class="bud-dot-label">
+                      <view class="bud-dot blue"></view>
+                      <text>剩余每日可消费</text>
+                    </view>
+                    <text class="bud-daily-val">
+                      {{ formatMaskedMoney(budgetInfo(card).dailyRemaining, privacyHidden, "") }}
+                    </text>
+                  </view>
+                </view>
+              </template>
+
+              <view v-else class="bud-empty" @tap.stop="openBudgetModal(card)">
+                <text class="bud-empty-title">
+                  {{ budgetEmptyTitle(card) }}
+                </text>
+                <text class="bud-empty-cta">
                   {{
-                    budgetInfo(card).configured
-                      ? formatMaskedMoney(budgetInfo(card).limit, privacyHidden, "")
-                      : "去设置"
+                    activeBudgetSlide(card)?.kind === "empty_shared"
+                      ? "点此切换展示范围或去创建共享账本 ›"
+                      : "点此设置，开启圆环进度提醒 ›"
                   }}
                 </text>
-                <AppIcon
-                  name="edit"
-                  :color="card.textColor || theme.accentSolid"
-                  :size="22"
-                  :raw-color="Boolean(card.textColor)"
-                />
               </view>
-            </view>
-
-            <template v-if="budgetInfo(card).configured">
-              <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
-                <view class="bud-ring" :style="budgetRingStyle(card)">
-                  <view class="bud-ring-hole" :style="budgetHoleStyle(card)">
-                    <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card) }">
-                      {{ Math.round(budgetInfo(card).usedPercent) }}%
-                    </text>
-                  </view>
-                </view>
-                <view class="bud-stats">
-                  <view class="bud-stat-col">
-                    <text class="bud-stat-num">
-                      {{ formatMaskedMoney(budgetInfo(card).used, privacyHidden, "") }}
-                    </text>
-                    <text class="bud-stat-label">
-                      {{ effectiveBudgetScope(card) === "mine" ? "我已承担" : "已消费" }}
-                    </text>
-                  </view>
-                  <view class="bud-stat-divider"></view>
-                  <view class="bud-stat-col">
-                    <text
-                      class="bud-stat-num"
-                      :style="{ color: budgetInfo(card).exceeded ? '#dc2626' : '#15803d' }"
-                    >
-                      {{
-                        formatMaskedMoney(
-                          Math.abs(budgetInfo(card).remaining),
-                          privacyHidden,
-                          budgetInfo(card).exceeded ? "-" : ""
-                        )
-                      }}
-                    </text>
-                    <text class="bud-stat-label">
-                      {{ budgetInfo(card).exceeded ? "已超支" : "剩余额度" }}
-                    </text>
-                  </view>
-                </view>
-              </view>
-
-              <view
-                v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'"
-                class="bud-daily"
-              >
-                <view class="bud-daily-row">
-                  <view class="bud-dot-label">
-                    <view class="bud-dot amber"></view>
-                    <text>本月日均消费</text>
-                  </view>
-                  <text class="bud-daily-val">
-                    {{ formatMaskedMoney(budgetInfo(card).avgDailyUsed, privacyHidden, "") }}
-                  </text>
-                </view>
-                <view class="bud-daily-row">
-                  <view class="bud-dot-label">
-                    <view class="bud-dot blue"></view>
-                    <text>剩余每日可消费</text>
-                  </view>
-                  <text class="bud-daily-val">
-                    {{ formatMaskedMoney(budgetInfo(card).dailyRemaining, privacyHidden, "") }}
-                  </text>
-                </view>
-              </view>
-            </template>
-
-            <view v-else class="bud-empty" @tap.stop="openBudgetModal">
-              <text class="bud-empty-title">
-                {{
-                  effectiveBudgetScope(card) === "mine"
-                    ? "尚未设置我的个人月度预算"
-                    : "尚未设置本月消费预算"
-                }}
-              </text>
-              <text class="bud-empty-cta">点此设置，开启圆环进度提醒 ›</text>
             </view>
           </template>
 
-          <!-- ③ 周期收支卡（本年/本月/本周） -->
+          <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，1项固定、多项可滑动） -->
           <template v-else-if="card.type === 'period'">
-            <view class="card-text-box" :style="dataCardBackdropStyle(card)">
-              <text class="card-kicker">{{ card.cfg?.customTitle || periodLabel(card) }}</text>
+            <view class="card-text-box" :style="dataCardBackdropStyle(effCard(card))">
+              <text class="card-kicker">{{ periodLabel(card) }}</text>
               <view class="period-nums">
                 <text class="period-inc">
                   +{{ formatMaskedMoney(periodData(card).income, privacyHidden, "") }}
@@ -306,16 +389,16 @@
             </view>
           </template>
 
-          <!-- ④ 单分类收支卡（正常态右下角迷你 + 支持 2 秒原地快记） -->
+          <!-- ④ 单分类收支卡（正常态轻点 (月) 切换周期，右下角迷你 + 支持 2 秒原地快记） -->
           <template v-else-if="card.type === 'category'">
-            <view class="card-text-box cat-box" :style="dataCardBackdropStyle(card)">
+            <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCard(card))">
               <view class="cat-top">
                 <text class="cat-name">{{ shortCategoryName(card) }}</text>
-                <text class="cat-period">{{ categoryPeriodTag(card) }}</text>
+                <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
               </view>
               <view class="cat-bottom">
                 <view
-                  v-if="!card.bgImage && card.span !== 'span-3'"
+                  v-if="!effCard(card).bgImage && card.span !== 'span-3'"
                   class="cat-badge"
                   :style="{ background: categoryVisual(card).bg }"
                 >
@@ -340,19 +423,19 @@
             </view>
           </template>
 
-          <!-- ⑤ 纪念日 / 倒计时卡 -->
+          <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动） -->
           <template v-else-if="card.type === 'countdown'">
-            <view class="cd-wrap" :style="countdownBoxStyle(card)">
+            <view class="cd-wrap" :style="countdownBoxStyle(effCard(card))">
               <text class="cd-headline">{{ countdownInfo(card).headline }}</text>
               <text class="cd-sub">{{ countdownInfo(card).sub }}</text>
             </view>
           </template>
 
-          <!-- ⑥ 攒钱荷包卡（绑定单个荷包时支持原地 +存一笔） -->
+          <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，滑到哪个就原地 +存哪个） -->
           <template v-else-if="card.type === 'wallet'">
-            <view class="card-text-box wal-box" :style="dataCardBackdropStyle(card)">
+            <view class="card-text-box wal-box" :style="dataCardBackdropStyle(effCard(card))">
               <view class="wal-top">
-                <text class="card-kicker">{{ card.cfg?.customTitle || walletCardInfo(card).title }}</text>
+                <text class="card-kicker">{{ cardSlides(card).length > 1 ? walletCardInfo(card).title : (card.cfg?.customTitle || walletCardInfo(card).title) }}</text>
                 <view
                   v-if="!editMode && walletCardInfo(card).walletId"
                   class="wal-quick-btn"
@@ -379,12 +462,93 @@
             </view>
           </template>
 
-          <!-- ⑦ 近期账单列表卡 -->
+          <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
+          <template v-else-if="card.type === 'calculator'">
+            <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCard(card))">
+              <view class="calc-top">
+                <view class="calc-title-wrap">
+                  <text class="calc-avatar">{{ activeCalculatorSlide(card).avatar || "🧮" }}</text>
+                  <text class="calc-name">{{ activeCalculatorSlide(card).name }}</text>
+                </view>
+                <view
+                  v-if="!editMode && !activeCalculatorSlide(card).empty"
+                  class="calc-go-pill"
+                  @tap.stop="openCalculatorCard(card)"
+                >
+                  <text>去分账</text>
+                </view>
+              </view>
+              <template v-if="!activeCalculatorSlide(card).empty">
+                <view class="calc-mid">
+                  <text v-if="activeCalculatorSlide(card).latestBillTotal != null" class="calc-amt">
+                    {{ formatMaskedMoney(activeCalculatorSlide(card).latestBillTotal, privacyHidden) }}
+                  </text>
+                  <text v-else class="calc-amt empty-amt">待记首单</text>
+                  <view
+                    v-if="activeCalculatorSlide(card).unsettledCount > 0"
+                    class="calc-status warn"
+                  >
+                    <text>{{ activeCalculatorSlide(card).unsettledCount }}笔待结</text>
+                  </view>
+                  <view
+                    v-else-if="activeCalculatorSlide(card).billCount > 0"
+                    class="calc-status ok"
+                  >
+                    <text>已结清</text>
+                  </view>
+                </view>
+                <text class="calc-meta">
+                  {{
+                    activeCalculatorSlide(card).latestBillPeriod
+                      ? `最近 ${activeCalculatorSlide(card).latestBillPeriod} · ${activeCalculatorSlide(card).memberCount}人`
+                      : `${activeCalculatorSlide(card).memberCount}人 · ${activeCalculatorSlide(card).feeCount}项费用`
+                  }}
+                </text>
+              </template>
+              <view v-else class="calc-empty">
+                <text class="calc-meta">暂无分账方案，点此前往创建 ›</text>
+              </view>
+            </view>
+          </template>
+
+          <!-- ⑧ 近期账单列表卡（支持 全部 / 仅支出 / 仅本人 左右滑动切换） -->
           <template v-else-if="card.type === 'recent'">
             <view class="rec-head">
-              <text class="card-title">近期账单</text>
-              <view class="rec-more" @tap.stop="goLedger()">
-                <text>全部账单 ›</text>
+              <view class="rec-head-left">
+                <text class="card-title">近期账单</text>
+                <view v-if="cardSlides(card).length > 1" class="rec-filter-tag">
+                  <text>{{ activeRecentSlide(card).label }}</text>
+                </view>
+              </view>
+              <view class="rec-head-right">
+                <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                  <view
+                    class="bud-pager-arrow"
+                    :class="{ disabled: cardSlideIndex(card) <= 0 }"
+                    @tap.stop="stepCardSlide(card, -1)"
+                  >
+                    <text>‹</text>
+                  </view>
+                  <view class="bud-pager-dots">
+                    <view
+                      v-for="(sl, sIdx) in cardSlides(card)"
+                      :key="sl.key"
+                      class="bud-pager-dot"
+                      :class="{ active: sIdx === cardSlideIndex(card) }"
+                      @tap.stop="setCardSlideIndex(card, sIdx)"
+                    ></view>
+                  </view>
+                  <view
+                    class="bud-pager-arrow"
+                    :class="{ disabled: cardSlideIndex(card) >= cardSlides(card).length - 1 }"
+                    @tap.stop="stepCardSlide(card, 1)"
+                  >
+                    <text>›</text>
+                  </view>
+                </view>
+                <view class="rec-more" @tap.stop="goLedger()">
+                  <text>全部 ›</text>
+                </view>
               </view>
             </view>
             <view v-if="filteredRecentEntries(card).length" class="rec-list">
@@ -423,25 +587,36 @@
             </view>
           </template>
 
-          <!-- ⑧ 贴纸 / 画报卡（支持九宫格位置 + 字号 + 副标 + 底板开关与自定义色） -->
+          <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册，每页独立美图与图文排版） -->
           <template v-else-if="card.type === 'poster'">
-            <view v-if="!card.bgImage && (card.cfg?.overlayMode || 'slogan') === 'pure'" class="poster-empty">
+            <view v-if="!effCard(card).bgImage && activePosterSlide(card).overlayMode === 'pure'" class="poster-empty">
               <AppIcon name="image" :color="theme.textMuted" :size="36" />
               <text class="poster-empty-txt">{{ editMode ? "点此上传美图" : "纯图画报" }}</text>
             </view>
             <view
-              v-else-if="(card.cfg?.overlayMode || 'slogan') !== 'pure'"
+              v-else-if="activePosterSlide(card).overlayMode !== 'pure'"
               class="poster-stage"
-              :style="posterStageStyle(card)"
+              :style="posterStageStyle(effCard(card))"
             >
-              <view class="poster-overlay" :class="{ 'no-bg': card.textBgMode === 'none' }" :style="posterOverlayStyle(card)">
-                <text class="poster-caption" :style="posterCaptionStyle(card)">{{ posterCaption(card) }}</text>
-                <text v-if="card.cfg?.subSlogan && (card.cfg?.overlayMode || 'slogan') === 'slogan'" class="poster-sub" :style="posterSubStyle(card)">
-                  {{ card.cfg.subSlogan }}
+              <view class="poster-overlay" :class="{ 'no-bg': effCard(card).textBgMode === 'none' }" :style="posterOverlayStyle(effCard(card))">
+                <text class="poster-caption" :style="posterCaptionStyle(effCard(card))">{{ posterCaption(card) }}</text>
+                <text v-if="activePosterSlide(card).subSlogan && activePosterSlide(card).overlayMode === 'slogan'" class="poster-sub" :style="posterSubStyle(effCard(card))">
+                  {{ activePosterSlide(card).subSlogan }}
                 </text>
               </view>
             </view>
           </template>
+        </view>
+
+        <!-- 极简底部圆点指示器（仅半宽/小方/画报等多页卡显示；单页卡完全隐藏） -->
+        <view v-if="showBottomMiniDots(card)" class="card-mini-dots" @tap.stop>
+          <view
+            v-for="(sl, sIdx) in cardSlides(card)"
+            :key="sl.key"
+            class="card-mini-dot"
+            :class="{ active: sIdx === cardSlideIndex(card) }"
+            @tap.stop="setCardSlideIndex(card, sIdx)"
+          ></view>
         </view>
       </view>
     </view>
@@ -468,11 +643,13 @@
     <!-- 底部留白，避免被悬浮钮或装扮 Dock 遮挡 -->
     <view class="ov-bottom-spacer" :class="{ 'has-dock': editMode }"></view>
 
-    <!-- 沉浸装扮底部轻量 Dock（外层独立拦截冒泡，避免子组件条件分支重排事件索引） -->
+    <!-- 沉浸装扮底部轻量 Dock（多页卡自动支持按子页独立换图与配色） -->
     <view @tap.stop>
       <HomeDressDock
         :visible="editMode && !colorPickerVisible && !cardEditorVisible && !addSheetVisible && !saveThemeModalVisible"
-        :selected-card="selectedCard"
+        :selected-card="selectedCardEffective"
+        :selected-slides="selectedCardSlides"
+        :active-slide-index="selectedCardSlideIndex"
         :active-suite-key="activeSuiteKey"
         :extracted-palette="extractedPalette"
         :accent-color="effectiveTheme.accentSolid"
@@ -485,6 +662,7 @@
         @clear-image="handleClearCardImage"
         @patch-card="handlePatchSelectedCard"
         @live-patch-card="handleLivePatchSelectedCard"
+        @select-slide="handleSelectSelectedCardSlide"
         @sync-style-all="handleSyncStyleToAll"
         @cycle-span="cycleCardSpan"
         @open-content-editor="openCardEditor"
@@ -532,14 +710,27 @@
         </view>
       </view>
 
-      <!-- 极简圆钮 -->
+      <!-- 极简圆钮（支持内置图标 / 自定义圆形头像 / 透明卡通贴纸） -->
       <view
         v-if="layout.fabStyle === 'circle'"
         class="fab-circle"
+        :class="{
+          'is-photo': Boolean(resolvedFabImage) && !fabMenuOpen && (layout.fabImageFit || 'circle') === 'circle',
+          'is-sticker': Boolean(resolvedFabImage) && !fabMenuOpen && layout.fabImageFit === 'sticker',
+        }"
         @tap="fabMenuOpen = !fabMenuOpen"
         @longpress="onFabLongPress"
       >
+        <image
+          v-if="resolvedFabImage && !fabMenuOpen"
+          class="fab-custom-img"
+          :class="layout.fabImageFit === 'sticker' ? 'sticker' : 'circle'"
+          :src="resolvedFabImage"
+          :mode="layout.fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+          webp
+        />
         <AppIcon
+          v-else
           :name="fabMenuOpen ? 'x' : (layout.fabIcon || 'edit')"
           :color="theme.accentText"
           :size="40"
@@ -547,15 +738,27 @@
         />
       </view>
 
-      <!-- 双键药丸 -->
-      <view v-else-if="layout.fabStyle === 'pill'" class="fab-pill">
+      <!-- 双键药丸（支持自定义背景图 + 柔光护字遮罩） -->
+      <view
+        v-else-if="layout.fabStyle === 'pill'"
+        class="fab-pill"
+        :class="{ 'has-bg': Boolean(resolvedFabImage) }"
+      >
+        <image
+          v-if="resolvedFabImage"
+          class="fab-pill-bg"
+          :src="resolvedFabImage"
+          mode="aspectFill"
+          webp
+        />
+        <view v-if="resolvedFabImage" class="fab-pill-scrim"></view>
         <view class="fab-pill-half" @tap="triggerLedgerAction('voice')">
-          <AppIcon name="mic" :color="theme.accentText" :size="28" raw-color />
+          <AppIcon name="mic" :color="resolvedFabImage ? '#ffffff' : theme.accentText" :size="28" raw-color />
           <text class="fab-pill-txt">语音</text>
         </view>
         <view class="fab-pill-div"></view>
         <view class="fab-pill-half" @tap="triggerLedgerAction('manual')">
-          <AppIcon name="edit" :color="theme.accentText" :size="28" raw-color />
+          <AppIcon name="edit" :color="resolvedFabImage ? '#ffffff' : theme.accentText" :size="28" raw-color />
           <text class="fab-pill-txt">记一笔</text>
         </view>
       </view>
@@ -599,14 +802,19 @@
       </view>
     </view>
 
-    <!-- 弹窗 1：双层卡片编辑器（支持上方画布实时预览） -->
+    <!-- 弹窗 1：双层卡片编辑器（支持多页叠放配置、每页独立样式与上方画布实时预览） -->
     <HomeCardEditorSheet
       :visible="cardEditorVisible"
       :card="editingCard"
+      :overview="overview"
       :categories="overview.categories || []"
       :wallets="overview.wallets || []"
+      :books="books"
+      :calculators="overview.calculators || []"
+      :initial-slide-index="editingCardSlideIndex"
       @close="handleCloseCardEditor"
       @preview="handlePreviewCard"
+      @slide-change="handleEditorSlideChange"
       @save="handleSaveCard"
       @delete="handleDeleteCard"
       @duplicate="handleDuplicateCard"
@@ -620,18 +828,29 @@
       :accent-color="effectiveTheme.accentSolid"
       :fab-style="layout.fabStyle"
       :fab-icon="layout.fabIcon"
+      :fab-image="resolvedFabImage"
+      :fab-image-fit="layout.fabImageFit || 'circle'"
       @close="addSheetVisible = false"
       @add-card="handleAddCard"
       @change-fab-style="handleChangeFabStyle"
       @change-fab-icon="handleChangeFabIcon"
+      @pick-fab-image="handlePickFabImage"
+      @clear-fab-image="handleClearFabImage"
+      @change-fab-image-fit="handleChangeFabImageFit"
     />
 
-    <!-- 弹窗 3：月度预算设置（支持共享账本整本 + 我的个人双轨） -->
+    <!-- 弹窗 3：月度预算设置（支持所有账本 / 个人账本 / 共享账本自由切换与配置） -->
     <HomeBudgetModal
       :visible="budgetModalVisible"
       :is-personal-book="isPersonalBook"
       :book-budget="overview.budget?.monthlyBudget || 0"
       :personal-budget="overview.budget?.personalBudget?.monthlyBudget || 0"
+      :book-budgets="overview.bookBudgets || []"
+      :initial-book-id="budgetModalTargetBookId"
+      :initial-book-filter="budgetModalBookFilter"
+      :initial-budget-slides="budgetModalSelectedSlides"
+      :card-uid="budgetModalCardUid"
+      :opened-from-all="budgetModalOpenedFromAll"
       :saving="budgetSaving"
       @close="budgetModalVisible = false"
       @save="handleSaveBudget"
@@ -640,7 +859,7 @@
     <!-- 弹窗 4：全局自由色盘主题（装扮态开启上半屏实时透视预览） -->
     <ColorPickerSheet
       :visible="colorPickerVisible"
-      :initial-custom="customTheme"
+      :initial-custom="colorPickerInitialCustom"
       :fallback-accent="theme.accentSolid"
       :saving="themeSaving"
       :live-preview="true"
@@ -757,7 +976,9 @@ import {
 import {
   CARD_TYPE_CATALOG,
   applyStyleToAllCards,
+  buildCardSlides,
   buildTemplateCards,
+  collectLayoutImageUrls,
   computeCardImageStyles,
   computeCountdownDisplay,
   computeTextBackdropStyle,
@@ -768,7 +989,10 @@ import {
   nextSpanKey,
   normalizeHomeLayout,
   normalizeOverviewResponse,
+  patchCardSlideStyle,
   reorderCards,
+  resolveBudgetSlideMetrics,
+  resolveEffectiveSlideCard,
   setPendingLedgerAction,
   setStoredHomeLayout,
 } from "@/utils/homeLayout.js";
@@ -857,6 +1081,18 @@ const {
   syncChrome,
 } = useAppTheme();
 const previewCustomTheme = ref(null);
+const colorPickerInitialCustom = computed(() => {
+  if (themeKey.value === "custom") {
+    return customTheme.value;
+  }
+  return {
+    bgColor: theme.value?.navBg || theme.value?.swatches?.[0] || "#FFEAF2",
+    bgMode: "soft-gradient",
+    accentColor: theme.value?.accentSolid || "#FF4D8D",
+    bgImage: "",
+    bgMask: 15,
+  };
+});
 const effectiveTheme = computed(() =>
   previewCustomTheme.value ? buildCustomThemeDefinition(previewCustomTheme.value) : theme.value
 );
@@ -869,6 +1105,9 @@ const effectiveThemeClass = computed(() =>
 const dressPaletteIconUri = computed(() => getDressPaletteIconUri(effectiveTheme.value?.accentSolid || "#FF5C93"));
 const selectedCardUid = ref("");
 const selectedCard = computed(() => layout.value.cards.find((c) => c.uid === selectedCardUid.value) || null);
+const selectedCardSlides = computed(() => (selectedCard.value ? cardSlides(selectedCard.value) : []));
+const selectedCardSlideIndex = computed(() => (selectedCard.value ? cardSlideIndex(selectedCard.value) : 0));
+const selectedCardEffective = computed(() => (selectedCard.value ? effCard(selectedCard.value) : null));
 const activeSuiteKey = ref("");
 const extractedPalette = ref(null);
 const undoStack = ref([]);
@@ -879,9 +1118,19 @@ const saveThemeName = ref("");
 const saveThemeIncludeLayout = ref(true);
 const savingThemePack = ref(false);
 
-const layoutBgImageCount = computed(() =>
-  (layout.value?.cards || []).filter((c) => Boolean(c?.bgImage)).length
-);
+const layoutBgImageCount = computed(() => collectLayoutImageUrls(layout.value).length);
+
+const resolvedFabImage = computed(() => {
+  const raw = String(layout.value?.fabImage || "").trim();
+  if (!raw) return "";
+  const url = raw.startsWith("cloud://") ? (cardImageUrlMap.value[raw] || "") : raw;
+  if (!url) return "";
+  const slot =
+    layout.value?.fabStyle === "pill"
+      ? "home-span-6"
+      : (layout.value?.fabImageFit === "sticker" ? "home-sticker" : "avatar");
+  return buildOptimizedImageUrl(url, { slot });
+});
 
 const saveTargetSavedTheme = computed(() => {
   if (editingThemeContext.value?.id) {
@@ -934,12 +1183,16 @@ const overview = ref({
   yearIncome: 0,
   weekExpense: 0,
   weekIncome: 0,
+  dayExpense: 0,
+  dayIncome: 0,
   ledgerEntryCount: 0,
   ledgerDaysCount: 0,
   walletTotalBalance: 0,
   budget: null,
+  bookBudgets: [],
   categories: [],
   wallets: [],
+  calculators: [],
   recentEntries: [],
   quickTemplates: [],
 });
@@ -950,6 +1203,16 @@ const bookPickerVisible = ref(false);
 const cardEditorVisible = ref(false);
 const addSheetVisible = ref(false);
 const budgetModalVisible = ref(false);
+const budgetModalTargetBookId = ref(null);
+const budgetModalBookFilter = ref("all");
+const budgetModalSelectedSlides = ref([]);
+const budgetModalCardUid = ref("");
+const budgetModalOpenedFromAll = ref(false);
+const cardSlideIndexMap = ref({});
+const cardDragOffsetMap = ref({});
+const cardSwipeLock = { active: false, uid: "", startX: 0, startY: 0, dx: 0, locked: null };
+let cardJustSwipedAt = 0;
+const editingCardSlideIndex = ref(0);
 const colorPickerVisible = ref(false);
 const editingCard = ref(null);
 const previewingCard = ref(null);
@@ -993,12 +1256,8 @@ const resolvedCardImage = (card) => {
 };
 
 const hydrateCardImages = async () => {
-  const cloudIds = [];
-  for (const c of layout.value.cards || []) {
-    if (c?.bgImage && c.bgImage.startsWith("cloud://") && !cardImageUrlMap.value[c.bgImage]) {
-      cloudIds.push(c.bgImage);
-    }
-  }
+  const allUrls = collectLayoutImageUrls(layout.value);
+  const cloudIds = allUrls.filter((u) => u.startsWith("cloud://") && !cardImageUrlMap.value[u]);
   if (!cloudIds.length) return;
   const resolved = await resolveCloudImageUrlsBatch(cloudIds);
   const next = { ...cardImageUrlMap.value };
@@ -1085,6 +1344,118 @@ onShow(async () => {
 
 // 样式辅助
 const isNarrowSpan = (span) => span === "span-3" || span === "span-4";
+const isWideSpan = (span) => span === "span-12" || span === "span-12x2";
+
+// 通用多页叠放滑块引擎（单页不滑动，>=2 页自动支持手指左右滑动 + 每页独立样式与背景图）
+const cardSlides = (card) => buildCardSlides(card, overview.value);
+
+const cardSlideIndex = (card) => {
+  const slides = cardSlides(card);
+  if (!slides.length) return 0;
+  const raw = Number(cardSlideIndexMap.value[card?.uid] ?? 0);
+  if (!Number.isFinite(raw) || raw < 0) return 0;
+  return Math.min(raw, slides.length - 1);
+};
+
+const setCardSlideIndex = (card, idx) => {
+  const slides = cardSlides(card);
+  if (!card?.uid || !slides.length) return;
+  const clamped = Math.max(0, Math.min(slides.length - 1, idx));
+  if (cardSlideIndex(card) !== clamped) {
+    cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [card.uid]: clamped };
+    triggerHaptic("light");
+  }
+};
+
+const stepCardSlide = (card, delta) => {
+  setCardSlideIndex(card, cardSlideIndex(card) + delta);
+};
+
+const activeCardSlide = (card) => {
+  const slides = cardSlides(card);
+  if (!slides.length) return null;
+  return slides[cardSlideIndex(card)] || slides[0];
+};
+
+const effCard = (card) => {
+  if (!card) return {};
+  const slides = cardSlides(card);
+  if (slides.length <= 1) return card;
+  const sl = slides[cardSlideIndex(card)] || slides[0];
+  return resolveEffectiveSlideCard(card, sl?.key) || card;
+};
+
+const showBottomMiniDots = (card) => {
+  if (!card) return false;
+  const slides = cardSlides(card);
+  if (slides.length <= 1) return false;
+  // 预算卡始终在账本来源条内自带分页；整行宽卡的收支/近期账单也在顶栏自带分页
+  if (card.type === "budget") return false;
+  if ((card.type === "summary" || card.type === "recent") && isWideSpan(card.span)) return false;
+  return true;
+};
+
+const cardSwipeTransformStyle = (card) => {
+  const dx = Number(cardDragOffsetMap.value[card?.uid] || 0);
+  if (!dx) return {};
+  return {
+    transform: `translate3d(${dx}px, 0, 0)`,
+    transition: "none",
+  };
+};
+
+const onCardSwipeStart = (card, event) => {
+  if (editMode.value || cardSlides(card).length <= 1) return;
+  const touch = event?.touches?.[0];
+  if (!touch) return;
+  cardSwipeLock.active = true;
+  cardSwipeLock.uid = card.uid;
+  cardSwipeLock.startX = touch.clientX;
+  cardSwipeLock.startY = touch.clientY;
+  cardSwipeLock.dx = 0;
+  cardSwipeLock.locked = null;
+};
+
+const onCardSwipeMove = (card, event) => {
+  if (!cardSwipeLock.active || cardSwipeLock.uid !== card.uid) return;
+  const touch = event?.touches?.[0];
+  if (!touch) return;
+  const dx = touch.clientX - cardSwipeLock.startX;
+  const dy = touch.clientY - cardSwipeLock.startY;
+  if (!cardSwipeLock.locked) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    cardSwipeLock.locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+  }
+  if (cardSwipeLock.locked !== "h") return;
+  const slides = cardSlides(card);
+  const idx = cardSlideIndex(card);
+  const atEdge = (dx > 0 && idx <= 0) || (dx < 0 && idx >= slides.length - 1);
+  const damped = atEdge ? Math.round(dx * 0.24) : Math.max(-72, Math.min(72, Math.round(dx * 0.65)));
+  cardSwipeLock.dx = dx;
+  cardDragOffsetMap.value = { ...cardDragOffsetMap.value, [card.uid]: damped };
+};
+
+const onCardSwipeEnd = (card) => {
+  if (!cardSwipeLock.active || cardSwipeLock.uid !== card.uid) return;
+  const wasHorizontal = cardSwipeLock.locked === "h";
+  const dx = cardSwipeLock.dx;
+  cardSwipeLock.active = false;
+  cardSwipeLock.uid = "";
+  cardSwipeLock.locked = null;
+  cardSwipeLock.dx = 0;
+  if (cardDragOffsetMap.value[card.uid]) {
+    cardDragOffsetMap.value = { ...cardDragOffsetMap.value, [card.uid]: 0 };
+  }
+  if (!wasHorizontal) return;
+  if (Math.abs(dx) > 12) {
+    cardJustSwipedAt = Date.now();
+  }
+  if (dx <= -32) {
+    stepCardSlide(card, 1);
+  } else if (dx >= 32) {
+    stepCardSlide(card, -1);
+  }
+};
 
 const hexToRgbaSafe = (hex, alpha) => {
   const clean = String(hex || "").trim().replace("#", "");
@@ -1199,7 +1570,7 @@ const cardMaskRgba = (card) => {
   return dark ? `rgba(15, 23, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
 };
 
-// ① Summary 卡片计算
+// ① Summary 卡片计算（支持多账本 / 多周期滑动）
 const SUMMARY_LABEL_MAP = {
   expense: "支出",
   income: "收入",
@@ -1209,6 +1580,16 @@ const SUMMARY_LABEL_MAP = {
   days: "打卡",
 };
 
+const activeSummarySlide = (card) => activeCardSlide(card) || {
+  key: "current",
+  kickerPrefix: `${currentMonth.value}月`,
+  expense: Number(overview.value?.monthExpense || 0),
+  income: Number(overview.value?.monthIncome || 0),
+  balance: Number(overview.value?.monthBalance || 0),
+  count: Number(overview.value?.monthEntryCount || 0),
+  avgDaily: Number(overview.value?.monthAvgDailyExpense || 0),
+};
+
 const summaryLeadKey = (card) => {
   const fields = Array.isArray(card?.cfg?.fields) && card.cfg.fields.length ? card.cfg.fields : ["expense"];
   return fields.includes("expense") ? "expense" : fields[0];
@@ -1216,23 +1597,32 @@ const summaryLeadKey = (card) => {
 
 const summaryLeadLabel = (card) => SUMMARY_LABEL_MAP[summaryLeadKey(card)] || "支出";
 
-const formatSummaryMetricValue = (key) => {
+const summaryCardKicker = (card) => {
+  const sl = activeSummarySlide(card);
+  if (cardSlides(card).length > 1) {
+    return `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`;
+  }
+  return card.cfg?.customTitle || `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`;
+};
+
+const formatSummaryMetricValue = (card, key) => {
+  const sl = activeSummarySlide(card);
   const ov = overview.value || {};
-  if (key === "expense") return formatMaskedMoney(ov.monthExpense, privacyHidden.value, "");
-  if (key === "income") return formatMaskedMoney(ov.monthIncome, privacyHidden.value, "");
-  if (key === "balance") return formatMaskedMoney(ov.monthBalance, privacyHidden.value, "");
-  if (key === "count") return `${Number(ov.monthEntryCount || 0)} 笔`;
+  if (key === "expense") return formatMaskedMoney(sl.expense, privacyHidden.value, "");
+  if (key === "income") return formatMaskedMoney(sl.income, privacyHidden.value, "");
+  if (key === "balance") return formatMaskedMoney(sl.balance, privacyHidden.value, "");
+  if (key === "count") return `${Number(sl.count || 0)} 笔`;
   if (key === "daily") {
-    const backendAvg = Number(ov.monthAvgDailyExpense || 0);
+    const backendAvg = Number(sl.avgDaily || 0);
     const day = Math.max(1, new Date().getDate());
-    const avg = backendAvg > 0 ? backendAvg : Number(ov.monthExpense || 0) / day;
+    const avg = backendAvg > 0 ? backendAvg : Number(sl.expense || 0) / day;
     return formatMaskedMoney(avg, privacyHidden.value, "");
   }
   if (key === "days") return `${Number(ov.ledgerDaysCount || 0)} 天`;
   return "0.00";
 };
 
-const summaryLeadValue = (card) => formatSummaryMetricValue(summaryLeadKey(card));
+const summaryLeadValue = (card) => formatSummaryMetricValue(card, summaryLeadKey(card));
 
 const summaryExtraMetrics = (card) => {
   const lead = summaryLeadKey(card);
@@ -1244,53 +1634,35 @@ const summaryExtraMetrics = (card) => {
     .map((k) => ({
       key: k,
       label: SUMMARY_LABEL_MAP[k] || k,
-      value: formatSummaryMetricValue(k),
+      value: formatSummaryMetricValue(card, k),
     }));
 };
 
-// ② Budget 卡片计算（支持整本 / 我的个人双轨）
+// ② Budget 卡片计算（使用通用多页滑块引擎）
+const activeBudgetSlide = (card) => activeCardSlide(card);
+
 const effectiveBudgetScope = (card) => {
-  if (isPersonalBook.value) return "book";
+  const slide = activeBudgetSlide(card);
+  if (!slide?.canToggleScope) return "book";
   return card?.cfg?.scope === "mine" ? "mine" : "book";
 };
 
 const budgetInfo = (card) => {
-  const b = overview.value?.budget;
-  const scope = effectiveBudgetScope(card);
-  if (!b) {
-    return { configured: false, limit: 0, used: 0, remaining: 0, usedPercent: 0, exceeded: false, avgDailyUsed: 0, dailyRemaining: 0, status: "UNSET" };
+  const slide = activeBudgetSlide(card);
+  return resolveBudgetSlideMetrics(slide, card?.cfg?.scope === "mine" ? "mine" : "book");
+};
+
+const budgetEmptyTitle = (card) => {
+  const slide = activeBudgetSlide(card);
+  if (slide?.kind === "empty_shared") return "暂未加入任何共享账本";
+  if (slide?.kind === "all" || slide?.kind === "all_shared") {
+    return effectiveBudgetScope(card) === "mine"
+      ? "尚未为各账本设置我的月度预算"
+      : "尚未为各账本设置月度预算";
   }
-  if (scope === "mine") {
-    const pb = b.personalBudget;
-    const limit = Number(pb?.monthlyBudget || 0);
-    const used = Number(pb?.used ?? pb?.usedAmount ?? 0);
-    const remaining = Number(pb?.remaining ?? pb?.remainingAmount ?? (limit - used));
-    return {
-      configured: limit > 0,
-      limit,
-      used,
-      remaining,
-      usedPercent: Number(pb?.usedPercent || 0),
-      exceeded: pb?.status === "EXCEEDED" || remaining < 0,
-      avgDailyUsed: Number(pb?.avgDailyUsed || 0),
-      dailyRemaining: Number(pb?.dailyAvailable ?? pb?.dailyRemaining ?? 0),
-      status: pb?.status || "UNSET",
-    };
-  }
-  const limit = Number(b.monthlyBudget || 0);
-  const used = Number(b.used ?? b.usedAmount ?? 0);
-  const remaining = Number(b.remaining ?? b.remainingAmount ?? (limit - used));
-  return {
-    configured: limit > 0,
-    limit,
-    used,
-    remaining,
-    usedPercent: Number(b.usedPercent || 0),
-    exceeded: b.status === "EXCEEDED" || remaining < 0,
-    avgDailyUsed: Number(b.avgDailyUsed || 0),
-    dailyRemaining: Number(b.dailyAvailable ?? b.dailyRemaining ?? 0),
-    status: b.status || "UNSET",
-  };
+  return effectiveBudgetScope(card) === "mine"
+    ? `尚未设置「${slide?.bookName || "本账本"}」我的预算`
+    : `尚未设置「${slide?.bookName || "本账本"}」本月预算`;
 };
 
 const budgetStatusColorHex = (card) => {
@@ -1321,23 +1693,31 @@ const toggleBudgetCardScope = (card, scope) => {
   persistHomeLayout({ ...layout.value, cards: nextCards });
 };
 
-// ③ Period 卡片计算
+// ③ Period 卡片计算（支持年/月/周/日自由组合，1项静态、多项左右滑动）
 const periodLabel = (card) => {
-  const p = card?.cfg?.period || "year";
-  if (p === "week") return "本周";
-  if (p === "month") return "本月";
-  return "本年";
+  const sl = activeCardSlide(card);
+  if (cardSlides(card).length > 1) return sl?.label || "本月";
+  return card.cfg?.customTitle || sl?.label || "本年";
 };
 
 const periodData = (card) => {
-  const ov = overview.value || {};
-  const p = card?.cfg?.period || "year";
-  if (p === "week") return { income: ov.weekIncome || 0, expense: ov.weekExpense || 0 };
-  if (p === "month") return { income: ov.monthIncome || 0, expense: ov.monthExpense || 0 };
-  return { income: ov.yearIncome || 0, expense: ov.yearExpense || 0 };
+  const sl = activeCardSlide(card);
+  return { income: Number(sl?.income || 0), expense: Number(sl?.expense || 0) };
 };
 
-// ④ Category 卡片计算
+// ④ Category 卡片计算（支持轻点 (月) 标签原地切 月/年/总）
+const cycleCategoryPeriod = (card) => {
+  if (editMode.value || !card?.uid) return;
+  const order = ["month", "year", "total"];
+  const cur = card?.cfg?.period || "month";
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  const nextCards = layout.value.cards.map((c) =>
+    c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), period: next } } : c
+  );
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  triggerHaptic("light");
+};
+
 const findCategoryStat = (card) => {
   const key = card?.cfg?.categoryKey;
   const wantType = card?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
@@ -1376,48 +1756,60 @@ const categoryVisual = (card) => {
   return getCategoryVisual(stat?.icon || card?.cfg?.categoryKey || "tag");
 };
 
-// ⑤ Countdown 卡片
-const countdownInfo = (card) =>
-  computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
-
-// ⑥ Wallet 卡片
-const walletCardInfo = (card) => {
-  const wallets = overview.value?.wallets || [];
-  const targetId = String(card?.cfg?.walletId || "ALL");
-  if (targetId === "ALL") {
-    const total = wallets.length
-      ? wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0)
-      : Number(overview.value?.walletTotalBalance || 0);
-    return {
-      title: "攒钱荷包",
-      sub: wallets.length ? `${wallets.length}个荷包` : "待创建",
-      balance: total,
-      hasTarget: false,
-      pct: 0,
-      walletId: null,
-    };
-  }
-  const found = wallets.find((w) => String(w.id) === targetId);
-  if (!found) {
-    return { title: "荷包", sub: "未找到", balance: 0, hasTarget: false, pct: 0, walletId: null };
-  }
-  const target = Number(found.targetAmount || 0);
-  const bal = Number(found.balance || 0);
-  const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((bal / target) * 100))) : 0;
-  return {
-    title: found.name || "荷包",
-    sub: target > 0 ? `${pct}%` : "",
-    balance: bal,
-    hasTarget: target > 0,
-    pct,
-    walletId: found.id,
-  };
+// ⑤ Countdown 卡片（支持 1～5 条叠放滑动）
+const countdownInfo = (card) => {
+  const sl = activeCardSlide(card);
+  if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days };
+  return computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
 };
 
-// ⑦ Recent 卡片
+// ⑥ Wallet 卡片（支持单荷包或多荷包滑动）
+const walletCardInfo = (card) => {
+  const sl = activeCardSlide(card);
+  if (sl) {
+    return {
+      title: sl.title || "攒钱荷包",
+      sub: sl.sub || "",
+      balance: Number(sl.balance || 0),
+      hasTarget: Boolean(sl.hasTarget),
+      pct: Number(sl.pct || 0),
+      walletId: sl.walletId ?? null,
+    };
+  }
+  return { title: "攒钱荷包", sub: "待创建", balance: 0, hasTarget: false, pct: 0, walletId: null };
+};
+
+// ⑦ Calculator 分账计算器卡片
+const activeCalculatorSlide = (card) => activeCardSlide(card) || {
+  key: "calc:empty",
+  empty: true,
+  id: null,
+  name: "分账计算器",
+  avatar: "🧮",
+  memberCount: 0,
+  feeCount: 0,
+  billCount: 0,
+  unsettledCount: 0,
+  latestBillPeriod: "",
+  latestBillTotal: null,
+  latestBillUnsettled: false,
+};
+
+const openCalculatorCard = (card) => {
+  const sl = activeCalculatorSlide(card);
+  if (!sl.empty && sl.id != null) {
+    uni.navigateTo({ url: `/pages/calculator/index?id=${sl.id}` });
+    return;
+  }
+  uni.switchTab({ url: "/pages/home/home" });
+};
+
+// ⑧ Recent 卡片（支持 全部 / 仅支出 / 仅本人 多视角滑动）
+const activeRecentSlide = (card) => activeCardSlide(card) || { key: "recent:all", filter: "all", label: "全部收支" };
+
 const filteredRecentEntries = (card) => {
   const list = Array.isArray(overview.value?.recentEntries) ? overview.value.recentEntries : [];
-  const filter = card?.cfg?.filter || "all";
+  const filter = activeRecentSlide(card)?.filter || card?.cfg?.filter || "all";
   const limit = Math.max(1, Math.min(5, Number(card?.cfg?.limit || 3)));
   return list
     .filter((e) => {
@@ -1450,9 +1842,18 @@ const formatShortDate = (iso) => {
   return iso;
 };
 
-// ⑧ Poster 卡片
+// ⑨ Poster 卡片（支持 1～5 页变身手账相册）
+const activePosterSlide = (card) => activeCardSlide(card) || {
+  key: "poster:main",
+  id: "main",
+  overlayMode: card?.cfg?.overlayMode || "slogan",
+  slogan: card?.cfg?.slogan || "好好生活，慢慢攒钱",
+  subSlogan: card?.cfg?.subSlogan || "",
+};
+
 const posterCaption = (card) => {
-  const mode = card?.cfg?.overlayMode || "slogan";
+  const sl = activePosterSlide(card);
+  const mode = sl.overlayMode || "slogan";
   if (mode === "date") {
     const d = new Date();
     const weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -1461,7 +1862,7 @@ const posterCaption = (card) => {
   if (mode === "streak") {
     return `已坚持记账 ${Number(overview.value?.ledgerDaysCount || 0)} 天`;
   }
-  return String(card?.cfg?.slogan || "好好生活，慢慢攒钱").trim();
+  return String(sl.slogan || "好好生活，慢慢攒钱").trim();
 };
 
 // 交互事件
@@ -1656,23 +2057,34 @@ const handleApplyStyleSuite = async (suite) => {
   uni.showToast({ title: `已换上「${suite.name}」布局`, icon: "none" });
 };
 
+const handleSelectSelectedCardSlide = (idx) => {
+  if (!selectedCard.value) return;
+  setCardSlideIndex(selectedCard.value, idx);
+};
+
 const handlePatchSelectedCard = (patch) => {
   if (!selectedCard.value || !patch) return;
   pushUndoSnapshot();
-  const uid = selectedCard.value.uid;
-  const nextCards = layout.value.cards.map((c) => (c.uid === uid ? { ...c, ...patch } : c));
+  const card = selectedCard.value;
+  const slides = cardSlides(card);
+  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
+  const updated = patchCardSlideStyle(card, slideKey, patch, slides.length);
+  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? updated : c));
   persistHomeLayout({ ...layout.value, cards: nextCards });
 };
 
 const handleLivePatchSelectedCard = (patch) => {
   if (!selectedCard.value || !patch) return;
-  const uid = selectedCard.value.uid;
-  const nextCards = layout.value.cards.map((c) => (c.uid === uid ? { ...c, ...patch } : c));
+  const card = selectedCard.value;
+  const slides = cardSlides(card);
+  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
+  const updated = patchCardSlideStyle(card, slideKey, patch, slides.length);
+  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? updated : c));
   layout.value = { ...layout.value, cards: nextCards };
 };
 
 const handleSyncStyleToAll = (card) => {
-  const src = card || selectedCard.value;
+  const src = card || selectedCardEffective.value || selectedCard.value;
   if (!src) return;
   pushUndoSnapshot();
   const nextCards = applyStyleToAllCards(layout.value.cards, src);
@@ -1705,13 +2117,20 @@ const quickDeleteCard = (card) => {
 };
 
 const handleClearCardImage = (card) => {
-  const target = card || selectedCard.value;
-  if (!target?.bgImage) return;
+  const rawCard = layout.value.cards.find((c) => c.uid === (card?.uid || selectedCardUid.value)) || selectedCard.value;
+  if (!rawCard) return;
+  const slides = cardSlides(rawCard);
+  const slideKey = slides.length > 1 ? activeCardSlide(rawCard)?.key : "";
+  const eff = resolveEffectiveSlideCard(rawCard, slideKey) || rawCard;
+  const oldImg = eff?.bgImage;
+  if (!oldImg) return;
   pushUndoSnapshot();
-  const oldImg = target.bgImage;
-  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, bgImage: "" } : c));
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  if (oldImg && !nextCards.some((c) => c.bgImage === oldImg) && !isImageReferencedBySavedThemes(oldImg)) {
+  const updated = patchCardSlideStyle(rawCard, slideKey, { bgImage: "" }, slides.length);
+  const nextCards = layout.value.cards.map((c) => (c.uid === rawCard.uid ? updated : c));
+  const nextLayout = { ...layout.value, cards: nextCards };
+  persistHomeLayout(nextLayout);
+  const stillReferenced = collectLayoutImageUrls(nextLayout).includes(oldImg) || isImageReferencedBySavedThemes(oldImg);
+  if (!stillReferenced) {
     deleteFromCloud(oldImg);
   }
   uni.showToast({ title: "已清除图片", icon: "none" });
@@ -1836,21 +2255,59 @@ const handleQuickPadSubmit = async ({ amount, note }) => {
   }
 };
 
-const openBudgetModal = () => {
+const openBudgetModal = (card = null) => {
+  const targetCard = card || layout.value.cards.find((c) => c.type === "budget") || null;
+  const slide = targetCard ? activeBudgetSlide(targetCard) : null;
+  const isAggSlide = slide?.kind === "all" || slide?.kind === "all_shared" || slide?.kind === "empty_shared";
+  budgetModalCardUid.value = targetCard?.uid || "";
+  budgetModalBookFilter.value = String(targetCard?.cfg?.bookFilter || "all");
+  budgetModalSelectedSlides.value = Array.isArray(targetCard?.cfg?.budgetSlides)
+    ? [...targetCard.cfg.budgetSlides]
+    : [];
+  budgetModalOpenedFromAll.value = Boolean(isAggSlide);
+  budgetModalTargetBookId.value = slide?.bookId != null ? slide.bookId : activeBookId.value;
   budgetModalVisible.value = true;
 };
 
 const handleSaveBudget = async (payload) => {
   budgetSaving.value = true;
   try {
-    await api.ledger.saveBudgets({
-      bookId: activeBookId.value,
-      monthlyBudget: payload.monthlyBudget,
-      personalMonthlyBudget: payload.personalMonthlyBudget,
-      scope: payload.scope,
-    });
+    if (payload.cardUid) {
+      const targetCard = layout.value.cards.find((c) => c.uid === payload.cardUid);
+      if (targetCard) {
+        const nextBudgetSlides = Array.isArray(payload.budgetSlides) ? payload.budgetSlides : null;
+        const nextFilter = payload.bookFilter || targetCard.cfg?.bookFilter || "all";
+        const prevSlidesJson = JSON.stringify(targetCard.cfg?.budgetSlides || []);
+        const nextSlidesJson = JSON.stringify(nextBudgetSlides || []);
+        if ((targetCard.cfg?.bookFilter || "all") !== nextFilter || prevSlidesJson !== nextSlidesJson) {
+          const nextCards = layout.value.cards.map((c) =>
+            c.uid === payload.cardUid
+              ? {
+                  ...c,
+                  cfg: {
+                    ...(c.cfg || {}),
+                    bookFilter: nextFilter,
+                    budgetSlides: nextBudgetSlides || [],
+                  },
+                }
+              : c
+          );
+          persistHomeLayout({ ...layout.value, cards: nextCards });
+          cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [payload.cardUid]: 0 };
+        }
+      }
+    }
+    const targetBookId = payload.bookId != null ? payload.bookId : activeBookId.value;
+    if (targetBookId != null) {
+      await api.ledger.saveBudgets({
+        bookId: targetBookId,
+        monthlyBudget: payload.monthlyBudget,
+        personalMonthlyBudget: payload.personalMonthlyBudget,
+        scope: payload.scope,
+      });
+    }
     budgetModalVisible.value = false;
-    uni.showToast({ title: "预算已更新", icon: "none" });
+    uni.showToast({ title: "预算设置已保存", icon: "none" });
     await loadBooksAndOverview();
   } catch (_) {} finally {
     budgetSaving.value = false;
@@ -1873,9 +2330,16 @@ const onFabLongPress = () => {
 };
 
 const openCardEditor = (card) => {
-  editingCard.value = JSON.parse(JSON.stringify(card));
+  const raw = layout.value.cards.find((c) => c.uid === card?.uid) || card;
+  editingCard.value = JSON.parse(JSON.stringify(raw));
+  editingCardSlideIndex.value = cardSlideIndex(raw);
   previewingCard.value = null;
   cardEditorVisible.value = true;
+};
+
+const handleEditorSlideChange = ({ cardUid, index }) => {
+  if (!cardUid || !Number.isFinite(Number(index))) return;
+  cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [cardUid]: Math.max(0, Number(index)) };
 };
 
 const handlePreviewCard = (draftCard) => {
@@ -1893,10 +2357,11 @@ const onCardTap = (card) => {
     selectedCardUid.value = selectedCardUid.value === card.uid ? "" : card.uid;
     return;
   }
+  if (Date.now() - cardJustSwipedAt < 260) return;
   if (card.type === "summary" || card.type === "recent") {
     goLedger();
   } else if (card.type === "budget") {
-    openBudgetModal();
+    openBudgetModal(card);
   } else if (card.type === "period" || card.type === "category") {
     uni.switchTab({ url: "/pages/statistics/index" });
   } else if (card.type === "wallet") {
@@ -1908,6 +2373,8 @@ const onCardTap = (card) => {
     } else {
       goLedger();
     }
+  } else if (card.type === "calculator") {
+    openCalculatorCard(card);
   } else if (card.type === "countdown" || card.type === "poster") {
     editMode.value = true;
     selectedCardUid.value = card.uid;
@@ -2061,12 +2528,16 @@ const onGridTouchEnd = () => {
 const handleSaveCard = (updated) => {
   pushUndoSnapshot();
   const prev = layout.value.cards.find((c) => c.uid === updated.uid);
+  const prevImgs = prev ? collectLayoutImageUrls({ cards: [prev] }) : [];
   const nextCards = layout.value.cards.map((c) => (c.uid === updated.uid ? updated : c));
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  // 如果清除了旧图且没有其他卡片或已保存个性主题引用，静默回收
-  if (prev?.bgImage && prev.bgImage !== updated.bgImage) {
-    const stillUsed = nextCards.some((c) => c.bgImage === prev.bgImage) || isImageReferencedBySavedThemes(prev.bgImage);
-    if (!stillUsed) deleteFromCloud(prev.bgImage);
+  const nextLayout = { ...layout.value, cards: nextCards };
+  persistHomeLayout(nextLayout);
+  // 回收被清除且不再被引用的旧图（含每张子页独立背景图）
+  const nextAllImgs = new Set(collectLayoutImageUrls(nextLayout));
+  for (const img of prevImgs) {
+    if (!nextAllImgs.has(img) && !isImageReferencedBySavedThemes(img)) {
+      deleteFromCloud(img);
+    }
   }
   cardEditorVisible.value = false;
   previewingCard.value = null;
@@ -2081,12 +2552,16 @@ const handleDeleteCard = () => {
   }
   pushUndoSnapshot();
   const target = editingCard.value;
+  const targetImgs = collectLayoutImageUrls({ cards: [target] });
   const nextCards = layout.value.cards.filter((c) => c.uid !== target.uid);
-  persistHomeLayout({ ...layout.value, cards: nextCards });
+  const nextLayout = { ...layout.value, cards: nextCards };
+  persistHomeLayout(nextLayout);
   if (selectedCardUid.value === target.uid) selectedCardUid.value = "";
-  if (target.bgImage) {
-    const stillUsed = nextCards.some((c) => c.bgImage === target.bgImage) || isImageReferencedBySavedThemes(target.bgImage);
-    if (!stillUsed) deleteFromCloud(target.bgImage);
+  const nextAllImgs = new Set(collectLayoutImageUrls(nextLayout));
+  for (const img of targetImgs) {
+    if (!nextAllImgs.has(img) && !isImageReferencedBySavedThemes(img)) {
+      deleteFromCloud(img);
+    }
   }
   cardEditorVisible.value = false;
   previewingCard.value = null;
@@ -2107,6 +2582,7 @@ const handleDuplicateCard = () => {
     bgFit: src.bgFit,
     bgMask: src.bgMask,
     textColor: src.textColor,
+    slideStyles: JSON.parse(JSON.stringify(src.slideStyles || {})),
     cfg: JSON.parse(JSON.stringify(src.cfg || {})),
   });
   const idx = layout.value.cards.findIndex((c) => c.uid === src.uid);
@@ -2148,35 +2624,120 @@ const handleApplyTemplate = (templateKey) => {
   uni.showToast({ title: "已切换排布，点右上角可撤销", icon: "none" });
 };
 
+const cleanupUnusedFabImage = (oldImg, nextLayout = layout.value) => {
+  if (!oldImg) return;
+  const stillUsed = collectLayoutImageUrls(nextLayout).includes(oldImg);
+  if (!stillUsed && !isImageReferencedBySavedThemes(oldImg)) {
+    deleteFromCloud(oldImg);
+  }
+};
+
 const handleChangeFabStyle = (fabStyle) => {
   persistHomeLayout({ ...layout.value, fabStyle });
 };
 
 const handleChangeFabIcon = (fabIcon) => {
-  persistHomeLayout({ ...layout.value, fabIcon });
+  const oldImg = layout.value.fabImage;
+  const next = { ...layout.value, fabIcon, fabImage: "" };
+  persistHomeLayout(next);
+  if (oldImg) cleanupUnusedFabImage(oldImg, next);
 };
 
-// 卡片背景图选择 & 裁剪页回调
-const handlePickCardImage = (draftCard) => {
-  if (!draftCard?.uid) return;
-  // 先同步当前草稿属性，避免跳裁剪页返回后丢失
-  const nextCards = layout.value.cards.map((c) => (c.uid === draftCard.uid ? { ...draftCard } : c));
-  layout.value = normalizeHomeLayout({ ...layout.value, cards: nextCards });
-  editingCard.value = { ...draftCard };
-  const spanMeta = getSpanMeta(draftCard.span);
+const handleChangeFabImageFit = (fabImageFit) => {
+  persistHomeLayout({ ...layout.value, fabImageFit: fabImageFit === "sticker" ? "sticker" : "circle" });
+};
+
+const handleClearFabImage = () => {
+  const oldImg = layout.value.fabImage;
+  const next = { ...layout.value, fabImage: "" };
+  persistHomeLayout(next);
+  if (oldImg) cleanupUnusedFabImage(oldImg, next);
+  uni.showToast({ title: "已恢复默认图标", icon: "none" });
+};
+
+const handlePickFabImage = () => {
+  addSheetVisible.value = false;
+  const isPill = layout.value?.fabStyle === "pill";
   chooseCardBackground({
-    cardType: draftCard.uid,
-    cropWidth: spanMeta.cropWidth || 480,
-    cropHeight: spanMeta.cropHeight || 360,
-    onDirectSelected: (tempFilePath, cardUid) => setCardBackground(tempFilePath, cardUid),
+    cardType: "__fab_icon__",
+    cropWidth: isPill ? 520 : 320,
+    cropHeight: isPill ? 220 : 320,
+    onDirectSelected: (tempFilePath) => setCardBackground(tempFilePath, "__fab_icon__"),
   });
 };
 
-const setCardBackground = async (tempFilePath, cardUid) => {
-  if (!tempFilePath || !cardUid) return;
+// 卡片背景图选择 & 裁剪页回调（支持多页卡片按子页 slideKey 独立上传背景图）
+const handlePickCardImage = (payloadCard, explicitSlideKey = "") => {
+  const isWrapped = payloadCard && payloadCard.card && !payloadCard.uid;
+  const draftCard = isWrapped ? payloadCard.card : payloadCard;
+  if (!draftCard?.uid) return;
+  const storedRaw = layout.value.cards.find((c) => c.uid === draftCard.uid);
+  const cardToSync = isWrapped ? draftCard : (storedRaw || draftCard);
+  const slides = cardSlides(cardToSync);
+  const resolvedSlideKey = String(
+    (isWrapped ? payloadCard.slideKey : explicitSlideKey) ||
+    (slides.length > 1 ? activeCardSlide(cardToSync)?.key : "")
+  );
+  if (isWrapped) {
+    const nextCards = layout.value.cards.map((c) => (c.uid === draftCard.uid ? { ...draftCard } : c));
+    layout.value = normalizeHomeLayout({ ...layout.value, cards: nextCards });
+    editingCard.value = { ...draftCard };
+  }
+  const spanMeta = getSpanMeta(cardToSync.span);
+  const targetToken = resolvedSlideKey ? `${cardToSync.uid}::${resolvedSlideKey}` : cardToSync.uid;
+  chooseCardBackground({
+    cardType: targetToken,
+    cropWidth: spanMeta.cropWidth || 480,
+    cropHeight: spanMeta.cropHeight || 360,
+    onDirectSelected: (tempFilePath, token) => setCardBackground(tempFilePath, token),
+  });
+};
+
+const setCardBackground = async (tempFilePath, cardToken) => {
+  if (!tempFilePath || !cardToken) return;
+  if (cardToken === "__fab_icon__") {
+    try {
+      const isPill = layout.value?.fabStyle === "pill";
+      const uploadSlot = isPill ? "home-span-6" : "avatar";
+      const uploaded = await uploadImageWithCompress(tempFilePath, {
+        folder: "home-card-backgrounds",
+        slot: uploadSlot,
+        needCompress: true,
+      });
+      const fileID = uploaded?.fileID;
+      if (!fileID) return;
+      pushUndoSnapshot();
+      const tempUrl = await resolveCloudImageUrl(fileID, { slot: uploadSlot });
+      if (tempUrl) {
+        cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
+      }
+      const oldFab = layout.value.fabImage;
+      const isPngLike = /\.png$|\.webp$/i.test(String(tempFilePath).split("?")[0]);
+      const nextLayout = {
+        ...layout.value,
+        fabStyle: isPill ? "pill" : "circle",
+        fabImage: fileID,
+        fabImageFit: isPill
+          ? (layout.value.fabImageFit || "circle")
+          : (layout.value.fabImage ? layout.value.fabImageFit : (isPngLike ? "sticker" : "circle")),
+      };
+      persistHomeLayout(nextLayout);
+      if (oldFab && oldFab !== fileID) cleanupUnusedFabImage(oldFab, nextLayout);
+      triggerHaptic("light");
+      uni.showToast({ title: isPill ? "已换上药丸背景图 ✨" : "已换上自定义记账钮 ✨", icon: "none" });
+    } catch (_) {}
+    return;
+  }
   try {
+    const rawStr = String(cardToken);
+    const sepIdx = rawStr.indexOf("::");
+    const cardUid = sepIdx >= 0 ? rawStr.slice(0, sepIdx) : rawStr;
+    const slideKey = sepIdx >= 0 ? rawStr.slice(sepIdx + 2) : "";
     const targetCard = layout.value.cards.find((c) => c.uid === cardUid);
-    const isSticker = targetCard?.bgFit === "sticker" || String(targetCard?.bgFit || "").startsWith("sticker");
+    if (!targetCard) return;
+    const slides = cardSlides(targetCard);
+    const effTarget = resolveEffectiveSlideCard(targetCard, slideKey) || targetCard;
+    const isSticker = effTarget?.bgFit === "sticker" || String(effTarget?.bgFit || "").startsWith("sticker");
     const slot = getHomeCardImageSlot(targetCard?.span, isSticker);
     const [uploaded, palette] = await Promise.all([
       uploadImageWithCompress(tempFilePath, {
@@ -2193,24 +2754,24 @@ const setCardBackground = async (tempFilePath, cardUid) => {
     if (tempUrl) {
       cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
     }
-    const prev = layout.value.cards.find((c) => c.uid === cardUid);
-    const nextCards = layout.value.cards.map((c) =>
-      c.uid === cardUid ? { ...c, bgImage: fileID } : c
-    );
-    persistHomeLayout({ ...layout.value, cards: nextCards });
+    const oldImg = effTarget?.bgImage || "";
+    const updatedCard = patchCardSlideStyle(targetCard, slideKey, { bgImage: fileID }, slides.length);
+    const nextCards = layout.value.cards.map((c) => (c.uid === cardUid ? updatedCard : c));
+    const nextLayout = { ...layout.value, cards: nextCards };
+    persistHomeLayout(nextLayout);
     selectedCardUid.value = cardUid;
     if (editingCard.value && editingCard.value.uid === cardUid) {
-      editingCard.value = { ...editingCard.value, bgImage: fileID };
+      editingCard.value = JSON.parse(JSON.stringify(updatedCard));
     }
     if (palette) {
       extractedPalette.value = palette;
       uni.showToast({ title: "换图成功，下方已自动提取配色 ✨", icon: "none" });
     } else {
-      uni.showToast({ title: "卡片背景已更换", icon: "none" });
+      uni.showToast({ title: slideKey && slides.length > 1 ? "当前页背景图已更换 ✨" : "卡片背景已更换", icon: "none" });
     }
-    if (prev?.bgImage && prev.bgImage !== fileID) {
-      const stillUsed = nextCards.some((c) => c.bgImage === prev.bgImage) || isImageReferencedBySavedThemes(prev.bgImage);
-      if (!stillUsed) deleteFromCloud(prev.bgImage);
+    if (oldImg && oldImg !== fileID) {
+      const stillUsed = collectLayoutImageUrls(nextLayout).includes(oldImg) || isImageReferencedBySavedThemes(oldImg);
+      if (!stillUsed) deleteFromCloud(oldImg);
     }
   } catch (_) {}
 };
@@ -2788,6 +3349,39 @@ onShareTimeline(() => ({
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.card-inner.has-mini-dots {
+  padding-bottom: 30rpx;
+}
+
+.card-mini-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 10rpx;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 4rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.card-mini-dot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.56);
+  transition: width 0.16s ease, background 0.16s ease;
+}
+
+.card-mini-dot.active {
+  width: 20rpx;
+  background: var(--theme-accent-solid, #ff6b9d);
 }
 
 .bento-card.span-3 .card-inner {
@@ -2860,6 +3454,140 @@ onShareTimeline(() => ({
   gap: 8rpx;
 }
 
+.sum-head-left {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sum-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+
+/* ⑦ Calculator 分账计算器卡片 */
+.calc-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.calc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.calc-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.calc-avatar {
+  font-size: 26rpx;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.calc-name {
+  font-size: 24rpx;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-go-pill {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d6336c);
+  font-size: 20rpx;
+  font-weight: 800;
+}
+
+.calc-mid {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.calc-amt {
+  font-size: 32rpx;
+  font-weight: 900;
+  letter-spacing: -0.5rpx;
+}
+
+.calc-amt.empty-amt {
+  font-size: 26rpx;
+  opacity: 0.65;
+}
+
+.calc-status {
+  padding: 3rpx 10rpx;
+  border-radius: 999rpx;
+  font-size: 18rpx;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.calc-status.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.calc-status.ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.calc-meta {
+  font-size: 20rpx;
+  opacity: 0.68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-empty {
+  margin-top: auto;
+}
+
+.rec-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.rec-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.rec-filter-tag {
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.16);
+  font-size: 19rpx;
+  font-weight: 700;
+  opacity: 0.82;
+}
+
 .eye-btn {
   padding: 4rpx;
   opacity: 0.8;
@@ -2904,11 +3632,110 @@ onShareTimeline(() => ({
 }
 
 /* ② Budget */
+.bud-swipe-area {
+  width: 100%;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
 .bud-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12rpx;
+}
+
+.bud-book-bar {
+  margin-top: 8rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.bud-book-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  max-width: 68%;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.14);
+  box-sizing: border-box;
+}
+
+.bud-book-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--theme-accent-solid, #ff6b9d);
+}
+
+.bud-book-dot.personal {
+  background: #3b82f6;
+}
+
+.bud-book-dot.shared {
+  background: #f59e0b;
+}
+
+.bud-book-dot.all {
+  background: var(--theme-accent-solid, #ff6b9d);
+}
+
+.bud-book-txt {
+  font-size: 20rpx;
+  font-weight: 700;
+  opacity: 0.84;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bud-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  flex-shrink: 0;
+}
+
+.bud-pager-arrow {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1;
+  background: rgba(148, 163, 184, 0.14);
+  opacity: 0.82;
+}
+
+.bud-pager-arrow.disabled {
+  opacity: 0.28;
+}
+
+.bud-pager-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 0 4rpx;
+}
+
+.bud-pager-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.36);
+  transition: width 0.18s ease, background 0.18s ease;
+}
+
+.bud-pager-dot.active {
+  width: 24rpx;
+  background: var(--theme-accent-solid, #ff6b9d);
 }
 
 .bud-title-group {
@@ -2956,7 +3783,7 @@ onShareTimeline(() => ({
   display: flex;
   align-items: center;
   gap: 24rpx;
-  margin: 18rpx 0;
+  margin: 14rpx 0;
 }
 
 .bud-main.compact {
@@ -3402,6 +4229,37 @@ onShareTimeline(() => ({
   align-items: center;
   justify-content: center;
   box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.fab-circle.is-photo {
+  background: #ffffff;
+  border: 4rpx solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.24);
+}
+
+.fab-circle.is-sticker {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.fab-custom-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fab-custom-img.circle {
+  border-radius: 50%;
+}
+
+.fab-custom-img.sticker {
+  filter: drop-shadow(0 8rpx 16rpx rgba(15, 23, 42, 0.24));
 }
 
 .fab-pill {
@@ -3417,9 +4275,33 @@ onShareTimeline(() => ({
   align-items: center;
   gap: 14rpx;
   box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.fab-pill.has-bg {
+  border: 2rpx solid rgba(255, 255, 255, 0.72);
+}
+
+.fab-pill-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.fab-pill-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.22) 0%, rgba(15, 23, 42, 0.42) 100%);
+  pointer-events: none;
 }
 
 .fab-pill-half {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 8rpx;
@@ -3432,7 +4314,14 @@ onShareTimeline(() => ({
   color: var(--theme-accent-text, #ffffff);
 }
 
+.fab-pill.has-bg .fab-pill-txt {
+  color: #ffffff;
+  text-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.55);
+}
+
 .fab-pill-div {
+  position: relative;
+  z-index: 2;
   width: 2rpx;
   height: 36rpx;
   background: rgba(255, 255, 255, 0.35);

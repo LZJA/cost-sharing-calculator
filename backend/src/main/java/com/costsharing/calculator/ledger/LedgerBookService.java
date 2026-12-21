@@ -150,6 +150,37 @@ public class LedgerBookService {
         return toBookSummaries(books, accountId);
     }
 
+    @Transactional(readOnly = true)
+    public List<LedgerBook> listAccessibleBookEntitiesReadOnly(Long accountId, LedgerBook ensuredBook) {
+        LinkedHashSet<Long> bookIds = new LinkedHashSet<>();
+        if (ensuredBook != null && ensuredBook.getId() != null) {
+            bookIds.add(ensuredBook.getId());
+        }
+        if (accountId != null) {
+            bookRepository.findFirstByOwnerIdAndPersonalTrueOrderByIdAsc(accountId)
+                    .ifPresent(b -> bookIds.add(b.getId()));
+            for (LedgerBookMember m : memberRepository.findByAccountIdOrderByJoinedAtAscIdAsc(accountId)) {
+                bookIds.add(m.getBookId());
+            }
+        }
+        if (bookIds.isEmpty()) return List.of();
+        List<LedgerBook> books = new ArrayList<>(bookRepository.findByIdIn(bookIds));
+        books.sort(Comparator
+                .comparing(LedgerBook::isPersonal).reversed()
+                .thenComparing(LedgerBook::getId, Comparator.reverseOrder()));
+        return books;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> countMembersByBookIds(Collection<Long> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) return Map.of();
+        Map<Long, Integer> counts = new HashMap<>();
+        for (LedgerBookMember m : memberRepository.findByBookIdInOrderByJoinedAtAscIdAsc(bookIds)) {
+            counts.merge(m.getBookId(), 1, Integer::sum);
+        }
+        return counts;
+    }
+
     @Transactional
     public LedgerDtos.BookSummary createBook(LedgerDtos.CreateBookRequest request) {
         Long accountId = CurrentAccount.id();
