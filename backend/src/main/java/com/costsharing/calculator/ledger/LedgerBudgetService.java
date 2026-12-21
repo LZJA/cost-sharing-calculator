@@ -34,45 +34,71 @@ public class LedgerBudgetService {
     public LedgerDtos.BudgetSummary saveBudgets(LedgerDtos.SaveBudgetRequest request) {
         LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(request.getBookId());
         Long bookId = access.book().getId();
+        Long currentUserId = CurrentAccount.id();
 
-        Optional<LedgerBudget> totalOpt = budgetRepository.findByBookIdAndCategoryKey(bookId, LedgerBudget.TOTAL_KEY);
-        if (request.getMonthlyBudget() == null || request.getMonthlyBudget().signum() <= 0) {
-            totalOpt.ifPresent(budgetRepository::delete);
-        } else {
-            LedgerBudget total = totalOpt.orElseGet(() -> {
-                LedgerBudget b = new LedgerBudget();
-                b.setBookId(bookId);
-                b.setCategoryKey(LedgerBudget.TOTAL_KEY);
-                return b;
-            });
-            total.setAmount(LedgerSupport.scale(request.getMonthlyBudget()));
-            budgetRepository.save(total);
+        String scope = request.getScope() == null ? "BOOK" : request.getScope().trim().toUpperCase(Locale.ROOT);
+        boolean saveBook = !"PERSONAL".equals(scope);
+        boolean savePersonal = "PERSONAL".equals(scope) || "BOTH".equals(scope)
+                || request.getPersonalMonthlyBudget() != null;
+
+        if (saveBook) {
+            Optional<LedgerBudget> totalOpt = budgetRepository.findByBookIdAndCategoryKey(bookId, LedgerBudget.TOTAL_KEY);
+            if (request.getMonthlyBudget() == null || request.getMonthlyBudget().signum() <= 0) {
+                totalOpt.ifPresent(budgetRepository::delete);
+            } else {
+                LedgerBudget total = totalOpt.orElseGet(() -> {
+                    LedgerBudget b = new LedgerBudget();
+                    b.setBookId(bookId);
+                    b.setCategoryKey(LedgerBudget.TOTAL_KEY);
+                    return b;
+                });
+                total.setAmount(LedgerSupport.scale(request.getMonthlyBudget()));
+                budgetRepository.save(total);
+            }
+
+            if (request.getCategoryBudgets() != null) {
+                List<LedgerBudget> existingCats = budgetRepository.findByBookIdOrderByIdAsc(bookId).stream()
+                        .filter(b -> !LedgerBudget.TOTAL_KEY.equals(b.getCategoryKey())
+                                && !LedgerBudget.isUserTotalKey(b.getCategoryKey()))
+                        .toList();
+                Map<String, LedgerBudget> existingByKey = existingCats.stream()
+                        .collect(Collectors.toMap(LedgerBudget::getCategoryKey, b -> b, (a, b) -> a));
+
+                Set<String> keepKeys = new HashSet<>();
+                for (LedgerDtos.CategoryBudgetInput input : request.getCategoryBudgets()) {
+                    if (input == null || input.getCategoryKey() == null || input.getCategoryKey().isBlank()) continue;
+                    String catKey = input.getCategoryKey().trim();
+                    if (LedgerBudget.TOTAL_KEY.equals(catKey) || LedgerBudget.isUserTotalKey(catKey)) continue;
+                    if (input.getAmount() == null || input.getAmount().signum() <= 0) continue;
+                    keepKeys.add(catKey);
+                    LedgerBudget b = existingByKey.getOrDefault(catKey, new LedgerBudget());
+                    b.setBookId(bookId);
+                    b.setCategoryKey(catKey);
+                    b.setAmount(LedgerSupport.scale(input.getAmount()));
+                    budgetRepository.save(b);
+                }
+                for (LedgerBudget old : existingCats) {
+                    if (!keepKeys.contains(old.getCategoryKey())) {
+                        budgetRepository.delete(old);
+                    }
+                }
+            }
         }
 
-        if (request.getCategoryBudgets() != null) {
-            List<LedgerBudget> existingCats = budgetRepository.findByBookIdOrderByIdAsc(bookId).stream()
-                    .filter(b -> !LedgerBudget.TOTAL_KEY.equals(b.getCategoryKey()))
-                    .toList();
-            Map<String, LedgerBudget> existingByKey = existingCats.stream()
-                    .collect(Collectors.toMap(LedgerBudget::getCategoryKey, b -> b, (a, b) -> a));
-
-            Set<String> keepKeys = new HashSet<>();
-            for (LedgerDtos.CategoryBudgetInput input : request.getCategoryBudgets()) {
-                if (input == null || input.getCategoryKey() == null || input.getCategoryKey().isBlank()) continue;
-                String catKey = input.getCategoryKey().trim();
-                if (LedgerBudget.TOTAL_KEY.equals(catKey)) continue;
-                if (input.getAmount() == null || input.getAmount().signum() <= 0) continue;
-                keepKeys.add(catKey);
-                LedgerBudget b = existingByKey.getOrDefault(catKey, new LedgerBudget());
-                b.setBookId(bookId);
-                b.setCategoryKey(catKey);
-                b.setAmount(LedgerSupport.scale(input.getAmount()));
-                budgetRepository.save(b);
-            }
-            for (LedgerBudget old : existingCats) {
-                if (!keepKeys.contains(old.getCategoryKey())) {
-                    budgetRepository.delete(old);
-                }
+        if (savePersonal && currentUserId != null) {
+            String userKey = LedgerBudget.userTotalKey(currentUserId);
+            Optional<LedgerBudget> personalOpt = budgetRepository.findByBookIdAndCategoryKey(bookId, userKey);
+            if (request.getPersonalMonthlyBudget() == null || request.getPersonalMonthlyBudget().signum() <= 0) {
+                personalOpt.ifPresent(budgetRepository::delete);
+            } else {
+                LedgerBudget personal = personalOpt.orElseGet(() -> {
+                    LedgerBudget b = new LedgerBudget();
+                    b.setBookId(bookId);
+                    b.setCategoryKey(userKey);
+                    return b;
+                });
+                personal.setAmount(LedgerSupport.scale(request.getPersonalMonthlyBudget()));
+                budgetRepository.save(personal);
             }
         }
 
@@ -97,14 +123,27 @@ public class LedgerBudgetService {
     public LedgerDtos.BudgetSummary buildBudgetSummary(Long bookId, int year, int month, List<LedgerEntry> monthEntries) {
         List<LedgerBudget> budgets = budgetRepository.findByBookIdOrderByIdAsc(bookId);
         Set<Long> excludedWalletIds = walletService.findBudgetExcludedWalletIds(bookId);
+        Long currentUserId = null;
+        try {
+            currentUserId = CurrentAccount.id();
+        } catch (Exception ignored) {}
+        String myUserBudgetKey = currentUserId != null ? LedgerBudget.userTotalKey(currentUserId) : null;
+
         BigDecimal totalUsed = BigDecimal.ZERO;
+        BigDecimal personalUsed = BigDecimal.ZERO;
         BigDecimal walletExcludedExpense = BigDecimal.ZERO;
 
         BigDecimal monthlyBudget = null;
+        BigDecimal personalMonthlyBudget = null;
         List<LedgerBudget> catBudgets = new ArrayList<>();
         for (LedgerBudget b : budgets) {
             if (LedgerBudget.TOTAL_KEY.equals(b.getCategoryKey())) {
                 monthlyBudget = LedgerSupport.scale(b.getAmount());
+            } else if (LedgerBudget.isUserTotalKey(b.getCategoryKey())) {
+                if (myUserBudgetKey != null && myUserBudgetKey.equals(b.getCategoryKey())
+                        && b.getAmount() != null && b.getAmount().signum() > 0) {
+                    personalMonthlyBudget = LedgerSupport.scale(b.getAmount());
+                }
             } else if (b.getAmount() != null && b.getAmount().signum() > 0) {
                 catBudgets.add(b);
             }
@@ -121,6 +160,9 @@ public class LedgerBudgetService {
                     continue;
                 }
                 totalUsed = totalUsed.add(eff);
+                if (currentUserId != null) {
+                    personalUsed = personalUsed.add(resolveMemberExpenseAmount(e, currentUserId));
+                }
                 usedByCat.merge(e.getCategoryKey(), eff, BigDecimal::add);
                 LedgerCategoryCatalog.ParentGroup parent = LedgerCategoryCatalog.resolveParentGroup(
                         LedgerCategoryCatalog.TYPE_EXPENSE, e.getCategoryKey(), e.getCategoryName(), customs);
@@ -128,7 +170,9 @@ public class LedgerBudgetService {
             }
         }
         totalUsed = LedgerSupport.scale(totalUsed);
+        personalUsed = LedgerSupport.scale(personalUsed);
         walletExcludedExpense = LedgerSupport.scale(walletExcludedExpense);
+
         List<LedgerDtos.CategoryBudgetProgress> catProgress = new ArrayList<>();
         for (LedgerBudget cb : catBudgets) {
             BigDecimal bAmt = LedgerSupport.scale(cb.getAmount());
@@ -153,33 +197,72 @@ public class LedgerBudgetService {
                     cb.getCategoryKey(), displayName, bAmt, used, rem, pct, budgetStatus(pct)));
         }
 
+        YearMonth ym = YearMonth.of(year, month);
+        LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
+        int remainingDays;
+        int elapsedDays;
+        if (today.getYear() == year && today.getMonthValue() == month) {
+            remainingDays = Math.max(1, ym.lengthOfMonth() - today.getDayOfMonth() + 1);
+            elapsedDays = Math.max(1, today.getDayOfMonth());
+        } else if (YearMonth.from(today).isBefore(ym)) {
+            remainingDays = ym.lengthOfMonth();
+            elapsedDays = 1;
+        } else {
+            remainingDays = 1;
+            elapsedDays = ym.lengthOfMonth();
+        }
+
+        BigDecimal avgDailyUsed = totalUsed.divide(BigDecimal.valueOf(elapsedDays), 2, RoundingMode.HALF_UP);
+        BigDecimal personalAvgDailyUsed = personalUsed.divide(BigDecimal.valueOf(elapsedDays), 2, RoundingMode.HALF_UP);
+
+        LedgerDtos.PersonalBudgetProgress personalProgress;
+        if (personalMonthlyBudget == null || personalMonthlyBudget.signum() <= 0) {
+            personalProgress = new LedgerDtos.PersonalBudgetProgress(
+                    null, personalUsed, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                    0.0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), personalAvgDailyUsed, "NONE");
+        } else {
+            BigDecimal pRem = LedgerSupport.scale(personalMonthlyBudget.subtract(personalUsed));
+            double pPct = personalUsed.multiply(BigDecimal.valueOf(100))
+                    .divide(personalMonthlyBudget, 1, RoundingMode.HALF_UP).doubleValue();
+            BigDecimal pDaily = pRem.signum() > 0
+                    ? pRem.divide(BigDecimal.valueOf(remainingDays), 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            personalProgress = new LedgerDtos.PersonalBudgetProgress(
+                    personalMonthlyBudget, personalUsed, pRem, pPct, pDaily, personalAvgDailyUsed, budgetStatus(pPct));
+        }
+
         if (monthlyBudget == null || monthlyBudget.signum() <= 0) {
             return new LedgerDtos.BudgetSummary(
-                    null, LedgerSupport.scale(totalUsed), BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                    0.0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), "NONE", catProgress, walletExcludedExpense);
+                    null, totalUsed, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                    0.0, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), "NONE",
+                    catProgress, walletExcludedExpense, avgDailyUsed, personalProgress);
         }
 
         BigDecimal remaining = LedgerSupport.scale(monthlyBudget.subtract(totalUsed));
         double usedPercent = totalUsed.multiply(BigDecimal.valueOf(100))
                 .divide(monthlyBudget, 1, RoundingMode.HALF_UP).doubleValue();
-
-        YearMonth ym = YearMonth.of(year, month);
-        LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
-        int remainingDays;
-        if (today.getYear() == year && today.getMonthValue() == month) {
-            remainingDays = Math.max(1, ym.lengthOfMonth() - today.getDayOfMonth() + 1);
-        } else if (YearMonth.from(today).isBefore(ym)) {
-            remainingDays = ym.lengthOfMonth();
-        } else {
-            remainingDays = 1;
-        }
         BigDecimal dailyAvailable = remaining.signum() > 0
                 ? remaining.divide(BigDecimal.valueOf(remainingDays), 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         return new LedgerDtos.BudgetSummary(
-                monthlyBudget, LedgerSupport.scale(totalUsed), remaining, usedPercent, dailyAvailable,
-                budgetStatus(usedPercent), catProgress, walletExcludedExpense);
+                monthlyBudget, totalUsed, remaining, usedPercent, dailyAvailable,
+                budgetStatus(usedPercent), catProgress, walletExcludedExpense, avgDailyUsed, personalProgress);
+    }
+
+    private BigDecimal resolveMemberExpenseAmount(LedgerEntry entry, Long accountId) {
+        if (entry == null || accountId == null) return BigDecimal.ZERO;
+        if (entry.hasSplitShares()) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (LedgerEntryShare share : entry.getSplitShares()) {
+                if (share != null && Objects.equals(share.getAccountId(), accountId)
+                        && share.getAmount() != null && share.getAmount().signum() > 0) {
+                    sum = sum.add(share.getAmount());
+                }
+            }
+            return sum;
+        }
+        return Objects.equals(entry.getAccountId(), accountId) ? entry.effectiveBookAmount() : BigDecimal.ZERO;
     }
 
     @Transactional

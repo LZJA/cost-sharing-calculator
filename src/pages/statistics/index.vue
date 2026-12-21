@@ -36,7 +36,6 @@
             <AppIcon name="image" :color="isDarkTheme ? theme.accentText : theme.accentSolid" :size="22" />
             <text>月报图</text>
           </view>
-          <text v-if="!isPersonalBook && currentBook" class="book-manage-btn" @tap="openBookMembers">同伴 ›</text>
         </view>
       </view>
 
@@ -62,10 +61,14 @@
         v-if="!isPersonalBook && stats.memberStats?.length"
         class="member-filter-scroll"
         scroll-x
+        scroll-with-animation
+        :scroll-left="memberFilterScrollLeft"
         :show-scrollbar="false"
+        @scroll="onMemberFilterScroll"
       >
         <view class="member-filter-row">
           <view
+            id="stats-member-all"
             class="member-chip"
             :class="{ active: selectedMemberId === null }"
             @tap="selectMemberFilter(null)"
@@ -75,6 +78,7 @@
           <view
             v-for="m in stats.memberStats"
             :key="m.accountId"
+            :id="'stats-member-' + m.accountId"
             class="member-chip"
             :class="{ active: isMemberSelected(m.accountId) }"
             @tap="selectMemberFilter(m.accountId)"
@@ -590,8 +594,14 @@ import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";
 import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
 
 const { theme, isDarkTheme, themeClass, themeStyle, syncChrome } = useAppTheme();
+const {
+  scrollLeft: memberFilterScrollLeft,
+  onScroll: onMemberFilterScroll,
+  centerById: centerStatsMemberChip,
+} = useScrollCenter(".member-filter-scroll");
 import {
   budgetStatusColor,
   buildCategoryGroupStatsFallback,
@@ -925,6 +935,7 @@ const switchStatsBook = async (book) => {
 
 const selectMemberFilter = (memberId) => {
   const nextId = memberId == null ? null : memberId;
+  centerStatsMemberChip(nextId == null ? "stats-member-all" : `stats-member-${nextId}`);
   if (String(selectedMemberId.value) === String(nextId) && (selectedMemberId.value === null) === (nextId === null)) {
     return;
   }

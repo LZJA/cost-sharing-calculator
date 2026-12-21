@@ -34,6 +34,7 @@ function setup(file, bindings, exposed) {
       syncChrome() {},
       selectTheme: async () => ({}),
     }),
+    useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     resolveThemePosterPalette,
     console: { error() {} }, ...bindings,
   };

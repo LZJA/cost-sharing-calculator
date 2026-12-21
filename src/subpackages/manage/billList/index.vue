@@ -41,6 +41,7 @@
               <text>{{ activePreset === "custom" ? shortCustomRangeText : "自定义" }}</text>
             </view>
             <view
+              id="preset-chip-unsettled"
               class="preset-chip unsettled-chip"
               :class="{ active: unsettledOnly }"
               @tap="toggleUnsettledOnly"
@@ -440,6 +441,7 @@ const billUnpaidCount = (bill) =>
 
 const toggleUnsettledOnly = () => {
   unsettledOnly.value = !unsettledOnly.value;
+  centerPresetChip("unsettled");
   reloadFromFirstPage();
 };
 

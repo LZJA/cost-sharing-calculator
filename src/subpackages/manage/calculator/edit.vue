@@ -373,11 +373,19 @@
 
         <!-- 多套方案切换 Tab 栏 -->
         <view class="rule-tabs-bar">
-          <scroll-view class="rule-tabs-scroll" scroll-x :show-scrollbar="false">
+          <scroll-view
+            class="rule-tabs-scroll"
+            scroll-x
+            scroll-with-animation
+            :scroll-left="ruleTabsScrollLeft"
+            :show-scrollbar="false"
+            @scroll="onRuleTabsScroll"
+          >
             <view class="rule-tabs-inner">
               <view
                 v-for="(r, rIdx) in form.config.rules"
                 :key="rIdx"
+                :id="'rule-tab-' + rIdx"
                 class="rule-tab-pill"
                 :class="{ active: activeRuleIndex === rIdx }"
                 @tap="selectActiveRule(rIdx)"
@@ -890,8 +898,14 @@ import { computed, ref, watch } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import { useAppTheme } from "@/utils/theme.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
+const {
+  scrollLeft: ruleTabsScrollLeft,
+  onScroll: onRuleTabsScroll,
+  centerById: centerRuleTab,
+} = useScrollCenter(".rule-tabs-scroll");
 onShow(() => { syncChrome(false); });
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
@@ -987,6 +1001,7 @@ const activeRuleStatus = computed(() =>
 const selectActiveRule = (idx) => {
   activeRuleIndex.value = idx;
   previewRuleIndex.value = idx;
+  centerRuleTab(`rule-tab-${idx}`);
 };
 
 const applySceneTemplate = (templateId) => {
@@ -1478,6 +1493,7 @@ const addRuleAndFocus = () => {
   const lastIdx = form.value.config.rules.length - 1;
   activeRuleIndex.value = lastIdx;
   previewRuleIndex.value = lastIdx;
+  centerRuleTab(`rule-tab-${lastIdx}`);
 };
 const removeRule = (index) => {
   if (form.value.config.rules.length <= 1) {

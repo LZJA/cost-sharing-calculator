@@ -103,9 +103,9 @@ const uploadAndSaveAvatar = async (tempPath) => {
   uploadingAvatar.value = true;
   try {
     const oldAvatar = account.value?.avatar || '';
-    const { fileID } = await uploadImageWithCompress(tempPath, { folder: 'user-avatars', quality: 70, needCompress: true });
+    const { fileID } = await uploadImageWithCompress(tempPath, { folder: 'user-avatars', slot: 'avatar', quality: 78, needCompress: true });
     account.value = await api.auth.updateAvatar(fileID);
-    if (oldAvatar && oldAvatar.startsWith('cloud://') && oldAvatar !== fileID) {
+    if (oldAvatar && oldAvatar !== fileID) {
       deleteFromCloud(oldAvatar).catch(() => {});
     }
     uni.showToast({ title: '头像已更新', icon: 'success' });
@@ -136,7 +136,7 @@ const clearAvatar = async () => {
   try {
     const oldAvatar = account.value?.avatar || '';
     account.value = await api.auth.updateAvatar('');
-    if (oldAvatar && oldAvatar.startsWith('cloud://')) deleteFromCloud(oldAvatar).catch(() => {});
+    if (oldAvatar) deleteFromCloud(oldAvatar).catch(() => {});
     uni.showToast({ title: '已恢复默认头像', icon: 'success' });
   } catch (e) {
     uni.showToast({ title: e?.message || '操作失败', icon: 'none' });

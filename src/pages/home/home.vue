@@ -11,19 +11,9 @@
       </view>
     </view>
 
-    <!-- 副工具栏：分账报表与我的账号 -->
+    <!-- 极简副标题（外观主题与统计报表已归口至首页/统计/我的） -->
     <view class="account-bar">
       <text class="account-subtitle">按比例、天数或自定义规则精准分摊</text>
-      <view class="bar-links">
-        <view class="bar-pill report-pill" @tap="navigateToStatistics">
-          <AppIcon name="chart-bar" color="#ff6b9d" :size="24" />
-          <text class="bar-pill-text">分账报表</text>
-        </view>
-        <view class="account-link" @tap="openThemeCenter">
-          <AppIcon name="palette" :color="theme.accentSolid" :size="24" />
-          <text class="account-link-text">外观主题</text>
-        </view>
-      </view>
     </view>
 
     <!-- 顶部双列新建区 -->
@@ -188,7 +178,8 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import {
   uploadImageWithCompress,
   deleteFromCloud,
-  getTempFileURL,
+  resolveCloudImageUrl,
+  resolveCloudImageUrlsBatch,
 } from "@/utils/uploadImage.js";
 import { useAppTheme } from "@/utils/theme.js";
 
@@ -346,7 +337,8 @@ const setCardBackground = async (tempFilePath, calculatorId) => {
 
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
       folder: "card-backgrounds",
-      quality: 60,
+      slot: "calc-cover",
+      quality: 78,
       needCompress: true,
     });
     const oldBackground = card.storedBackground || card.background;
@@ -359,11 +351,11 @@ const setCardBackground = async (tempFilePath, calculatorId) => {
       config: card.config,
     });
     card.storedBackground = fileID;
-    try { card.background = await getTempFileURL(fileID); }
+    try { card.background = await resolveCloudImageUrl(fileID, { slot: "calc-cover" }); }
     catch (error) { card.background = fileID; console.error("加载背景失败", error); }
     card.enableBackground = true;
     // 新背景保存成功后再清理旧文件，避免保存失败时丢失原背景。
-    if (oldBackground?.startsWith("cloud://") && oldBackground !== fileID) {
+    if (oldBackground && oldBackground !== fileID) {
       deleteFromCloud(oldBackground).catch((error) => console.error("清理旧背景失败", error));
     }
     uni.showToast({ title: "设置成功", icon: "success" });
@@ -418,12 +410,20 @@ const loadCardData = async () => {
   cardLoading.value = true;
   try {
     const items = (await api.calculator.getAll()) || [];
-    await Promise.all(items.filter((item) => item.background?.startsWith("cloud://")).map(async (item) => {
-      const storedBackground = item.background;
-      try { item.background = await getTempFileURL(storedBackground); }
-      catch (error) { console.error("加载背景失败", error); }
-      item.storedBackground = storedBackground;
-    }));
+    const cloudBgIds = items
+      .filter((item) => item.background?.startsWith("cloud://"))
+      .map((item) => item.background);
+    const resolvedMap = cloudBgIds.length
+      ? await resolveCloudImageUrlsBatch(cloudBgIds, { slot: "calc-cover" })
+      : {};
+    for (const item of items) {
+      if (item.background?.startsWith("cloud://")) {
+        item.storedBackground = item.background;
+        item.background = resolvedMap[item.background] || item.background;
+      } else if (item.background) {
+        item.background = await resolveCloudImageUrl(item.background, { slot: "calc-cover" });
+      }
+    }
     calculators.value = items;
     loadError.value = "";
     loaded.value = true;

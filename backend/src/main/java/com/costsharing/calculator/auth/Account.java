@@ -12,4 +12,6 @@ public class Account {
     @Column(nullable=false, length=40) private String displayName = "微信用户";
     @Column(name="theme_key", length=40) private String themeKey = "mint-sakura";
     @Column(name="avatar_url", length=500) private String avatar;
+    @Column(name="custom_theme_json", columnDefinition="TEXT") private String customThemeJson;
+    @Column(name="home_layout_json", columnDefinition="TEXT") private String homeLayoutJson;
 }

@@ -2315,4 +2315,80 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.avatar").doesNotExist());
     }
+
+    @Test
+    void overviewAggregatesPeriodsCategoriesAndDualTrackBudget() throws Exception {
+        String bookRaw = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"name\":\"小家庭\",\"icon\":\"💑\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(bookRaw).path("data").path("id").asLong();
+
+        String invRaw = mvc.perform(post("/ledger/books/" + bookId + "/invitations")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(invRaw).path("data").path("token").asText();
+        mvc.perform(post("/ledger/invitations/" + token + "/accept").header("Authorization", userB))
+                .andExpect(status().isOk());
+
+        // A 记餐饮 120 + 工资 8500；B 记交通 80
+        mvc.perform(post("/ledger/entries").header("Authorization", userA).contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    { "type": "EXPENSE", "amount": 120.00, "title": "聚餐", "categoryKey": "dining", "entryDate": "2026-04-05" },
+                                    { "type": "INCOME", "amount": 8500.00, "title": "工资", "categoryKey": "salary", "entryDate": "2026-04-05" }
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/ledger/entries").header("Authorization", userB).contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    { "type": "EXPENSE", "amount": 80.00, "title": "打车", "categoryKey": "taxi", "entryDate": "2026-04-06" }
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        // 保存整本预算 2000 + A 的个人预算 500
+        mvc.perform(put("/ledger/budgets").header("Authorization", userA).contentType("application/json")
+                        .content("{\"bookId\":" + bookId + ",\"monthlyBudget\":2000,\"personalMonthlyBudget\":500,\"scope\":\"BOTH\"}"))
+                .andExpect(status().isOk());
+
+        // B 只保存自己的个人预算 300，不影响整本预算 2000 也不影响 A 的 500
+        mvc.perform(put("/ledger/budgets").header("Authorization", userB).contentType("application/json")
+                        .content("{\"bookId\":" + bookId + ",\"personalMonthlyBudget\":300,\"scope\":\"PERSONAL\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/ledger/overview")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "4")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.monthSummary.expense").value(200.0))
+                .andExpect(jsonPath("$.data.monthSummary.income").value(8500.0))
+                .andExpect(jsonPath("$.data.yearSummary.expense").value(200.0))
+                .andExpect(jsonPath("$.data.budget.monthlyBudget").value(2000.0))
+                .andExpect(jsonPath("$.data.budget.used").value(200.0))
+                .andExpect(jsonPath("$.data.budget.personalBudget.monthlyBudget").value(500.0))
+                .andExpect(jsonPath("$.data.budget.personalBudget.used").value(120.0));
+
+        mvc.perform(get("/ledger/overview")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "4")
+                        .header("Authorization", userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.budget.monthlyBudget").value(2000.0))
+                .andExpect(jsonPath("$.data.budget.personalBudget.monthlyBudget").value(300.0))
+                .andExpect(jsonPath("$.data.budget.personalBudget.used").value(80.0));
+    }
 }

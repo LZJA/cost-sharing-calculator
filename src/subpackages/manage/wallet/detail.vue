@@ -202,9 +202,17 @@
         <!-- 共享账本成员存入明细胶囊 -->
         <view v-if="!detail.personal && detail.memberDeposits?.length" class="member-section">
           <text class="member-sec-label">{{ scope === "MONTH" ? `${month}月成员存入` : "成员累计存入" }}（点击按人筛选）</text>
-          <scroll-view class="member-scroll" scroll-x :show-scrollbar="false">
+          <scroll-view
+            class="member-scroll"
+            scroll-x
+            scroll-with-animation
+            :scroll-left="walletMemberScrollLeft"
+            :show-scrollbar="false"
+            @scroll="onWalletMemberScroll"
+          >
             <view class="member-row">
               <view
+                id="wallet-member-all"
                 class="member-chip"
                 :class="{ active: selectedMemberId === null }"
                 @tap="selectMember(null)"
@@ -214,6 +222,7 @@
               <view
                 v-for="m in detail.memberDeposits"
                 :key="m.accountId"
+                :id="'wallet-member-' + m.accountId"
                 class="member-chip"
                 :class="{ active: String(selectedMemberId) === String(m.accountId) }"
                 @tap="selectMember(m.accountId)"
@@ -588,8 +597,14 @@
 import { computed, getCurrentInstance, nextTick, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useAppTheme } from "@/utils/theme.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
 
 const { theme, themeClass, themeStyle, syncChrome } = useAppTheme();
+const {
+  scrollLeft: walletMemberScrollLeft,
+  onScroll: onWalletMemberScroll,
+  centerById: centerWalletMemberChip,
+} = useScrollCenter(".member-scroll");
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
@@ -808,6 +823,7 @@ const onMonthPick = (e) => {
 
 const selectMember = (mId) => {
   selectedMemberId.value = mId;
+  centerWalletMemberChip(mId == null ? "wallet-member-all" : `wallet-member-${mId}`);
   loadDetail();
 };
 
@@ -1024,7 +1040,7 @@ const pickWalletFormCover = () => {
 
 const removeWalletFormCover = () => {
   const currentBg = walletForm.value.background;
-  if (currentBg && currentBg !== walletFormOriginalBg.value && currentBg.startsWith("cloud://")) {
+  if (currentBg && currentBg !== walletFormOriginalBg.value) {
     deleteFromCloud(currentBg).catch(() => {});
   }
   walletForm.value.background = "";
@@ -1048,7 +1064,7 @@ const clearWalletBackground = async () => {
     await api.ledger.updateWallet(w.id, { clearBackground: true, enableBackground: true });
     w.background = null;
     heroBgDisplayUrl.value = "";
-    if (oldBg?.startsWith("cloud://")) {
+    if (oldBg) {
       deleteFromCloud(oldBg).catch((err) => console.error("清理旧荷包封面失败", err));
     }
     uni.showToast({ title: "已清除封面", icon: "success" });
@@ -1062,14 +1078,15 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
       folder: "wallet-backgrounds",
-      quality: 60,
+      slot: "wallet-cover",
+      quality: 80,
       needCompress: true,
     });
-    const previewUrl = await resolveCloudImageUrl(fileID);
+    const previewUrl = await resolveCloudImageUrl(fileID, { slot: "wallet-cover" });
 
     if (isFormUpload) {
       const prevTemp = walletForm.value.background;
-      if (prevTemp && prevTemp !== walletFormOriginalBg.value && prevTemp !== fileID && prevTemp.startsWith("cloud://")) {
+      if (prevTemp && prevTemp !== walletFormOriginalBg.value && prevTemp !== fileID) {
         deleteFromCloud(prevTemp).catch(() => {});
       }
       walletForm.value.background = fileID;
@@ -1093,7 +1110,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       detail.value.wallet.enableBackground = true;
       heroBgDisplayUrl.value = previewUrl || tempFilePath;
     }
-    if (oldBg?.startsWith("cloud://") && oldBg !== fileID) {
+    if (oldBg && oldBg !== fileID) {
       deleteFromCloud(oldBg).catch((err) => console.error("清理旧荷包封面失败", err));
     }
     uni.showToast({ title: "封面设置成功", icon: "success" });
@@ -1144,7 +1161,7 @@ const openEditSheet = async () => {
 
 const closeFormSheet = () => {
   const unsavedBg = walletForm.value.background;
-  if (unsavedBg && unsavedBg !== walletFormOriginalBg.value && unsavedBg.startsWith("cloud://")) {
+  if (unsavedBg && unsavedBg !== walletFormOriginalBg.value) {
     deleteFromCloud(unsavedBg).catch(() => {});
   }
   formVisible.value = false;
@@ -1195,7 +1212,7 @@ const submitWalletForm = async () => {
         clearMonthlyPlanAmount: planNum === null,
         excludeFromBudget: walletForm.value.excludeFromBudget,
       });
-      if (oldBg?.startsWith("cloud://") && oldBg !== nextBg) {
+      if (oldBg && oldBg !== nextBg) {
         deleteFromCloud(oldBg).catch((err) => console.error("清理旧荷包封面失败", err));
       }
       walletFormOriginalBg.value = nextBg;

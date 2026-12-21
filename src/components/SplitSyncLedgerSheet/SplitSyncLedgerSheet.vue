@@ -27,11 +27,20 @@
             <!-- 1. 选择目标账本 -->
             <text class="sync-section-label">选择要写入的记账本</text>
             <view v-if="loading" class="sync-loading-hint">正在加载账本与成员…</view>
-            <scroll-view v-else class="sync-book-scroll" scroll-x :show-scrollbar="false">
+            <scroll-view
+              v-else
+              class="sync-book-scroll"
+              scroll-x
+              scroll-with-animation
+              :scroll-left="syncBookScrollLeft"
+              :show-scrollbar="false"
+              @scroll="onSyncBookScroll"
+            >
               <view class="sync-book-row">
                 <view
                   v-for="book in books"
                   :key="book.id"
+                  :id="'sync-book-' + book.id"
                   class="sync-book-chip"
                   :class="{
                     active: String(selectedBookId) === String(book.id),
@@ -261,6 +270,7 @@ import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
 import { getBillFees } from "@/utils/formula.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
   aggregateSplitAllocations,
   buildCategoryTree,
@@ -482,8 +492,16 @@ const applyContextForBook = async (book) => {
   form.value.preserveDetailsInTarget = props.sourceEntryIds.length > 0;
 };
 
+const {
+  scrollLeft: syncBookScrollLeft,
+  onScroll: onSyncBookScroll,
+  centerById: centerSyncBookChip,
+} = useScrollCenter(".sync-book-scroll");
+
 const selectBook = async (book) => {
-  if (!book || String(book.id) === String(selectedBookId.value)) return;
+  if (!book) return;
+  centerSyncBookChip(`sync-book-${book.id}`);
+  if (String(book.id) === String(selectedBookId.value)) return;
   await applyContextForBook(book);
 };
 

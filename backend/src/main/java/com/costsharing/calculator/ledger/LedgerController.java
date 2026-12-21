@@ -18,6 +18,19 @@ import java.util.Map;
 public class LedgerController {
 
     private final LedgerService ledgerService;
+    private final LedgerOverviewService overviewService;
+
+    @GetMapping("/overview")
+    public ApiResponse<LedgerDtos.OverviewResponse> overview(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        try {
+            return ApiResponse.success(overviewService.getOverview(bookId, year, month));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
 
     @GetMapping("/categories")
     public ApiResponse<Map<String, Object>> categories(@RequestParam(required = false) Long bookId) {

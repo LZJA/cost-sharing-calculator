@@ -353,6 +353,14 @@ public final class LedgerDtos {
         @DecimalMin(value = "0", message = "月总预算不能为负数")
         private BigDecimal monthlyBudget;
 
+        @DecimalMin(value = "0", message = "个人月预算不能为负数")
+        private BigDecimal personalMonthlyBudget;
+
+        /**
+         * 保存范围：BOOK（默认，仅保存账本总预算与分类预算）/ PERSONAL（仅保存本人预算）/ BOTH（同时保存）
+         */
+        private String scope;
+
         @Valid
         private List<CategoryBudgetInput> categoryBudgets;
     }
@@ -367,6 +375,16 @@ public final class LedgerDtos {
             String status
     ) {}
 
+    public record PersonalBudgetProgress(
+            BigDecimal monthlyBudget,
+            BigDecimal used,
+            BigDecimal remaining,
+            double usedPercent,
+            BigDecimal dailyAvailable,
+            BigDecimal avgDailyUsed,
+            String status
+    ) {}
+
     public record BudgetSummary(
             BigDecimal monthlyBudget,
             BigDecimal used,
@@ -375,7 +393,9 @@ public final class LedgerDtos {
             BigDecimal dailyAvailable,
             String status,
             List<CategoryBudgetProgress> categoryProgress,
-            BigDecimal walletExcludedExpense
+            BigDecimal walletExcludedExpense,
+            BigDecimal avgDailyUsed,
+            PersonalBudgetProgress personalBudget
     ) {
         public BudgetSummary(
                 BigDecimal monthlyBudget,
@@ -386,7 +406,20 @@ public final class LedgerDtos {
                 String status,
                 List<CategoryBudgetProgress> categoryProgress) {
             this(monthlyBudget, used, remaining, usedPercent, dailyAvailable, status, categoryProgress,
-                    BigDecimal.ZERO.setScale(2));
+                    BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), null);
+        }
+
+        public BudgetSummary(
+                BigDecimal monthlyBudget,
+                BigDecimal used,
+                BigDecimal remaining,
+                double usedPercent,
+                BigDecimal dailyAvailable,
+                String status,
+                List<CategoryBudgetProgress> categoryProgress,
+                BigDecimal walletExcludedExpense) {
+            this(monthlyBudget, used, remaining, usedPercent, dailyAvailable, status, categoryProgress,
+                    walletExcludedExpense, BigDecimal.ZERO.setScale(2), null);
         }
     }
 
@@ -883,5 +916,57 @@ public final class LedgerDtos {
             BigDecimal periodNetChange,
             List<WalletMemberDepositStat> memberDeposits,
             List<WalletTransactionView> transactions
+    ) {}
+
+    public record PeriodTotals(
+            BigDecimal expense,
+            BigDecimal income,
+            BigDecimal balance,
+            int entryCount,
+            BigDecimal avgDailyExpense
+    ) {}
+
+    public record OverviewCategoryAmount(
+            String categoryKey,
+            String categoryName,
+            String parentKey,
+            String type,
+            BigDecimal monthAmount,
+            BigDecimal yearAmount,
+            BigDecimal totalAmount
+    ) {}
+
+    public record OverviewRecentEntry(
+            Long id,
+            String type,
+            BigDecimal amount,
+            String title,
+            String categoryKey,
+            String categoryName,
+            LocalDate entryDate,
+            String paymentMethod,
+            Long accountId,
+            String recorderName
+    ) {}
+
+    public record OverviewResponse(
+            Long bookId,
+            String bookName,
+            boolean personal,
+            int memberCount,
+            String currentRole,
+            int year,
+            int month,
+            PeriodTotals monthSummary,
+            PeriodTotals yearSummary,
+            PeriodTotals weekSummary,
+            BudgetSummary budget,
+            List<OverviewCategoryAmount> categoryAmounts,
+            List<WalletSummary> wallets,
+            BigDecimal walletTotalBalance,
+            List<OverviewRecentEntry> recentEntries,
+            List<TemplateView> quickTemplates,
+            long ledgerEntryCount,
+            long ledgerDaysCount
     ) {}
 }

@@ -71,7 +71,7 @@
       </view>
     </view>
 
-    <!-- 月度汇总卡（融合攒钱荷包 + 独立双隐私小眼睛） -->
+    <!-- 紧凑月度汇总卡（看板/圆环预算/荷包详情已归口首页，记账簿首屏优先露出流水明细） -->
     <view class="summary-card">
       <view class="summary-main">
         <view class="summary-col">
@@ -83,10 +83,6 @@
             }}</text>
             <view class="privacy-eye-btn" @tap.stop="toggleSummaryPrivacy">
               <AppIcon :name="summaryPrivacyHidden ? 'eye-off' : 'eye'" color="#5a7c9a" :size="24" />
-            </view>
-            <view v-if="ledgerStreak.streakDays >= 2" class="streak-pill">
-              <AppIcon name="flame" color="#ff6b9d" :size="20" />
-              <text>连续{{ ledgerStreak.streakDays }}天</text>
             </view>
           </view>
           <text class="summary-expense">{{ formatMaskedMoney(ledger.totalExpense, summaryPrivacyHidden) }}</text>
@@ -100,37 +96,6 @@
             <text class="mini-label">{{ isCurrentMonth ? "本月结余" : "当月结余" }}</text>
             <text class="mini-value">{{ formatMaskedMoney(ledger.balance, summaryPrivacyHidden) }}</text>
           </view>
-        </view>
-      </view>
-
-      <!-- 月度预算进度条 -->
-      <view v-if="hasMonthlyBudget" class="budget-strip" @tap="openBudgetModal">
-        <view class="budget-strip-top">
-          <view class="budget-label-row">
-            <AppIcon name="target" :color="budgetColor" :size="24" />
-            <text class="budget-label-text">
-              月度预算 {{ formatMaskedMoney(ledger.budget.monthlyBudget, summaryPrivacyHidden) }}{{ Number(ledger.budget.walletExcludedExpense || 0) > 0 ? "（不含荷包支取）" : "" }}
-            </text>
-            <text class="budget-pct-badge" :class="budgetStatusClass">{{ ledger.budget.usedPercent }}%</text>
-          </view>
-          <text class="budget-remain-text" :class="budgetStatusClass">
-            {{
-              summaryPrivacyHidden
-                ? "已隐藏"
-                : (ledger.budget.status === "EXCEEDED"
-                    ? `已超支 ¥${formatMoney(Math.abs(ledger.budget.remaining))}`
-                    : `剩 ¥${formatMoney(ledger.budget.remaining)} · 日均 ¥${formatMoney(ledger.budget.dailyAvailable)}`)
-            }}
-          </text>
-        </view>
-        <view class="budget-track">
-          <view
-            class="budget-fill"
-            :style="{
-              width: Math.min(100, Number(ledger.budget.usedPercent || 0)) + '%',
-              background: budgetColor,
-            }"
-          ></view>
         </view>
       </view>
 
@@ -158,82 +123,39 @@
           </text>
         </view>
         <view class="summary-links">
-          <view v-if="!hasMonthlyBudget" class="budget-set-pill" @tap="openBudgetModal">
-            <AppIcon name="target" color="#3a7577" :size="22" />
-            <text>设预算</text>
-          </view>
           <text v-if="isPersonalBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
           <text v-else class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
         </view>
       </view>
 
-      <!-- 融合攒钱荷包区：空态样式 1（极简单行） / 有荷包态（单行可滑动胶囊 + 点击居中 + 固定新建） -->
-      <view v-if="!selectMode" class="embedded-wallet">
-        <view v-if="!wallets.length" class="wallet-empty-row" @tap="openCreateWallet">
-          <view class="wallet-empty-left">
-            <view class="wallet-empty-ic">
-              <image class="wallet-logo-img" src="/static/icons/piggy-wallet.png" mode="aspectFit" />
-            </view>
-            <view class="wallet-empty-texts">
-              <text class="wallet-empty-title">攒钱荷包</text>
-              <text class="wallet-empty-sub">存每月结余，旅游/应急直接支取</text>
-            </view>
-          </view>
-          <view class="wallet-empty-cta">+ 新建荷包</view>
+      <!-- 单行轻量快捷胶囊：预算状态 + 攒钱荷包直达（大幅压缩顶部占高，首屏多看流水） -->
+      <view v-if="!selectMode" class="summary-compact-pills">
+        <view class="sc-pill" @tap="openBudgetModal">
+          <AppIcon name="target" :color="hasMonthlyBudget ? budgetColor : '#3a7577'" :size="22" />
+          <text class="sc-pill-txt">
+            {{
+              hasMonthlyBudget
+                ? (summaryPrivacyHidden
+                    ? `预算 ${ledger.budget.usedPercent}%`
+                    : (ledger.budget.status === "EXCEEDED"
+                        ? `超支 ¥${formatMoney(Math.abs(ledger.budget.remaining))}`
+                        : `预算 ${ledger.budget.usedPercent}% · 剩¥${formatCompactMoney(ledger.budget.remaining) || formatMoney(ledger.budget.remaining)}`))
+                : "设月度预算"
+            }}
+          </text>
         </view>
-
-        <template v-else>
-          <view class="emb-w-head">
-            <view class="emb-w-head-left">
-              <image class="wallet-logo-sm" src="/static/icons/piggy-wallet.png" mode="aspectFit" />
-              <text class="emb-w-title">攒钱荷包</text>
-              <text class="emb-w-total">
-                {{ walletPrivacyHidden ? "共 ****" : `共 ¥${formatMoney(walletTotalBalance)}` }}
-              </text>
-              <view class="privacy-eye-btn pink" @tap.stop="toggleWalletPrivacy">
-                <AppIcon :name="walletPrivacyHidden ? 'eye-off' : 'eye'" color="#d64580" :size="22" />
-              </view>
-            </view>
-            <view class="emb-w-cta" @tap="openQuickSurplusDeposit">
-              <text>结余转入 ›</text>
-            </view>
-          </view>
-
-          <view class="emb-w-scroll-wrap">
-            <scroll-view
-              class="emb-w-scroll"
-              scroll-x
-              scroll-with-animation
-              :scroll-left="walletScrollLeft"
-              :show-scrollbar="false"
-              @scroll="onWalletScroll"
-            >
-              <view class="emb-w-row">
-                <view
-                  v-for="(w, idx) in wallets"
-                  :key="w.id"
-                  :id="'wallet-pill-' + idx"
-                  class="emb-w-pill"
-                  :class="{ active: String(focusedWalletId) === String(w.id) }"
-                  :style="{
-                    background: walletVisual(w).softBg,
-                    borderColor: String(focusedWalletId) === String(w.id) ? walletVisual(w).color : walletVisual(w).border,
-                  }"
-                  @tap="onWalletPillTap(w, idx)"
-                >
-                  <AppIcon :name="walletVisual(w).icon" :color="walletVisual(w).color" :size="24" />
-                  <text class="emb-w-pill-name">{{ w.name }}</text>
-                  <text class="emb-w-pill-amt" :style="{ color: walletVisual(w).color }">
-                    {{ walletPrivacyHidden ? "****" : `¥${formatCompactMoney(w.balance) || formatMoney(w.balance)}` }}
-                  </text>
-                </view>
-              </view>
-            </scroll-view>
-            <view class="emb-w-plus" @tap="openCreateWallet">
-              <AppIcon name="plus" color="#5a7c9a" :size="26" />
-            </view>
-          </view>
-        </template>
+        <view class="sc-pill wallet" @tap="openCompactWalletEntry">
+          <AppIcon name="piggy-bank" color="#d64580" :size="22" />
+          <text class="sc-pill-txt">
+            {{
+              wallets.length
+                ? (walletPrivacyHidden
+                    ? "荷包 **** ›"
+                    : `荷包 ¥${formatCompactMoney(walletTotalBalance) || formatMoney(walletTotalBalance)} ›`)
+                : "+ 攒钱荷包"
+            }}
+          </text>
+        </view>
       </view>
     </view>
 
@@ -314,10 +236,14 @@
       v-if="!isPersonalBook && ledger.memberStats?.length"
       class="member-filter-scroll"
       scroll-x
+      scroll-with-animation
+      :scroll-left="memberFilterScrollLeft"
       :show-scrollbar="false"
+      @scroll="onMemberFilterScroll"
     >
       <view class="member-filter-row">
         <view
+          id="ledger-member-all"
           class="member-chip"
           :class="{ active: selectedMemberId === null }"
           @tap="selectMemberFilter(null)"
@@ -327,6 +253,7 @@
         <view
           v-for="m in ledger.memberStats"
           :key="m.accountId"
+          :id="'ledger-member-' + m.accountId"
           class="member-chip"
           :class="{ active: String(selectedMemberId) === String(m.accountId) }"
           @tap="selectMemberFilter(m.accountId)"
@@ -1101,8 +1028,15 @@ import {
   uploadImageWithCompress,
 } from "@/utils/uploadImage.js";
 import { hydrateThemeFromAccount, resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
+import { consumePendingLedgerAction } from "@/utils/homeLayout.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
 
 const { theme, isDarkTheme, themeClass, themeStyle, syncChrome } = useAppTheme();
+const {
+  scrollLeft: memberFilterScrollLeft,
+  onScroll: onMemberFilterScroll,
+  centerById: centerLedgerMemberChip,
+} = useScrollCenter(".member-filter-scroll");
 import LedgerBudgetSheet from "./components/LedgerBudgetSheet.vue";
 import LedgerReminderSheet from "./components/LedgerReminderSheet.vue";
 import LedgerCustomCategorySheet from "./components/LedgerCustomCategorySheet.vue";
@@ -1286,6 +1220,16 @@ const openQuickSurplusDeposit = () => {
   const target =
     wallets.value.find((w) => String(w.id) === String(focusedWalletId.value)) || wallets.value[0];
   openWalletDetail(target.id, "deposit");
+};
+
+const openCompactWalletEntry = () => {
+  if (!wallets.value.length) {
+    openCreateWallet();
+    return;
+  }
+  const target =
+    wallets.value.find((w) => String(w.id) === String(focusedWalletId.value)) || wallets.value[0];
+  openWalletDetail(target.id);
 };
 
 // 当前账号与多账本状态
@@ -1688,9 +1632,7 @@ const loadBooks = async () => {
         if (!item?.background) return;
         const storedBackground = item.background;
         item.storedBackground = storedBackground;
-        if (storedBackground.startsWith("cloud://")) {
-          item.background = await resolveCloudImageUrl(storedBackground);
-        }
+        item.background = await resolveCloudImageUrl(storedBackground, { slot: "book-cover" });
       })
     );
     books.value = rawBooks;
@@ -1705,7 +1647,7 @@ const loadBooks = async () => {
 const newBookAvatarDraft = ref("");
 
 const closeBookModal = () => {
-  if (newBookAvatarDraft.value && newBookAvatarDraft.value.startsWith("cloud://")) {
+  if (newBookAvatarDraft.value) {
     deleteFromCloud(newBookAvatarDraft.value).catch(() => {});
   }
   newBookAvatarDraft.value = "";
@@ -1724,7 +1666,7 @@ const pickNewBookAvatar = () => {
 const clearNewBookAvatar = () => {
   const old = newBookAvatarDraft.value;
   newBookAvatarDraft.value = "";
-  if (old && old.startsWith("cloud://")) {
+  if (old) {
     deleteFromCloud(old).catch(() => {});
   }
 };
@@ -1759,7 +1701,7 @@ const openBookAvatarActions = (book) => {
           await api.ledger.updateBook(book.id, { clearAvatar: true });
           const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book;
           liveBook.avatar = null;
-          if (oldAvatar?.startsWith("cloud://")) {
+          if (oldAvatar) {
             deleteFromCloud(oldAvatar).catch(() => {});
           }
           uni.showToast({ title: "已恢复默认图标", icon: "success" });
@@ -1829,7 +1771,7 @@ const clearBookBackground = async (book) => {
     await api.ledger.updateBook(book.id, { clearBackground: true, enableBackground: true });
     book.background = "";
     book.storedBackground = "";
-    if (oldBg?.startsWith("cloud://")) {
+    if (oldBg) {
       deleteFromCloud(oldBg).catch((err) => console.error("清理旧账本封面失败", err));
     }
     uni.showToast({ title: "已清除封面", icon: "success" });
@@ -1845,11 +1787,12 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       const oldDraft = newBookAvatarDraft.value;
       const { fileID } = await uploadImageWithCompress(tempFilePath, {
         folder: "book-avatars",
-        quality: 70,
+        slot: "avatar",
+        quality: 78,
         needCompress: true,
       });
       newBookAvatarDraft.value = fileID;
-      if (oldDraft?.startsWith("cloud://") && oldDraft !== fileID) {
+      if (oldDraft && oldDraft !== fileID) {
         deleteFromCloud(oldDraft).catch(() => {});
       }
       uni.showToast({ title: "头像已上传", icon: "success" });
@@ -1873,13 +1816,14 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       const oldAvatar = book.avatar;
       const { fileID } = await uploadImageWithCompress(tempFilePath, {
         folder: "book-avatars",
-        quality: 70,
+        slot: "avatar",
+        quality: 78,
         needCompress: true,
       });
       await api.ledger.updateBook(book.id, { avatar: fileID });
       const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book;
       liveBook.avatar = fileID;
-      if (oldAvatar?.startsWith("cloud://") && oldAvatar !== fileID) {
+      if (oldAvatar && oldAvatar !== fileID) {
         deleteFromCloud(oldAvatar).catch(() => {});
       }
       uni.showToast({ title: "账本头像已更新", icon: "success" });
@@ -1903,7 +1847,8 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
       folder: "book-backgrounds",
-      quality: 60,
+      slot: "book-cover",
+      quality: 80,
       needCompress: true,
     });
     const oldBg = book.storedBackground || book.background;
@@ -1911,13 +1856,13 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       background: fileID,
       enableBackground: true,
     });
-    const resolvedUrl = (await resolveCloudImageUrl(fileID)) || tempFilePath;
+    const resolvedUrl = (await resolveCloudImageUrl(fileID, { slot: "book-cover" })) || tempFilePath;
     // 返回页面时 onShow 可能刷新 books.value，按 ID 重新定位当前列表项以保证 UI 立即更新
     const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book;
     liveBook.storedBackground = fileID;
     liveBook.background = resolvedUrl;
     liveBook.enableBackground = true;
-    if (oldBg?.startsWith("cloud://") && oldBg !== fileID) {
+    if (oldBg && oldBg !== fileID) {
       deleteFromCloud(oldBg).catch((err) => console.error("清理旧账本封面失败", err));
     }
     uni.showToast({ title: "封面设置成功", icon: "success" });
@@ -2100,6 +2045,7 @@ const enterSplitSelectFromNudge = () => {
 const selectMemberFilter = (accountId) => {
   const next = String(selectedMemberId.value) === String(accountId) ? null : accountId;
   selectedMemberId.value = next;
+  centerLedgerMemberChip(next == null ? "ledger-member-all" : `ledger-member-${next}`);
   if (next === null) memberViewMode.value = "BORNE";
   selectedIds.value = [];
   if (selectedMemberId.value != null) {
@@ -3096,6 +3042,17 @@ onShow(async () => {
     filterCategoryKey.value = "";
   }
   await Promise.all([loadCategories(), loadMonthData(), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
+  const pendingAction = consumePendingLedgerAction();
+  if (pendingAction === "text") {
+    focusTextQuickInput();
+  } else if (pendingAction === "manual") {
+    openManualModal();
+  } else if (pendingAction === "template") {
+    openTemplateModal(false);
+  } else if (pendingAction === "voice") {
+    inputMode.value = "voice";
+    uni.showToast({ title: "按住底部语音钮报金额即可入账", icon: "none" });
+  }
 });
 
 const isAnyModalOpen = computed(() =>
@@ -3450,6 +3407,46 @@ defineExpose({
   line-height: 1.2;
 }
 .summary-link { font-size: 24rpx; color: var(--theme-accent-solid, #ff6b9d); font-weight: 600; }
+
+.summary-compact-pills {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+.sc-pill {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 54rpx;
+  padding: 0 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(90, 124, 154, 0.08));
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.12));
+  box-sizing: border-box;
+}
+
+.sc-pill.wallet {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: rgba(214, 69, 128, 0.14);
+}
+
+.sc-pill-txt {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-pill.wallet .sc-pill-txt {
+  color: var(--theme-badge-text, #d64580);
+}
 
 /* 融合攒钱荷包区（空态样式1 + 单行可滑动紧凑荷包胶囊） */
 .embedded-wallet {

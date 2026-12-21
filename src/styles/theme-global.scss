@@ -743,5 +743,13 @@
   color: var(--theme-badge-text) !important;
 }
 
+/* 首页 DIY Bento 卡片文字颜色由卡片自身控制（含自定义文字色与背景反差色），不被暗夜全局规则强制覆盖 */
+.theme-dark .bento-card .card-title,
+.theme-dark .bento-card .cat-name,
+.theme-dark .bento-card .cat-amt:not(.income),
+.theme-dark .bento-card.has-custom-text .cat-amt {
+  color: inherit !important;
+}
+
 
 

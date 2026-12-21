@@ -9,7 +9,7 @@ const ICON_PATHS = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
   mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8.5" y1="21" x2="15.5" y2="21"/>',
   keyboard: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="6" y1="12.5" x2="6.01" y2="12.5"/><line x1="18" y1="12.5" x2="18.01" y2="12.5"/><line x1="8.5" y1="15.5" x2="15.5" y2="15.5"/>',
-  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3l.7 1.8L21.5 5.5l-1.8.7L19 8l-.7-1.8-1.8-.7 1.8-.7L19 3z"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="{color}" fill-opacity="0.16"/><path d="M19 3l.7 1.8L21.5 5.5l-1.8.7L19 8l-.7-1.8-1.8-.7 1.8-.7L19 3z" fill="{color}" stroke="none"/>',
   calculator: '<rect x="4" y="2" width="16" height="20" rx="2.5"/><rect x="8" y="6" width="8" height="3.5" rx="1"/><line x1="8" y1="13.5" x2="8.01" y2="13.5"/><line x1="12" y1="13.5" x2="12.01" y2="13.5"/><line x1="16" y1="13.5" x2="16.01" y2="13.5"/><line x1="8" y1="17.5" x2="8.01" y2="17.5"/><line x1="12" y1="17.5" x2="12.01" y2="17.5"/><line x1="16" y1="17.5" x2="16.01" y2="17.5"/>',
   "chart-bar": '<line x1="4" y1="20" x2="20" y2="20"/><rect x="5.5" y="12" width="3" height="8" rx="1"/><rect x="10.5" y="6" width="3" height="14" rx="1"/><rect x="15.5" y="9.5" width="3" height="10.5" rx="1"/>',
   "pie-chart": '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
@@ -24,10 +24,10 @@ const ICON_PATHS = {
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>',
-  image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
-  palette: '<circle cx="13.5" cy="6.5" r=".7" fill="{color}" stroke="none"/><circle cx="17.5" cy="10.5" r=".7" fill="{color}" stroke="none"/><circle cx="8.5" cy="7.5" r=".7" fill="{color}" stroke="none"/><circle cx="6.5" cy="12.5" r=".7" fill="{color}" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>',
+  image: '<rect x="3" y="3.5" width="18" height="17" rx="3" fill="{color}" fill-opacity="0.12"/><circle cx="8.5" cy="9" r="1.6" fill="{color}" stroke="none"/><path d="M21 15.5l-4.6-4.6a1.4 1.4 0 0 0-2 0L6.5 19"/>',
+  palette: '<path d="M12 2.5C6.75 2.5 2.5 6.75 2.5 12s4.25 9.5 9.5 9.5c1.1 0 1.8-.8 1.8-1.7 0-.45-.18-.85-.45-1.15-.25-.28-.4-.65-.4-1.05 0-.9.75-1.6 1.65-1.6H16.5c2.76 0 5-2.24 5-5 0-4.7-4.25-8.5-9.5-8.5z" fill="{color}" fill-opacity="0.14"/><circle cx="7.8" cy="11.2" r="1.25" fill="{color}" stroke="none"/><circle cx="10.4" cy="7.4" r="1.25" fill="{color}" stroke="none"/><circle cx="15" cy="7.8" r="1.25" fill="{color}" stroke="none"/><circle cx="17.2" cy="11.4" r="1.25" fill="{color}" stroke="none"/>',
   scale: '<line x1="12" y1="3" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="4" y1="7" x2="20" y2="7"/><path d="M5 7l-2.5 6a3 3 0 0 0 5 0L5 7z"/><path d="M19 7l-2.5 6a3 3 0 0 0 5 0L19 7z"/>',
-  sliders: '<line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="#ffffff"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="#ffffff"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="10" cy="18" r="2" fill="#ffffff"/>',
+  sliders: '<line x1="4" y1="6.5" x2="20" y2="6.5"/><circle cx="9.5" cy="6.5" r="2.2" fill="{color}"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15.5" cy="12" r="2.2" fill="{color}"/><line x1="4" y1="17.5" x2="20" y2="17.5"/><circle cx="10" cy="17.5" r="2.2" fill="{color}"/>',
   "trending-up": '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   "trending-down": '<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>',
   clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
@@ -55,7 +55,13 @@ const ICON_PATHS = {
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
   "eye-off": '<path d="M2 7.5a10.645 10.645 0 0 0 20 0"/><line x1="5.73" y1="12.45" x2="4" y2="14.5"/><line x1="9.72" y1="14.25" x2="9" y2="17.5"/><line x1="14.28" y1="14.25" x2="15" y2="17.5"/><line x1="18.27" y1="12.45" x2="20" y2="14.5"/>',
   "piggy-bank": '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><circle cx="16" cy="11" r="0.8" fill="{color}" stroke="none"/>',
-  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  x: '<line x1="17.5" y1="6.5" x2="6.5" y2="17.5"/><line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/>',
+  grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="2.2" fill="{color}" fill-opacity="0.22"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2" fill="{color}" fill-opacity="0.12"/>',
+  layout: '<rect x="3" y="3.5" width="18" height="5" rx="1.8" fill="{color}" fill-opacity="0.16"/><rect x="3" y="11" width="8" height="9.5" rx="2" fill="{color}" fill-opacity="0.24"/><rect x="13.5" y="11" width="7.5" height="4" rx="1.4"/><rect x="13.5" y="17" width="7.5" height="3.5" rx="1.4"/>',
+  grip: '<circle cx="9" cy="6.5" r="1.4" fill="{color}" stroke="none"/><circle cx="15" cy="6.5" r="1.4" fill="{color}" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="{color}" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="{color}" stroke="none"/><circle cx="9" cy="17.5" r="1.4" fill="{color}" stroke="none"/><circle cx="15" cy="17.5" r="1.4" fill="{color}" stroke="none"/>',
+  maximize: '<polyline points="14.5 4.5 19.5 4.5 19.5 9.5"/><polyline points="9.5 19.5 4.5 19.5 4.5 14.5"/><line x1="19.5" y1="4.5" x2="13.5" y2="10.5"/><line x1="4.5" y1="19.5" x2="10.5" y2="13.5"/>',
+  wand: '<path d="M15 4l1 2.5L18.5 7.5 16 8.5 15 11l-1-2.5-2.5-1L14 6.5 15 4z" fill="{color}" stroke="none"/><path d="M5 19l9.5-9.5"/><path d="M12.5 7.5l4 4"/><circle cx="19.5" cy="13.5" r="1.1" fill="{color}" stroke="none"/>',
+  backspace: '<path d="M21 5H9l-6 7 6 7h12a1.8 1.8 0 0 0 1.8-1.8V6.8A1.8 1.8 0 0 0 21 5z" fill="{color}" fill-opacity="0.1"/><line x1="12.5" y1="9.5" x2="17.5" y2="14.5"/><line x1="17.5" y1="9.5" x2="12.5" y2="14.5"/>',
 
   // 餐饮美食类图标
   dining: '<path d="M3 2v7c0 1.66 1.34 3 3 3h1v10"/><line x1="6" y1="2" x2="6" y2="9"/><line x1="9" y1="2" x2="9" y2="9"/><path d="M18 2v20"/><path d="M18 2c-2.2 0-4 2.2-4 5.5S15.8 13 18 13"/>',
@@ -444,6 +450,19 @@ export function getSvgIconDataUri(name, color = "#5a7c9a", strokeWidth = 2) {
 
   const inner = ICON_PATHS[safeName].replace(/\{color\}/g, safeColor);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${safeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+  const uri = `data:image/svg+xml;base64,${encodeAsciiBase64(svg)}`;
+  uriCache.set(key, uri);
+  return uri;
+}
+
+/**
+ * 首页顶部「装扮」专属精致多色绘板图标（奶白画板 + 四色糖果颜料点）
+ */
+export function getDressPaletteIconUri(accentHex = "#FF5C93") {
+  const safeAccent = /^#[0-9a-fA-F]{6}$/.test(String(accentHex || "")) ? accentHex : "#FF5C93";
+  const key = `dress-palette|${safeAccent}`;
+  if (uriCache.has(key)) return uriCache.get(key);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2.8C6.9 2.8 2.8 6.8 2.8 11.7C2.8 16.6 6.9 20.6 12 20.6C13.3 20.6 14.2 19.6 14.2 18.4C14.2 17.8 14 17.3 13.7 16.9C13.4 16.5 13.8 15.8 14.4 15.8H16.2C19.2 15.8 21.2 13.6 21.2 10.9C21.2 6.4 17.1 2.8 12 2.8Z" fill="#FFF4F8" stroke="${safeAccent}" stroke-width="1.8"/><circle cx="7.8" cy="10.2" r="1.7" fill="${safeAccent}"/><circle cx="11.2" cy="7.4" r="1.7" fill="#FFB020"/><circle cx="15.4" cy="8.2" r="1.7" fill="#38BDF8"/><circle cx="16.8" cy="11.8" r="1.6" fill="#A855F7"/></svg>`;
   const uri = `data:image/svg+xml;base64,${encodeAsciiBase64(svg)}`;
   uriCache.set(key, uri);
   return uri;

@@ -89,6 +89,32 @@ async function silentPost(url, data = null) {
   }
 }
 
+async function authedSilentPost(url, data = null) {
+  const token = await ensureLogin()
+  try {
+    return await transport(url, 'POST', data, token)
+  } catch (error) {
+    if (error.status !== 401) throw error
+    if (uni.getStorageSync(TOKEN_KEY) === token) uni.removeStorageSync(TOKEN_KEY)
+    return await transport(url, 'POST', data, await ensureLogin())
+  }
+}
+
+async function authedSilentPostGet(url) {
+  try {
+    const token = await ensureLogin()
+    try {
+      return await transport(url, 'GET', null, token)
+    } catch (error) {
+      if (error.status !== 401) throw error
+      if (uni.getStorageSync(TOKEN_KEY) === token) uni.removeStorageSync(TOKEN_KEY)
+      return await transport(url, 'GET', null, await ensureLogin())
+    }
+  } catch (_) {
+    return null
+  }
+}
+
 export function startAccountSession() {
   uni.removeStorageSync(TOKEN_KEY)
 }
@@ -205,6 +231,10 @@ export default {
     rename: (displayName) => request('/auth/me', 'PUT', { displayName }),
     updateTheme: (themeKey) => request('/auth/me/theme', 'PUT', { themeKey }),
     updateAvatar: (avatar) => request('/auth/me/avatar', 'PUT', { avatar }),
+    updateCustomTheme: (customThemeJson, activate = true) =>
+      request('/auth/me/custom-theme', 'PUT', { customThemeJson, activate }),
+    updateHomeLayout: (homeLayoutJson) =>
+      request('/auth/me/home-layout', 'PUT', { homeLayoutJson }),
     logout: async () => {
       await request('/auth/session', 'DELETE')
       uni.removeStorageSync(TOKEN_KEY)
@@ -238,6 +268,7 @@ export default {
     delete: (id) => request(`/bills/${id}`, 'DELETE')
   },
   ledger: {
+    overview: (params = {}) => request('/ledger/overview', 'GET', params),
     categories: (bookId = null) => request('/ledger/categories', 'GET', bookId != null ? { bookId } : null),
     createCustomCategory: (data) => request('/ledger/categories/custom', 'POST', data),
     deleteCustomCategory: (id) => request(`/ledger/categories/custom/${id}`, 'DELETE'),
@@ -315,5 +346,17 @@ export default {
     getPreferences: () => request('/reminders/preferences'),
     updatePreferences: (data) => request('/reminders/preferences', 'PUT', data),
     reportSubscribe: (results) => request('/reminders/subscribe-report', 'POST', { results })
+  },
+  oss: {
+    getPostPolicy: (data = {}) => authedSilentPost('/oss/post-policy', data),
+    deleteObject: (url) => silentPost('/oss/delete', { url })
+  },
+  customThemes: {
+    list: () => request('/themes/custom'),
+    listSilent: () => authedSilentPostGet('/themes/custom'),
+    upsert: (data) => request('/themes/custom', 'POST', data),
+    activate: (themeUid, applyLayout = true) =>
+      request(`/themes/custom/${encodeURIComponent(themeUid)}/activate`, 'POST', { applyLayout }),
+    remove: (themeUid) => request(`/themes/custom/${encodeURIComponent(themeUid)}`, 'DELETE')
   }
 }

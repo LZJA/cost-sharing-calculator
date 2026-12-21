@@ -20,6 +20,15 @@ import java.time.LocalDateTime;
 public class LedgerBudget {
 
     public static final String TOTAL_KEY = "__TOTAL__";
+    public static final String USER_TOTAL_PREFIX = "__USER_TOTAL__:";
+
+    public static String userTotalKey(Long accountId) {
+        return USER_TOTAL_PREFIX + accountId;
+    }
+
+    public static boolean isUserTotalKey(String key) {
+        return key != null && key.startsWith(USER_TOTAL_PREFIX);
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -181,4 +181,26 @@ class AccountAccessTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.avatar").doesNotExist());
     }
+
+    @Test void customThemeAndHomeLayoutPersistAndValidate() throws Exception {
+        String customJson = "{\"bgColor\":\"#FFEAF1\",\"accentColor\":\"#FF4D8D\",\"bgMode\":\"solid\"}";
+        mvc.perform(put("/auth/me/custom-theme").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"customThemeJson\":" + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(customJson) + ",\"activate\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.themeKey").value("custom"))
+                .andExpect(jsonPath("$.data.customThemeJson").isNotEmpty());
+
+        String layoutJson = "{\"version\":1,\"fabStyle\":\"circle\",\"cards\":[{\"uid\":\"c1\",\"type\":\"summary\",\"span\":\"span-12\"}]}";
+        mvc.perform(put("/auth/me/home-layout").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"homeLayoutJson\":" + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(layoutJson) + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.homeLayoutJson").isNotEmpty());
+
+        mvc.perform(put("/auth/me/custom-theme").header("Authorization", owner)
+                        .contentType("application/json")
+                        .content("{\"customThemeJson\":\"not-json\"}"))
+                .andExpect(status().isBadRequest());
+    }
 }

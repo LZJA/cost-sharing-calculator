@@ -5,6 +5,8 @@
       class="book-avatar-img"
       :src="resolvedUrl"
       mode="aspectFill"
+      lazy-load
+      webp
       :style="{ borderRadius: radius }"
       @error="onImageError"
     />
@@ -51,7 +53,7 @@ watch(
       resolvedUrl.value = "";
       return;
     }
-    const url = await resolveCloudImageUrl(raw);
+    const url = await resolveCloudImageUrl(raw, { slot: "avatar" });
     if (seq === resolveSeq) {
       resolvedUrl.value = url || "";
     }

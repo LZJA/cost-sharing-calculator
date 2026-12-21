@@ -1,0 +1,3597 @@
+<template>
+  <page-meta :page-style="dragIndex !== -1 ? 'overflow: hidden;' : ''" />
+  <view
+    class="ov-page"
+    :class="[effectiveThemeClass, { 'is-editing': editMode }]"
+    :style="effectiveThemeStyle"
+    @tap="onPageBlankTap"
+  >
+    <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
+
+    <!-- 胶囊对齐顶部栏：左侧账本切换 + 右侧仅 1 颗精美彩绘调色盘「装扮」按钮 -->
+    <view class="ov-nav" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }" @tap.stop>
+      <view class="book-switcher" @tap="openBookPicker">
+        <BookAvatar :book="currentBook" :size="48" :icon-size="26" radius="14rpx" />
+        <text class="book-name">{{ currentBook?.name || "个人账本" }}</text>
+        <text v-if="!isPersonalBook && currentBook" class="shared-pill">
+          共享·{{ currentBook.memberCount || 2 }}人
+        </text>
+        <AppIcon name="chevron-down" :color="effectiveTheme.textSub" :size="24" />
+      </view>
+
+      <view class="nav-actions">
+        <view v-if="!editMode" class="dress-pill" @tap="enterEditMode">
+          <image class="dress-palette-ic" :src="dressPaletteIconUri" mode="aspectFit" />
+          <text class="nav-pill-txt">装扮</text>
+        </view>
+        <template v-else>
+          <view v-if="undoStack.length > 0" class="nav-pill icon-pill" @tap="handleUndo">
+            <AppIcon name="rotate-ccw" :color="effectiveTheme.textMain" :size="24" />
+          </view>
+          <view class="nav-pill accent" @tap="exitEditMode">
+            <AppIcon name="check" :color="effectiveTheme.accentText" :size="24" raw-color />
+            <text class="nav-pill-txt">完成</text>
+          </view>
+        </template>
+      </view>
+    </view>
+
+    <!-- 装扮态顶部轻操作条：左侧提示 / 右侧一键「存为主题」 -->
+    <view v-if="editMode" class="edit-strip" @tap.stop="selectedCardUid = ''">
+      <text class="edit-strip-txt">
+        {{
+          editingThemeContext
+            ? `正在装扮「${editingThemeContext.name}」`
+            : (selectedCard ? "拖动左上角排序 · 点右下角切格数" : "轻点卡片调贴图与配色，满意后存为主题")
+        }}
+      </text>
+      <view class="save-theme-pill" @tap.stop="openSaveThemeModal">
+        <AppIcon name="sparkles" :color="effectiveTheme.accentSolid" :size="22" />
+        <text class="save-theme-pill-txt">存为主题</text>
+      </view>
+    </view>
+
+    <!-- 12 列自动密排 Bento 画布 -->
+    <view
+      class="bento-grid"
+      @touchmove="onGridTouchMove"
+      @touchend="onGridTouchEnd"
+      @touchcancel="onGridTouchEnd"
+    >
+      <view
+        v-for="(card, idx) in displayCards"
+        :key="card.uid"
+        class="bento-card"
+        :class="[
+          card.span,
+          `type-${card.type}`,
+          `fs-${card.fontScale || 'md'}`,
+          {
+            'has-custom-text': Boolean(card.textColor),
+            'editing-wiggle': editMode && dragIndex !== idx && selectedCardUid !== card.uid,
+            'is-selected': editMode && selectedCardUid === card.uid,
+            'is-dragging': dragIndex === idx,
+            'is-drop-target': dragIndex !== -1 && dragOverIndex === idx && dragIndex !== idx,
+          },
+        ]"
+        :style="cardSurfaceStyle(card)"
+        @tap.stop="onCardTap(card, idx)"
+        @longpress="onCardLongPress(idx, $event)"
+      >
+        <!-- 背景图层：铺满（支持缩放/XY焦点/透明/遮罩） OR 自由贴纸（支持XY位置/大小/圆角/透明） -->
+        <template v-if="resolvedCardImage(card)">
+          <image
+            v-if="cardImageMeta(card).mode === 'cover'"
+            class="card-bg-cover"
+            :src="resolvedCardImage(card)"
+            mode="aspectFill"
+            lazy-load
+            webp
+            :style="cardImageMeta(card).style"
+          />
+          <view
+            v-if="cardImageMeta(card).mode === 'cover' && Number(card.bgMask || 0) > 0"
+            class="card-bg-mask"
+            :style="{ background: cardMaskRgba(card) }"
+          ></view>
+          <view
+            v-if="cardImageMeta(card).mode === 'sticker'"
+            class="card-sticker-stage"
+          >
+            <image
+              class="card-sticker-free"
+              :src="resolvedCardImage(card)"
+              :mode="cardImageMeta(card).isCircle ? 'aspectFill' : 'aspectFit'"
+              lazy-load
+              webp
+              :style="cardImageMeta(card).style"
+            />
+          </view>
+        </template>
+
+        <!-- 编辑模式角标：左上矢量拖拽手柄 + 右上删除（选中态显示右下原地变形钮） -->
+        <view v-if="editMode" class="card-edit-bar">
+          <view
+            class="card-drag-handle"
+            :class="{ selected: selectedCardUid === card.uid }"
+            @touchstart.stop="onDragHandleTouchStart(idx, $event)"
+            @touchmove.stop.prevent="onDragHandleTouchMove($event)"
+            @touchend.stop="onDragHandleTouchEnd"
+            @touchcancel.stop="onDragHandleTouchEnd"
+            @tap.stop="selectCardFromHandle(card)"
+          >
+            <AppIcon
+              name="grip"
+              :color="selectedCardUid === card.uid ? effectiveTheme.accentSolid : effectiveTheme.textSub"
+              :size="22"
+              raw-color
+            />
+          </view>
+          <view
+            v-if="selectedCardUid === card.uid"
+            class="card-del-badge"
+            @tap.stop="quickDeleteCard(card)"
+          >
+            <AppIcon name="x" color="#ffffff" :size="20" :stroke-width="2.4" raw-color />
+          </view>
+        </view>
+        <view
+          v-if="editMode && selectedCardUid === card.uid"
+          class="card-resize-badge"
+          @tap.stop="cycleCardSpan(card)"
+        >
+          <AppIcon name="maximize" :color="effectiveTheme.accentText" :size="18" :stroke-width="2.3" raw-color />
+          <text>{{ shortSpanLabel(card.span) }}</text>
+        </view>
+
+        <!-- 卡片主体内容层（支持九宫格位置/对齐与可选文字底板） -->
+        <view class="card-inner" :style="cardInnerStyle(card)">
+          <!-- ① 收支核心卡 -->
+          <template v-if="card.type === 'summary'">
+            <view class="card-text-box" :style="dataCardBackdropStyle(card)">
+              <view class="sum-head">
+                <text class="card-kicker">{{ card.cfg?.customTitle || `${currentMonth}月 · ${summaryLeadLabel(card)}` }}</text>
+                <view class="eye-btn" @tap.stop="togglePrivacy">
+                  <AppIcon
+                    :name="privacyHidden ? 'eye-off' : 'eye'"
+                    :color="card.textColor || theme.textMuted"
+                    :size="24"
+                    :raw-color="Boolean(card.textColor)"
+                  />
+                </view>
+              </view>
+              <text class="sum-big" :class="{ compact: isNarrowSpan(card.span), half: card.span === 'span-6' }">
+                {{ summaryLeadValue(card) }}
+              </text>
+              <view class="sum-metrics">
+                <view
+                  v-for="m in summaryExtraMetrics(card)"
+                  :key="m.key"
+                  class="sum-metric-item"
+                >
+                  <text class="sum-metric-label">{{ m.label }}</text>
+                  <text class="sum-metric-val">{{ m.value }}</text>
+                </view>
+              </view>
+            </view>
+          </template>
+
+          <!-- ② 圆环月度预算卡（支持整本 / 我的个人双轨） -->
+          <template v-else-if="card.type === 'budget'">
+            <view class="bud-head">
+              <view class="bud-title-group">
+                <text class="card-title">本月预算</text>
+                <view v-if="!isPersonalBook" class="bud-scope-seg" @tap.stop>
+                  <view
+                    class="bud-scope-opt"
+                    :class="{ active: effectiveBudgetScope(card) === 'book' }"
+                    @tap.stop="toggleBudgetCardScope(card, 'book')"
+                  >
+                    <text>整本</text>
+                  </view>
+                  <view
+                    class="bud-scope-opt"
+                    :class="{ active: effectiveBudgetScope(card) === 'mine' }"
+                    @tap.stop="toggleBudgetCardScope(card, 'mine')"
+                  >
+                    <text>我的</text>
+                  </view>
+                </view>
+              </view>
+              <view class="bud-limit-btn" @tap.stop="openBudgetModal">
+                <text class="bud-limit-txt">
+                  {{
+                    budgetInfo(card).configured
+                      ? formatMaskedMoney(budgetInfo(card).limit, privacyHidden, "")
+                      : "去设置"
+                  }}
+                </text>
+                <AppIcon
+                  name="edit"
+                  :color="card.textColor || theme.accentSolid"
+                  :size="22"
+                  :raw-color="Boolean(card.textColor)"
+                />
+              </view>
+            </view>
+
+            <template v-if="budgetInfo(card).configured">
+              <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
+                <view class="bud-ring" :style="budgetRingStyle(card)">
+                  <view class="bud-ring-hole" :style="budgetHoleStyle(card)">
+                    <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card) }">
+                      {{ Math.round(budgetInfo(card).usedPercent) }}%
+                    </text>
+                  </view>
+                </view>
+                <view class="bud-stats">
+                  <view class="bud-stat-col">
+                    <text class="bud-stat-num">
+                      {{ formatMaskedMoney(budgetInfo(card).used, privacyHidden, "") }}
+                    </text>
+                    <text class="bud-stat-label">
+                      {{ effectiveBudgetScope(card) === "mine" ? "我已承担" : "已消费" }}
+                    </text>
+                  </view>
+                  <view class="bud-stat-divider"></view>
+                  <view class="bud-stat-col">
+                    <text
+                      class="bud-stat-num"
+                      :style="{ color: budgetInfo(card).exceeded ? '#dc2626' : '#15803d' }"
+                    >
+                      {{
+                        formatMaskedMoney(
+                          Math.abs(budgetInfo(card).remaining),
+                          privacyHidden,
+                          budgetInfo(card).exceeded ? "-" : ""
+                        )
+                      }}
+                    </text>
+                    <text class="bud-stat-label">
+                      {{ budgetInfo(card).exceeded ? "已超支" : "剩余额度" }}
+                    </text>
+                  </view>
+                </view>
+              </view>
+
+              <view
+                v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'"
+                class="bud-daily"
+              >
+                <view class="bud-daily-row">
+                  <view class="bud-dot-label">
+                    <view class="bud-dot amber"></view>
+                    <text>本月日均消费</text>
+                  </view>
+                  <text class="bud-daily-val">
+                    {{ formatMaskedMoney(budgetInfo(card).avgDailyUsed, privacyHidden, "") }}
+                  </text>
+                </view>
+                <view class="bud-daily-row">
+                  <view class="bud-dot-label">
+                    <view class="bud-dot blue"></view>
+                    <text>剩余每日可消费</text>
+                  </view>
+                  <text class="bud-daily-val">
+                    {{ formatMaskedMoney(budgetInfo(card).dailyRemaining, privacyHidden, "") }}
+                  </text>
+                </view>
+              </view>
+            </template>
+
+            <view v-else class="bud-empty" @tap.stop="openBudgetModal">
+              <text class="bud-empty-title">
+                {{
+                  effectiveBudgetScope(card) === "mine"
+                    ? "尚未设置我的个人月度预算"
+                    : "尚未设置本月消费预算"
+                }}
+              </text>
+              <text class="bud-empty-cta">点此设置，开启圆环进度提醒 ›</text>
+            </view>
+          </template>
+
+          <!-- ③ 周期收支卡（本年/本月/本周） -->
+          <template v-else-if="card.type === 'period'">
+            <view class="card-text-box" :style="dataCardBackdropStyle(card)">
+              <text class="card-kicker">{{ card.cfg?.customTitle || periodLabel(card) }}</text>
+              <view class="period-nums">
+                <text class="period-inc">
+                  +{{ formatMaskedMoney(periodData(card).income, privacyHidden, "") }}
+                </text>
+                <text class="period-exp">
+                  -{{ formatMaskedMoney(periodData(card).expense, privacyHidden, "") }}
+                </text>
+              </view>
+            </view>
+          </template>
+
+          <!-- ④ 单分类收支卡（正常态右下角迷你 + 支持 2 秒原地快记） -->
+          <template v-else-if="card.type === 'category'">
+            <view class="card-text-box cat-box" :style="dataCardBackdropStyle(card)">
+              <view class="cat-top">
+                <text class="cat-name">{{ shortCategoryName(card) }}</text>
+                <text class="cat-period">{{ categoryPeriodTag(card) }}</text>
+              </view>
+              <view class="cat-bottom">
+                <view
+                  v-if="!card.bgImage && card.span !== 'span-3'"
+                  class="cat-badge"
+                  :style="{ background: categoryVisual(card).bg }"
+                >
+                  <AppIcon
+                    :name="categoryVisual(card).icon"
+                    :color="categoryVisual(card).color"
+                    :size="24"
+                    raw-color
+                  />
+                </view>
+                <text class="cat-amt" :class="{ income: card.cfg?.entryType === 'INCOME' }">
+                  {{ formatMaskedMoney(categoryAmount(card), privacyHidden, "") }}
+                </text>
+                <view
+                  v-if="!editMode"
+                  class="cat-quick-plus"
+                  @tap.stop="openCategoryQuickPad(card)"
+                >
+                  <AppIcon name="plus" :color="effectiveTheme.accentSolid" :size="20" :stroke-width="2.6" raw-color />
+                </view>
+              </view>
+            </view>
+          </template>
+
+          <!-- ⑤ 纪念日 / 倒计时卡 -->
+          <template v-else-if="card.type === 'countdown'">
+            <view class="cd-wrap" :style="countdownBoxStyle(card)">
+              <text class="cd-headline">{{ countdownInfo(card).headline }}</text>
+              <text class="cd-sub">{{ countdownInfo(card).sub }}</text>
+            </view>
+          </template>
+
+          <!-- ⑥ 攒钱荷包卡（绑定单个荷包时支持原地 +存一笔） -->
+          <template v-else-if="card.type === 'wallet'">
+            <view class="card-text-box wal-box" :style="dataCardBackdropStyle(card)">
+              <view class="wal-top">
+                <text class="card-kicker">{{ card.cfg?.customTitle || walletCardInfo(card).title }}</text>
+                <view
+                  v-if="!editMode && walletCardInfo(card).walletId"
+                  class="wal-quick-btn"
+                  @tap.stop="openWalletQuickPad(card)"
+                >
+                  <text>+存</text>
+                </view>
+                <text v-else-if="walletCardInfo(card).sub" class="wal-sub">{{ walletCardInfo(card).sub }}</text>
+              </view>
+              <view class="wal-bottom">
+                <text class="wal-amt">
+                  {{ formatMaskedMoney(walletCardInfo(card).balance, privacyHidden) }}
+                </text>
+                <view
+                  v-if="card.cfg?.showProgress !== false && walletCardInfo(card).hasTarget"
+                  class="wal-bar"
+                >
+                  <view
+                    class="wal-bar-fill"
+                    :style="{ width: walletCardInfo(card).pct + '%' }"
+                  ></view>
+                </view>
+              </view>
+            </view>
+          </template>
+
+          <!-- ⑦ 近期账单列表卡 -->
+          <template v-else-if="card.type === 'recent'">
+            <view class="rec-head">
+              <text class="card-title">近期账单</text>
+              <view class="rec-more" @tap.stop="goLedger()">
+                <text>全部账单 ›</text>
+              </view>
+            </view>
+            <view v-if="filteredRecentEntries(card).length" class="rec-list">
+              <view
+                v-for="entry in filteredRecentEntries(card)"
+                :key="entry.id"
+                class="rec-row"
+              >
+                <view
+                  class="rec-ic"
+                  :style="{ background: entryVisual(entry).bg }"
+                >
+                  <AppIcon
+                    :name="entryVisual(entry).icon"
+                    :color="entryVisual(entry).color"
+                    :size="24"
+                    raw-color
+                  />
+                </view>
+                <view class="rec-copy">
+                  <text class="rec-name">{{ entry.categoryName || "未分类" }}</text>
+                  <text class="rec-meta">
+                    {{ formatShortDate(entry.entryDate) }}{{ formatEntrySubtitle(entry) }}
+                  </text>
+                </view>
+                <text
+                  class="rec-amt"
+                  :class="entry.type === 'INCOME' ? 'inc' : 'exp'"
+                >
+                  {{ entry.type === "INCOME" ? "+" : "-" }}{{ formatMaskedMoney(entry.amount, privacyHidden, "") }}
+                </text>
+              </view>
+            </view>
+            <view v-else class="rec-empty">
+              <text>本月暂无记录，点右下角快速记一笔</text>
+            </view>
+          </template>
+
+          <!-- ⑧ 贴纸 / 画报卡（支持九宫格位置 + 字号 + 副标 + 底板开关与自定义色） -->
+          <template v-else-if="card.type === 'poster'">
+            <view v-if="!card.bgImage && (card.cfg?.overlayMode || 'slogan') === 'pure'" class="poster-empty">
+              <AppIcon name="image" :color="theme.textMuted" :size="36" />
+              <text class="poster-empty-txt">{{ editMode ? "点此上传美图" : "纯图画报" }}</text>
+            </view>
+            <view
+              v-else-if="(card.cfg?.overlayMode || 'slogan') !== 'pure'"
+              class="poster-stage"
+              :style="posterStageStyle(card)"
+            >
+              <view class="poster-overlay" :class="{ 'no-bg': card.textBgMode === 'none' }" :style="posterOverlayStyle(card)">
+                <text class="poster-caption" :style="posterCaptionStyle(card)">{{ posterCaption(card) }}</text>
+                <text v-if="card.cfg?.subSlogan && (card.cfg?.overlayMode || 'slogan') === 'slogan'" class="poster-sub" :style="posterSubStyle(card)">
+                  {{ card.cfg.subSlogan }}
+                </text>
+              </view>
+            </view>
+          </template>
+        </view>
+      </view>
+    </view>
+
+    <!-- 拖拽中全屏手势锁定层（防止真机/模拟器拖拽时触发底层页面滚动回弹） -->
+    <view
+      v-if="dragIndex !== -1"
+      class="drag-capture-layer"
+      @touchmove.stop.prevent="onGridTouchMove"
+      @touchend.stop="onGridTouchEnd"
+      @touchcancel.stop="onGridTouchEnd"
+    ></view>
+
+    <!-- 拖拽中的浮动指示标签 -->
+    <view
+      v-if="dragIndex !== -1"
+      class="drag-ghost"
+      :style="{ left: dragGhostX + 'px', top: dragGhostY + 'px' }"
+    >
+      <AppIcon name="grip" :color="effectiveTheme.accentText" :size="22" raw-color />
+      <text>拖动中 · {{ dragCardName }}</text>
+    </view>
+
+    <!-- 底部留白，避免被悬浮钮或装扮 Dock 遮挡 -->
+    <view class="ov-bottom-spacer" :class="{ 'has-dock': editMode }"></view>
+
+    <!-- 沉浸装扮底部轻量 Dock（外层独立拦截冒泡，避免子组件条件分支重排事件索引） -->
+    <view @tap.stop>
+      <HomeDressDock
+        :visible="editMode && !colorPickerVisible && !cardEditorVisible && !addSheetVisible && !saveThemeModalVisible"
+        :selected-card="selectedCard"
+        :active-suite-key="activeSuiteKey"
+        :extracted-palette="extractedPalette"
+        :accent-color="effectiveTheme.accentSolid"
+        :accent-text="effectiveTheme.accentText"
+        :icon-muted="effectiveTheme.textSub"
+        @apply-suite="handleApplyStyleSuite"
+        @open-bg-picker="openColorPicker"
+        @open-add-sheet="addSheetVisible = true"
+        @pick-image="handlePickCardImage"
+        @clear-image="handleClearCardImage"
+        @patch-card="handlePatchSelectedCard"
+        @live-patch-card="handleLivePatchSelectedCard"
+        @sync-style-all="handleSyncStyleToAll"
+        @cycle-span="cycleCardSpan"
+        @open-content-editor="openCardEditor"
+        @apply-extracted-all="handleApplyExtractedAll"
+        @apply-extracted-part="handleApplyExtractedPart"
+      />
+    </view>
+
+    <!-- 正常态 2 秒原地快捷记账 / 荷包存钱数字键盘 -->
+    <HomeQuickPadSheet
+      :visible="quickPadVisible"
+      :mode="quickPadMeta.mode"
+      :title="quickPadMeta.title"
+      :subtitle="quickPadMeta.subtitle"
+      :icon-name="quickPadMeta.iconName"
+      :icon-color="quickPadMeta.iconColor"
+      :icon-bg="quickPadMeta.iconBg"
+      :is-income="quickPadMeta.isIncome"
+      :submitting="quickPadSubmitting"
+      @close="quickPadVisible = false"
+      @submit="handleQuickPadSubmit"
+    />
+
+    <!-- 悬浮快速记账入口（样式一：原生 5 Tab 上方悬浮，支持极简圆钮/双键药丸/隐藏） -->
+    <template v-if="!editMode && layout.fabStyle !== 'hidden'">
+      <!-- 4 合 1 快捷气泡菜单遮罩 -->
+      <view v-if="fabMenuOpen" class="fab-menu-mask" @tap="fabMenuOpen = false">
+        <view class="fab-menu-pop" @tap.stop>
+          <view class="fab-menu-item" @tap="triggerLedgerAction('voice')">
+            <view class="fab-menu-ic voice"><AppIcon name="mic" color="#ffffff" :size="26" raw-color /></view>
+            <text class="fab-menu-txt">语音快记</text>
+          </view>
+          <view class="fab-menu-item" @tap="triggerLedgerAction('text')">
+            <view class="fab-menu-ic ai"><AppIcon name="keyboard" color="#ffffff" :size="26" raw-color /></view>
+            <text class="fab-menu-txt">AI 一句话记账</text>
+          </view>
+          <view class="fab-menu-item" @tap="triggerLedgerAction('manual')">
+            <view class="fab-menu-ic manual"><AppIcon name="edit" color="#ffffff" :size="26" raw-color /></view>
+            <text class="fab-menu-txt">手动明细记账</text>
+          </view>
+          <view class="fab-menu-item" @tap="triggerLedgerAction('template')">
+            <view class="fab-menu-ic tpl"><AppIcon name="zap" color="#ffffff" :size="26" raw-color /></view>
+            <text class="fab-menu-txt">快捷模板入账</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 极简圆钮 -->
+      <view
+        v-if="layout.fabStyle === 'circle'"
+        class="fab-circle"
+        @tap="fabMenuOpen = !fabMenuOpen"
+        @longpress="onFabLongPress"
+      >
+        <AppIcon
+          :name="fabMenuOpen ? 'x' : (layout.fabIcon || 'edit')"
+          :color="theme.accentText"
+          :size="40"
+          raw-color
+        />
+      </view>
+
+      <!-- 双键药丸 -->
+      <view v-else-if="layout.fabStyle === 'pill'" class="fab-pill">
+        <view class="fab-pill-half" @tap="triggerLedgerAction('voice')">
+          <AppIcon name="mic" :color="theme.accentText" :size="28" raw-color />
+          <text class="fab-pill-txt">语音</text>
+        </view>
+        <view class="fab-pill-div"></view>
+        <view class="fab-pill-half" @tap="triggerLedgerAction('manual')">
+          <AppIcon name="edit" :color="theme.accentText" :size="28" raw-color />
+          <text class="fab-pill-txt">记一笔</text>
+        </view>
+      </view>
+    </template>
+
+    <!-- 快捷切换账本弹窗 -->
+    <view v-if="bookPickerVisible" class="bk-mask" @touchmove.stop.prevent>
+      <view class="bk-backdrop" @tap="bookPickerVisible = false"></view>
+      <view class="bk-sheet">
+        <view class="bk-head">
+          <text class="bk-title">切换首页展示账本</text>
+          <view class="bk-close" @tap="bookPickerVisible = false">
+            <AppIcon name="x" :color="effectiveTheme.textMuted" :size="28" raw-color />
+          </view>
+        </view>
+        <scroll-view class="bk-scroll" scroll-y>
+          <view class="bk-list">
+            <view
+              v-for="b in books"
+              :key="b.id"
+              class="bk-item"
+              :class="{ active: String(b.id) === String(activeBookId) }"
+              @tap="selectBook(b)"
+            >
+              <BookAvatar :book="b" :size="60" :icon-size="30" radius="16rpx" />
+              <view class="bk-copy">
+                <text class="bk-name">{{ b.name }}</text>
+                <text class="bk-meta">
+                  {{ b.personal ? "个人账本" : `共享账本 · ${b.memberCount || 2}人` }}
+                </text>
+              </view>
+              <AppIcon
+                v-if="String(b.id) === String(activeBookId)"
+                name="check-circle"
+                :color="theme.accentSolid"
+                :size="30"
+              />
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+    <!-- 弹窗 1：双层卡片编辑器（支持上方画布实时预览） -->
+    <HomeCardEditorSheet
+      :visible="cardEditorVisible"
+      :card="editingCard"
+      :categories="overview.categories || []"
+      :wallets="overview.wallets || []"
+      @close="handleCloseCardEditor"
+      @preview="handlePreviewCard"
+      @save="handleSaveCard"
+      @delete="handleDeleteCard"
+      @duplicate="handleDuplicateCard"
+      @move="handleMoveCard"
+      @pick-image="handlePickCardImage"
+    />
+
+    <!-- 弹窗 2：积木组件库与悬浮记账钮设置 -->
+    <HomeAddCardSheet
+      :visible="addSheetVisible"
+      :accent-color="effectiveTheme.accentSolid"
+      :fab-style="layout.fabStyle"
+      :fab-icon="layout.fabIcon"
+      @close="addSheetVisible = false"
+      @add-card="handleAddCard"
+      @change-fab-style="handleChangeFabStyle"
+      @change-fab-icon="handleChangeFabIcon"
+    />
+
+    <!-- 弹窗 3：月度预算设置（支持共享账本整本 + 我的个人双轨） -->
+    <HomeBudgetModal
+      :visible="budgetModalVisible"
+      :is-personal-book="isPersonalBook"
+      :book-budget="overview.budget?.monthlyBudget || 0"
+      :personal-budget="overview.budget?.personalBudget?.monthlyBudget || 0"
+      :saving="budgetSaving"
+      @close="budgetModalVisible = false"
+      @save="handleSaveBudget"
+    />
+
+    <!-- 弹窗 4：全局自由色盘主题（装扮态开启上半屏实时透视预览） -->
+    <ColorPickerSheet
+      :visible="colorPickerVisible"
+      :initial-custom="customTheme"
+      :fallback-accent="theme.accentSolid"
+      :saving="themeSaving"
+      :live-preview="true"
+      @preview="handlePreviewCustomTheme"
+      @close="handleCloseColorPicker"
+      @confirm="handleConfirmCustomTheme"
+    />
+
+    <!-- 弹窗 5：将当前首页装扮（配色 + 布局 + 背景图）一键存为我的个性化主题 -->
+    <view v-if="saveThemeModalVisible" class="ov-sheet-mask" @tap.stop="saveThemeModalVisible = false" @touchmove.stop.prevent>
+      <view class="ov-sheet save-theme-sheet" @tap.stop>
+        <view class="ov-sheet-head">
+          <view>
+            <text class="ov-sheet-title">存为我的个性化主题</text>
+            <text class="ov-sheet-sub">保存后可在「我的 → 外观主题 → 我的个性化主题」随时一键切换</text>
+          </view>
+          <view class="ov-sheet-close" @tap="saveThemeModalVisible = false">
+            <AppIcon name="x" :color="effectiveTheme.textMuted" :size="26" />
+          </view>
+        </view>
+
+        <view class="save-theme-preview">
+          <view class="stp-swatch" :style="{ background: effectiveTheme.bg }">
+            <view class="stp-dot" :style="{ background: effectiveTheme.accentSolid }"></view>
+          </view>
+          <view class="stp-info">
+            <text class="stp-title">{{ effectiveTheme.name }}</text>
+            <text class="stp-meta">
+              {{ layout.cards.length }} 张卡片 · {{ layoutBgImageCount > 0 ? `${layoutBgImageCount} 张背景图` : "无背景贴图" }} · {{ effectiveTheme.isDark ? "暗夜玻璃" : "浅色意境" }}
+            </text>
+          </view>
+        </view>
+
+        <view v-if="saveTargetSavedTheme" class="stp-mode-seg">
+          <view
+            class="stp-mode-opt"
+            :class="{ active: saveThemeMode === 'update' }"
+            @tap="switchSaveThemeMode('update')"
+          >
+            <text>更新「{{ saveTargetSavedTheme.name }}」</text>
+          </view>
+          <view
+            class="stp-mode-opt"
+            :class="{ active: saveThemeMode === 'create' }"
+            @tap="switchSaveThemeMode('create')"
+          >
+            <text>另存为新主题</text>
+          </view>
+        </view>
+
+        <view class="stp-field">
+          <text class="stp-label">主题名称</text>
+          <input
+            v-model="saveThemeName"
+            class="stp-input"
+            maxlength="16"
+            placeholder="例如：蜜桃小窝、极夜绿洲（留空自动命名）"
+          />
+        </view>
+
+        <view class="stp-pack-row" @tap="saveThemeIncludeLayout = !saveThemeIncludeLayout">
+          <view class="stp-pack-copy">
+            <text class="stp-pack-title">同时打包首页布局与背景图</text>
+            <text class="stp-pack-sub">{{
+              saveThemeIncludeLayout
+                ? "切回这套主题时，自动还原当前卡片排布、贴图与配色"
+                : "仅保存当前全局配色，切换时不改动首页布局"
+            }}</text>
+          </view>
+          <view class="stp-pack-pill" :class="{ active: saveThemeIncludeLayout }">
+            <text>{{ saveThemeIncludeLayout ? "已打包" : "仅配色" }}</text>
+          </view>
+        </view>
+
+        <view class="stp-footer">
+          <button class="stp-btn secondary" @tap="saveThemeModalVisible = false">取消</button>
+          <button
+            class="stp-btn primary"
+            :loading="savingThemePack"
+            :disabled="savingThemePack"
+            @tap="handleSubmitSaveThemePack"
+          >
+            {{ saveThemeMode === "update" && saveTargetSavedTheme ? "更新并应用主题" : "存入我的个性主题" }}
+          </button>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+import { computed, getCurrentInstance, nextTick, onMounted, ref } from "vue";
+import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
+import api from "@/api/costSharingApi.js";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
+import ColorPickerSheet from "@/components/ColorPickerSheet/ColorPickerSheet.vue";
+import HomeAddCardSheet from "./components/HomeAddCardSheet.vue";
+import HomeBudgetModal from "./components/HomeBudgetModal.vue";
+import HomeCardEditorSheet from "./components/HomeCardEditorSheet.vue";
+import HomeDressDock from "./components/HomeDressDock.vue";
+import HomeQuickPadSheet from "./components/HomeQuickPadSheet.vue";
+import { getCategoryVisual, getDressPaletteIconUri } from "@/utils/icons.js";
+import { extractPaletteFromImagePath } from "@/utils/colorExtract.js";
+import { navigationLayout } from "@/utils/navigation.js";
+import {
+  formatDateISO,
+  formatMaskedMoney,
+  isSummaryPrivacyHidden,
+  resolveActiveLedgerBook,
+  setActiveLedgerBookId,
+  setSummaryPrivacyHidden,
+} from "@/utils/ledger.js";
+import {
+  CARD_TYPE_CATALOG,
+  applyStyleToAllCards,
+  buildTemplateCards,
+  computeCardImageStyles,
+  computeCountdownDisplay,
+  computeTextBackdropStyle,
+  createCardInstance,
+  getFontScaleFactor,
+  getSpanMeta,
+  getStoredHomeLayout,
+  nextSpanKey,
+  normalizeHomeLayout,
+  normalizeOverviewResponse,
+  reorderCards,
+  setPendingLedgerAction,
+  setStoredHomeLayout,
+} from "@/utils/homeLayout.js";
+import { buildOptimizedImageUrl, getHomeCardImageSlot } from "@/utils/imageOptimize.js";
+import {
+  buildCustomThemeDefinition,
+  buildThemeCssVars,
+  extractCoverImageFromHomeLayout,
+  hydrateThemeFromAccount,
+  isDarkColor,
+  isImageReferencedBySavedThemes,
+  useAppTheme,
+} from "@/utils/theme.js";
+import {
+  chooseCardBackground,
+  deleteFromCloud,
+  resolveCloudImageUrl,
+  resolveCloudImageUrlsBatch,
+  uploadImageWithCompress,
+} from "@/utils/uploadImage.js";
+
+const instance = getCurrentInstance();
+const statusBarHeight = ref(20);
+const navHeight = ref(44);
+const rightInset = ref(104);
+let isDevtoolsPlatform = false;
+
+const detectDevtoolsPlatform = () => {
+  try {
+    const dev = typeof uni.getDeviceInfo === "function" ? uni.getDeviceInfo() : uni.getSystemInfoSync?.();
+    isDevtoolsPlatform = String(dev?.platform || "").toLowerCase() === "devtools";
+  } catch (_) {}
+};
+detectDevtoolsPlatform();
+
+/**
+ * 微信开发者工具模拟器调用 vibrateShort 会晃动整个模拟器窗体造成“页面抖动”错觉；
+ * 仅在真机触发轻触感反馈，模拟器静默跳过。
+ */
+const triggerHaptic = (type = "light") => {
+  if (isDevtoolsPlatform) return;
+  try {
+    uni.vibrateShort({ type });
+  } catch (_) {}
+};
+
+const initTopInset = () => {
+  const apply = (info) => {
+    let capsule;
+    try {
+      capsule = uni.getMenuButtonBoundingClientRect?.() || (typeof wx !== "undefined" ? wx.getMenuButtonBoundingClientRect?.() : undefined);
+    } catch (_) {}
+    const nav = navigationLayout(info, capsule, typeof wx !== "undefined");
+    statusBarHeight.value = nav.statusBarHeight;
+    navHeight.value = nav.navHeight;
+    rightInset.value = nav.rightInset;
+  };
+  if (typeof uni.getWindowInfo === "function") {
+    try {
+      apply(uni.getWindowInfo());
+      return;
+    } catch (_) {}
+  }
+  uni.getSystemInfo({
+    success: apply,
+    fail: () => apply({ statusBarHeight: 20, windowWidth: 375 }),
+  });
+};
+
+initTopInset();
+onMounted(() => {
+  initTopInset();
+});
+const {
+  theme,
+  themeKey,
+  isDarkTheme,
+  themeClass,
+  themeStyle,
+  customTheme,
+  savedCustomThemes,
+  activeSavedThemeId,
+  saveCustomTheme,
+  syncSavedCustomThemes,
+  upsertSavedCustomTheme,
+  syncChrome,
+} = useAppTheme();
+const previewCustomTheme = ref(null);
+const effectiveTheme = computed(() =>
+  previewCustomTheme.value ? buildCustomThemeDefinition(previewCustomTheme.value) : theme.value
+);
+const effectiveThemeStyle = computed(() =>
+  previewCustomTheme.value ? buildThemeCssVars(effectiveTheme.value) : themeStyle.value
+);
+const effectiveThemeClass = computed(() =>
+  effectiveTheme.value?.isDark ? "theme-dark" : "theme-light"
+);
+const dressPaletteIconUri = computed(() => getDressPaletteIconUri(effectiveTheme.value?.accentSolid || "#FF5C93"));
+const selectedCardUid = ref("");
+const selectedCard = computed(() => layout.value.cards.find((c) => c.uid === selectedCardUid.value) || null);
+const activeSuiteKey = ref("");
+const extractedPalette = ref(null);
+const undoStack = ref([]);
+const editingThemeContext = ref(null);
+const saveThemeModalVisible = ref(false);
+const saveThemeMode = ref("create"); // "create" | "update"
+const saveThemeName = ref("");
+const saveThemeIncludeLayout = ref(true);
+const savingThemePack = ref(false);
+
+const layoutBgImageCount = computed(() =>
+  (layout.value?.cards || []).filter((c) => Boolean(c?.bgImage)).length
+);
+
+const saveTargetSavedTheme = computed(() => {
+  if (editingThemeContext.value?.id) {
+    return (
+      savedCustomThemes.value.find((t) => t.savedId === editingThemeContext.value.id) ||
+      { savedId: editingThemeContext.value.id, name: editingThemeContext.value.name || "我的主题" }
+    );
+  }
+  if (themeKey.value === "custom" && activeSavedThemeId.value) {
+    return savedCustomThemes.value.find((t) => t.savedId === activeSavedThemeId.value) || null;
+  }
+  return null;
+});
+
+const quickPadVisible = ref(false);
+const quickPadSubmitting = ref(false);
+const quickPadMeta = ref({
+  mode: "category",
+  title: "",
+  subtitle: "",
+  iconName: "tag",
+  iconColor: "#ff5c93",
+  iconBg: "#fff0f6",
+  isIncome: false,
+  card: null,
+  walletId: null,
+});
+
+const books = ref([]);
+const activeBookId = ref(null);
+const currentAccountId = ref(null);
+const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value));
+const isPersonalBook = computed(() => currentBook.value?.personal !== false);
+
+const nowDate = new Date();
+const currentYear = ref(nowDate.getFullYear());
+const currentMonth = ref(nowDate.getMonth() + 1);
+const privacyHidden = ref(isSummaryPrivacyHidden());
+
+const layout = ref(getStoredHomeLayout());
+const overview = ref({
+  year: currentYear.value,
+  month: currentMonth.value,
+  monthExpense: 0,
+  monthIncome: 0,
+  monthBalance: 0,
+  monthEntryCount: 0,
+  monthAvgDailyExpense: 0,
+  yearExpense: 0,
+  yearIncome: 0,
+  weekExpense: 0,
+  weekIncome: 0,
+  ledgerEntryCount: 0,
+  ledgerDaysCount: 0,
+  walletTotalBalance: 0,
+  budget: null,
+  categories: [],
+  wallets: [],
+  recentEntries: [],
+  quickTemplates: [],
+});
+
+const editMode = ref(false);
+const fabMenuOpen = ref(false);
+const bookPickerVisible = ref(false);
+const cardEditorVisible = ref(false);
+const addSheetVisible = ref(false);
+const budgetModalVisible = ref(false);
+const colorPickerVisible = ref(false);
+const editingCard = ref(null);
+const previewingCard = ref(null);
+const displayCards = computed(() => {
+  const list = layout.value.cards || [];
+  if (!previewingCard.value?.uid) return list;
+  return list.map((c) => (c.uid === previewingCard.value.uid ? previewingCard.value : c));
+});
+const budgetSaving = ref(false);
+const themeSaving = ref(false);
+const cardImageUrlMap = ref({});
+let accountHydrated = false;
+let cloudSyncTimer = null;
+
+// 拖拽排序状态（带会话令牌与位移防误触，避免点按手柄或异步测量导致抖动/卡死）
+const dragIndex = ref(-1);
+const dragOverIndex = ref(-1);
+const dragGhostX = ref(0);
+const dragGhostY = ref(0);
+let cachedCardRects = [];
+let dragSessionToken = 0;
+let pendingHandleDrag = null;
+let pendingHandleTimer = null;
+
+const dragCardName = computed(() => {
+  const c = layout.value.cards[dragIndex.value];
+  if (!c) return "";
+  return CARD_TYPE_CATALOG.find((x) => x.type === c.type)?.name || "卡片";
+});
+
+const resolvedCardImage = (card) => {
+  const raw = String(card?.bgImage || "").trim();
+  if (!raw) return "";
+  const isSticker = card?.bgFit === "sticker" || String(card?.bgFit || "").startsWith("sticker");
+  const slot = getHomeCardImageSlot(card?.span, isSticker);
+  if (raw.startsWith("cloud://")) {
+    const url = cardImageUrlMap.value[raw] || "";
+    return url ? buildOptimizedImageUrl(url, { slot }) : "";
+  }
+  return buildOptimizedImageUrl(raw, { slot });
+};
+
+const hydrateCardImages = async () => {
+  const cloudIds = [];
+  for (const c of layout.value.cards || []) {
+    if (c?.bgImage && c.bgImage.startsWith("cloud://") && !cardImageUrlMap.value[c.bgImage]) {
+      cloudIds.push(c.bgImage);
+    }
+  }
+  if (!cloudIds.length) return;
+  const resolved = await resolveCloudImageUrlsBatch(cloudIds);
+  const next = { ...cardImageUrlMap.value };
+  for (const [id, url] of Object.entries(resolved)) {
+    if (url && !url.startsWith("cloud://")) next[id] = url;
+  }
+  cardImageUrlMap.value = next;
+};
+
+const persistHomeLayout = (nextLayout) => {
+  const normalized = setStoredHomeLayout(nextLayout);
+  layout.value = normalized;
+  hydrateCardImages();
+  if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => {
+    api.auth.updateHomeLayout(JSON.stringify(normalized)).catch(() => {});
+  }, 350);
+};
+
+const hydrateAccountPreferences = async () => {
+  if (accountHydrated) return;
+  accountHydrated = true;
+  try {
+    const profile = await api.auth.me();
+    if (!profile) return;
+    if (profile.id != null) currentAccountId.value = profile.id;
+    hydrateThemeFromAccount(profile);
+    if (profile.homeLayoutJson) {
+      const normalized = setStoredHomeLayout(profile.homeLayoutJson);
+      layout.value = normalized;
+      hydrateCardImages();
+    }
+  } catch (_) {}
+};
+
+const loadBooksAndOverview = async () => {
+  try {
+    const list = await api.ledger.books();
+    books.value = Array.isArray(list) ? list : [];
+    const resolved = resolveActiveLedgerBook(books.value, activeBookId.value);
+    if (resolved) {
+      activeBookId.value = resolved.id;
+      setActiveLedgerBookId(resolved.id);
+    }
+  } catch (_) {}
+
+  const today = new Date();
+  currentYear.value = today.getFullYear();
+  currentMonth.value = today.getMonth() + 1;
+  try {
+    const params = { year: currentYear.value, month: currentMonth.value };
+    if (activeBookId.value != null) params.bookId = activeBookId.value;
+    const data = await api.ledger.overview(params);
+    const normalized = normalizeOverviewResponse(data);
+    if (normalized) overview.value = normalized;
+  } catch (_) {}
+};
+
+onShow(async () => {
+  syncChrome(true);
+  layout.value = getStoredHomeLayout();
+  privacyHidden.value = isSummaryPrivacyHidden();
+  hydrateCardImages();
+  await Promise.all([
+    hydrateAccountPreferences(),
+    loadBooksAndOverview(),
+    syncSavedCustomThemes(() => api.customThemes.listSilent()),
+  ]);
+  try {
+    const rawEditCtx = uni.getStorageSync("overview_pending_edit_theme_v1");
+    if (rawEditCtx) {
+      uni.removeStorageSync("overview_pending_edit_theme_v1");
+      const parsed = typeof rawEditCtx === "string" ? JSON.parse(rawEditCtx) : rawEditCtx;
+      if (parsed?.id) {
+        editingThemeContext.value = { id: String(parsed.id), name: String(parsed.name || "我的主题") };
+      }
+    }
+    if (uni.getStorageSync("overview_pending_dress_v1")) {
+      uni.removeStorageSync("overview_pending_dress_v1");
+      enterEditMode();
+    }
+  } catch (_) {}
+});
+
+// 样式辅助
+const isNarrowSpan = (span) => span === "span-3" || span === "span-4";
+
+const hexToRgbaSafe = (hex, alpha) => {
+  const clean = String(hex || "").trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return hex;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(2))})`;
+};
+
+const cardSurfaceStyle = (card) => {
+  const style = {};
+  const op = Math.max(20, Math.min(100, Number(card?.bgOpacity ?? 94))) / 100;
+  if (card?.bgColor) {
+    style.background = op < 0.99 ? hexToRgbaSafe(card.bgColor, op) : card.bgColor;
+  } else if (op < 0.93) {
+    style.background = effectiveTheme.value?.isDark
+      ? `rgba(15, 23, 42, ${Number(op.toFixed(2))})`
+      : `rgba(255, 255, 255, ${Number(op.toFixed(2))})`;
+  }
+  return style;
+};
+
+const cardImageMeta = (card) => computeCardImageStyles(card);
+
+const cardTextStyle = (card) => {
+  const style = {};
+  if (card?.textColor) {
+    style.color = card.textColor;
+  } else if (card?.textBgMode && card.textBgMode !== "none" && card?.textBgColor) {
+    style.color = isDarkColor(card.textBgColor) ? "#F8FAFC" : "#2F4860";
+  } else if (card?.bgColor) {
+    style.color = isDarkColor(card.bgColor) ? "#F8FAFC" : "#2F4860";
+  }
+  return style;
+};
+
+const cardInnerStyle = (card) => {
+  const style = { ...cardTextStyle(card) };
+  if (card?.textAlign) {
+    style.textAlign = card.textAlign;
+  }
+  if (card?.type !== "poster" && card?.type !== "budget" && card?.type !== "recent") {
+    const v = card?.textVAlign;
+    if (v === "top") style.justifyContent = "flex-start";
+    else if (v === "middle") style.justifyContent = "center";
+    else if (v === "bottom") style.justifyContent = "flex-end";
+  }
+  return style;
+};
+
+const dataCardBackdropStyle = (card) => {
+  if (!card?.textBgMode || card.textBgMode === "none") return {};
+  return computeTextBackdropStyle(card, effectiveTheme.value?.isDark);
+};
+
+const countdownBoxStyle = (card) => {
+  const style = { ...dataCardBackdropStyle(card) };
+  const h = card?.textAlign || "center";
+  style.alignItems = h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center");
+  return style;
+};
+
+const posterStageStyle = (card) => {
+  const v = card?.textVAlign || "bottom";
+  const h = card?.textAlign || "left";
+  return {
+    justifyContent: v === "top" ? "flex-start" : (v === "middle" ? "center" : "flex-end"),
+    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
+  };
+};
+
+const posterOverlayStyle = (card) => {
+  const base = computeTextBackdropStyle(card, effectiveTheme.value?.isDark);
+  const h = card?.textAlign || "left";
+  return {
+    ...base,
+    textAlign: h,
+    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
+  };
+};
+
+const posterCaptionStyle = (card) => {
+  const factor = getFontScaleFactor(card?.fontScale || "md");
+  const size = Math.round(24 * factor);
+  const style = { fontSize: `${size}rpx` };
+  if (card?.textColor) {
+    style.color = card.textColor;
+  } else if (card?.textBgMode === "none") {
+    style.color = card?.bgImage ? "#FFFFFF" : effectiveTheme.value?.textMain || "#2F4860";
+    if (card?.bgImage) style.textShadow = "0 2rpx 10rpx rgba(15, 23, 42, 0.55)";
+  } else if (card?.textBgColor) {
+    style.color = isDarkColor(card.textBgColor) ? "#FFFFFF" : "#2F4860";
+  }
+  return style;
+};
+
+const posterSubStyle = (card) => {
+  const factor = getFontScaleFactor(card?.fontScale || "md");
+  const size = Math.max(18, Math.round(19 * factor));
+  const cap = posterCaptionStyle(card);
+  return {
+    fontSize: `${size}rpx`,
+    color: cap.color || "#5a7c9a",
+    textShadow: cap.textShadow || "none",
+  };
+};
+
+const cardMaskRgba = (card) => {
+  const alpha = Math.max(0, Math.min(0.75, Number(card?.bgMask || 0) / 100));
+  const dark = card?.bgColor ? isDarkColor(card.bgColor) : isDarkTheme.value;
+  return dark ? `rgba(15, 23, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+};
+
+// ① Summary 卡片计算
+const SUMMARY_LABEL_MAP = {
+  expense: "支出",
+  income: "收入",
+  balance: "结余",
+  count: "账单数",
+  daily: "日均",
+  days: "打卡",
+};
+
+const summaryLeadKey = (card) => {
+  const fields = Array.isArray(card?.cfg?.fields) && card.cfg.fields.length ? card.cfg.fields : ["expense"];
+  return fields.includes("expense") ? "expense" : fields[0];
+};
+
+const summaryLeadLabel = (card) => SUMMARY_LABEL_MAP[summaryLeadKey(card)] || "支出";
+
+const formatSummaryMetricValue = (key) => {
+  const ov = overview.value || {};
+  if (key === "expense") return formatMaskedMoney(ov.monthExpense, privacyHidden.value, "");
+  if (key === "income") return formatMaskedMoney(ov.monthIncome, privacyHidden.value, "");
+  if (key === "balance") return formatMaskedMoney(ov.monthBalance, privacyHidden.value, "");
+  if (key === "count") return `${Number(ov.monthEntryCount || 0)} 笔`;
+  if (key === "daily") {
+    const backendAvg = Number(ov.monthAvgDailyExpense || 0);
+    const day = Math.max(1, new Date().getDate());
+    const avg = backendAvg > 0 ? backendAvg : Number(ov.monthExpense || 0) / day;
+    return formatMaskedMoney(avg, privacyHidden.value, "");
+  }
+  if (key === "days") return `${Number(ov.ledgerDaysCount || 0)} 天`;
+  return "0.00";
+};
+
+const summaryLeadValue = (card) => formatSummaryMetricValue(summaryLeadKey(card));
+
+const summaryExtraMetrics = (card) => {
+  const lead = summaryLeadKey(card);
+  const fields = Array.isArray(card?.cfg?.fields) ? card.cfg.fields : ["expense", "income", "balance", "count"];
+  const limit = isNarrowSpan(card.span) || card.span === "span-6" ? 1 : 3;
+  return fields
+    .filter((k) => k !== lead)
+    .slice(0, limit)
+    .map((k) => ({
+      key: k,
+      label: SUMMARY_LABEL_MAP[k] || k,
+      value: formatSummaryMetricValue(k),
+    }));
+};
+
+// ② Budget 卡片计算（支持整本 / 我的个人双轨）
+const effectiveBudgetScope = (card) => {
+  if (isPersonalBook.value) return "book";
+  return card?.cfg?.scope === "mine" ? "mine" : "book";
+};
+
+const budgetInfo = (card) => {
+  const b = overview.value?.budget;
+  const scope = effectiveBudgetScope(card);
+  if (!b) {
+    return { configured: false, limit: 0, used: 0, remaining: 0, usedPercent: 0, exceeded: false, avgDailyUsed: 0, dailyRemaining: 0, status: "UNSET" };
+  }
+  if (scope === "mine") {
+    const pb = b.personalBudget;
+    const limit = Number(pb?.monthlyBudget || 0);
+    const used = Number(pb?.used ?? pb?.usedAmount ?? 0);
+    const remaining = Number(pb?.remaining ?? pb?.remainingAmount ?? (limit - used));
+    return {
+      configured: limit > 0,
+      limit,
+      used,
+      remaining,
+      usedPercent: Number(pb?.usedPercent || 0),
+      exceeded: pb?.status === "EXCEEDED" || remaining < 0,
+      avgDailyUsed: Number(pb?.avgDailyUsed || 0),
+      dailyRemaining: Number(pb?.dailyAvailable ?? pb?.dailyRemaining ?? 0),
+      status: pb?.status || "UNSET",
+    };
+  }
+  const limit = Number(b.monthlyBudget || 0);
+  const used = Number(b.used ?? b.usedAmount ?? 0);
+  const remaining = Number(b.remaining ?? b.remainingAmount ?? (limit - used));
+  return {
+    configured: limit > 0,
+    limit,
+    used,
+    remaining,
+    usedPercent: Number(b.usedPercent || 0),
+    exceeded: b.status === "EXCEEDED" || remaining < 0,
+    avgDailyUsed: Number(b.avgDailyUsed || 0),
+    dailyRemaining: Number(b.dailyAvailable ?? b.dailyRemaining ?? 0),
+    status: b.status || "UNSET",
+  };
+};
+
+const budgetStatusColorHex = (card) => {
+  const st = budgetInfo(card).status;
+  if (st === "EXCEEDED") return "#ef4444";
+  if (st === "WARNING") return "#f59e0b";
+  return theme.value.accentSolid || "#10b981";
+};
+
+const budgetRingStyle = (card) => {
+  const pct = Math.max(0, Math.min(100, Number(budgetInfo(card).usedPercent || 0)));
+  const color = budgetStatusColorHex(card);
+  const track = isDarkTheme.value ? "rgba(255,255,255,0.14)" : "rgba(148,163,184,0.22)";
+  return {
+    background: `conic-gradient(${color} 0% ${pct}%, ${track} ${pct}% 100%)`,
+  };
+};
+
+const budgetHoleStyle = (card) => {
+  if (card?.bgColor) return { background: card.bgColor };
+  return {};
+};
+
+const toggleBudgetCardScope = (card, scope) => {
+  const nextCards = layout.value.cards.map((c) =>
+    c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), scope } } : c
+  );
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+};
+
+// ③ Period 卡片计算
+const periodLabel = (card) => {
+  const p = card?.cfg?.period || "year";
+  if (p === "week") return "本周";
+  if (p === "month") return "本月";
+  return "本年";
+};
+
+const periodData = (card) => {
+  const ov = overview.value || {};
+  const p = card?.cfg?.period || "year";
+  if (p === "week") return { income: ov.weekIncome || 0, expense: ov.weekExpense || 0 };
+  if (p === "month") return { income: ov.monthIncome || 0, expense: ov.monthExpense || 0 };
+  return { income: ov.yearIncome || 0, expense: ov.yearExpense || 0 };
+};
+
+// ④ Category 卡片计算
+const findCategoryStat = (card) => {
+  const key = card?.cfg?.categoryKey;
+  const wantType = card?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
+  const list = overview.value?.categories || [];
+  return list.find((c) => c.categoryKey === key && c.type === wantType)
+    || list.find((c) => c.categoryKey === key)
+    || null;
+};
+
+const shortCategoryName = (card) => {
+  const custom = String(card?.cfg?.customTitle || "").trim();
+  if (custom) return custom.length > 6 ? custom.slice(0, 6) : custom;
+  const stat = findCategoryStat(card);
+  const raw = String(card?.cfg?.categoryName || stat?.categoryName || "分类");
+  return raw.length > 4 ? raw.slice(0, 4) : raw;
+};
+
+const categoryPeriodTag = (card) => {
+  const p = card?.cfg?.period || "month";
+  if (p === "year") return "(年)";
+  if (p === "total") return "(总)";
+  return "(月)";
+};
+
+const categoryAmount = (card) => {
+  const stat = findCategoryStat(card);
+  if (!stat) return 0;
+  const p = card?.cfg?.period || "month";
+  if (p === "year") return Number(stat.yearAmount || 0);
+  if (p === "total") return Number(stat.totalAmount || 0);
+  return Number(stat.monthAmount || 0);
+};
+
+const categoryVisual = (card) => {
+  const stat = findCategoryStat(card);
+  return getCategoryVisual(stat?.icon || card?.cfg?.categoryKey || "tag");
+};
+
+// ⑤ Countdown 卡片
+const countdownInfo = (card) =>
+  computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
+
+// ⑥ Wallet 卡片
+const walletCardInfo = (card) => {
+  const wallets = overview.value?.wallets || [];
+  const targetId = String(card?.cfg?.walletId || "ALL");
+  if (targetId === "ALL") {
+    const total = wallets.length
+      ? wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0)
+      : Number(overview.value?.walletTotalBalance || 0);
+    return {
+      title: "攒钱荷包",
+      sub: wallets.length ? `${wallets.length}个荷包` : "待创建",
+      balance: total,
+      hasTarget: false,
+      pct: 0,
+      walletId: null,
+    };
+  }
+  const found = wallets.find((w) => String(w.id) === targetId);
+  if (!found) {
+    return { title: "荷包", sub: "未找到", balance: 0, hasTarget: false, pct: 0, walletId: null };
+  }
+  const target = Number(found.targetAmount || 0);
+  const bal = Number(found.balance || 0);
+  const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((bal / target) * 100))) : 0;
+  return {
+    title: found.name || "荷包",
+    sub: target > 0 ? `${pct}%` : "",
+    balance: bal,
+    hasTarget: target > 0,
+    pct,
+    walletId: found.id,
+  };
+};
+
+// ⑦ Recent 卡片
+const filteredRecentEntries = (card) => {
+  const list = Array.isArray(overview.value?.recentEntries) ? overview.value.recentEntries : [];
+  const filter = card?.cfg?.filter || "all";
+  const limit = Math.max(1, Math.min(5, Number(card?.cfg?.limit || 3)));
+  return list
+    .filter((e) => {
+      if (filter === "expense") return e.type === "EXPENSE";
+      if (filter === "mine") {
+        if (e.accountId != null && currentAccountId.value != null) {
+          return String(e.accountId) === String(currentAccountId.value);
+        }
+        return e.canEdit !== false;
+      }
+      return true;
+    })
+    .slice(0, limit);
+};
+
+const formatEntrySubtitle = (entry) => {
+  const note = String(entry?.note || "").trim();
+  if (note) return ` · ${note}`;
+  const title = String(entry?.title || "").trim();
+  if (title && title !== String(entry?.categoryName || "").trim()) return ` · ${title}`;
+  return "";
+};
+
+const entryVisual = (entry) => getCategoryVisual(entry?.categoryKey || "tag");
+
+const formatShortDate = (iso) => {
+  if (!iso) return "";
+  const parts = String(iso).split("-");
+  if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}`;
+  return iso;
+};
+
+// ⑧ Poster 卡片
+const posterCaption = (card) => {
+  const mode = card?.cfg?.overlayMode || "slogan";
+  if (mode === "date") {
+    const d = new Date();
+    const weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`;
+  }
+  if (mode === "streak") {
+    return `已坚持记账 ${Number(overview.value?.ledgerDaysCount || 0)} 天`;
+  }
+  return String(card?.cfg?.slogan || "好好生活，慢慢攒钱").trim();
+};
+
+// 交互事件
+const togglePrivacy = () => {
+  privacyHidden.value = !privacyHidden.value;
+  setSummaryPrivacyHidden(privacyHidden.value);
+};
+
+const openBookPicker = () => {
+  bookPickerVisible.value = true;
+};
+
+const selectBook = async (book) => {
+  bookPickerVisible.value = false;
+  if (!book || String(book.id) === String(activeBookId.value)) return;
+  activeBookId.value = book.id;
+  setActiveLedgerBookId(book.id);
+  await loadBooksAndOverview();
+};
+
+const pushUndoSnapshot = () => {
+  const snap = {
+    layout: JSON.parse(JSON.stringify(layout.value)),
+    customTheme: customTheme.value ? JSON.parse(JSON.stringify(customTheme.value)) : null,
+  };
+  undoStack.value = [...undoStack.value.slice(-14), snap];
+};
+
+const handleUndo = () => {
+  if (!undoStack.value.length) return;
+  const last = undoStack.value[undoStack.value.length - 1];
+  undoStack.value = undoStack.value.slice(0, -1);
+  if (last?.layout) {
+    persistHomeLayout(last.layout);
+  }
+  if (last?.customTheme) {
+    saveCustomTheme(last.customTheme);
+    api.auth.updateCustomTheme(JSON.stringify(last.customTheme)).catch(() => {});
+  }
+  if (selectedCardUid.value && !layout.value.cards.some((c) => c.uid === selectedCardUid.value)) {
+    selectedCardUid.value = "";
+  }
+  triggerHaptic("light");
+  uni.showToast({ title: "已撤销上一步", icon: "none" });
+};
+
+const shortSpanLabel = (spanKey) => {
+  const m = getSpanMeta(spanKey);
+  return (m?.label || "半宽")
+    .replace("小方卡", "")
+    .replace("中方卡", "")
+    .replace("横卡", "")
+    .replace("大画报", "2×2")
+    .replace("大卡", "大")
+    .trim();
+};
+
+const onPageBlankTap = () => {
+  if (editMode.value && selectedCardUid.value) {
+    selectedCardUid.value = "";
+  }
+};
+
+const enterEditMode = () => {
+  fabMenuOpen.value = false;
+  quickPadVisible.value = false;
+  selectedCardUid.value = "";
+  editMode.value = true;
+};
+
+const exitEditMode = () => {
+  editMode.value = false;
+  selectedCardUid.value = "";
+  dragIndex.value = -1;
+  dragOverIndex.value = -1;
+  previewCustomTheme.value = null;
+  editingThemeContext.value = null;
+  undoStack.value = [];
+  uni.showToast({ title: "专属首页已保存并同步", icon: "none" });
+};
+
+const openSaveThemeModal = () => {
+  const target = saveTargetSavedTheme.value;
+  if (target) {
+    saveThemeMode.value = "update";
+    saveThemeName.value = target.name || "";
+  } else {
+    saveThemeMode.value = "create";
+    saveThemeName.value = "";
+  }
+  saveThemeIncludeLayout.value = true;
+  saveThemeModalVisible.value = true;
+};
+
+const switchSaveThemeMode = (mode) => {
+  saveThemeMode.value = mode;
+  if (mode === "update" && saveTargetSavedTheme.value) {
+    saveThemeName.value = saveTargetSavedTheme.value.name || "";
+  } else if (mode === "create") {
+    saveThemeName.value = "";
+  }
+};
+
+const handleSubmitSaveThemePack = async () => {
+  if (savingThemePack.value) return;
+  savingThemePack.value = true;
+  try {
+    const cur = effectiveTheme.value;
+    const isCustomBase = themeKey.value === "custom";
+    const bgColor = isCustomBase
+      ? (customTheme.value?.bgColor || cur?.navBg || "#FFEAF2")
+      : (cur?.navBg || cur?.swatches?.[0] || "#FFEAF2");
+    const bgMode = isCustomBase ? (customTheme.value?.bgMode || "soft-gradient") : "soft-gradient";
+    const accentColor = isCustomBase
+      ? (customTheme.value?.accentColor || cur?.accentSolid || "#FF4D8D")
+      : (cur?.accentSolid || "#FF4D8D");
+    const bgImage = isCustomBase ? (customTheme.value?.bgImage || "") : "";
+    const bgMask = isCustomBase ? (customTheme.value?.bgMask ?? 15) : 15;
+
+    const isUpdate = saveThemeMode.value === "update" && Boolean(saveTargetSavedTheme.value?.savedId);
+    const includeLayout = Boolean(saveThemeIncludeLayout.value);
+    const homeLayoutJson = includeLayout ? JSON.stringify(layout.value) : "";
+    const coverImage = includeLayout ? extractCoverImageFromHomeLayout(layout.value) : bgImage;
+
+    const { saved } = await upsertSavedCustomTheme(
+      {
+        id: isUpdate ? saveTargetSavedTheme.value.savedId : "",
+        name: String(saveThemeName.value || "").trim(),
+        bgColor,
+        bgMode,
+        accentColor,
+        bgImage,
+        bgMask,
+        includeHomeLayout: includeLayout,
+        homeLayoutJson,
+        coverImage,
+      },
+      (payload) => api.customThemes.upsert(payload),
+      { includeTabBar: true, activate: true }
+    );
+    editingThemeContext.value = { id: saved.id, name: saved.name };
+    saveThemeModalVisible.value = false;
+    triggerHaptic("medium");
+    uni.showToast({
+      title: isUpdate ? `已更新「${saved.name}」` : `已存入我的个性主题「${saved.name}」`,
+      icon: "none",
+    });
+  } finally {
+    savingThemePack.value = false;
+  }
+};
+
+const openColorPicker = () => {
+  fabMenuOpen.value = false;
+  colorPickerVisible.value = true;
+};
+
+const handlePreviewCustomTheme = (draftObj) => {
+  previewCustomTheme.value = draftObj ? { ...draftObj } : null;
+};
+
+const handleCloseColorPicker = () => {
+  colorPickerVisible.value = false;
+  previewCustomTheme.value = null;
+};
+
+const handleConfirmCustomTheme = async (customObj) => {
+  pushUndoSnapshot();
+  themeSaving.value = true;
+  try {
+    await saveCustomTheme(
+      customObj,
+      (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
+      { includeTabBar: true, activate: true }
+    );
+    previewCustomTheme.value = null;
+    colorPickerVisible.value = false;
+    activeSuiteKey.value = "";
+    uni.showToast({ title: "已应用全局背景色", icon: "none" });
+  } finally {
+    themeSaving.value = false;
+  }
+};
+
+const handleApplyStyleSuite = async (suite) => {
+  if (!suite) return;
+  pushUndoSnapshot();
+  activeSuiteKey.value = suite.key;
+  const cards = buildTemplateCards(suite.templateKey);
+  persistHomeLayout({ ...layout.value, cards });
+  triggerHaptic("light");
+  uni.showToast({ title: `已换上「${suite.name}」布局`, icon: "none" });
+};
+
+const handlePatchSelectedCard = (patch) => {
+  if (!selectedCard.value || !patch) return;
+  pushUndoSnapshot();
+  const uid = selectedCard.value.uid;
+  const nextCards = layout.value.cards.map((c) => (c.uid === uid ? { ...c, ...patch } : c));
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+};
+
+const handleLivePatchSelectedCard = (patch) => {
+  if (!selectedCard.value || !patch) return;
+  const uid = selectedCard.value.uid;
+  const nextCards = layout.value.cards.map((c) => (c.uid === uid ? { ...c, ...patch } : c));
+  layout.value = { ...layout.value, cards: nextCards };
+};
+
+const handleSyncStyleToAll = (card) => {
+  const src = card || selectedCard.value;
+  if (!src) return;
+  pushUndoSnapshot();
+  const nextCards = applyStyleToAllCards(layout.value.cards, src);
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  triggerHaptic("light");
+  uni.showToast({ title: "已将配色同步到全部卡片", icon: "none" });
+};
+
+const cycleCardSpan = (card) => {
+  const target = card || selectedCard.value;
+  if (!target) return;
+  pushUndoSnapshot();
+  const nextSpan = nextSpanKey(target.span);
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, span: nextSpan } : c));
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  triggerHaptic("light");
+};
+
+const quickDeleteCard = (card) => {
+  if (!card) return;
+  if (layout.value.cards.length <= 1) {
+    uni.showToast({ title: "至少保留 1 张首页卡片哦", icon: "none" });
+    return;
+  }
+  pushUndoSnapshot();
+  const nextCards = layout.value.cards.filter((c) => c.uid !== card.uid);
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  if (selectedCardUid.value === card.uid) selectedCardUid.value = "";
+  uni.showToast({ title: "已移除，点右上角可撤销", icon: "none" });
+};
+
+const handleClearCardImage = (card) => {
+  const target = card || selectedCard.value;
+  if (!target?.bgImage) return;
+  pushUndoSnapshot();
+  const oldImg = target.bgImage;
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, bgImage: "" } : c));
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  if (oldImg && !nextCards.some((c) => c.bgImage === oldImg) && !isImageReferencedBySavedThemes(oldImg)) {
+    deleteFromCloud(oldImg);
+  }
+  uni.showToast({ title: "已清除图片", icon: "none" });
+};
+
+const handleApplyExtractedAll = async (pal) => {
+  if (!pal) return;
+  pushUndoSnapshot();
+  const customObj = {
+    bgColor: pal.bgColor,
+    accentColor: pal.accentColor,
+    bgMode: pal.bgMode || "soft-gradient",
+  };
+  saveCustomTheme(customObj, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate));
+  const nextCards = layout.value.cards.map((c) => {
+    if (c.uid === selectedCardUid.value) return c;
+    return { ...c, bgColor: "", textColor: "" };
+  });
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  triggerHaptic("medium");
+  uni.showToast({ title: "已按图片配色一键统一全屏", icon: "none" });
+};
+
+const handleApplyExtractedPart = ({ part, palette }) => {
+  if (!palette) return;
+  pushUndoSnapshot();
+  if (part === "bg") {
+    const next = { ...(customTheme.value || {}), bgColor: palette.bgColor, bgMode: "soft-gradient" };
+    saveCustomTheme(next, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate));
+  } else if (part === "accent") {
+    const next = { ...(customTheme.value || {}), accentColor: palette.accentColor };
+    saveCustomTheme(next, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate));
+  } else if (part === "card" && selectedCard.value) {
+    handlePatchSelectedCard({ bgColor: palette.cardBg });
+  } else if (part === "softCard" && selectedCard.value) {
+    handlePatchSelectedCard({ bgColor: palette.softCardBg });
+  }
+};
+
+// 日常高频 2 秒原地快记（分类小卡）与荷包存钱
+const openCategoryQuickPad = (card) => {
+  const visual = categoryVisual(card);
+  const isIncome = card?.cfg?.entryType === "INCOME";
+  quickPadMeta.value = {
+    mode: "category",
+    title: shortCategoryName(card),
+    subtitle: `${currentBook.value?.name || "个人账本"} · 2秒原地入账`,
+    iconName: visual.icon,
+    iconColor: visual.color,
+    iconBg: visual.bg,
+    isIncome,
+    card,
+    walletId: null,
+  };
+  quickPadVisible.value = true;
+};
+
+const openWalletQuickPad = (card) => {
+  const info = walletCardInfo(card);
+  if (!info.walletId) return;
+  quickPadMeta.value = {
+    mode: "wallet",
+    title: info.title,
+    subtitle: "直接存一笔到该攒钱荷包",
+    iconName: "piggy-bank",
+    iconColor: effectiveTheme.value.accentSolid,
+    iconBg: effectiveTheme.value.badgeBg || "#fff0f6",
+    isIncome: false,
+    card,
+    walletId: info.walletId,
+  };
+  quickPadVisible.value = true;
+};
+
+const handleQuickPadSubmit = async ({ amount, note }) => {
+  if (quickPadSubmitting.value) return;
+  quickPadSubmitting.value = true;
+  try {
+    const todayIso = formatDateISO(new Date());
+    if (quickPadMeta.value.mode === "wallet" && quickPadMeta.value.walletId) {
+      await api.ledger.depositWallet(quickPadMeta.value.walletId, {
+        amount,
+        sourceType: "DIRECT",
+        txDate: todayIso,
+        title: note || "首页快捷存入",
+        note: "",
+      });
+      quickPadVisible.value = false;
+      triggerHaptic("light");
+      uni.showToast({ title: `已存入 ¥${amount}`, icon: "success" });
+      await loadBooksAndOverview();
+      return;
+    }
+
+    const card = quickPadMeta.value.card;
+    const catKey = card?.cfg?.categoryKey || "dining";
+    const catName = shortCategoryName(card);
+    const entryType = card?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
+    await api.ledger.createBatch(
+      [
+        {
+          type: entryType,
+          amount,
+          categoryKey: catKey,
+          categoryName: catName,
+          title: note || catName,
+          note: note || "",
+          entryDate: todayIso,
+          paymentMethod: "微信支付",
+          sourceType: "MANUAL",
+        },
+      ],
+      activeBookId.value
+    );
+    quickPadVisible.value = false;
+    triggerHaptic("light");
+    uni.showToast({ title: `已秒记 ${catName} ¥${amount}`, icon: "success" });
+    await loadBooksAndOverview();
+  } catch (_) {
+  } finally {
+    quickPadSubmitting.value = false;
+  }
+};
+
+const openBudgetModal = () => {
+  budgetModalVisible.value = true;
+};
+
+const handleSaveBudget = async (payload) => {
+  budgetSaving.value = true;
+  try {
+    await api.ledger.saveBudgets({
+      bookId: activeBookId.value,
+      monthlyBudget: payload.monthlyBudget,
+      personalMonthlyBudget: payload.personalMonthlyBudget,
+      scope: payload.scope,
+    });
+    budgetModalVisible.value = false;
+    uni.showToast({ title: "预算已更新", icon: "none" });
+    await loadBooksAndOverview();
+  } catch (_) {} finally {
+    budgetSaving.value = false;
+  }
+};
+
+const goLedger = () => {
+  uni.switchTab({ url: "/pages/ledger/index" });
+};
+
+const triggerLedgerAction = (action) => {
+  fabMenuOpen.value = false;
+  setPendingLedgerAction(action);
+  uni.switchTab({ url: "/pages/ledger/index" });
+};
+
+const onFabLongPress = () => {
+  triggerHaptic("medium");
+  triggerLedgerAction("voice");
+};
+
+const openCardEditor = (card) => {
+  editingCard.value = JSON.parse(JSON.stringify(card));
+  previewingCard.value = null;
+  cardEditorVisible.value = true;
+};
+
+const handlePreviewCard = (draftCard) => {
+  previewingCard.value = draftCard ? { ...draftCard } : null;
+};
+
+const handleCloseCardEditor = () => {
+  cardEditorVisible.value = false;
+  previewingCard.value = null;
+};
+
+const onCardTap = (card) => {
+  if (dragIndex.value !== -1) return;
+  if (editMode.value) {
+    selectedCardUid.value = selectedCardUid.value === card.uid ? "" : card.uid;
+    return;
+  }
+  if (card.type === "summary" || card.type === "recent") {
+    goLedger();
+  } else if (card.type === "budget") {
+    openBudgetModal();
+  } else if (card.type === "period" || card.type === "category") {
+    uni.switchTab({ url: "/pages/statistics/index" });
+  } else if (card.type === "wallet") {
+    const info = walletCardInfo(card);
+    if (info.walletId) {
+      uni.navigateTo({
+        url: `/subpackages/manage/wallet/detail?walletId=${info.walletId}&bookId=${activeBookId.value || ""}`,
+      });
+    } else {
+      goLedger();
+    }
+  } else if (card.type === "countdown" || card.type === "poster") {
+    editMode.value = true;
+    selectedCardUid.value = card.uid;
+  }
+};
+
+// 拖拽排序（支持编辑模式手柄直接拖动 + 长按任意卡片直接进入装扮/拖动）
+const measureCards = () =>
+  new Promise((resolve) => {
+    const query = uni.createSelectorQuery().in(instance?.proxy);
+    query
+      .selectAll(".bento-card")
+      .boundingClientRect((rects) => {
+        resolve(Array.isArray(rects) ? rects : []);
+      })
+      .exec();
+  });
+
+const clearPendingHandleDrag = () => {
+  if (pendingHandleTimer) {
+    clearTimeout(pendingHandleTimer);
+    pendingHandleTimer = null;
+  }
+  pendingHandleDrag = null;
+};
+
+const startDragAt = async (idx, touch) => {
+  const token = ++dragSessionToken;
+  const rects = await measureCards();
+  // 若松手发生在测量完成之前，直接丢弃本次启动，杜绝误触卡在拖拽态
+  if (token !== dragSessionToken) return;
+  cachedCardRects = rects;
+  dragIndex.value = idx;
+  dragOverIndex.value = idx;
+  if (touch) {
+    dragGhostX.value = Math.max(16, touch.clientX - 70);
+    dragGhostY.value = Math.max(60, touch.clientY - 36);
+  }
+  triggerHaptic("medium");
+};
+
+const selectCardFromHandle = (card) => {
+  if (!editMode.value || dragIndex.value !== -1 || !card) return;
+  selectedCardUid.value = card.uid;
+};
+
+const onDragHandleTouchStart = (idx, event) => {
+  if (!editMode.value) return;
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0];
+  clearPendingHandleDrag();
+  pendingHandleDrag = {
+    idx,
+    startX: touch?.clientX || 0,
+    startY: touch?.clientY || 0,
+    touch,
+    started: false,
+  };
+  // 按住手柄 140ms 或拖动超过 6px 才激活拖拽，轻点不抖动、不误触发拖拽
+  pendingHandleTimer = setTimeout(() => {
+    if (pendingHandleDrag && !pendingHandleDrag.started) {
+      pendingHandleDrag.started = true;
+      startDragAt(pendingHandleDrag.idx, pendingHandleDrag.touch);
+    }
+  }, 140);
+};
+
+const onDragHandleTouchMove = (event) => {
+  const touch = event?.touches?.[0];
+  if (pendingHandleDrag && !pendingHandleDrag.started && touch) {
+    const dx = Math.abs(touch.clientX - pendingHandleDrag.startX);
+    const dy = Math.abs(touch.clientY - pendingHandleDrag.startY);
+    pendingHandleDrag.touch = touch;
+    if (dx > 6 || dy > 6) {
+      if (pendingHandleTimer) {
+        clearTimeout(pendingHandleTimer);
+        pendingHandleTimer = null;
+      }
+      pendingHandleDrag.started = true;
+      startDragAt(pendingHandleDrag.idx, touch);
+    }
+  }
+  if (dragIndex.value !== -1) {
+    onGridTouchMove(event);
+  }
+};
+
+const onDragHandleTouchEnd = () => {
+  const wasPending = Boolean(pendingHandleDrag);
+  clearPendingHandleDrag();
+  if (dragIndex.value !== -1) {
+    onGridTouchEnd();
+  } else if (wasPending) {
+    // 取消可能仍在异步 measureCards 中的过期会话
+    dragSessionToken++;
+  }
+};
+
+const onCardLongPress = (idx, event) => {
+  const card = layout.value.cards[idx];
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0];
+  if (!editMode.value) {
+    editMode.value = true;
+    fabMenuOpen.value = false;
+    quickPadVisible.value = false;
+    selectedCardUid.value = card?.uid || "";
+    triggerHaptic("medium");
+    uni.showToast({ title: "已选中卡片，按住左上角手柄拖动或用下方装扮栏", icon: "none" });
+    return;
+  }
+  selectedCardUid.value = card?.uid || "";
+  startDragAt(idx, touch);
+};
+
+const onGridTouchMove = (event) => {
+  if (dragIndex.value === -1) return;
+  const touch = event?.touches?.[0];
+  if (!touch) return;
+  const x = touch.clientX;
+  const y = touch.clientY;
+  dragGhostX.value = Math.max(12, x - 70);
+  dragGhostY.value = Math.max(54, y - 36);
+  for (let i = 0; i < cachedCardRects.length; i++) {
+    const r = cachedCardRects[i];
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      if (dragOverIndex.value !== i) {
+        dragOverIndex.value = i;
+        triggerHaptic("light");
+      }
+      break;
+    }
+  }
+};
+
+const onGridTouchEnd = () => {
+  clearPendingHandleDrag();
+  dragSessionToken++;
+  if (dragIndex.value === -1) return;
+  const from = dragIndex.value;
+  const to = dragOverIndex.value;
+  dragIndex.value = -1;
+  dragOverIndex.value = -1;
+  cachedCardRects = [];
+  if (from !== to && to >= 0) {
+    pushUndoSnapshot();
+    const reordered = reorderCards(layout.value.cards, from, to);
+    persistHomeLayout({ ...layout.value, cards: reordered });
+  }
+};
+
+// 卡片增删改查
+const handleSaveCard = (updated) => {
+  pushUndoSnapshot();
+  const prev = layout.value.cards.find((c) => c.uid === updated.uid);
+  const nextCards = layout.value.cards.map((c) => (c.uid === updated.uid ? updated : c));
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  // 如果清除了旧图且没有其他卡片或已保存个性主题引用，静默回收
+  if (prev?.bgImage && prev.bgImage !== updated.bgImage) {
+    const stillUsed = nextCards.some((c) => c.bgImage === prev.bgImage) || isImageReferencedBySavedThemes(prev.bgImage);
+    if (!stillUsed) deleteFromCloud(prev.bgImage);
+  }
+  cardEditorVisible.value = false;
+  previewingCard.value = null;
+  uni.showToast({ title: "卡片已更新", icon: "none" });
+};
+
+const handleDeleteCard = () => {
+  if (!editingCard.value) return;
+  if (layout.value.cards.length <= 1) {
+    uni.showToast({ title: "至少保留 1 张首页卡片哦", icon: "none" });
+    return;
+  }
+  pushUndoSnapshot();
+  const target = editingCard.value;
+  const nextCards = layout.value.cards.filter((c) => c.uid !== target.uid);
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  if (selectedCardUid.value === target.uid) selectedCardUid.value = "";
+  if (target.bgImage) {
+    const stillUsed = nextCards.some((c) => c.bgImage === target.bgImage) || isImageReferencedBySavedThemes(target.bgImage);
+    if (!stillUsed) deleteFromCloud(target.bgImage);
+  }
+  cardEditorVisible.value = false;
+  previewingCard.value = null;
+};
+
+const handleDuplicateCard = () => {
+  if (!editingCard.value) return;
+  if (layout.value.cards.length >= 24) {
+    uni.showToast({ title: "最多添加 24 张卡片", icon: "none" });
+    return;
+  }
+  const src = editingCard.value;
+  const copy = createCardInstance(src.type, {
+    span: src.span,
+    bgColor: src.bgColor,
+    bgOpacity: src.bgOpacity,
+    bgImage: src.bgImage,
+    bgFit: src.bgFit,
+    bgMask: src.bgMask,
+    textColor: src.textColor,
+    cfg: JSON.parse(JSON.stringify(src.cfg || {})),
+  });
+  const idx = layout.value.cards.findIndex((c) => c.uid === src.uid);
+  const nextCards = [...layout.value.cards];
+  nextCards.splice(idx >= 0 ? idx + 1 : nextCards.length, 0, copy);
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  cardEditorVisible.value = false;
+  uni.showToast({ title: "已复制一张", icon: "none" });
+};
+
+const handleMoveCard = (delta) => {
+  if (!editingCard.value) return;
+  const idx = layout.value.cards.findIndex((c) => c.uid === editingCard.value.uid);
+  const targetIdx = idx + delta;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= layout.value.cards.length) return;
+  const reordered = reorderCards(layout.value.cards, idx, targetIdx);
+  persistHomeLayout({ ...layout.value, cards: reordered });
+};
+
+const handleAddCard = (type) => {
+  if (layout.value.cards.length >= 24) {
+    uni.showToast({ title: "最多添加 24 张卡片", icon: "none" });
+    return;
+  }
+  pushUndoSnapshot();
+  const card = createCardInstance(type);
+  persistHomeLayout({ ...layout.value, cards: [...layout.value.cards, card] });
+  addSheetVisible.value = false;
+  selectedCardUid.value = card.uid;
+  uni.showToast({ title: "已添加并选中，可直接原地调整", icon: "none" });
+};
+
+const handleApplyTemplate = (templateKey) => {
+  pushUndoSnapshot();
+  const cards = buildTemplateCards(templateKey);
+  persistHomeLayout({ ...layout.value, cards });
+  selectedCardUid.value = "";
+  addSheetVisible.value = false;
+  uni.showToast({ title: "已切换排布，点右上角可撤销", icon: "none" });
+};
+
+const handleChangeFabStyle = (fabStyle) => {
+  persistHomeLayout({ ...layout.value, fabStyle });
+};
+
+const handleChangeFabIcon = (fabIcon) => {
+  persistHomeLayout({ ...layout.value, fabIcon });
+};
+
+// 卡片背景图选择 & 裁剪页回调
+const handlePickCardImage = (draftCard) => {
+  if (!draftCard?.uid) return;
+  // 先同步当前草稿属性，避免跳裁剪页返回后丢失
+  const nextCards = layout.value.cards.map((c) => (c.uid === draftCard.uid ? { ...draftCard } : c));
+  layout.value = normalizeHomeLayout({ ...layout.value, cards: nextCards });
+  editingCard.value = { ...draftCard };
+  const spanMeta = getSpanMeta(draftCard.span);
+  chooseCardBackground({
+    cardType: draftCard.uid,
+    cropWidth: spanMeta.cropWidth || 480,
+    cropHeight: spanMeta.cropHeight || 360,
+    onDirectSelected: (tempFilePath, cardUid) => setCardBackground(tempFilePath, cardUid),
+  });
+};
+
+const setCardBackground = async (tempFilePath, cardUid) => {
+  if (!tempFilePath || !cardUid) return;
+  try {
+    const targetCard = layout.value.cards.find((c) => c.uid === cardUid);
+    const isSticker = targetCard?.bgFit === "sticker" || String(targetCard?.bgFit || "").startsWith("sticker");
+    const slot = getHomeCardImageSlot(targetCard?.span, isSticker);
+    const [uploaded, palette] = await Promise.all([
+      uploadImageWithCompress(tempFilePath, {
+        folder: "home-card-backgrounds",
+        slot,
+        needCompress: true,
+      }),
+      extractPaletteFromImagePath(tempFilePath).catch(() => null),
+    ]);
+    const fileID = uploaded?.fileID;
+    if (!fileID) return;
+    pushUndoSnapshot();
+    const tempUrl = await resolveCloudImageUrl(fileID, { slot });
+    if (tempUrl) {
+      cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
+    }
+    const prev = layout.value.cards.find((c) => c.uid === cardUid);
+    const nextCards = layout.value.cards.map((c) =>
+      c.uid === cardUid ? { ...c, bgImage: fileID } : c
+    );
+    persistHomeLayout({ ...layout.value, cards: nextCards });
+    selectedCardUid.value = cardUid;
+    if (editingCard.value && editingCard.value.uid === cardUid) {
+      editingCard.value = { ...editingCard.value, bgImage: fileID };
+    }
+    if (palette) {
+      extractedPalette.value = palette;
+      uni.showToast({ title: "换图成功，下方已自动提取配色 ✨", icon: "none" });
+    } else {
+      uni.showToast({ title: "卡片背景已更换", icon: "none" });
+    }
+    if (prev?.bgImage && prev.bgImage !== fileID) {
+      const stillUsed = nextCards.some((c) => c.bgImage === prev.bgImage) || isImageReferencedBySavedThemes(prev.bgImage);
+      if (!stillUsed) deleteFromCloud(prev.bgImage);
+    }
+  } catch (_) {}
+};
+
+defineExpose({ setCardBackground });
+
+onShareAppMessage(() => ({
+  title: "小脑瓜记账分账 · 搭出你的专属记账首页",
+  path: "/pages/overview/index",
+}));
+
+onShareTimeline(() => ({
+  title: "小脑瓜记账分账 · 搭出你的专属记账首页",
+}));
+</script>
+
+<style lang="scss" scoped>
+.ov-page {
+  min-height: 100vh;
+  background: var(--theme-bg, #f7f4ef);
+  color: var(--theme-text-main, #2f4860);
+  box-sizing: border-box;
+  padding-bottom: 12rpx;
+}
+
+.status-bar {
+  width: 100%;
+}
+
+.ov-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  width: 100%;
+  padding-top: 4rpx;
+  padding-bottom: 14rpx;
+  padding-left: 24rpx;
+  box-sizing: border-box;
+}
+
+.book-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.book-name {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-pill {
+  flex-shrink: 0;
+  font-size: 19rpx;
+  font-weight: 700;
+  padding: 3rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.dress-pill {
+  height: 60rpx;
+  padding: 0 20rpx 0 14rpx;
+  border-radius: 999rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.84));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.72));
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.08);
+  box-sizing: border-box;
+}
+
+.dress-palette-ic {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+}
+
+.nav-pill {
+  height: 60rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.08));
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.05);
+  box-sizing: border-box;
+}
+
+.nav-pill.icon-pill {
+  width: 60rpx;
+  padding: 0;
+}
+
+.nav-pill.accent {
+  background: var(--theme-accent, #ff6b9d);
+  border-color: transparent;
+}
+
+.nav-pill.accent .nav-pill-txt {
+  color: var(--theme-accent-text, #ffffff);
+}
+
+.nav-pill-txt {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
+}
+
+.edit-strip {
+  margin: 0 24rpx 14rpx;
+  padding: 10rpx 12rpx 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.8));
+  border: 1rpx dashed var(--theme-accent-solid, #ff6b9d);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.edit-strip-txt {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #5a7c9a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-theme-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  border: 1rpx solid var(--theme-accent-solid, #ff6b9d);
+}
+
+.save-theme-pill-txt {
+  font-size: 22rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+
+/* 存为主题轻弹窗 */
+.save-theme-sheet {
+  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+}
+
+.ov-sheet-sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+
+.save-theme-preview {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 18rpx 20rpx;
+  margin: 0 28rpx 20rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+
+.stp-swatch {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
+  position: relative;
+  flex-shrink: 0;
+  border: 2rpx solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6rpx 14rpx rgba(15, 23, 42, 0.14);
+}
+
+.stp-dot {
+  position: absolute;
+  right: 8rpx;
+  bottom: 8rpx;
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  border: 2rpx solid #ffffff;
+}
+
+.stp-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.stp-title {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+
+.stp-meta {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+
+.stp-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12rpx;
+  margin: 0 28rpx 20rpx;
+}
+
+.stp-mode-opt {
+  padding: 14rpx 12rpx;
+  border-radius: 16rpx;
+  text-align: center;
+  font-size: 23rpx;
+  font-weight: 700;
+  background: var(--theme-surface-soft, #f5f9fc);
+  color: var(--theme-text-sub, #5a7c9a);
+  border: 2rpx solid transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stp-mode-opt.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff6b9d);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+}
+
+.stp-field {
+  margin: 0 28rpx 18rpx;
+}
+
+.stp-label {
+  display: block;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  margin-bottom: 10rpx;
+}
+
+.stp-input {
+  width: 100%;
+  height: 78rpx;
+  padding: 0 22rpx;
+  border-radius: 18rpx;
+  background: var(--theme-input-bg, #f7fafd);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
+  color: var(--theme-text-main, #2f4860);
+  font-size: 26rpx;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+
+.stp-pack-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin: 0 28rpx 24rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+
+.stp-pack-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.stp-pack-title {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+
+.stp-pack-sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+
+.stp-pack-pill {
+  flex-shrink: 0;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--theme-text-sub, #5a7c9a);
+}
+
+.stp-pack-pill.active {
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+}
+
+.stp-footer {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 14rpx;
+  padding: 0 28rpx;
+}
+
+.stp-btn {
+  margin: 0;
+  height: 82rpx;
+  line-height: 82rpx;
+  border-radius: 22rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.stp-btn::after {
+  border: none;
+}
+
+.stp-btn.secondary {
+  background: var(--theme-surface-soft, #f5f9fc);
+  color: var(--theme-text-sub, #5a7c9a);
+}
+
+.stp-btn.primary {
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+}
+
+.edit-strip-txt {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+
+/* 12 列自动密排 Bento Grid */
+.bento-grid {
+  padding: 4rpx 24rpx 20rpx;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: minmax(176rpx, auto);
+  grid-auto-flow: dense;
+  gap: 18rpx;
+}
+
+.bento-card {
+  position: relative;
+  border-radius: 28rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.94));
+  border: 2rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.06));
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.bento-card.has-custom-text .cat-amt.income,
+.bento-card.has-custom-text .cd-headline,
+.bento-card.has-custom-text .bud-empty-cta,
+.bento-card.has-custom-text .period-inc,
+.bento-card.has-custom-text .period-exp {
+  color: inherit;
+}
+
+.bento-card.span-3 {
+  grid-column: span 3;
+  grid-row: span 1;
+}
+
+.bento-card.span-4 {
+  grid-column: span 4;
+  grid-row: span 1;
+}
+
+.bento-card.span-6 {
+  grid-column: span 6;
+  grid-row: span 1;
+}
+
+.bento-card.span-6x2 {
+  grid-column: span 6;
+  grid-row: span 2;
+}
+
+.bento-card.span-12 {
+  grid-column: span 12;
+  grid-row: span 1;
+}
+
+.bento-card.span-12x2 {
+  grid-column: span 12;
+  grid-row: span 2;
+}
+
+.bento-card.editing-wiggle {
+  border: 2rpx dashed var(--theme-card-border, rgba(148, 163, 184, 0.45));
+}
+
+.bento-card.is-selected {
+  border: 2rpx solid var(--theme-accent-solid, #ff5c93);
+  box-shadow: 0 0 0 3rpx var(--theme-accent-solid, #ff5c93), 0 12rpx 28rpx rgba(15, 23, 42, 0.14);
+  z-index: 12;
+}
+
+.card-del-badge {
+  pointer-events: auto;
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-resize-badge {
+  position: absolute;
+  right: 10rpx;
+  bottom: 10rpx;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 5rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 20rpx;
+  font-weight: 800;
+  box-shadow: 0 6rpx 14rpx rgba(15, 23, 42, 0.18);
+}
+
+.cat-quick-plus {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d6336c);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.wal-quick-btn {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d6336c);
+  font-size: 20rpx;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.bento-card.is-dragging {
+  opacity: 0.42;
+  transform: scale(0.96);
+}
+
+.bento-card.is-drop-target {
+  transform: scale(1.02);
+  box-shadow: 0 0 0 4rpx var(--theme-accent-solid, #ff6b9d);
+}
+
+.card-bg-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.card-bg-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.card-sticker-stage {
+  position: absolute;
+  inset: 12rpx;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.card-sticker-free {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.card-edit-bar {
+  position: absolute;
+  top: 10rpx;
+  left: 10rpx;
+  right: 10rpx;
+  z-index: 8;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+
+.card-drag-handle {
+  pointer-events: auto;
+  width: 42rpx;
+  height: 36rpx;
+  border-radius: 12rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.16));
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-drag-handle.selected {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff5c93);
+}
+
+.card-edit-badge {
+  pointer-events: auto;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: var(--theme-accent, #ff6b9d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.18);
+}
+
+.card-inner {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  min-height: 176rpx;
+  padding: 20rpx 20rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.bento-card.span-3 .card-inner {
+  padding: 16rpx 14rpx;
+}
+
+/* 装扮态为顶部手柄/删除钮留出专属通道，彻底避免压住卡片标题文字 */
+.ov-page.is-editing .card-inner {
+  padding-top: 56rpx;
+}
+
+.ov-page.is-editing .bento-card.span-3 .card-inner {
+  padding-top: 52rpx;
+}
+
+.ov-page.is-editing .bento-card.is-selected .poster-stage {
+  padding-bottom: 46rpx;
+}
+
+.card-text-box {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.cat-box,
+.wal-box {
+  flex: 1;
+}
+
+/* 卡片字号缩放档位（小/标准/大/特大） */
+.bento-card.fs-sm .sum-big { font-size: 42rpx; }
+.bento-card.fs-lg .sum-big { font-size: 60rpx; }
+.bento-card.fs-xl .sum-big { font-size: 68rpx; }
+.bento-card.fs-sm .cat-amt,
+.bento-card.fs-sm .wal-amt { font-size: 24rpx; }
+.bento-card.fs-lg .cat-amt,
+.bento-card.fs-lg .wal-amt { font-size: 36rpx; }
+.bento-card.fs-xl .cat-amt,
+.bento-card.fs-xl .wal-amt { font-size: 42rpx; }
+.bento-card.fs-sm .cd-headline { font-size: 30rpx; }
+.bento-card.fs-lg .cd-headline { font-size: 44rpx; }
+.bento-card.fs-xl .cd-headline { font-size: 52rpx; }
+.bento-card.fs-sm .card-kicker,
+.bento-card.fs-sm .cat-name { font-size: 20rpx; }
+.bento-card.fs-lg .card-kicker,
+.bento-card.fs-lg .cat-name { font-size: 27rpx; }
+.bento-card.fs-xl .card-kicker,
+.bento-card.fs-xl .cat-name { font-size: 31rpx; }
+
+.card-kicker {
+  font-size: 23rpx;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.card-title {
+  font-size: 28rpx;
+  font-weight: 800;
+}
+
+/* ① Summary */
+.sum-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.eye-btn {
+  padding: 4rpx;
+  opacity: 0.8;
+}
+
+.sum-big {
+  font-size: 52rpx;
+  font-weight: 900;
+  letter-spacing: -1rpx;
+  line-height: 1.15;
+  margin: 8rpx 0 10rpx;
+}
+
+.sum-big.compact {
+  font-size: 32rpx;
+}
+
+.sum-big.half {
+  font-size: 38rpx;
+}
+
+.sum-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx;
+}
+
+.sum-metric-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6rpx;
+}
+
+.sum-metric-label {
+  font-size: 21rpx;
+  opacity: 0.68;
+}
+
+.sum-metric-val {
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+/* ② Budget */
+.bud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.bud-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.bud-scope-seg {
+  display: inline-flex;
+  padding: 4rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.bud-scope-opt {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.bud-scope-opt.active {
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  opacity: 1;
+}
+
+.bud-limit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.bud-limit-txt {
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.bud-main {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin: 18rpx 0;
+}
+
+.bud-main.compact {
+  flex-direction: column;
+  gap: 10rpx;
+  margin: 8rpx 0;
+}
+
+.bud-ring {
+  width: 132rpx;
+  height: 132rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bud-main.compact .bud-ring {
+  width: 96rpx;
+  height: 96rpx;
+}
+
+.bud-ring-hole {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: var(--theme-card-solid, #ffffff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bud-main.compact .bud-ring-hole {
+  width: 68rpx;
+  height: 68rpx;
+}
+
+.bud-ring-pct {
+  font-size: 26rpx;
+  font-weight: 900;
+}
+
+.bud-stats {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+
+.bud-stat-col {
+  text-align: center;
+}
+
+.bud-stat-num {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.bud-stat-label {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  opacity: 0.68;
+}
+
+.bud-stat-divider {
+  width: 1rpx;
+  height: 48rpx;
+  background: rgba(148, 163, 184, 0.28);
+}
+
+.bud-daily {
+  padding-top: 14rpx;
+  border-top: 1rpx dashed rgba(148, 163, 184, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.bud-daily-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 22rpx;
+}
+
+.bud-dot-label {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  opacity: 0.78;
+}
+
+.bud-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+}
+
+.bud-dot.amber {
+  background: #f59e0b;
+}
+
+.bud-dot.blue {
+  background: #3b82f6;
+}
+
+.bud-daily-val {
+  font-weight: 700;
+}
+
+.bud-empty {
+  padding: 26rpx 0 12rpx;
+  text-align: center;
+}
+
+.bud-empty-title {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  opacity: 0.76;
+}
+
+.bud-empty-cta {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+
+/* ③ Period */
+.period-nums {
+  margin-top: auto;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.period-inc {
+  font-size: 22rpx;
+  font-weight: 800;
+  color: #15803d;
+}
+
+.period-exp {
+  font-size: 22rpx;
+  font-weight: 800;
+  color: #dc2626;
+}
+
+/* ④ Category */
+.cat-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4rpx;
+}
+
+.cat-name {
+  font-size: 24rpx;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-period {
+  font-size: 18rpx;
+  opacity: 0.62;
+  flex-shrink: 0;
+}
+
+.cat-bottom {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6rpx;
+}
+
+.cat-badge {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cat-amt {
+  font-size: 24rpx;
+  font-weight: 900;
+  margin-left: auto;
+}
+
+.cat-amt.income {
+  color: #15803d;
+}
+
+/* ⑤ Countdown */
+.cd-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.cd-headline {
+  font-size: 36rpx;
+  font-weight: 900;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+
+.cd-sub {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+/* ⑥ Wallet */
+.wal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6rpx;
+}
+
+.wal-sub {
+  font-size: 19rpx;
+  font-weight: 700;
+  opacity: 0.68;
+}
+
+.wal-bottom {
+  margin-top: auto;
+}
+
+.wal-amt {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 900;
+}
+
+.wal-bar {
+  margin-top: 8rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.wal-bar-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+}
+
+/* ⑦ Recent */
+.rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+
+.rec-more {
+  font-size: 22rpx;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.rec-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.rec-ic {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rec-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.rec-name {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-meta {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 20rpx;
+  opacity: 0.64;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-amt {
+  flex-shrink: 0;
+  font-size: 26rpx;
+  font-weight: 800;
+}
+
+.rec-amt.exp {
+  color: #dc2626;
+}
+
+.rec-amt.inc {
+  color: #15803d;
+}
+
+.rec-empty {
+  padding: 26rpx 0;
+  text-align: center;
+  font-size: 23rpx;
+  opacity: 0.62;
+}
+
+/* ⑧ Poster */
+.poster-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  opacity: 0.68;
+}
+
+.poster-empty-txt {
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.poster-stage {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.poster-overlay {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4rpx;
+  max-width: 100%;
+  box-sizing: border-box;
+  backdrop-filter: blur(8px);
+}
+
+.poster-overlay.no-bg {
+  backdrop-filter: none;
+}
+
+.poster-caption {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: #2f4860;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.poster-sub {
+  font-size: 19rpx;
+  font-weight: 600;
+  opacity: 0.85;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+/* 拖拽全屏手势捕获层 + 浮动指示标签 */
+.drag-capture-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1180;
+  background: transparent;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 1200;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 24rpx;
+  font-weight: 800;
+  box-shadow: 0 10rpx 26rpx rgba(15, 23, 42, 0.22);
+}
+
+.ov-bottom-spacer {
+  height: 150rpx;
+}
+
+.ov-bottom-spacer.has-dock {
+  height: 460rpx;
+}
+
+/* 悬浮记账入口 */
+.fab-circle {
+  position: fixed;
+  right: 32rpx;
+  bottom: 36rpx;
+  z-index: 950;
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 50%;
+  background: var(--theme-accent, #ff6b9d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.22);
+}
+
+.fab-pill {
+  position: fixed;
+  right: 28rpx;
+  bottom: 36rpx;
+  z-index: 950;
+  height: 92rpx;
+  padding: 0 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.22);
+}
+
+.fab-pill-half {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 12rpx;
+}
+
+.fab-pill-txt {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: var(--theme-accent-text, #ffffff);
+}
+
+.fab-pill-div {
+  width: 2rpx;
+  height: 36rpx;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.fab-menu-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 940;
+  background: rgba(15, 23, 42, 0.26);
+}
+
+.fab-menu-pop {
+  position: fixed;
+  right: 32rpx;
+  bottom: 162rpx;
+  z-index: 960;
+  width: 310rpx;
+  padding: 14rpx;
+  border-radius: 28rpx;
+  background: var(--theme-card-solid, #ffffff);
+  box-shadow: 0 16rpx 40rpx rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.fab-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+}
+
+.fab-menu-ic {
+  width: 54rpx;
+  height: 54rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fab-menu-ic.voice {
+  background: #f43f5e;
+}
+
+.fab-menu-ic.ai {
+  background: #8b5cf6;
+}
+
+.fab-menu-ic.manual {
+  background: #0ea5e9;
+}
+
+.fab-menu-ic.tpl {
+  background: #f59e0b;
+}
+
+.fab-menu-txt {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+
+/* 账本切换弹窗 */
+.bk-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1120;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.bk-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.bk-sheet {
+  position: relative;
+  z-index: 2;
+  max-height: 70vh;
+  background: var(--theme-card-solid, #ffffff);
+  border-radius: 36rpx 36rpx 0 0;
+  padding-bottom: 12rpx;
+  overflow: hidden;
+}
+
+.bk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 28rpx 18rpx;
+  border-bottom: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+
+.bk-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+
+.bk-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: var(--theme-surface-soft, #f5f8fb);
+}
+
+.bk-scroll {
+  max-height: 55vh;
+}
+
+.bk-list {
+  padding: 18rpx 24rpx 30rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.bk-item {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+}
+
+.bk-item.active {
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  background: var(--theme-pill-bg, #fff5f9);
+}
+
+.bk-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.bk-name {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+
+.bk-meta {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+</style>

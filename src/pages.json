@@ -1,6 +1,15 @@
 {
   "pages": [
     {
+      "path": "pages/overview/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "首页",
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
+      }
+    },
+    {
       "path": "pages/ledger/index",
       "style": {
         "navigationStyle": "custom",
@@ -151,6 +160,12 @@
     "borderStyle": "white",
     "list": [
       {
+        "pagePath": "pages/overview/index",
+        "text": "首页",
+        "iconPath": "static/tabbar/home.png",
+        "selectedIconPath": "static/tabbar/home-active.png"
+      },
+      {
         "pagePath": "pages/ledger/index",
         "text": "记账簿",
         "iconPath": "static/tabbar/ledger.png",
@@ -187,7 +202,7 @@
     "list": [
       {
         "name": "首页",
-        "path": "pages/home/home",
+        "path": "pages/overview/index",
         "navigationStyle": "custom"
       },
       {

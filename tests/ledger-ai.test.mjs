@@ -251,6 +251,7 @@ test("AI 生成的分账配置应用到编辑器后可直接通过表单校验�
     onLoad() {}, onMounted() {}, onShow() {},
     createVoiceRecorder: () => null,
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     console: { error() {} },
   };
   const page = new Function(
@@ -332,6 +333,7 @@ test("共享账本邀请页默认只预览，确认后设置称呼并写入激�
     onLoad: (fn) => { loadFn = fn; },
     onShow() {},
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     setActiveLedgerBookId: (id) => { activeBook = id; },
     api: {
       ledger: {
@@ -398,6 +400,7 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
     onShow() {},
     onShareAppMessage: (fn) => { shareFn = fn; },
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     getBookVisual,
     LEDGER_BOOK_ICONS,
     setActiveLedgerBookId() {},
@@ -1032,6 +1035,7 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
     onLoad: (cb) => { onLoadCb = cb; },
     onShow() {},
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     uni: { showToast() {}, navigateTo() {} },
     console: { error() {} },
   };
@@ -1662,7 +1666,7 @@ test("全站 21 套主题引擎包含 12 浅色与 9 暗夜玻璃，支持本地
     assert.equal(isDarkTheme.value, false);
     assert.equal(lastNav.frontColor, "#000000");
 
-    // 用户主动切换主题后，旧账号缓存再次 hydrate 不能回滚主题，并同步底部 4 个 Tab 激活图标
+    // 用户主动切换主题后，旧账号缓存再次 hydrate 不能回滚主题，并同步底部 5 个 Tab 激活图标
     tabItemUpdates.length = 0;
     await selectTheme("polar-aurora", async (k) => { syncedRemoteKey = k; }, { includeTabBar: true });
     assert.equal(themeKey.value, "polar-aurora");
@@ -1672,9 +1676,10 @@ test("全站 21 套主题引擎包含 12 浅色与 9 暗夜玻璃，支持本地
     assert.equal(syncedRemoteKey, "polar-aurora");
     assert.equal(lastNav.frontColor, "#ffffff");
     assert.equal(lastTab.borderStyle, "black");
-    assert.equal(tabItemUpdates.length, 4);
-    assert.equal(tabItemUpdates[0].selectedIconPath, "/static/tabbar/c/34d399_ledger.png");
-    assert.equal(tabItemUpdates[3].iconPath, "/static/tabbar/c/7ba39b_mine.png");
+    assert.equal(tabItemUpdates.length, 5);
+    assert.equal(tabItemUpdates[0].selectedIconPath, "/static/tabbar/c/34d399_home.png");
+    assert.equal(tabItemUpdates[1].selectedIconPath, "/static/tabbar/c/34d399_ledger.png");
+    assert.equal(tabItemUpdates[4].iconPath, "/static/tabbar/c/7ba39b_mine.png");
 
     // 图标颜色自动映射主题强调色与暗夜浅灰
     assert.equal(resolveThemeIconColor("#ff6b9d", "summer-sun"), "#ea580c");

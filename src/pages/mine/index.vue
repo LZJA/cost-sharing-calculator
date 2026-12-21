@@ -1,208 +1,176 @@
 <template>
   <view class="container" :class="themeClass" :style="themeStyle">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
-    <view class="top-bar" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }">
-      <text class="page-title">我的</text>
+    <view class="top-spacer" :style="{ height: topSpacerHeight + 'px' }"></view>
+
+    <!-- 开放留白杂志风 · 个人头部（无外框、无隐私开关、无 ID/应用名） -->
+    <view class="profile-hero">
+      <view class="avatar-ring" @tap="openAvatarSheet">
+        <AppAvatar
+          :src="account?.avatar"
+          :name="account?.displayName || '我'"
+          :size="140"
+          radius="999rpx"
+          :bg="theme.accent"
+          :color="theme.accentText"
+          :font-size="56"
+          fallback="我"
+        />
+        <view class="avatar-edit-dot">
+          <AppIcon name="edit" color="#334155" :size="20" raw-color />
+        </view>
+      </view>
+
+      <view class="name-row" @tap="openRenameModal">
+        <text class="hero-name">{{ account?.displayName || "微信用户" }}</text>
+        <view class="name-edit-ic">
+          <AppIcon name="edit" :color="theme.textMuted" :size="22" />
+        </view>
+      </view>
+
+      <text class="hero-stats">{{ statsLineText }}</text>
     </view>
 
-    <!-- 个人名片卡 -->
-    <view class="mine-card profile-card">
-      <view class="profile-top">
-        <view class="avatar-trigger" @tap="openAvatarSheet">
-          <AppAvatar
-            :src="account?.avatar"
-            :name="account?.displayName || '我'"
-            :size="96"
-            radius="30rpx"
-            :bg="theme.accent"
-            :color="theme.accentText"
-            :font-size="40"
-            fallback="我"
-          />
-          <view class="avatar-cam-badge">
-            <AppIcon name="camera" color="#ffffff" :size="18" raw-color />
-          </view>
+    <!-- 外观主题 · 轻盈同色系封面卡 -->
+    <view class="theme-hero-card" :style="themeHeroCardStyle" @tap="openThemeCenter">
+      <view class="th-glow" :style="{ background: themeHeroGlow }"></view>
+
+      <view class="th-top">
+        <view class="th-pill">
+          <text>外观主题</text>
         </view>
-        <view class="profile-copy">
-          <view class="profile-name-row">
-            <text class="profile-name">{{ account?.displayName || "微信用户" }}</text>
-            <view class="rename-pill" @tap="openRenameModal">
-              <AppIcon name="edit" :color="theme.accentSolid" :size="22" />
-              <text>改称呼</text>
-            </view>
-          </view>
-          <text class="profile-sub">
-            {{
-              account?.id
-                ? account.ledgerDaysCount != null
-                  ? `已累计记账 ${Number(account.ledgerDaysCount || 0)} 天 · ${Number(account.ledgerEntryCount || 0)} 笔`
-                  : `已累计记账 ${Number(account.ledgerEntryCount || 0)} 笔`
-                : "正在加载账号信息…"
-            }}
-          </text>
+        <view class="th-all">
+          <text>全部 {{ totalThemeCount }} 套</text>
+          <AppIcon name="chevron-right" :color="theme.accentSolid" :size="22" />
         </view>
       </view>
 
-      <view class="profile-stats">
-        <view class="pstat-item" @tap="openLedgerTab">
-          <text class="pstat-num">{{ books.length }}</text>
-          <text class="pstat-label">记账本</text>
-        </view>
-        <view class="pstat-sep"></view>
-        <view class="pstat-item" @tap="openHomeTab">
-          <text class="pstat-num">{{ activeCalcCount }}</text>
-          <text class="pstat-label">分账计算器</text>
-        </view>
-        <view class="pstat-sep"></view>
-        <view class="pstat-item" @tap="openThemeCenter">
-          <text class="pstat-num">{{ APP_THEMES.length }}</text>
-          <text class="pstat-label">套外观主题</text>
-        </view>
-      </view>
-    </view>
-
-    <!-- 外观主题（21 套皮肤直达 + 快捷切换） -->
-    <view class="mine-card">
-      <view class="card-head" @tap="openThemeCenter">
-        <view class="card-head-left">
-          <view class="head-ic" :style="{ background: theme.badgeBg }">
-            <AppIcon name="palette" :color="theme.accentSolid" :size="30" />
-          </view>
-          <view>
-            <text class="card-title">外观主题</text>
-            <text class="card-sub">当前：{{ theme.name }}（{{ theme.isDark ? "暗夜玻璃" : "浅色意境" }}）</text>
-          </view>
-        </view>
-        <view class="card-more">
-          <text>全部 {{ APP_THEMES.length }} 套 ›</text>
-        </view>
-      </view>
+      <text class="th-title">{{ theme.name }} · {{ themeModeLabel }}</text>
+      <text class="th-sub">{{ APP_THEMES.length }} 套预设皮肤{{ savedCustomThemes.length ? ` · ${savedCustomThemes.length} 套个性定制` : " · 支持自由色盘" }}</text>
 
       <scroll-view
-        class="quick-theme-scroll"
+        class="th-swatch-scroll"
         scroll-x
         scroll-with-animation
-        :scroll-left="quickThemeScrollLeft"
+        :scroll-left="themeScrollLeft"
         :show-scrollbar="false"
-        @scroll="onQuickThemeScroll"
+        @scroll="onThemeScroll"
+        @tap.stop
       >
-        <view class="quick-theme-row">
+        <view class="th-swatches-row">
           <view
             v-for="(item, idx) in quickThemes"
             :key="item.key"
-            :id="'qt-chip-' + idx"
-            class="qt-chip"
-            :class="{ active: item.key === themeKey }"
-            @tap="handleQuickSelectTheme(item.key, idx)"
+            :id="'th-sw-' + idx"
+            class="th-swatch"
+            :class="{ active: isQuickThemeActive(item) }"
+            :style="{ background: item.bg }"
+            @tap.stop="handleQuickSelectTheme(item, idx)"
           >
-            <view class="qt-swatch" :style="{ background: item.bg }">
-              <view class="qt-dot" :style="{ background: item.accentSolid }"></view>
+            <view class="th-swatch-bar" :style="{ background: item.cardBg }"></view>
+            <view
+              v-if="isQuickThemeActive(item)"
+              class="th-swatch-check"
+              :style="{ background: theme.accentSolid }"
+            >
+              <AppIcon name="check" :color="theme.accentText || '#ffffff'" :size="15" raw-color />
             </view>
-            <text class="qt-name">{{ item.name }}</text>
           </view>
         </view>
       </scroll-view>
     </view>
 
-    <!-- 隐私保护默认设置 -->
-    <view class="mine-card">
-      <view class="card-head static">
-        <view class="card-head-left">
-          <view class="head-ic" :style="{ background: theme.badgeBg }">
-            <AppIcon :name="summaryHidden || walletHidden ? 'eye-off' : 'eye'" :color="theme.accentSolid" :size="30" />
+    <!-- 2×2 轻瓷砖网格（仅展示现有功能，后续扩展自动顺延成 3×2） -->
+    <view class="tile-grid">
+      <view class="menu-tile" @tap="openHomeDressUp">
+        <view class="tile-top">
+          <view class="tile-ic" :style="tileIconStyle('violet')">
+            <AppIcon name="grid" :color="theme.isDark ? '#c4b5fd' : '#7c3aed'" :size="36" raw-color />
           </view>
-          <view>
-            <text class="card-title">隐私保护</text>
-            <text class="card-sub">与记账簿首页及荷包详情页小眼睛实时同步</text>
-          </view>
+          <AppIcon name="chevron-right" :color="theme.textMuted" :size="26" />
         </view>
+        <text class="tile-title">首页装扮</text>
+        <text class="tile-sub">布局与背景贴图</text>
       </view>
 
-      <view class="setting-row">
-        <view class="setting-texts">
-          <text class="setting-name">汇总卡隐藏收支与结余</text>
-          <text class="setting-desc">开启后记账首页支出、收入、结余与预算显示为 ****</text>
+      <view class="menu-tile" @tap="openBooksSheet">
+        <view class="tile-top">
+          <view class="tile-ic" :style="tileIconStyle('sky')">
+            <AppIcon name="book" :color="theme.isDark ? '#7dd3fc' : '#0284c7'" :size="36" raw-color />
+          </view>
+          <AppIcon name="chevron-right" :color="theme.textMuted" :size="26" />
         </view>
-        <AppSwitch :checked="summaryHidden" :color="theme.accentSolid" @change="onToggleSummaryPrivacy" />
+        <text class="tile-title">账本与同伴</text>
+        <text class="tile-sub">{{ booksSummaryText }}</text>
       </view>
 
-      <view class="setting-row">
-        <view class="setting-texts">
-          <text class="setting-name">攒钱荷包隐藏余额与明细</text>
-          <text class="setting-desc">开启后首页荷包余额及荷包详情明细默认脱敏显示</text>
+      <view class="menu-tile" @tap="openCurrentWallets">
+        <view class="tile-top">
+          <view class="tile-ic" :style="tileIconStyle('amber')">
+            <AppIcon name="piggy-bank" :color="theme.isDark ? '#fcd34d' : '#d97706'" :size="36" raw-color />
+          </view>
+          <AppIcon name="chevron-right" :color="theme.textMuted" :size="26" />
         </view>
-        <AppSwitch :checked="walletHidden" :color="theme.accentSolid" @change="onToggleWalletPrivacy" />
+        <text class="tile-title">攒钱荷包</text>
+        <text class="tile-sub">{{ walletSummaryText }}</text>
+      </view>
+
+      <view class="menu-tile" @tap="openBillHistory">
+        <view class="tile-top">
+          <view class="tile-ic" :style="tileIconStyle('emerald')">
+            <AppIcon name="receipt" :color="theme.isDark ? '#6ee7b7' : '#059669'" :size="36" raw-color />
+          </view>
+          <AppIcon name="chevron-right" :color="theme.textMuted" :size="26" />
+        </view>
+        <text class="tile-title">历史分账</text>
+        <text class="tile-sub">{{ calcSummaryText }}</text>
       </view>
     </view>
 
-    <!-- 账本与常用管理 -->
-    <view class="mine-card">
-      <view class="card-head static">
-        <view class="card-head-left">
-          <view class="head-ic" :style="{ background: theme.badgeBg }">
-            <AppIcon name="book" :color="theme.accentSolid" :size="30" />
-          </view>
+    <!-- 账本与同伴管理抽屉 -->
+    <view v-if="booksSheetVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="booksSheetVisible = false"></view>
+      <view class="modal-sheet">
+        <view class="sheet-header">
           <view>
-            <text class="card-title">账本与资产管理</text>
-            <text class="card-sub">管理个人与共享账本封面、成员和常用工具</text>
+            <text class="sheet-title">我的账本与同伴</text>
+            <text class="sheet-sub">点击账本切换记账，共享账本可管理封面与同伴</text>
+          </view>
+          <view class="sheet-close-ic" @tap="booksSheetVisible = false">
+            <AppIcon name="x" :color="theme.textMuted" :size="28" />
           </view>
         </view>
-      </view>
-
-      <view class="menu-row" @tap="openCurrentWallets">
-        <view class="menu-left">
-          <view>
-            <text class="menu-title">攒钱荷包</text>
-            <text class="menu-sub">当前账本「{{ currentBook?.name || "个人账本" }}」</text>
-          </view>
-        </view>
-        <text class="menu-arrow">前往 ›</text>
-      </view>
-
-      <view class="menu-row" @tap="openBillHistory">
-        <view class="menu-left">
-          <view>
-            <text class="menu-title">历史分账账单</text>
-            <text class="menu-sub">查看所有已保存的 AA 分账记录与收款状态</text>
-          </view>
-        </view>
-        <text class="menu-arrow">前往 ›</text>
-      </view>
-
-      <view class="menu-row" @tap="openAccountDetail">
-        <view class="menu-left">
-          <view>
-            <text class="menu-title">账号与称呼详情</text>
-            <text class="menu-sub">查看账号编号与修改给同伴展示的名字</text>
-          </view>
-        </view>
-        <text class="menu-arrow">前往 ›</text>
-      </view>
-
-      <!-- 我的账本快速列表 -->
-      <view v-if="books.length" class="books-sub-list">
-        <text class="books-sub-title">我的记账本（点击切换或管理）</text>
-        <view
-          v-for="b in books"
-          :key="b.id"
-          class="book-mini-row"
-          :class="{ active: currentBook && String(currentBook.id) === String(b.id) }"
-          @tap="switchAndOpenLedger(b)"
-        >
-          <view class="bm-left">
-            <BookAvatar :book="b" :size="54" :icon-size="26" radius="16rpx" />
-            <view class="bm-copy">
-              <view class="bm-title-row">
-                <text class="bm-name">{{ b.name }}</text>
-                <text v-if="currentBook && String(currentBook.id) === String(b.id)" class="bm-cur">当前</text>
+        <scroll-view scroll-y class="books-sheet-scroll">
+          <view v-if="books.length" class="books-sheet-list">
+            <view
+              v-for="b in books"
+              :key="b.id"
+              class="book-mini-row"
+              :class="{ active: currentBook && String(currentBook.id) === String(b.id) }"
+              @tap="switchAndOpenLedger(b)"
+            >
+              <view class="bm-left">
+                <BookAvatar :book="b" :size="64" :icon-size="30" radius="20rpx" />
+                <view class="bm-copy">
+                  <view class="bm-title-row">
+                    <text class="bm-name">{{ b.name }}</text>
+                    <text v-if="currentBook && String(currentBook.id) === String(b.id)" class="bm-cur">当前</text>
+                  </view>
+                  <text class="bm-meta">
+                    {{ b.personal ? "个人私密账本" : `${b.memberCount}人共记 · ${b.currentRole === "OWNER" ? "我创建的" : "受邀加入"}` }}
+                  </text>
+                </view>
               </view>
-              <text class="bm-meta">
-                {{ b.personal ? "个人私密账本" : `${b.memberCount}人共记 · ${b.currentRole === "OWNER" ? "我创建的" : "受邀加入"}` }}
-              </text>
+              <view v-if="!b.personal" class="bm-manage" @tap.stop="openBookManage(b.id)">
+                <text>管理</text>
+                <AppIcon name="chevron-right" :color="theme.badgeText" :size="20" />
+              </view>
             </view>
           </view>
-          <text v-if="!b.personal" class="bm-manage" @tap.stop="openBookManage(b.id)">管理 ›</text>
-        </view>
+          <view v-else class="books-empty">
+            <text>暂无账本，前往记账簿创建一个吧</text>
+          </view>
+        </scroll-view>
       </view>
     </view>
 
@@ -215,14 +183,16 @@
             <text class="sheet-title">设置个人头像</text>
             <text class="sheet-sub">将自动同步到共享账本、统计排行与同伴列表</text>
           </view>
-          <text class="sheet-close" @tap="avatarSheetVisible = false">✕</text>
+          <view class="sheet-close-ic" @tap="avatarSheetVisible = false">
+            <AppIcon name="x" :color="theme.textMuted" :size="28" />
+          </view>
         </view>
         <view class="sheet-body-inner avatar-sheet-body">
           <AppAvatar
             :src="account?.avatar"
             :name="account?.displayName || '我'"
             :size="128"
-            radius="36rpx"
+            radius="999rpx"
             :bg="theme.accent"
             :color="theme.accentText"
             :font-size="52"
@@ -266,7 +236,9 @@
             <text class="sheet-title">修改给同伴看的名字</text>
             <text class="sheet-sub">用于共享账本与分账同伴列表展示</text>
           </view>
-          <text class="sheet-close" @tap="renameVisible = false">✕</text>
+          <view class="sheet-close-ic" @tap="renameVisible = false">
+            <AppIcon name="x" :color="theme.textMuted" :size="28" />
+          </view>
         </view>
         <view class="sheet-body-inner">
           <input
@@ -289,96 +261,153 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, nextTick, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { navigationLayout } from "@/utils/navigation.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
+import { setStoredHomeLayout } from "@/utils/homeLayout.js";
 import {
   chooseCardBackground,
   deleteFromCloud,
   uploadImageWithCompress,
 } from "@/utils/uploadImage.js";
 import {
-  isSummaryPrivacyHidden,
-  isWalletPrivacyHidden,
   resolveActiveLedgerBook,
   setActiveLedgerBookId,
-  setSummaryPrivacyHidden,
-  setWalletPrivacyHidden,
 } from "@/utils/ledger.js";
 import {
   APP_THEMES,
+  hexToRgb,
   hydrateThemeFromAccount,
   useAppTheme,
 } from "@/utils/theme.js";
 
-const { theme, themeKey, themeClass, themeStyle, syncChrome, selectTheme } = useAppTheme();
-const pageInstance = getCurrentInstance();
+const {
+  theme,
+  themeKey,
+  savedCustomThemes,
+  activeSavedThemeId,
+  themeClass,
+  themeStyle,
+  syncChrome,
+  selectTheme,
+  syncSavedCustomThemes,
+  applySavedCustomTheme,
+} = useAppTheme();
+
+const {
+  scrollLeft: themeScrollLeft,
+  onScroll: onThemeScroll,
+  centerById: centerThemeSwatchById,
+} = useScrollCenter(".th-swatch-scroll");
 
 const statusBarHeight = ref(20);
 const navHeight = ref(44);
-const rightInset = ref(16);
 
 const account = ref(null);
 const books = ref([]);
 const calculators = ref([]);
-const summaryHidden = ref(isSummaryPrivacyHidden());
-const walletHidden = ref(isWalletPrivacyHidden());
+const walletCount = ref(0);
 
-const quickThemeScrollLeft = ref(0);
-let actualQuickThemeScrollLeft = 0;
-
+const booksSheetVisible = ref(false);
 const renameVisible = ref(false);
 const renameDraft = ref("");
 const savingName = ref(false);
 const avatarSheetVisible = ref(false);
 const uploadingAvatar = ref(false);
 
-const quickThemes = computed(() => APP_THEMES);
-
-const onQuickThemeScroll = (e) => {
-  actualQuickThemeScrollLeft = Number(e?.detail?.scrollLeft || 0);
-};
-
-const centerQuickThemeChip = (idx) => {
-  if (idx < 0) return;
-  nextTick(() => {
-    try {
-      const query = uni.createSelectorQuery().in(pageInstance?.proxy);
-      query.select(".quick-theme-scroll").boundingClientRect();
-      query.select(".quick-theme-scroll").scrollOffset();
-      query.select(`#qt-chip-${idx}`).boundingClientRect();
-      query.exec((res) => {
-        const sr = res?.[0];
-        const so = res?.[1];
-        const ir = res?.[2];
-        if (!sr || !ir) return;
-        const cur = so?.scrollLeft ?? actualQuickThemeScrollLeft;
-        const center = cur + (ir.left - sr.left) + ir.width / 2;
-        const target = Math.max(0, Math.round(center - sr.width / 2));
-        quickThemeScrollLeft.value = target === quickThemeScrollLeft.value ? target + 0.1 : target;
-      });
-    } catch (_) {}
-  });
-};
-
-const centerActiveQuickTheme = () => {
-  const idx = quickThemes.value.findIndex((t) => t.key === themeKey.value);
-  if (idx >= 0) centerQuickThemeChip(idx);
-};
-
-const avatarChar = computed(() => {
-  const name = String(account.value?.displayName || "我").trim();
-  return name ? [...name][0] : "我";
-});
+const topSpacerHeight = computed(() => Math.max(24, Math.round(navHeight.value * 0.65)));
 
 const currentBook = computed(() => resolveActiveLedgerBook(books.value));
 const activeCalcCount = computed(() => (calculators.value || []).filter((c) => !c?.archived).length);
-const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
+
+const statsLineText = computed(() => {
+  if (!account.value?.id) return "同步记账数据中…";
+  const entries = Number(account.value.ledgerEntryCount || 0);
+  if (account.value.ledgerDaysCount != null) {
+    return `坚持 ${Number(account.value.ledgerDaysCount || 0)} 天 · 累计 ${entries} 笔`;
+  }
+  return `已累计记账 ${entries} 笔`;
+});
+
+const themeModeLabel = computed(() => {
+  if (themeKey.value === "custom") return "自由调色";
+  return theme.value?.isDark ? "暗夜玻璃" : "意境皮肤";
+});
+
+const themeHeroCardStyle = computed(() => {
+  const { r, g, b } = hexToRgb(theme.value?.accentSolid || "#ff6b9d");
+  if (theme.value?.isDark) {
+    return {
+      background: `linear-gradient(145deg, rgba(${r}, ${g}, ${b}, 0.16) 0%, var(--theme-card-bg, rgba(22, 30, 50, 0.84)) 62%)`,
+    };
+  }
+  return {
+    background: `linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 55%, rgba(${r}, ${g}, ${b}, 0.11) 100%)`,
+  };
+});
+
+const themeHeroGlow = computed(() => {
+  const { r, g, b } = hexToRgb(theme.value?.accentSolid || "#ff6b9d");
+  const alpha = theme.value?.isDark ? 0.22 : 0.14;
+  return `radial-gradient(circle, rgba(${r}, ${g}, ${b}, ${alpha}) 0%, rgba(${r}, ${g}, ${b}, 0) 70%)`;
+});
+
+const totalThemeCount = computed(() => APP_THEMES.length + savedCustomThemes.value.length);
+
+const quickThemes = computed(() => {
+  const saved = savedCustomThemes.value || [];
+  if (themeKey.value === "custom" && !activeSavedThemeId.value && theme.value) {
+    return [theme.value, ...saved, ...APP_THEMES];
+  }
+  return [...saved, ...APP_THEMES];
+});
+
+const isQuickThemeActive = (item) => {
+  if (!item) return false;
+  if (item.isCustomSaved) {
+    return themeKey.value === "custom" && activeSavedThemeId.value === item.savedId;
+  }
+  return item.key === themeKey.value;
+};
+
+const centerActiveThemeSwatch = () => {
+  const idx = quickThemes.value.findIndex((t) => isQuickThemeActive(t));
+  if (idx >= 0) centerThemeSwatchById(`th-sw-${idx}`);
+};
+
+const booksSummaryText = computed(() => {
+  const count = books.value.length;
+  if (!count) return "个人与共享账本";
+  const curName = currentBook.value?.name || books.value[0]?.name || "个人账本";
+  return count > 1 ? `${curName}等 ${count} 本` : `${curName} · 1 本`;
+});
+
+const walletSummaryText = computed(() => {
+  if (walletCount.value > 0) return `${walletCount.value} 个目标荷包`;
+  return "创建专属存钱目标";
+});
+
+const calcSummaryText = computed(() => {
+  if (activeCalcCount.value > 0) return `${activeCalcCount.value} 个分账记录`;
+  return "AA 账单与收款记录";
+});
+
+const TILE_PALETTES = {
+  violet: { lightBg: "#f3eefe", darkBg: "rgba(139, 92, 246, 0.22)" },
+  sky: { lightBg: "#e8f4fe", darkBg: "rgba(56, 189, 248, 0.2)" },
+  amber: { lightBg: "#fef5df", darkBg: "rgba(245, 158, 11, 0.2)" },
+  emerald: { lightBg: "#e6f8ef", darkBg: "rgba(16, 185, 129, 0.2)" },
+};
+
+const tileIconStyle = (tone) => {
+  const p = TILE_PALETTES[tone] || TILE_PALETTES.violet;
+  return { background: theme.value?.isDark ? p.darkBg : p.lightBg };
+};
 
 const refreshData = async () => {
   try {
@@ -386,28 +415,53 @@ const refreshData = async () => {
       api.auth.me().catch(() => null),
       api.ledger.books().catch(() => []),
       api.calculator.getAll().catch(() => []),
+      syncSavedCustomThemes(() => api.customThemes.listSilent()),
     ]);
     if (me) {
       account.value = me;
       hydrateThemeFromAccount(me);
+      centerActiveThemeSwatch();
     }
     books.value = Array.isArray(bookList) ? bookList : [];
     calculators.value = Array.isArray(calcList) ? calcList : [];
+    const active = resolveActiveLedgerBook(books.value);
+    if (active?.id) {
+      const wRes = await api.ledger.wallets({ bookId: active.id, includeArchived: false }).catch(() => null);
+      walletCount.value = Array.isArray(wRes?.wallets) ? wRes.wallets.length : 0;
+    } else {
+      walletCount.value = 0;
+    }
   } catch (_) {}
 };
 
-const handleQuickSelectTheme = async (key, idx) => {
-  if (typeof idx === "number") centerQuickThemeChip(idx);
-  const applied = await selectTheme(key, (k) => api.auth.updateTheme(k), { includeTabBar: true });
+const handleQuickSelectTheme = async (item, idx) => {
+  if (!item) return;
+  if (typeof idx === "number") centerThemeSwatchById(`th-sw-${idx}`);
+  if (item.isCustomSaved && item.savedId) {
+    const res = await applySavedCustomTheme(
+      item.savedId,
+      (uid, applyLayout) => api.customThemes.activate(uid, applyLayout),
+      { includeTabBar: true, applyLayout: true }
+    );
+    if (res?.homeLayoutJson) {
+      try {
+        setStoredHomeLayout(JSON.parse(res.homeLayoutJson));
+      } catch (_) {}
+    }
+    if (res?.applied) {
+      uni.showToast({
+        title: res.homeLayoutJson ? `已切换整套「${res.applied.name}」` : `已切换「${res.applied.name}」`,
+        icon: "none",
+      });
+    }
+    return;
+  }
+  if (item.key === "custom") {
+    openThemeCenter();
+    return;
+  }
+  const applied = await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: true });
   uni.showToast({ title: `已切换「${applied.name}」`, icon: "none" });
-};
-
-const onToggleSummaryPrivacy = (e) => {
-  summaryHidden.value = setSummaryPrivacyHidden(Boolean(e?.detail?.value));
-};
-
-const onToggleWalletPrivacy = (e) => {
-  walletHidden.value = setWalletPrivacyHidden(Boolean(e?.detail?.value));
 };
 
 const openAvatarSheet = () => {
@@ -421,12 +475,13 @@ const uploadAndSaveUserAvatar = async (tempFilePath) => {
     const oldAvatar = account.value?.avatar || "";
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
       folder: "user-avatars",
-      quality: 70,
+      slot: "avatar",
+      quality: 78,
       needCompress: true,
     });
     account.value = await api.auth.updateAvatar(fileID);
     avatarSheetVisible.value = false;
-    if (oldAvatar && oldAvatar.startsWith("cloud://") && oldAvatar !== fileID) {
+    if (oldAvatar && oldAvatar !== fileID) {
       deleteFromCloud(oldAvatar).catch(() => {});
     }
     uni.showToast({ title: "头像已更新", icon: "success" });
@@ -468,7 +523,7 @@ const clearUserAvatar = async () => {
     const oldAvatar = account.value?.avatar || "";
     account.value = await api.auth.updateAvatar("");
     avatarSheetVisible.value = false;
-    if (oldAvatar && oldAvatar.startsWith("cloud://")) {
+    if (oldAvatar) {
       deleteFromCloud(oldAvatar).catch(() => {});
     }
     uni.showToast({ title: "已恢复默认头像", icon: "success" });
@@ -505,10 +560,18 @@ const submitRename = async () => {
 };
 
 const openThemeCenter = () => uni.navigateTo({ url: "/subpackages/manage/theme/index" });
-const openAccountDetail = () => uni.navigateTo({ url: "/subpackages/manage/account/index" });
 const openBillHistory = () => uni.navigateTo({ url: "/subpackages/manage/billList/index" });
-const openLedgerTab = () => uni.switchTab({ url: "/pages/ledger/index" });
-const openHomeTab = () => uni.switchTab({ url: "/pages/home/home" });
+
+const openHomeDressUp = () => {
+  try {
+    uni.setStorageSync("overview_pending_dress_v1", "1");
+  } catch (_) {}
+  uni.switchTab({ url: "/pages/overview/index" });
+};
+
+const openBooksSheet = () => {
+  booksSheetVisible.value = true;
+};
 
 const openCurrentWallets = async () => {
   const b = currentBook.value;
@@ -531,11 +594,13 @@ const openCurrentWallets = async () => {
 
 const switchAndOpenLedger = (b) => {
   if (!b?.id) return;
+  booksSheetVisible.value = false;
   setActiveLedgerBookId(b.id);
   uni.switchTab({ url: "/pages/ledger/index" });
 };
 
 const openBookManage = (bookId) => {
+  booksSheetVisible.value = false;
   uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` });
 };
 
@@ -550,7 +615,6 @@ onMounted(() => {
     const layout = navigationLayout(info, capsule, hasSystemMenu);
     statusBarHeight.value = layout.statusBarHeight;
     navHeight.value = layout.navHeight;
-    rightInset.value = layout.rightInset;
   };
   try {
     if (typeof uni.getWindowInfo === "function") applyLayout(uni.getWindowInfo());
@@ -559,16 +623,14 @@ onMounted(() => {
 });
 
 onShow(() => {
-  summaryHidden.value = isSummaryPrivacyHidden();
-  walletHidden.value = isWalletPrivacyHidden();
   syncChrome(true);
-  centerActiveQuickTheme();
+  centerActiveThemeSwatch();
   refreshData();
 });
 
 onShareAppMessage(() => ({
   title: "小脑瓜共享记账分账 · 语音记账与多人分账",
-  path: "/pages/ledger/index",
+  path: "/pages/overview/index",
 }));
 
 onShareTimeline(() => ({
@@ -582,63 +644,315 @@ onShareTimeline(() => ({
 
 .container {
   min-height: 100vh;
-  padding: 0 24rpx calc(48rpx + env(safe-area-inset-bottom));
+  padding: 0 28rpx calc(56rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
-.status-bar {
+.status-bar,
+.top-spacer {
   width: 100%;
 }
-.top-bar {
-  display: flex;
-  align-items: center;
-  margin-bottom: 14rpx;
-}
-.page-title {
-  font-size: 38rpx;
-  font-weight: 800;
-  color: var(--theme-nav-text, #2f4860);
-}
 
-.mine-card {
-  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
-  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.9));
-  box-shadow: var(--theme-card-shadow, 0 10rpx 28rpx rgba(90, 124, 154, 0.09));
-  border-radius: 28rpx;
-  padding: 26rpx 24rpx;
-  margin-bottom: 20rpx;
-}
-
-.profile-top {
+/* 开放留白杂志风头部 */
+.profile-hero {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 20rpx;
+  padding: 18rpx 16rpx 34rpx;
 }
-.avatar-trigger {
+.avatar-ring {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 96rpx;
-  height: 96rpx;
-  line-height: 0;
-  font-size: 0;
-  flex-shrink: 0;
-  border-radius: 30rpx;
-  box-shadow: 0 8rpx 20rpx rgba(15, 23, 42, 0.14);
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 14rpx 32rpx rgba(15, 23, 42, 0.12);
 }
-.avatar-cam-badge {
+.avatar-edit-dot {
   position: absolute;
-  right: -6rpx;
-  bottom: -6rpx;
-  width: 34rpx;
-  height: 34rpx;
+  right: 2rpx;
+  bottom: 2rpx;
+  width: 44rpx;
+  height: 44rpx;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.72);
-  border: 2rpx solid rgba(255, 255, 255, 0.85);
+  background: #ffffff;
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.name-row {
+  margin-top: 22rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 4rpx 12rpx;
+}
+.hero-name {
+  font-size: 38rpx;
+  font-weight: 800;
+  letter-spacing: 0.5rpx;
+  color: var(--theme-text-main, #1e293b);
+}
+.name-edit-ic {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.72;
+}
+.hero-stats {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--theme-text-muted, #64748b);
+  letter-spacing: 0.4rpx;
+}
+
+/* 外观主题 · 轻盈同色系封面卡 */
+.theme-hero-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 34rpx;
+  padding: 28rpx 26rpx 26rpx;
+  margin-bottom: 22rpx;
+  box-shadow: var(--theme-card-shadow, 0 12rpx 28rpx rgba(15, 23, 42, 0.06));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.92));
+}
+.th-glow {
+  position: absolute;
+  top: -84rpx;
+  right: -56rpx;
+  width: 260rpx;
+  height: 260rpx;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.th-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.th-pill {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  font-size: 21rpx;
+  font-weight: 700;
+  color: var(--theme-badge-text, #d64580);
+}
+.th-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 2rpx;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+.th-title {
+  position: relative;
+  display: block;
+  margin-top: 20rpx;
+  font-size: 33rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #1e293b);
+  letter-spacing: 0.4rpx;
+}
+.th-sub {
+  position: relative;
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #64748b);
+}
+.th-swatch-scroll {
+  position: relative;
+  margin: 22rpx -26rpx 0;
+  width: calc(100% + 52rpx);
+  white-space: nowrap;
+}
+.th-swatches-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 4rpx 26rpx 6rpx;
+}
+.th-swatch {
+  position: relative;
+  width: 152rpx;
+  height: 78rpx;
+  flex-shrink: 0;
+  border-radius: 18rpx;
+  border: 2rpx solid rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  box-shadow: 0 6rpx 14rpx rgba(15, 23, 42, 0.08);
+  display: flex;
+  align-items: flex-end;
+  padding: 10rpx;
+  box-sizing: border-box;
+}
+.th-swatch.active {
+  border: 3rpx solid var(--theme-accent-solid, #ff6b9d);
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
+}
+.th-swatch-bar {
+  width: 64%;
+  height: 12rpx;
+  border-radius: 999rpx;
+  opacity: 0.92;
+}
+.th-swatch-check {
+  position: absolute;
+  top: 7rpx;
+  right: 7rpx;
+  width: 26rpx;
+  height: 26rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.18);
+}
+
+/* 2×2 轻瓷砖网格 */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20rpx;
+}
+.menu-tile {
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.92));
+  box-shadow: var(--theme-card-shadow, 0 12rpx 28rpx rgba(15, 23, 42, 0.06));
+  border-radius: 32rpx;
+  padding: 28rpx 24rpx 26rpx;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  transition: transform 0.14s ease;
+}
+.menu-tile:active {
+  transform: scale(0.975);
+}
+.tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tile-ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.tile-title {
+  margin-top: 22rpx;
+  font-size: 29rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #1e293b);
+}
+.tile-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #64748b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 弹窗与账本抽屉 */
+.sheet-close-ic {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: var(--theme-surface-soft, #f1f5f9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.books-sheet-scroll {
+  max-height: 60vh;
+}
+.books-sheet-list {
+  padding: 12rpx 28rpx 34rpx;
+}
+.books-empty {
+  padding: 48rpx 28rpx 60rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: var(--theme-text-muted, #64748b);
+}
+.book-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 18rpx 18rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+  margin-bottom: 14rpx;
+}
+.book-mini-row.active {
+  border-color: var(--theme-accent-solid, #ff6b9d);
+}
+.bm-left {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-width: 0;
+  flex: 1;
+}
+.bm-copy {
+  flex: 1;
+  min-width: 0;
+}
+.bm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.bm-name {
+  font-size: 27rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bm-cur {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 18rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.bm-meta {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #64748b);
+}
+.bm-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 2rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 .avatar-sheet-body {
   display: flex;
   flex-direction: column;
@@ -667,303 +981,8 @@ onShareTimeline(() => ({
   font-size: 25rpx;
   font-weight: 700;
   margin: 0;
-  &::after { border: none; }
-}
-.profile-copy {
-  flex: 1;
-  min-width: 0;
-}
-.profile-name-row {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  flex-wrap: wrap;
-}
-.profile-name {
-  font-size: 34rpx;
-  font-weight: 800;
-  color: var(--theme-text-main, #2f4860);
-}
-.rename-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6rpx;
-  padding: 6rpx 14rpx;
-  border-radius: 999rpx;
-  background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-accent-solid, #ff6b9d);
-  font-size: 21rpx;
-  font-weight: 700;
-}
-.profile-sub {
-  display: block;
-  margin-top: 6rpx;
-  font-size: 23rpx;
-  color: var(--theme-text-muted, #7a93aa);
-}
-
-.profile-stats {
-  display: flex;
-  align-items: center;
-  margin-top: 22rpx;
-  padding-top: 20rpx;
-  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
-}
-.pstat-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4rpx;
-}
-.pstat-num {
-  font-size: 32rpx;
-  font-weight: 800;
-  color: var(--theme-text-main, #2f4860);
-}
-.pstat-label {
-  font-size: 21rpx;
-  color: var(--theme-text-muted, #7a93aa);
-}
-.pstat-sep {
-  width: 1rpx;
-  height: 36rpx;
-  background: var(--theme-divider, rgba(90, 124, 154, 0.14));
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12rpx;
-  margin-bottom: 18rpx;
-}
-.card-head-left {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-  min-width: 0;
-}
-.head-ic {
-  width: 60rpx;
-  height: 60rpx;
-  border-radius: 18rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.card-title {
-  display: block;
-  font-size: 29rpx;
-  font-weight: 800;
-  color: var(--theme-text-main, #2f4860);
-}
-.card-sub {
-  display: block;
-  margin-top: 2rpx;
-  font-size: 22rpx;
-  color: var(--theme-text-muted, #7a93aa);
-}
-.card-more {
-  font-size: 23rpx;
-  font-weight: 700;
-  color: var(--theme-accent-solid, #ff6b9d);
-  flex-shrink: 0;
-}
-
-.quick-theme-scroll {
-  width: 100%;
-  white-space: nowrap;
-}
-.quick-theme-row {
-  display: inline-flex;
-  gap: 14rpx;
-  padding: 4rpx 2rpx;
-}
-.qt-chip {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8rpx;
-  padding: 10rpx 12rpx;
-  border-radius: 20rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
-  border: 2rpx solid transparent;
-  width: 128rpx;
-  flex-shrink: 0;
-}
-.qt-chip.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  background: var(--theme-badge-bg, #fff0f6);
-}
-.qt-swatch {
-  width: 84rpx;
-  height: 56rpx;
-  border-radius: 14rpx;
-  position: relative;
-  border: 1rpx solid rgba(255, 255, 255, 0.5);
-  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.14);
-}
-.qt-dot {
-  position: absolute;
-  right: 8rpx;
-  bottom: 8rpx;
-  width: 16rpx;
-  height: 16rpx;
-  border-radius: 50%;
-  border: 2rpx solid #ffffff;
-}
-.qt-name {
-  font-size: 21rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #2f4860);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 112rpx;
-}
-
-.setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-  padding: 18rpx 0;
-  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.12));
-}
-.setting-texts {
-  flex: 1;
-  min-width: 0;
-}
-.setting-name {
-  display: block;
-  font-size: 27rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #2f4860);
-}
-.setting-desc {
-  display: block;
-  margin-top: 4rpx;
-  font-size: 21rpx;
-  color: var(--theme-text-muted, #7a93aa);
-  line-height: 1.45;
-}
-
-.menu-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14rpx;
-  padding: 20rpx 0;
-  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.12));
-}
-.menu-left {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  min-width: 0;
-}
-.menu-title {
-  display: block;
-  font-size: 27rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #2f4860);
-}
-.menu-sub {
-  display: block;
-  margin-top: 3rpx;
-  font-size: 21rpx;
-  color: var(--theme-text-muted, #7a93aa);
-}
-.menu-arrow {
-  font-size: 23rpx;
-  font-weight: 700;
-  color: var(--theme-text-muted, #7a93aa);
-  flex-shrink: 0;
-}
-
-.books-sub-list {
-  margin-top: 10rpx;
-  padding-top: 18rpx;
-  border-top: 1rpx dashed var(--theme-divider, rgba(90, 124, 154, 0.18));
-}
-.books-sub-title {
-  display: block;
-  font-size: 22rpx;
-  font-weight: 700;
-  color: var(--theme-text-muted, #7a93aa);
-  margin-bottom: 12rpx;
-}
-.book-mini-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12rpx;
-  padding: 16rpx 16rpx;
-  border-radius: 18rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
-  border: 2rpx solid transparent;
-  margin-bottom: 10rpx;
-}
-.book-mini-row.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
-}
-.bm-left {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-  min-width: 0;
-  flex: 1;
-}
-.bm-badge {
-  width: 54rpx;
-  height: 54rpx;
-  border-radius: 16rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.bm-copy {
-  flex: 1;
-  min-width: 0;
-}
-.bm-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-}
-.bm-name {
-  font-size: 26rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #2f4860);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bm-cur {
-  padding: 2rpx 10rpx;
-  border-radius: 999rpx;
-  background: var(--theme-accent-solid, #ff6b9d);
-  color: var(--theme-accent-text, #ffffff);
-  font-size: 18rpx;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.bm-meta {
-  display: block;
-  margin-top: 3rpx;
-  font-size: 20rpx;
-  color: var(--theme-text-muted, #7a93aa);
-}
-.bm-manage {
-  padding: 8rpx 14rpx;
-  border-radius: 999rpx;
-  background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d64580);
-  font-size: 21rpx;
-  font-weight: 700;
-  flex-shrink: 0;
+  &::after {
+    border: none;
+  }
 }
 </style>

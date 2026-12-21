@@ -1,6 +1,8 @@
 package com.costsharing.calculator.auth;
 
 import com.costsharing.calculator.ledger.LedgerEntryRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,8 +16,18 @@ public class AuthService {
     private final LoginSessionRepository sessions;
     private final AccountRegistration registration;
     private final LedgerEntryRepository ledgerEntries;
+    private final ObjectMapper objectMapper;
     public record LoginResult(String token, Account account) {}
-    public record AccountProfile(Long id, String displayName, String themeKey, String avatar, long ledgerEntryCount, long ledgerDaysCount) {}
+    public record AccountProfile(
+            Long id,
+            String displayName,
+            String themeKey,
+            String avatar,
+            long ledgerEntryCount,
+            long ledgerDaysCount,
+            String customThemeJson,
+            String homeLayoutJson
+    ) {}
 
     public AccountProfile profile(Account account) {
         if (account == null) throw new AccessException(401, "请重新登录");
@@ -24,7 +36,16 @@ public class AuthService {
         String resolvedTheme = (account.getThemeKey() == null || account.getThemeKey().isBlank())
                 ? "mint-sakura"
                 : account.getThemeKey();
-        return new AccountProfile(account.getId(), account.getDisplayName(), resolvedTheme, account.getAvatar(), count, days);
+        return new AccountProfile(
+                account.getId(),
+                account.getDisplayName(),
+                resolvedTheme,
+                account.getAvatar(),
+                count,
+                days,
+                account.getCustomThemeJson(),
+                account.getHomeLayoutJson()
+        );
     }
 
     @Transactional
@@ -70,6 +91,45 @@ public class AuthService {
         var account = accounts.findById(CurrentAccount.id()).orElseThrow();
         account.setAvatar(normalized);
         return profile(accounts.save(account));
+    }
+
+    @Transactional
+    public AccountProfile updateCustomTheme(String customThemeJson, Boolean activate) {
+        String normalized = validateJsonPayload(customThemeJson, 8000, "自定义主题配置");
+        var account = accounts.findById(CurrentAccount.id()).orElseThrow();
+        account.setCustomThemeJson(normalized);
+        if (Boolean.TRUE.equals(activate) && normalized != null) {
+            account.setThemeKey("custom");
+        }
+        return profile(accounts.save(account));
+    }
+
+    @Transactional
+    public AccountProfile updateHomeLayout(String homeLayoutJson) {
+        String normalized = validateJsonPayload(homeLayoutJson, 32000, "首页卡片配置");
+        var account = accounts.findById(CurrentAccount.id()).orElseThrow();
+        account.setHomeLayoutJson(normalized);
+        return profile(accounts.save(account));
+    }
+
+    private String validateJsonPayload(String raw, int maxLen, String label) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        if (trimmed.length() > maxLen) {
+            throw new AccessException(400, label + "过大");
+        }
+        try {
+            JsonNode node = objectMapper.readTree(trimmed);
+            if (node == null || !node.isObject()) {
+                throw new AccessException(400, label + "格式不正确");
+            }
+            return objectMapper.writeValueAsString(node);
+        } catch (AccessException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AccessException(400, label + "不是合法 JSON");
+        }
     }
     public static String normalizeAvatarUrl(String raw) {
         if (raw == null) return null;

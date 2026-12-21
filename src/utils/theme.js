@@ -1,7 +1,243 @@
 import { computed, ref } from "vue";
 
 export const THEME_STORAGE_KEY = "app_theme_key_v1";
+export const CUSTOM_THEME_STORAGE_KEY = "app_custom_theme_v1";
+export const SAVED_CUSTOM_THEMES_STORAGE_KEY = "app_saved_custom_themes_v2";
 export const DEFAULT_THEME_KEY = "mint-sakura";
+export const CUSTOM_THEME_KEY = "custom";
+
+export const MAX_SAVED_CUSTOM_THEMES = 30;
+
+export const DEFAULT_CUSTOM_THEME = {
+  bgColor: "#FFEAF2",
+  bgMode: "soft-gradient", // "solid" | "soft-gradient"
+  accentColor: "#FF4D8D",
+  bgImage: "",
+  bgMask: 15,
+  activeSavedId: "",
+  activeSavedName: "",
+};
+
+export function normalizeHexColor(raw, fallback = "#FFEAF2") {
+  const s = String(raw || "").trim();
+  const hex = s.startsWith("#") ? s.slice(1) : s;
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) return `#${hex.toUpperCase()}`;
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`.toUpperCase();
+  }
+  return fallback;
+}
+
+export function hexToRgb(hex) {
+  const norm = normalizeHexColor(hex, "#FFEAF2").slice(1);
+  return {
+    r: parseInt(norm.slice(0, 2), 16),
+    g: parseInt(norm.slice(2, 4), 16),
+    b: parseInt(norm.slice(4, 6), 16),
+  };
+}
+
+export function isDarkColor(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  return 0.299 * r + 0.587 * g + 0.114 * b < 138;
+}
+
+export function hsvToHex(h, s, v) {
+  const hh = ((Number(h) || 0) % 360 + 360) % 360;
+  const ss = Math.max(0, Math.min(1, Number(s) || 0));
+  const vv = Math.max(0, Math.min(1, Number(v) || 0));
+  const c = vv * ss;
+  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+  const m = vv - c;
+  let r = 0, g = 0, b = 0;
+  if (hh < 60) { r = c; g = x; }
+  else if (hh < 120) { r = x; g = c; }
+  else if (hh < 180) { g = c; b = x; }
+  else if (hh < 240) { g = x; b = c; }
+  else if (hh < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const to2 = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+  return `#${to2(r)}${to2(g)}${to2(b)}`.toUpperCase();
+}
+
+export function hexToHsv(hex) {
+  const rgb = hexToRgb(hex);
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h: Math.round(h), s: max === 0 ? 0 : d / max, v: max };
+}
+
+function mixHex(hexA, hexB, weightB = 0.5) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const w = Math.max(0, Math.min(1, weightB));
+  const mix = (x, y) => Math.round(x * (1 - w) + y * w).toString(16).padStart(2, "0");
+  return `#${mix(a.r, b.r)}${mix(a.g, b.g)}${mix(a.b, b.b)}`.toUpperCase();
+}
+
+export function extractCoverImageFromHomeLayout(layoutInput) {
+  let obj = layoutInput;
+  if (typeof layoutInput === "string") {
+    try { obj = JSON.parse(layoutInput); } catch (_) { obj = null; }
+  }
+  const cards = Array.isArray(obj?.cards) ? obj.cards : [];
+  const posterImg = cards.find((c) => c?.type === "poster" && c?.bgImage)?.bgImage;
+  if (posterImg) return String(posterImg).trim().slice(0, 500);
+  const anyImg = cards.find((c) => c?.bgImage)?.bgImage;
+  return anyImg ? String(anyImg).trim().slice(0, 500) : "";
+}
+
+export function normalizeSavedCustomTheme(raw, idx = 0) {
+  if (!raw || typeof raw !== "object") return null;
+  const rawId = String(raw.id || raw.themeUid || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 36);
+  const id = rawId || `ut-${Date.now().toString(36)}-${idx}`;
+  const rawName = String(raw.name || "").trim().slice(0, 16);
+  const name = rawName || `我的主题 ${idx + 1}`;
+  const category = String(raw.category || "custom").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24) || "custom";
+  const bgColor = normalizeHexColor(raw.bgColor, DEFAULT_CUSTOM_THEME.bgColor);
+  const accentColor = normalizeHexColor(raw.accentColor, DEFAULT_CUSTOM_THEME.accentColor);
+  const bgMode = raw.bgMode === "solid" ? "solid" : "soft-gradient";
+  const bgImage = typeof raw.bgImage === "string" ? raw.bgImage.trim().slice(0, 500) : "";
+  const bgMask = Math.max(0, Math.min(80, Math.round(Number(raw.bgMask ?? DEFAULT_CUSTOM_THEME.bgMask) || 0)));
+  let homeLayoutJson = "";
+  if (typeof raw.homeLayoutJson === "string" && raw.homeLayoutJson.trim()) {
+    homeLayoutJson = raw.homeLayoutJson.trim();
+  } else if (raw.homeLayout && typeof raw.homeLayout === "object") {
+    try { homeLayoutJson = JSON.stringify(raw.homeLayout); } catch (_) {}
+  }
+  const includeHomeLayout = Boolean(raw.includeHomeLayout && homeLayoutJson);
+  const coverImage = typeof raw.coverImage === "string" && raw.coverImage.trim()
+    ? raw.coverImage.trim().slice(0, 500)
+    : (includeHomeLayout ? extractCoverImageFromHomeLayout(homeLayoutJson) : bgImage);
+  const updatedAt = Number(raw.updatedAt) > 0 ? Math.round(Number(raw.updatedAt)) : Date.now();
+  return {
+    id,
+    name,
+    category,
+    bgColor,
+    bgMode,
+    accentColor,
+    bgImage,
+    bgMask,
+    includeHomeLayout,
+    homeLayoutJson: includeHomeLayout ? homeLayoutJson : "",
+    coverImage,
+    updatedAt,
+  };
+}
+
+export function normalizeCustomTheme(raw) {
+  let obj = raw;
+  if (typeof raw === "string") {
+    try { obj = JSON.parse(raw); } catch (_) { obj = null; }
+  }
+  if (!obj || typeof obj !== "object") return { ...DEFAULT_CUSTOM_THEME };
+  const bgColor = normalizeHexColor(obj.bgColor, DEFAULT_CUSTOM_THEME.bgColor);
+  const accentColor = normalizeHexColor(obj.accentColor, DEFAULT_CUSTOM_THEME.accentColor);
+  const bgMode = obj.bgMode === "solid" ? "solid" : "soft-gradient";
+  const bgImage = typeof obj.bgImage === "string" ? obj.bgImage.trim().slice(0, 500) : "";
+  const bgMask = Math.max(0, Math.min(80, Math.round(Number(obj.bgMask ?? DEFAULT_CUSTOM_THEME.bgMask) || 0)));
+  const activeSavedId = typeof obj.activeSavedId === "string"
+    ? obj.activeSavedId.trim().toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 36)
+    : "";
+  const activeSavedName = typeof obj.activeSavedName === "string" ? obj.activeSavedName.trim().slice(0, 16) : "";
+  return { bgColor, bgMode, accentColor, bgImage, bgMask, activeSavedId, activeSavedName };
+}
+
+export function normalizeSavedThemeList(rawList) {
+  let arr = rawList;
+  if (typeof rawList === "string") {
+    try { arr = JSON.parse(rawList); } catch (_) { arr = null; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  return arr
+    .map((item, idx) => normalizeSavedCustomTheme(item, idx))
+    .filter((item) => {
+      if (!item || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    })
+    .slice(0, MAX_SAVED_CUSTOM_THEMES);
+}
+
+export function buildCustomThemeDefinition(rawCustom) {
+  const isItemEntry = Boolean(rawCustom && typeof rawCustom === "object" && (rawCustom.id || rawCustom.themeUid));
+  const c = normalizeCustomTheme(rawCustom);
+  const entry = isItemEntry ? normalizeSavedCustomTheme(rawCustom, 0) : null;
+  const savedId = entry?.id || c.activeSavedId || "";
+  const displayName =
+    entry?.name ||
+    c.activeSavedName ||
+    (typeof rawCustom?.name === "string" && rawCustom.name.trim()) ||
+    "自定义纯色";
+  const dark = isDarkColor(c.bgColor);
+  const accentRgb = hexToRgb(c.accentColor);
+  const accentDark = isDarkColor(c.accentColor);
+  const accentLighter = mixHex(c.accentColor, "#FFFFFF", 0.22);
+  const bgBottom = dark ? mixHex(c.bgColor, "#0B1020", 0.35) : mixHex(c.bgColor, "#FFFFFF", 0.55);
+  const bgCss = c.bgMode === "solid"
+    ? c.bgColor
+    : `linear-gradient(180deg, ${c.bgColor} 0%, ${bgBottom} 100%)`;
+
+  return {
+    key: isItemEntry ? entry.id : CUSTOM_THEME_KEY,
+    savedId,
+    isCustomSaved: Boolean(isItemEntry),
+    includeHomeLayout: Boolean(entry?.includeHomeLayout),
+    homeLayoutJson: entry?.homeLayoutJson || "",
+    coverImage: entry?.coverImage || "",
+    category: entry?.category || "custom",
+    name: displayName,
+    tagline: entry?.includeHomeLayout
+      ? `${c.bgColor} · 含首页装扮与贴图`
+      : `${c.bgColor} · ${c.bgMode === "solid" ? "纯色平铺" : "柔光渐变"}`,
+    group: dark ? "dark" : "light",
+    isDark: dark,
+    bg: bgCss,
+    cardBg: dark ? "rgba(26, 34, 54, 0.86)" : "rgba(255, 255, 255, 0.92)",
+    cardSolid: dark ? "#1a2236" : "#ffffff",
+    cardBorder: dark ? "rgba(255, 255, 255, 0.14)" : "rgba(255, 255, 255, 0.88)",
+    cardShadow: dark ? "0 10rpx 30rpx rgba(0, 0, 0, 0.32)" : "0 8rpx 26rpx rgba(15, 23, 42, 0.08)",
+    surfaceSoft: dark ? "rgba(255, 255, 255, 0.08)" : mixHex(c.bgColor, "#FFFFFF", 0.72),
+    surfaceInput: dark ? "rgba(255, 255, 255, 0.09)" : "#f7f9fc",
+    inputBorder: dark ? "rgba(255, 255, 255, 0.16)" : mixHex(c.bgColor, "#CBD5E1", 0.45),
+    textMain: dark ? "#f1f5f9" : "#2f3e4e",
+    textSub: dark ? "#cbd5e1" : "#5a6b7d",
+    textMuted: dark ? "#94a3b8" : "#7d8da0",
+    divider: dark ? "rgba(255, 255, 255, 0.12)" : "rgba(15, 23, 42, 0.09)",
+    accent: `linear-gradient(135deg, ${c.accentColor} 0%, ${accentLighter} 100%)`,
+    accentSolid: c.accentColor,
+    accentText: accentDark ? "#ffffff" : "#1f2937",
+    badgeBg: `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${dark ? 0.22 : 0.12})`,
+    badgeText: dark ? accentLighter : c.accentColor,
+    pillBg: `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${dark ? 0.16 : 0.09})`,
+    incColor: dark ? "#4ade80" : "#16a34a",
+    navFront: dark ? "#ffffff" : "#000000",
+    navBg: c.bgColor,
+    tabBg: dark ? mixHex(c.bgColor, "#090d1a", 0.5) : "#ffffff",
+    tabColor: dark ? "#7c8ba1" : "#8a9db2",
+    tabSelected: c.accentColor,
+    tabBorder: dark ? "black" : "white",
+    swatches: [c.bgColor, bgBottom, c.accentColor],
+    custom: entry || c,
+  };
+}
+
+export function buildSavedThemeList(rawList) {
+  return normalizeSavedThemeList(rawList).map((item) => buildCustomThemeDefinition(item));
+}
 
 /**
  * 全站 21 套高辨识度主题（12 套浅色意境 + 9 套暗夜玻璃）
@@ -708,16 +944,79 @@ export const APP_THEMES = [
 
 const THEME_MAP = new Map(APP_THEMES.map((t) => [t.key, t]));
 
+export function getStoredCustomTheme() {
+  try {
+    if (typeof uni !== "undefined" && typeof uni.getStorageSync === "function") {
+      const saved = uni.getStorageSync(CUSTOM_THEME_STORAGE_KEY);
+      if (saved) return normalizeCustomTheme(saved);
+    }
+  } catch (_) {}
+  return { ...DEFAULT_CUSTOM_THEME };
+}
+
+export function setStoredCustomTheme(raw) {
+  const normalized = normalizeCustomTheme(raw);
+  try {
+    if (typeof uni !== "undefined" && typeof uni.setStorageSync === "function") {
+      uni.setStorageSync(CUSTOM_THEME_STORAGE_KEY, JSON.stringify(normalized));
+    }
+  } catch (_) {}
+  return normalized;
+}
+
+export function getStoredSavedCustomThemes() {
+  try {
+    if (typeof uni !== "undefined" && typeof uni.getStorageSync === "function") {
+      const saved = uni.getStorageSync(SAVED_CUSTOM_THEMES_STORAGE_KEY);
+      if (saved) return normalizeSavedThemeList(saved);
+    }
+  } catch (_) {}
+  return [];
+}
+
+export function setStoredSavedCustomThemes(list) {
+  const normalized = normalizeSavedThemeList(list);
+  try {
+    if (typeof uni !== "undefined" && typeof uni.setStorageSync === "function") {
+      uni.setStorageSync(SAVED_CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(normalized));
+    }
+  } catch (_) {}
+  return normalized;
+}
+
+const activeCustomThemeRef = ref(getStoredCustomTheme());
+const savedCustomThemesRef = ref(getStoredSavedCustomThemes());
+
+/**
+ * 检查某张图片（OSS URL 或 cloud:// ID）是否仍被任意一套已保存的个性化主题引用，
+ * 避免在首页换图/删卡时误删旧主题里的背景图导致切回时图片裂开。
+ */
+export function isImageReferencedBySavedThemes(imageUrl) {
+  const target = String(imageUrl || "").trim().split("?")[0];
+  if (!target) return false;
+  const list = savedCustomThemesRef.value || [];
+  for (const item of list) {
+    if (!item) continue;
+    if (String(item.bgImage || "").split("?")[0] === target) return true;
+    if (String(item.coverImage || "").split("?")[0] === target) return true;
+    if (item.homeLayoutJson && item.homeLayoutJson.includes(target)) return true;
+  }
+  return false;
+}
+
 export function getThemeByKey(key) {
   const k = String(key || "").trim().toLowerCase();
+  if (k === CUSTOM_THEME_KEY) {
+    return buildCustomThemeDefinition(activeCustomThemeRef.value);
+  }
   return THEME_MAP.get(k) || THEME_MAP.get(DEFAULT_THEME_KEY);
 }
 
 export function getStoredThemeKey() {
   try {
     if (typeof uni !== "undefined" && typeof uni.getStorageSync === "function") {
-      const saved = uni.getStorageSync(THEME_STORAGE_KEY);
-      if (saved && THEME_MAP.has(String(saved))) return String(saved);
+      const saved = String(uni.getStorageSync(THEME_STORAGE_KEY) || "").trim().toLowerCase();
+      if (saved === CUSTOM_THEME_KEY || THEME_MAP.has(saved)) return saved;
     }
   } catch (_) {}
   return DEFAULT_THEME_KEY;
@@ -780,7 +1079,34 @@ const LEGACY_NEUTRAL_ICON_COLORS = new Set([
   "#2f7a78",
 ]);
 
-const TAB_ICON_KEYS = ["ledger", "split", "stats", "mine"];
+const TAB_ICON_KEYS = ["home", "ledger", "split", "stats", "mine"];
+
+const AVAILABLE_TAB_ICON_SLUGS = [
+  "0284c7", "2563eb", "2b5b84", "2d6a4f", "2dd4bf", "34d399", "38bdf8", "3d8b85",
+  "4ade80", "6d91b5", "759c89", "7ba39b", "7c3aed", "7c8ba1", "7e93a8", "7ea18e",
+  "7ea19f", "7ea1b8", "7ea8a6", "8a88b5", "8a9db2", "8b98b8", "8ca0b8", "9884b8",
+  "9c5a2d", "9c826c", "9c8b70", "a37b94", "a67d75", "a78bfa", "a87a84", "a8925d",
+  "b83b3b", "b8896c", "c05689", "ca8a04", "e2e8f0", "e5b857", "ea580c", "f43f8e",
+  "fb7185", "ff6b9d",
+];
+const AVAILABLE_TAB_ICON_SET = new Set(AVAILABLE_TAB_ICON_SLUGS);
+
+export function resolveNearestTabIconSlug(hexColor, fallback = "ff6b9d") {
+  const clean = normalizeHexColor(hexColor, `#${fallback}`).slice(1).toLowerCase();
+  if (AVAILABLE_TAB_ICON_SET.has(clean)) return clean;
+  const target = hexToRgb(clean);
+  let best = fallback;
+  let bestDist = Infinity;
+  for (const slug of AVAILABLE_TAB_ICON_SLUGS) {
+    const c = hexToRgb(slug);
+    const d = (target.r - c.r) ** 2 + (target.g - c.g) ** 2 + (target.b - c.b) ** 2;
+    if (d < bestDist) {
+      bestDist = d;
+      best = slug;
+    }
+  }
+  return best;
+}
 
 export function resolveThemeIconColor(rawColor, themeInput) {
   const normalized = String(rawColor || "").trim().toLowerCase();
@@ -879,8 +1205,8 @@ export function syncThemeSystemChrome(themeInput, { includeTabBar = false } = {}
         });
       }
       if (typeof uni.setTabBarItem === "function") {
-        const selectedSlug = String(t.tabSelected || "#ff6b9d").replace("#", "").toLowerCase();
-        const inactiveSlug = String(t.tabColor || "#8a9db2").replace("#", "").toLowerCase();
+        const selectedSlug = resolveNearestTabIconSlug(t.tabSelected || "#ff6b9d", "ff6b9d");
+        const inactiveSlug = resolveNearestTabIconSlug(t.tabColor || "#8a9db2", "8a9db2");
         TAB_ICON_KEYS.forEach((iconName, index) => {
           uni.setTabBarItem({
             index,
@@ -901,6 +1227,7 @@ let remoteHydratedInSession = false;
 export function resetThemeSessionState() {
   userMutatedInSession = false;
   remoteHydratedInSession = false;
+  savedCustomThemesRef.value = getStoredSavedCustomThemes();
 }
 
 export function applyAppTheme(key, { persist = true, includeTabBar = false, fromUser = false } = {}) {
@@ -912,15 +1239,42 @@ export function applyAppTheme(key, { persist = true, includeTabBar = false, from
   return resolved;
 }
 
+export function applyCustomTheme(rawCustom, { persist = true, includeTabBar = false, activate = true, fromUser = false } = {}) {
+  const normalized = normalizeCustomTheme(rawCustom);
+  if (fromUser) userMutatedInSession = true;
+  activeCustomThemeRef.value = normalized;
+  if (persist) setStoredCustomTheme(normalized);
+  if (activate) {
+    activeThemeKeyRef.value = CUSTOM_THEME_KEY;
+    if (persist) setStoredThemeKey(CUSTOM_THEME_KEY);
+  }
+  const resolved = getThemeByKey(activeThemeKeyRef.value);
+  syncThemeSystemChrome(resolved, { includeTabBar });
+  return resolved;
+}
+
+export function setSavedCustomThemesCache(rawList, { persist = true } = {}) {
+  const normalized = normalizeSavedThemeList(rawList);
+  savedCustomThemesRef.value = normalized;
+  if (persist) setStoredSavedCustomThemes(normalized);
+  return normalized;
+}
+
 export function hydrateThemeFromAccount(account) {
-  const remoteKey = String(account?.themeKey || "").trim().toLowerCase();
-  if (!remoteKey || !THEME_MAP.has(remoteKey)) return getThemeByKey(activeThemeKeyRef.value);
-  // 本次会话中用户主动切过主题，或已从云端回填过一次时，禁止旧的账号缓存把新主题冲回旧值
   if (userMutatedInSession || remoteHydratedInSession) {
     return getThemeByKey(activeThemeKeyRef.value);
   }
   remoteHydratedInSession = true;
-  if (remoteKey !== activeThemeKeyRef.value) {
+  if (account?.customThemeJson) {
+    const normalized = normalizeCustomTheme(account.customThemeJson);
+    activeCustomThemeRef.value = normalized;
+    setStoredCustomTheme(normalized);
+  }
+  const remoteKey = String(account?.themeKey || "").trim().toLowerCase();
+  if (!remoteKey || (remoteKey !== CUSTOM_THEME_KEY && !THEME_MAP.has(remoteKey))) {
+    return getThemeByKey(activeThemeKeyRef.value);
+  }
+  if (remoteKey !== activeThemeKeyRef.value || remoteKey === CUSTOM_THEME_KEY) {
     return applyAppTheme(remoteKey, { persist: true, includeTabBar: true, fromUser: false });
   }
   return getThemeByKey(remoteKey);
@@ -929,12 +1283,25 @@ export function hydrateThemeFromAccount(account) {
 export function useAppTheme() {
   const theme = computed(() => getThemeByKey(activeThemeKeyRef.value));
   const themeKey = computed(() => theme.value.key);
+  const customTheme = computed(() => activeCustomThemeRef.value);
+  const savedCustomThemes = computed(() => buildSavedThemeList(savedCustomThemesRef.value));
+  const activeSavedThemeId = computed(() =>
+    themeKey.value === CUSTOM_THEME_KEY ? (activeCustomThemeRef.value?.activeSavedId || "") : ""
+  );
   const isDarkTheme = computed(() => Boolean(theme.value.isDark));
   const themeClass = computed(() => (theme.value.isDark ? "theme-root theme-dark" : "theme-root theme-light"));
   const themeStyle = computed(() => buildThemeCssVars(theme.value));
 
   const syncChrome = (includeTabBar = false) => {
     const latest = getStoredThemeKey();
+    const latestCustom = getStoredCustomTheme();
+    const latestSaved = getStoredSavedCustomThemes();
+    if (JSON.stringify(latestCustom) !== JSON.stringify(activeCustomThemeRef.value)) {
+      activeCustomThemeRef.value = latestCustom;
+    }
+    if (JSON.stringify(latestSaved) !== JSON.stringify(savedCustomThemesRef.value)) {
+      savedCustomThemesRef.value = latestSaved;
+    }
     if (latest !== activeThemeKeyRef.value) activeThemeKeyRef.value = latest;
     syncThemeSystemChrome(theme.value, { includeTabBar });
   };
@@ -951,13 +1318,172 @@ export function useAppTheme() {
     return applied;
   };
 
+  const saveCustomTheme = async (nextCustom, remoteUpdater = null, { includeTabBar = true, activate = true } = {}) => {
+    const applied = applyCustomTheme(nextCustom, { persist: true, includeTabBar, activate, fromUser: true });
+    if (typeof remoteUpdater === "function") {
+      try {
+        await remoteUpdater(JSON.stringify(activeCustomThemeRef.value), activate);
+      } catch (err) {
+        console.warn("同步自定义主题到云端失败（本地已生效）:", err?.message || err);
+      }
+    }
+    return applied;
+  };
+
+  const syncSavedCustomThemes = async (remoteListFetcher) => {
+    if (typeof remoteListFetcher !== "function") return savedCustomThemes.value;
+    try {
+      const list = await remoteListFetcher();
+      if (Array.isArray(list)) {
+        setSavedCustomThemesCache(list, { persist: true });
+      }
+    } catch (err) {
+      console.warn("拉取个性化主题列表失败（使用本地缓存）:", err?.message || err);
+    }
+    return savedCustomThemes.value;
+  };
+
+  const upsertSavedCustomTheme = async (
+    payload,
+    remoteUpserter = null,
+    { includeTabBar = true, activate = true } = {}
+  ) => {
+    const list = [...(savedCustomThemesRef.value || [])];
+    const reqId = String(payload?.id || "").trim().toLowerCase();
+    const existingIdx = reqId ? list.findIndex((item) => item.id === reqId) : -1;
+    const defaultName = `我的主题 ${existingIdx >= 0 ? existingIdx + 1 : list.length + 1}`;
+    let entry = normalizeSavedCustomTheme(
+      {
+        ...payload,
+        id: existingIdx >= 0 ? list[existingIdx].id : (reqId || `ut-${Date.now().toString(36)}-${Math.floor(Math.random() * 999)}`),
+        name: String(payload?.name || "").trim() || (existingIdx >= 0 ? list[existingIdx].name : defaultName),
+        updatedAt: Date.now(),
+      },
+      existingIdx >= 0 ? existingIdx : list.length
+    );
+
+    if (typeof remoteUpserter === "function") {
+      try {
+        const res = await remoteUpserter({
+          id: existingIdx >= 0 ? entry.id : (reqId || ""),
+          name: entry.name,
+          category: entry.category,
+          bgColor: entry.bgColor,
+          bgMode: entry.bgMode,
+          accentColor: entry.accentColor,
+          bgImage: entry.bgImage,
+          bgMask: entry.bgMask,
+          includeHomeLayout: entry.includeHomeLayout,
+          homeLayoutJson: entry.includeHomeLayout ? entry.homeLayoutJson : null,
+          coverImage: entry.coverImage || null,
+          activate,
+        });
+        if (res?.theme) {
+          entry = normalizeSavedCustomTheme(res.theme, 0) || entry;
+        }
+      } catch (err) {
+        console.warn("同步个性化主题到云端失败（本地已生效）:", err?.message || err);
+      }
+    }
+
+    const updatedIdx = list.findIndex((item) => item.id === entry.id);
+    if (updatedIdx >= 0) {
+      list.splice(updatedIdx, 1, entry);
+    } else {
+      list.unshift(entry);
+    }
+    setSavedCustomThemesCache(list, { persist: true });
+
+    const applied = activate
+      ? applyCustomTheme(
+          {
+            bgColor: entry.bgColor,
+            bgMode: entry.bgMode,
+            accentColor: entry.accentColor,
+            bgImage: entry.bgImage,
+            bgMask: entry.bgMask,
+            activeSavedId: entry.id,
+            activeSavedName: entry.name,
+          },
+          { persist: true, includeTabBar, activate: true, fromUser: true }
+        )
+      : theme.value;
+    return { applied, saved: entry };
+  };
+
+  const applySavedCustomTheme = async (
+    savedId,
+    remoteActivator = null,
+    { includeTabBar = true, applyLayout = true } = {}
+  ) => {
+    const target = (savedCustomThemesRef.value || []).find((item) => item.id === savedId);
+    if (!target) return null;
+
+    const applied = applyCustomTheme(
+      {
+        bgColor: target.bgColor,
+        bgMode: target.bgMode,
+        accentColor: target.accentColor,
+        bgImage: target.bgImage,
+        bgMask: target.bgMask,
+        activeSavedId: target.id,
+        activeSavedName: target.name,
+      },
+      { persist: true, includeTabBar, activate: true, fromUser: true }
+    );
+
+    if (typeof remoteActivator === "function") {
+      try {
+        await remoteActivator(target.id, applyLayout && Boolean(target.includeHomeLayout));
+      } catch (err) {
+        console.warn("云端激活个性化主题失败（本地已生效）:", err?.message || err);
+      }
+    }
+
+    return {
+      applied,
+      saved: target,
+      homeLayoutJson: applyLayout && target.includeHomeLayout ? target.homeLayoutJson : "",
+    };
+  };
+
+  const deleteSavedCustomTheme = async (savedId, remoteDeleter = null, { includeTabBar = false } = {}) => {
+    const nextList = (savedCustomThemesRef.value || []).filter((item) => item.id !== savedId);
+    setSavedCustomThemesCache(nextList, { persist: true });
+
+    const prev = normalizeCustomTheme(activeCustomThemeRef.value);
+    if (prev.activeSavedId === savedId) {
+      applyCustomTheme(
+        { ...prev, activeSavedId: "", activeSavedName: "" },
+        { persist: true, includeTabBar, activate: false, fromUser: true }
+      );
+    }
+
+    if (typeof remoteDeleter === "function") {
+      try {
+        await remoteDeleter(savedId);
+      } catch (err) {
+        console.warn("云端删除个性化主题失败（本地已删除）:", err?.message || err);
+      }
+    }
+    return theme.value;
+  };
+
   return {
     theme,
     themeKey,
+    customTheme,
+    savedCustomThemes,
+    activeSavedThemeId,
     isDarkTheme,
     themeClass,
     themeStyle,
     syncChrome,
     selectTheme,
+    saveCustomTheme,
+    syncSavedCustomThemes,
+    upsertSavedCustomTheme,
+    applySavedCustomTheme,
+    deleteSavedCustomTheme,
   };
 }

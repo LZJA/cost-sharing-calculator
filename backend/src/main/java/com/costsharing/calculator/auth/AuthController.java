@@ -14,6 +14,8 @@ public class AuthController {
     public record ProfileRequest(@NotBlank @Size(max=40) String displayName) {}
     public record ThemeRequest(@NotBlank @Size(max=40) String themeKey) {}
     public record AvatarRequest(@Size(max=500) String avatar) {}
+    public record CustomThemeRequest(@Size(max=8000) String customThemeJson, Boolean activate) {}
+    public record HomeLayoutRequest(@Size(max=32000) String homeLayoutJson) {}
     @PostMapping("/login") public ApiResponse<AuthService.LoginResult> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(auth.login(request.code()));
     }
@@ -28,6 +30,12 @@ public class AuthController {
     }
     @PutMapping("/me/avatar") public ApiResponse<AuthService.AccountProfile> updateAvatar(@Valid @RequestBody AvatarRequest request) {
         return ApiResponse.success(auth.updateAvatar(request.avatar()));
+    }
+    @PutMapping("/me/custom-theme") public ApiResponse<AuthService.AccountProfile> updateCustomTheme(@Valid @RequestBody CustomThemeRequest request) {
+        return ApiResponse.success(auth.updateCustomTheme(request.customThemeJson(), request.activate()));
+    }
+    @PutMapping("/me/home-layout") public ApiResponse<AuthService.AccountProfile> updateHomeLayout(@Valid @RequestBody HomeLayoutRequest request) {
+        return ApiResponse.success(auth.updateHomeLayout(request.homeLayoutJson()));
     }
     @DeleteMapping("/session") public ApiResponse<Void> logout(@RequestHeader("Authorization") String header) {
         auth.logout(header.substring(7)); return ApiResponse.success();

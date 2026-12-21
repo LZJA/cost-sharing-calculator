@@ -19,6 +19,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     List<LedgerEntry> findByBookIdAndYearOrderByEntryDateDescIdDesc(Long bookId, Integer year);
 
+    List<LedgerEntry> findByBookIdOrderByEntryDateDescIdDesc(Long bookId);
+
     List<LedgerEntry> findByAccountIdAndYearAndMonthOrderByEntryDateDescIdDesc(Long accountId, Integer year, Integer month);
 
     List<LedgerEntry> findByAccountIdAndYearOrderByEntryDateDescIdDesc(Long accountId, Integer year);

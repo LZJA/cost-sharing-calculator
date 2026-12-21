@@ -454,7 +454,7 @@ const openBookCoverActions = () => {
           await api.ledger.updateBook(book.value.id, { clearBackground: true, enableBackground: true });
           book.value.background = null;
           bookBgDisplayUrl.value = "";
-          if (oldBg?.startsWith("cloud://")) {
+          if (oldBg) {
             deleteFromCloud(oldBg).catch(() => {});
           }
           uni.showToast({ title: "已清除封面", icon: "success" });
@@ -497,7 +497,7 @@ const openBookAvatarActions = () => {
         try {
           await api.ledger.updateBook(book.value.id, { clearAvatar: true });
           book.value.avatar = null;
-          if (oldAvatar?.startsWith("cloud://")) {
+          if (oldAvatar) {
             deleteFromCloud(oldAvatar).catch(() => {});
           }
           uni.showToast({ title: "已恢复默认图标", icon: "success" });
@@ -518,13 +518,14 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       uni.showLoading({ title: "上传中..." });
       const { fileID } = await uploadImageWithCompress(tempFilePath, {
         folder: "book-avatars",
-        quality: 70,
+        slot: "avatar",
+        quality: 78,
         needCompress: true,
       });
       const oldAvatar = book.value.avatar;
       await api.ledger.updateBook(book.value.id, { avatar: fileID });
       book.value.avatar = fileID;
-      if (oldAvatar?.startsWith("cloud://") && oldAvatar !== fileID) {
+      if (oldAvatar && oldAvatar !== fileID) {
         deleteFromCloud(oldAvatar).catch(() => {});
       }
       uni.showToast({ title: "账本头像已更新", icon: "success" });
@@ -540,7 +541,8 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
       folder: "book-backgrounds",
-      quality: 60,
+      slot: "book-cover",
+      quality: 80,
       needCompress: true,
     });
     const oldBg = book.value.background;
@@ -550,8 +552,8 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     });
     book.value.background = fileID;
     book.value.enableBackground = true;
-    bookBgDisplayUrl.value = (await resolveCloudImageUrl(fileID)) || tempFilePath;
-    if (oldBg?.startsWith("cloud://") && oldBg !== fileID) {
+    bookBgDisplayUrl.value = (await resolveCloudImageUrl(fileID, { slot: "book-cover" })) || tempFilePath;
+    if (oldBg && oldBg !== fileID) {
       deleteFromCloud(oldBg).catch(() => {});
     }
     uni.showToast({ title: "封面设置成功", icon: "success" });
