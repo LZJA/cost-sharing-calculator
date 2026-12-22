@@ -44,13 +44,13 @@ class OfficialThemeControllerTest {
 
     @Test
     void seedsDefaultCatalogAndSupportsDynamicCategoriesPacksAndMaintenanceSwitch() throws Exception {
-        // 1. 小程序公开接口免登录即可拉取初始 5 类目 + 17 套官方主题
+        // 1. 小程序公开接口免登录即可拉取初始 5 类目 + 19 套官方主题
         String pubBody = mvc.perform(get("/themes/official"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.maintenanceMode").value(false))
                 .andExpect(jsonPath("$.data.categories.length()").value(5))
-                .andExpect(jsonPath("$.data.packs.length()").value(17))
+                .andExpect(jsonPath("$.data.packs.length()").value(19))
                 .andReturn().getResponse().getContentAsString();
 
         JsonNode firstPack = json.readTree(pubBody).path("data").path("packs").get(0);
@@ -116,7 +116,7 @@ class OfficialThemeControllerTest {
         mvc.perform(get("/themes/official"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.categories.length()").value(6))
-                .andExpect(jsonPath("$.data.packs.length()").value(18));
+                .andExpect(jsonPath("$.data.packs.length()").value(20));
 
         // 4. 开启提审装修升级开关：公开接口立即隐藏全部官方类目与图片链接，管理端仍可看到全量数据
         mvc.perform(put("/internal/admin/official-themes/maintenance")
@@ -128,7 +128,7 @@ class OfficialThemeControllerTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.maintenanceMode").value(true))
-                .andExpect(jsonPath("$.data.packs.length()").value(18));
+                .andExpect(jsonPath("$.data.packs.length()").value(20));
 
         mvc.perform(get("/themes/official"))
                 .andExpect(status().isOk())
@@ -158,7 +158,7 @@ class OfficialThemeControllerTest {
         mvc.perform(get("/themes/official"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.categories.length()").value(5))
-                .andExpect(jsonPath("$.data.packs.length()").value(17));
+                .andExpect(jsonPath("$.data.packs.length()").value(19));
 
         // 6. 删除仍有主题引用的类目被拦截，先删主题再删类目成功
         mvc.perform(delete("/internal/admin/official-themes/categories/retro")

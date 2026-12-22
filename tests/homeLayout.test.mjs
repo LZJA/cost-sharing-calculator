@@ -936,14 +936,14 @@ test("GIF 动图支持：原样直传跳过缩放压缩、读取跳过 OSS 静�
   }
 });
 
-test("风格整套主题库：5 大风格分类（含节日限定及 17 套高品质原创主题）、连景切图、快捷记账图标联动与删除保护", async () => {
-  assert.equal(OFFICIAL_THEME_PACKS.length, 17);
+test("风格整套主题库：5 大风格分类（含节日限定及 19 套高品质原创主题）、连景切图、快捷记账图标联动与删除保护", async () => {
+  assert.equal(OFFICIAL_THEME_PACKS.length, 19);
   assert.deepEqual(
     OFFICIAL_THEME_CATEGORIES.map((c) => c.label),
     ["节日限定", "治愈风景风", "女生甜美风", "卡通 IP 风", "男生潮酷风"]
   );
   const previews = listOfficialThemePreviews();
-  assert.equal(previews.length, 17);
+  assert.equal(previews.length, 19);
 
   for (const preview of previews) {
     assert.equal(preview.isOfficialPack, true);
@@ -973,6 +973,8 @@ test("风格整套主题库：5 大风格分类（含节日限定及 17 套高�
     if (
       preview.key === "official-strawberry-bunny" ||
       preview.key === "official-cheese-peach-cp" ||
+      preview.key === "official-xmas-jingle-hearth" ||
+      preview.key === "official-xmas-kawaii-party" ||
       preview.key === "official-xmas-snow-cabin" ||
       preview.key === "official-xmas-ginger-bear"
     ) {
@@ -1037,7 +1039,7 @@ test("动态官方主题与类目热更新：远端新增类目与纯 JSON 主�
     resetOfficialThemeCatalogToDefaults();
     const { categories, previews, maintenanceMode, maintenanceMessage } = useOfficialThemeCatalog();
     assert.equal(categories.value.length, 5);
-    assert.equal(previews.value.length, 17);
+    assert.equal(previews.value.length, 19);
     assert.equal(maintenanceMode.value, false);
 
     // 1. 模拟后端返回全新类目「复古胶片风」与新主题（纯 cards JSON + 自定义背景键名）
