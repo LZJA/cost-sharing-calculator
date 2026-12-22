@@ -1,0 +1,43 @@
+backend/src/test/java/com/costsharing/calculator/theme/ThemeEntitlementControllerTest.java
+  s_6e1ded1c661951::t_16982c8b108103 148,152-153
+src/pages/invitation/index.vue
+  s_6e1ded1c661951::t_5c125fb7ca1e1b 9-23,64-70,72-75
+src/subpackages/manage/account/index.vue
+  s_6e1ded1c661951::t_654fb343ff0c08 50-63,97,104-110,112-115
+src/pages/overview/index.vue
+  s_6e1ded1c661951::t_6e2819b6eff49e 1154-1160,1162-1167,1191-1197,1199-1205,1249,3783-3788,3790-3791
+  s_6e1ded1c661951::t_b81842b48f233d 1058,1124,1133,1146,1692,2449
+backend/src/main/java/com/costsharing/calculator/theme/ThemeEntitlementService.java
+  s_6e1ded1c661951::t_fa6bde3db8589b 17-18,30
+src/subpackages/manage/theme/index.vue
+  s_6e1ded1c661951::t_1665c068c7fd2b 38,46,74,116,162,322,346,357,607,814
+  s_6e1ded1c661951::t_d4a43152134be2 287-293,295-300,415,1626-1630,1632-1633
+src/components/ThemeHomePreview/ThemeHomePreview.vue
+  s_6e1ded1c661951::t_ce18179103e09f 1-787
+src/pages/mine/index.vue
+  s_6e1ded1c661951::t_8886d7bc77f7b2 31-34,252,258-278,589-594,596-597,601-608,610-613,772-780
+  s_6e1ded1c661951::t_ec29b4807f4398 781
+src/pages/ledgerInvite/index.vue
+  s_6e1ded1c661951::t_e137b322afa3e1 24-41,103-110,117-120
+backend/src/main/java/com/costsharing/calculator/theme/UserCustomThemeService.java
+  s_6e1ded1c661951::t_8453591c6df9ee 93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "3242889d4071a5fb4b860b1efcbe74d9359e418c",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
