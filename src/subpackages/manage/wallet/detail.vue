@@ -400,9 +400,6 @@
             >
               <text class="crc-name">全部</text>
               <text class="crc-amt">{{ formatMaskedMoney(detail.wallet.totalWithdrawn, walletPrivacyHidden) }}</text>
-              <view class="crc-bar-track">
-                <view class="crc-bar-fill" style="width: 100%"></view>
-              </view>
             </view>
 
             <!-- 各自定义分类（点击居中筛选，长按编辑/删除） -->
@@ -419,17 +416,6 @@
               <text class="crc-amt">
                 {{ formatMaskedMoney(c.spentAmount, walletPrivacyHidden) }} · {{ c.spentPercent }}%
               </text>
-              <view class="crc-bar-track">
-                <view
-                  class="crc-bar-fill"
-                  :style="{
-                    width: Math.max(c.spentPercent > 0 ? 6 : 0, Math.min(100, Number(c.spentPercent || 0))) + '%',
-                    background: String(selectedCategoryId) === String(c.id)
-                      ? theme.accentText
-                      : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color),
-                  }"
-                ></view>
-              </view>
             </view>
 
             <!-- 未分类（有未分类支出时显示） -->
@@ -442,9 +428,6 @@
             >
               <text class="crc-name">未分类</text>
               <text class="crc-amt">{{ formatMaskedMoney(detail.uncategorizedSpent, walletPrivacyHidden) }}</text>
-              <view class="crc-bar-track">
-                <view class="crc-bar-fill muted" style="width: 32%"></view>
-              </view>
             </view>
           </view>
         </scroll-view>
@@ -972,7 +955,7 @@
               />
             </view>
             <view class="field-group">
-              <text class="field-label">进度条强调色</text>
+              <text class="field-label">标签强调色</text>
               <view class="color-row">
                 <view
                   v-for="th in colorThemeList"
@@ -3768,9 +3751,9 @@ defineExpose({
 }
 .cat-rail-chip {
   flex-shrink: 0;
-  min-width: 176rpx;
+  min-width: 172rpx;
   max-width: 280rpx;
-  padding: 16rpx 22rpx 14rpx;
+  padding: 16rpx 24rpx;
   border-radius: 22rpx;
   background: var(--theme-card-bg, rgba(255, 255, 255, 0.88));
   border: 1rpx solid var(--theme-card-border, rgba(90, 124, 154, 0.12));
@@ -3807,27 +3790,6 @@ defineExpose({
 .cat-rail-chip.active .crc-amt {
   color: var(--theme-accent-text, #ffffff);
   opacity: 0.86;
-}
-.crc-bar-track {
-  height: 5rpx;
-  border-radius: 999rpx;
-  background: rgba(148, 163, 184, 0.2);
-  overflow: hidden;
-  margin-top: 4rpx;
-}
-.cat-rail-chip.active .crc-bar-track {
-  background: rgba(255, 255, 255, 0.28);
-}
-.crc-bar-fill {
-  height: 100%;
-  border-radius: 999rpx;
-  background: var(--theme-accent-solid, #d65a62);
-}
-.cat-rail-chip.active .crc-bar-fill {
-  background: var(--theme-accent-text, #ffffff);
-}
-.crc-bar-fill.muted {
-  background: var(--theme-text-muted, #94a3b8);
 }
 
 /* 明细头部分类筛选胶囊 & 行内分类标签 */
