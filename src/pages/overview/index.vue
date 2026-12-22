@@ -601,14 +601,18 @@
                         />
                       </view>
                       <view class="rec-copy">
-                        <text class="rec-name">{{ entry.categoryName || "未分类" }}</text>
+                        <view class="rec-name-row">
+                          <text class="rec-name">{{ entry.categoryName || "未分类" }}</text>
+                          <text v-if="entry.excludeFromSummary" class="rec-exclude-tag">不计收支</text>
+                          <text v-else-if="entry.excludeFromBudget" class="rec-exclude-tag">不计预算</text>
+                        </view>
                         <text class="rec-meta">
                           {{ formatShortDate(entry.entryDate) }}{{ formatEntrySubtitle(entry) }}
                         </text>
                       </view>
                       <text
                         class="rec-amt"
-                        :class="entry.type === 'INCOME' ? 'inc' : 'exp'"
+                        :class="[entry.type === 'INCOME' ? 'inc' : 'exp', { 'is-excluded': entry.excludeFromSummary }]"
                       >
                         {{ entry.type === "INCOME" ? "+" : "-" }}{{ formatMaskedMoney(entry.amount, privacyHidden, "") }}
                       </text>
@@ -4516,6 +4520,29 @@ onShareTimeline(() => ({
 
 .rec-amt.inc {
   color: var(--theme-inc-color, #15803d);
+}
+
+.rec-amt.is-excluded {
+  opacity: 0.44;
+  text-decoration: line-through;
+}
+
+.rec-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.rec-exclude-tag {
+  flex-shrink: 0;
+  font-size: 18rpx;
+  font-weight: 600;
+  padding: 2rpx 8rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.16);
+  color: inherit;
+  opacity: 0.76;
 }
 
 .rec-empty {

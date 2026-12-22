@@ -74,6 +74,11 @@ public class LedgerOverviewService {
 
             if (inMonth) {
                 monthEntries.add(e);
+            }
+            if (e.isExcludedFromSummary()) {
+                continue;
+            }
+            if (inMonth) {
                 monthCount++;
                 if (isExpense) monthExp = monthExp.add(amt);
                 else monthInc = monthInc.add(amt);
@@ -156,7 +161,9 @@ public class LedgerOverviewService {
                     e.getEntryDate(),
                     e.getPaymentMethod(),
                     e.getAccountId(),
-                    names.getOrDefault(e.getAccountId(), "成员")
+                    names.getOrDefault(e.getAccountId(), "成员"),
+                    e.isExcludedFromBudget(),
+                    e.isExcludedFromSummary()
             ));
         }
 
@@ -328,12 +335,15 @@ public class LedgerOverviewService {
                         b.getId(), targetYear, targetMonth, monthEntries);
                 BigDecimal exp = BigDecimal.ZERO;
                 BigDecimal inc = BigDecimal.ZERO;
+                int counted = 0;
                 for (LedgerEntry e : monthEntries) {
+                    if (e.isExcludedFromSummary()) continue;
+                    counted++;
                     BigDecimal amt = e.effectiveBookAmount();
                     if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType())) exp = exp.add(amt);
                     else inc = inc.add(amt);
                 }
-                LedgerDtos.PeriodTotals bookMonthTotals = buildPeriodTotals(exp, inc, monthEntries.size(), elapsedMonthDays);
+                LedgerDtos.PeriodTotals bookMonthTotals = buildPeriodTotals(exp, inc, counted, elapsedMonthDays);
                 int mc = b.isPersonal() ? 1 : Math.max(1, sharedMemberCounts.getOrDefault(b.getId(), 1));
                 result.add(new LedgerDtos.OverviewBookBudget(
                         b.getId(), b.getName(), b.isPersonal(), mc, summary, bookMonthTotals));

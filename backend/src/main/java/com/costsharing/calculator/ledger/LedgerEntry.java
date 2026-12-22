@@ -108,6 +108,12 @@ public class LedgerEntry {
     @Column(name = "wallet_name", length = 60)
     private String walletName;
 
+    @Column(name = "exclude_from_budget")
+    private Boolean excludeFromBudget = false;
+
+    @Column(name = "exclude_from_summary")
+    private Boolean excludeFromSummary = false;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -145,6 +151,17 @@ public class LedgerEntry {
     /** 是否由记账本内的攒钱荷包支取（仅支出有效）。 */
     public boolean isWalletFunded() {
         return walletId != null && !LedgerCategoryCatalog.TYPE_INCOME.equals(type);
+    }
+
+    /** 是否不计入总收支与统计图表（不计入收支时自动也不计入预算）。 */
+    public boolean isExcludedFromSummary() {
+        return Boolean.TRUE.equals(excludeFromSummary);
+    }
+
+    /** 是否不计入月度预算（仅支出有效；不计入收支时自动也不计入预算）。 */
+    public boolean isExcludedFromBudget() {
+        return !LedgerCategoryCatalog.TYPE_INCOME.equals(type)
+                && (Boolean.TRUE.equals(excludeFromBudget) || Boolean.TRUE.equals(excludeFromSummary));
     }
 
     /** 账本维度下的有效消费金额（若有原位分摊份额则取账本成员实担之和，避免外部人员报销部分虚增账本总支出）。 */

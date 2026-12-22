@@ -274,10 +274,12 @@ public class AiLedgerParserService {
 
                 规则：
                 1. CREATE 模式：一句话包含多笔不同类目消费（如“买苹果25，买抽纸18，喝奶茶16”），必须逐笔拆分并按实际商品分类（fresh_produce / daily_goods / drink）。纠偏口语数字（“两百八”=280）。收入填 type="INCOME"。
+                   - 若用户提到“不计入预算 / 不算预算 / 排除预算”，该条设 excludeFromBudget=true；
+                   - 若用户提到“不计入收支 / 不算收支 / 不算支出 / 不算收入 / 仅记录不统计”，该条设 excludeFromSummary=true（支出同时设 excludeFromBudget=true）。未提及则均为 false。
                 2. UPDATE 模式：
                    - entryId 必须是上方已有记录列表里真实存在的数字 id。
-                   - 用户只说改日期/金额/分类/标签/标题/支付方式/备注中的某几项时，只填需要修改的字段（未提及的字段不要乱改，保持 null 或省略）。
-                   - 例如用户说“第一条坐地铁日期改成今天”，updates 返回该条的 entryId 和 entryDate="%s"；若说“把买可乐金额改成15，标签改成餐饮”，则返回 amount=15、categoryKey="dining"。
+                   - 用户只说改日期/金额/分类/标签/标题/支付方式/备注/不计入预算/不计入收支中的某几项时，只填需要修改的字段（未提及的字段不要乱改，保持 null 或省略）。
+                   - 例如用户说“第一条坐地铁日期改成今天”，updates 返回该条的 entryId 和 entryDate="%s"；若说“把买可乐金额改成15，标签改成餐饮”，则返回 amount=15、categoryKey="dining"；若说“改为不计入预算”，返回 excludeFromBudget=true。
 
                 只输出 JSON 对象，两种输出格式二选一：
                 【格式A：新增记账】
@@ -293,7 +295,9 @@ public class AiLedgerParserService {
                       "note": "水果店",
                       "entryDate": "%s",
                       "paymentMethod": "微信支付",
-                      "walletId": null
+                      "walletId": null,
+                      "excludeFromBudget": false,
+                      "excludeFromSummary": false
                     }
                   ]
                 }
@@ -312,6 +316,8 @@ public class AiLedgerParserService {
                       "title": null,
                       "paymentMethod": null,
                       "note": null,
+                      "excludeFromBudget": null,
+                      "excludeFromSummary": null,
                       "reason": "将第1条「坐地铁」的日期改为 %s"
                     }
                   ]
@@ -375,6 +381,9 @@ public class AiLedgerParserService {
                     }
                     String payment = LedgerCategoryCatalog.normalizePaymentMethod(item.path("paymentMethod").asText(""));
                     LedgerWallet matchedWallet = resolveMatchedWallet(type, item, transcript, title, note, activeWallets);
+                    boolean exclSummary = resolveExcludeFromSummary(item, entriesNode.size() == 1 ? transcript : "", title, note);
+                    boolean exclBudget = !LedgerCategoryCatalog.TYPE_INCOME.equals(type)
+                            && (exclSummary || resolveExcludeFromBudget(item, entriesNode.size() == 1 ? transcript : "", title, note));
                     drafts.add(new AiDtos.LedgerDraft(
                             type,
                             amount,
@@ -388,7 +397,9 @@ public class AiLedgerParserService {
                             sourceType,
                             truncate(transcript, 500),
                             matchedWallet != null ? matchedWallet.getId() : null,
-                            matchedWallet != null ? matchedWallet.getName() : null
+                            matchedWallet != null ? matchedWallet.getName() : null,
+                            exclBudget,
+                            exclSummary
                     ));
                 }
             }
@@ -479,6 +490,12 @@ public class AiLedgerParserService {
                     }
                 }
 
+                Boolean rawExclSummary = readOptionalBoolean(item.path("excludeFromSummary"));
+                Boolean rawExclBudget = readOptionalBoolean(item.path("excludeFromBudget"));
+                boolean nextExclSummary = rawExclSummary != null ? rawExclSummary : original.isExcludedFromSummary();
+                boolean nextExclBudget = !LedgerCategoryCatalog.TYPE_INCOME.equals(nextType)
+                        && (nextExclSummary || (rawExclBudget != null ? rawExclBudget : original.isExcludedFromBudget()));
+
                 AiDtos.LedgerDraft after = new AiDtos.LedgerDraft(
                         nextType,
                         nextAmount,
@@ -492,7 +509,9 @@ public class AiLedgerParserService {
                         original.getSourceType(),
                         original.getRawInput(),
                         LedgerCategoryCatalog.TYPE_INCOME.equals(nextType) ? null : original.getWalletId(),
-                        LedgerCategoryCatalog.TYPE_INCOME.equals(nextType) ? null : original.getWalletName()
+                        LedgerCategoryCatalog.TYPE_INCOME.equals(nextType) ? null : original.getWalletName(),
+                        nextExclBudget,
+                        nextExclSummary
                 );
 
                 List<String> changedFields = detectChangedFields(before, after);
@@ -532,7 +551,9 @@ public class AiLedgerParserService {
                 e.getSourceType(),
                 e.getRawInput(),
                 e.getWalletId(),
-                e.getWalletName()
+                e.getWalletName(),
+                e.isExcludedFromBudget(),
+                e.isExcludedFromSummary()
         );
     }
 
@@ -594,6 +615,8 @@ public class AiLedgerParserService {
         if (!Objects.equals(before.title(), after.title())) changed.add("title");
         if (!Objects.equals(before.paymentMethod(), after.paymentMethod())) changed.add("paymentMethod");
         if (!Objects.equals(before.note() == null ? "" : before.note(), after.note() == null ? "" : after.note())) changed.add("note");
+        if (before.excludeFromBudget() != after.excludeFromBudget()) changed.add("excludeFromBudget");
+        if (before.excludeFromSummary() != after.excludeFromSummary()) changed.add("excludeFromSummary");
         return changed;
     }
 
@@ -606,8 +629,36 @@ public class AiLedgerParserService {
             case "title" -> "事项名称";
             case "paymentMethod" -> "支付方式";
             case "note" -> "备注";
+            case "excludeFromBudget" -> "预算计入状态";
+            case "excludeFromSummary" -> "收支计入状态";
             default -> field;
         };
+    }
+
+    private Boolean readOptionalBoolean(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) return null;
+        if (node.isBoolean()) return node.asBoolean();
+        String s = node.asText("").trim().toLowerCase();
+        if ("true".equals(s) || "1".equals(s)) return Boolean.TRUE;
+        if ("false".equals(s) || "0".equals(s)) return Boolean.FALSE;
+        return null;
+    }
+
+    private boolean resolveExcludeFromSummary(JsonNode item, String transcript, String title, String note) {
+        Boolean explicit = readOptionalBoolean(item.path("excludeFromSummary"));
+        if (explicit != null) return explicit;
+        String combined = ((transcript == null ? "" : transcript) + " " + (title == null ? "" : title) + " " + (note == null ? "" : note));
+        return combined.contains("不计入收支") || combined.contains("不算收支")
+                || combined.contains("不计收支") || combined.contains("不算支出")
+                || combined.contains("不算收入") || combined.contains("不计入统计");
+    }
+
+    private boolean resolveExcludeFromBudget(JsonNode item, String transcript, String title, String note) {
+        Boolean explicit = readOptionalBoolean(item.path("excludeFromBudget"));
+        if (explicit != null) return explicit;
+        String combined = ((transcript == null ? "" : transcript) + " " + (title == null ? "" : title) + " " + (note == null ? "" : note));
+        return combined.contains("不计入预算") || combined.contains("不算预算")
+                || combined.contains("不计预算") || combined.contains("排除预算");
     }
 
     private String readOptionalText(JsonNode node) {

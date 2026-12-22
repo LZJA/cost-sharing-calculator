@@ -2493,4 +2493,113 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.totalCount").value(3))
                 .andExpect(jsonPath("$.data.totalExpense").value(160.0));
     }
+
+    @Test
+    void entryExcludeFromBudgetAndExcludeFromSummaryRulesApplyConsistently() throws Exception {
+        String created = mvc.perform(post("/ledger/books").header("Authorization", userA)
+                        .contentType("application/json").content("{\"name\":\"不计入规则测试\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(created).path("data").path("id").asLong();
+
+        mvc.perform(put("/ledger/budgets").header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {"bookId":%d,"monthlyBudget":1000}
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        String entriesResp = mvc.perform(post("/ledger/entries").header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    {"type":"EXPENSE","amount":100.00,"categoryKey":"dining","title":"正常午饭","entryDate":"2026-08-05"},
+                                    {"type":"EXPENSE","amount":500.00,"categoryKey":"shopping","title":"买大件","entryDate":"2026-08-06","excludeFromBudget":true},
+                                    {"type":"EXPENSE","amount":300.00,"categoryKey":"dining","title":"帮朋友代付","entryDate":"2026-08-07","excludeFromSummary":true},
+                                    {"type":"INCOME","amount":200.00,"categoryKey":"reimburse","title":"押金退回","entryDate":"2026-08-08","excludeFromSummary":true}
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].excludeFromBudget").value(false))
+                .andExpect(jsonPath("$.data[0].excludeFromSummary").value(false))
+                .andExpect(jsonPath("$.data[1].excludeFromBudget").value(true))
+                .andExpect(jsonPath("$.data[1].excludeFromSummary").value(false))
+                .andExpect(jsonPath("$.data[2].excludeFromSummary").value(true))
+                .andExpect(jsonPath("$.data[2].excludeFromBudget").value(true))
+                .andExpect(jsonPath("$.data[3].excludeFromSummary").value(true))
+                .andExpect(jsonPath("$.data[3].excludeFromBudget").value(false))
+                .andReturn().getResponse().getContentAsString();
+
+        long excludedSummaryId = json.readTree(entriesResp).path("data").get(2).path("id").asLong();
+
+        // 1. 月账单：总支出=600(100+500)，总收入=0，预算已用=100(排除500与300)，列表仍保留4条
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "8")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(600.0))
+                .andExpect(jsonPath("$.data.totalIncome").value(0.0))
+                .andExpect(jsonPath("$.data.budget.used").value(100.0))
+                .andExpect(jsonPath("$.data.entries.length()").value(4));
+
+        // 2. 统计页：仅统计未标记「不计入收支」的 2 笔支出（合计 600）
+        mvc.perform(get("/ledger/statistics")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "8")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(600.0))
+                .andExpect(jsonPath("$.data.totalIncome").value(0.0))
+                .andExpect(jsonPath("$.data.entryCount").value(2))
+                .andExpect(jsonPath("$.data.budget.used").value(100.0));
+
+        // 3. 首页总览：月度汇总=600、预算已用=100、近期账单保留4条并带标识
+        mvc.perform(get("/ledger/overview")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "8")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.monthSummary.expense").value(600.0))
+                .andExpect(jsonPath("$.data.monthSummary.income").value(0.0))
+                .andExpect(jsonPath("$.data.budget.used").value(100.0))
+                .andExpect(jsonPath("$.data.recentEntries.length()").value(4));
+
+        // 4. 共享结算：不计收支的 300 剔除，仅不计预算的 500 仍参与结算（600）
+        mvc.perform(get("/ledger/settlement")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "8")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(600.0));
+
+        // 5. 编辑取消「不计入收支」与「不计入预算」后立即恢复计入（总支出=900、预算已用=400）
+        mvc.perform(put("/ledger/entries/" + excludedSummaryId).header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "type":"EXPENSE","amount":300.00,"categoryKey":"dining",
+                                  "title":"帮朋友代付","entryDate":"2026-08-07",
+                                  "excludeFromSummary":false,"excludeFromBudget":false
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.excludeFromSummary").value(false))
+                .andExpect(jsonPath("$.data.excludeFromBudget").value(false));
+
+        mvc.perform(get("/ledger/entries")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "8")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalExpense").value(900.0))
+                .andExpect(jsonPath("$.data.budget.used").value(400.0));
+    }
 }

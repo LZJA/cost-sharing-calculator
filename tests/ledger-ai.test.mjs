@@ -138,18 +138,21 @@ test("月历网格按周一到周日对齐，并正确挂载当日收支汇总�
   assert.equal(formatCompactMoney(35.5), "35.5");
 });
 
-test("记账流水按日期分组，正确计算每日支出与收入小计并标注今天", () => {
+test("记账流水按日期分组，正确计算每日支出与收入小计并标注今天，同时剔除不计入收支流水", () => {
   const groups = groupEntriesByDate(
     [
       { id: 1, entryDate: "2026-12-05", type: "EXPENSE", amount: 28, title: "咖啡" },
       { id: 2, entryDate: "2026-12-05", type: "INCOME", amount: 500, title: "报销" },
+      { id: 4, entryDate: "2026-12-05", type: "EXPENSE", amount: 200, title: "帮朋友代买", excludeFromSummary: true, excludeFromBudget: true },
+      { id: 5, entryDate: "2026-12-05", type: "EXPENSE", amount: 100, title: "买大件", excludeFromBudget: true },
       { id: 3, entryDate: "2026-12-04", type: "EXPENSE", amount: 99.5, title: "买菜" },
     ],
     "2026-12-05"
   );
   assert.equal(groups.length, 2);
   assert.match(groups[0].label, /今天/);
-  assert.equal(groups[0].expense, 28);
+  assert.equal(groups[0].items.length, 4);
+  assert.equal(groups[0].expense, 128);
   assert.equal(groups[0].income, 500);
   assert.equal(groups[1].expense, 99.5);
 });

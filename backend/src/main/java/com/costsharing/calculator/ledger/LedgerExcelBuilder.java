@@ -52,7 +52,7 @@ public final class LedgerExcelBuilder {
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
         sb.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
         sb.append("<cols>");
-        double[] widths = {14, 8, 12, 12, 22, 13, 12, 12, 12, 20, 26};
+        double[] widths = {14, 8, 12, 12, 22, 13, 12, 12, 12, 20, 12, 26};
         for (int i = 0; i < widths.length; i++) {
             sb.append("<col min=\"").append(i + 1).append("\" max=\"").append(i + 1)
                     .append("\" width=\"").append(widths[i]).append("\" customWidth=\"1\"/>");
@@ -68,7 +68,7 @@ public final class LedgerExcelBuilder {
         row++;
 
         // 表头行
-        String[] headers = {"日期", "类型", "一级大类", "二级分类", "事项", "金额(元)", "支付方式", "记账人", "录入方式", "分账状态", "备注"};
+        String[] headers = {"日期", "类型", "一级大类", "二级分类", "事项", "金额(元)", "支付方式", "记账人", "录入方式", "分账状态", "统计状态", "备注"};
         sb.append("<row r=\"").append(row).append("\" ht=\"22\" customHeight=\"1\">");
         for (int c = 0; c < headers.length; c++) {
             appendTextCell(sb, c + 1, row, headers[c], 1);
@@ -84,12 +84,17 @@ public final class LedgerExcelBuilder {
                     ? e.getAmount()
                     : (e.getEffectiveAmount() != null ? e.getEffectiveAmount() : e.effectiveBookAmount());
             BigDecimal amt = (baseAmt == null ? BigDecimal.ZERO : baseAmt).setScale(2, RoundingMode.HALF_UP);
-            if (isIncome) totalIncome = totalIncome.add(amt);
-            else totalExpense = totalExpense.add(amt);
+            if (!e.isExcludedFromSummary()) {
+                if (isIncome) totalIncome = totalIncome.add(amt);
+                else totalExpense = totalExpense.add(amt);
+            }
 
             String splitStatus = (e.getLinkedBillId() != null || e.hasSplitShares())
                     ? ("已分账" + (e.getLinkedCalculatorName() != null ? "(" + e.getLinkedCalculatorName() + ")" : ""))
                     : "未分账";
+            String statStatus = e.isExcludedFromSummary()
+                    ? "不计入收支"
+                    : (e.isExcludedFromBudget() ? "不计入预算" : "正常");
 
             sb.append("<row r=\"").append(row).append("\">");
             appendTextCell(sb, 1, row, e.getEntryDate() != null ? e.getEntryDate().toString() : "", 2);
@@ -102,7 +107,8 @@ public final class LedgerExcelBuilder {
             appendTextCell(sb, 8, row, safe(e.getRecorderName()), 2);
             appendTextCell(sb, 9, row, sourceLabel(e.getSourceType()), 2);
             appendTextCell(sb, 10, row, splitStatus, 2);
-            appendTextCell(sb, 11, row, safe(e.getNote()), 2);
+            appendTextCell(sb, 11, row, statStatus, 2);
+            appendTextCell(sb, 12, row, safe(e.getNote()), 2);
             sb.append("</row>");
             row++;
         }
@@ -121,7 +127,7 @@ public final class LedgerExcelBuilder {
         sb.append("</row>");
 
         sb.append("</sheetData>");
-        sb.append("<mergeCells count=\"1\"><mergeCell ref=\"A1:K1\"/></mergeCells>");
+        sb.append("<mergeCells count=\"1\"><mergeCell ref=\"A1:L1\"/></mergeCells>");
         sb.append("</worksheet>");
         return sb.toString();
     }
@@ -136,6 +142,7 @@ public final class LedgerExcelBuilder {
         BigDecimal totalExpense = BigDecimal.ZERO;
         BigDecimal totalIncome = BigDecimal.ZERO;
         for (LedgerEntry e : entries) {
+            if (e.isExcludedFromSummary()) continue;
             boolean isIncome = LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType());
             BigDecimal raw = isIncome
                     ? e.getAmount()

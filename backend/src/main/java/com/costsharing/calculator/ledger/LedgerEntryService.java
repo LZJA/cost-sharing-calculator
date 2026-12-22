@@ -724,11 +724,15 @@ public class LedgerEntryService {
         Map<LocalDate, BigDecimal[]> dailyMap = new TreeMap<>();
 
         for (LedgerEntry entry : scopedEntries) {
-            BigDecimal viewAmt = LedgerSupport.resolveEntryAmountForView(entry, effectiveMemberId, normalizedView);
             BigDecimal[] bucket = dailyMap.computeIfAbsent(
                     entry.getEntryDate(),
                     k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO}
             );
+            bucket[2] = bucket[2].add(BigDecimal.ONE);
+            if (entry.isExcludedFromSummary()) {
+                continue;
+            }
+            BigDecimal viewAmt = LedgerSupport.resolveEntryAmountForView(entry, effectiveMemberId, normalizedView);
             if (LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
                 totalIncome = totalIncome.add(viewAmt);
                 bucket[1] = bucket[1].add(viewAmt);
@@ -736,7 +740,6 @@ public class LedgerEntryService {
                 totalExpense = totalExpense.add(viewAmt);
                 bucket[0] = bucket[0].add(viewAmt);
             }
-            bucket[2] = bucket[2].add(BigDecimal.ONE);
         }
 
         List<LedgerDtos.DailySummary> dailySummaries = dailyMap.entrySet().stream()
@@ -888,5 +891,10 @@ public class LedgerEntryService {
         entry.setPaymentMethod(LedgerCategoryCatalog.normalizePaymentMethod(request.getPaymentMethod()));
         entry.setSourceType(LedgerSupport.normalizeSourceType(request.getSourceType()));
         entry.setRawInput(LedgerSupport.trimToMax(request.getRawInput(), 500));
+        boolean exclSummary = Boolean.TRUE.equals(request.getExcludeFromSummary());
+        boolean exclBudget = !LedgerCategoryCatalog.TYPE_INCOME.equals(type)
+                && (exclSummary || Boolean.TRUE.equals(request.getExcludeFromBudget()));
+        entry.setExcludeFromSummary(exclSummary);
+        entry.setExcludeFromBudget(exclBudget);
     }
 }

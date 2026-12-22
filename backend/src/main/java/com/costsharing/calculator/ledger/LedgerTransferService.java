@@ -251,6 +251,8 @@ public class LedgerTransferService {
                 copy.setSplitSynced(item.splitShareApplied());
                 copy.setWalletId(null);
                 copy.setWalletName(null);
+                copy.setExcludeFromSummary(src.isExcludedFromSummary());
+                copy.setExcludeFromBudget(src.isExcludedFromBudget());
                 copy.setOriginEntryId(rootOriginId);
                 toSave.add(copy);
                 copiedCount++;

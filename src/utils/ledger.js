@@ -304,9 +304,11 @@ export function groupEntriesByDate(entries = [], todayISO = "") {
       });
     }
     const group = map.get(date);
-    const amount = resolveDisplayEntryAmount(entry);
-    if (entry.type === "INCOME") group.income += amount;
-    else group.expense += amount;
+    if (!entry.excludeFromSummary) {
+      const amount = resolveDisplayEntryAmount(entry);
+      if (entry.type === "INCOME") group.income += amount;
+      else group.expense += amount;
+    }
     group.items.push(entry);
   }
   return Array.from(map.values()).map((g) => ({

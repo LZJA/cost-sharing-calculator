@@ -134,6 +134,26 @@
                   </picker>
                 </view>
                 <input v-model="draft.note" class="draft-note-input" placeholder="备注（可选）" />
+                <view class="draft-stat-flags">
+                  <view
+                    v-if="draft.type === 'EXPENSE'"
+                    class="draft-flag-chip"
+                    :class="{
+                      active: draft.excludeFromBudget || draft.excludeFromSummary,
+                      locked: draft.excludeFromSummary,
+                    }"
+                    @tap="toggleDraftExcludeBudget(draft)"
+                  >
+                    <text>{{ draft.excludeFromBudget || draft.excludeFromSummary ? "✓ " : "" }}不计预算</text>
+                  </view>
+                  <view
+                    class="draft-flag-chip"
+                    :class="{ active: draft.excludeFromSummary }"
+                    @tap="toggleDraftExcludeSummary(draft)"
+                  >
+                    <text>{{ draft.excludeFromSummary ? "✓ " : "" }}不计收支</text>
+                  </view>
+                </view>
               </view>
             </view>
 
@@ -274,7 +294,11 @@ watch(
       bookPickerOpen.value = false;
       return;
     }
-    drafts.value = (props.initialDrafts || []).map((item) => ({ ...item }));
+    drafts.value = (props.initialDrafts || []).map((item) => ({
+      ...item,
+      excludeFromSummary: Boolean(item.excludeFromSummary),
+      excludeFromBudget: item.type === "INCOME" ? false : Boolean(item.excludeFromBudget || item.excludeFromSummary),
+    }));
     localTranscript.value = props.transcript || "";
     localSummary.value = props.summary || `共识别 ${drafts.value.length} 笔`;
     activeCatIdx.value = -1;
@@ -330,12 +354,28 @@ const switchType = (draft, nextType) => {
   if (nextType === "INCOME") {
     draft.walletId = null;
     draft.walletName = null;
+    draft.excludeFromBudget = false;
+  } else if (draft.excludeFromSummary) {
+    draft.excludeFromBudget = true;
   }
   const fallback = categoriesForType(nextType)[0];
   if (fallback) {
     draft.categoryKey = fallback.key;
     draft.categoryName = fallback.name;
     draft.categoryEmoji = fallback.emoji;
+  }
+};
+
+const toggleDraftExcludeBudget = (draft) => {
+  if (draft.type !== "EXPENSE" || draft.excludeFromSummary) return;
+  draft.excludeFromBudget = !draft.excludeFromBudget;
+};
+
+const toggleDraftExcludeSummary = (draft) => {
+  const next = !draft.excludeFromSummary;
+  draft.excludeFromSummary = next;
+  if (next && draft.type === "EXPENSE") {
+    draft.excludeFromBudget = true;
   }
 };
 
@@ -378,6 +418,8 @@ const appendEmptyDraft = () => {
     paymentMethod: "微信支付",
     sourceType: "MANUAL",
     rawInput: "",
+    excludeFromBudget: false,
+    excludeFromSummary: false,
   });
   recomputeSummary();
 };
@@ -404,6 +446,11 @@ const confirmSave = async () => {
       sourceType: item.sourceType || "TEXT",
       rawInput: item.rawInput || localTranscript.value,
       walletId: item.type === "EXPENSE" ? (item.walletId ?? null) : null,
+      excludeFromSummary: Boolean(item.excludeFromSummary),
+      excludeFromBudget:
+        item.type === "EXPENSE"
+          ? Boolean(item.excludeFromBudget || item.excludeFromSummary)
+          : false,
     });
   }
   const resolvedTargetId = targetBookId.value ?? props.activeBookId;
@@ -713,5 +760,31 @@ const confirmSave = async () => {
   font-size: 22rpx;
   color: var(--theme-text-muted, #7a93aa);
   line-height: 1.5;
+}
+.draft-stat-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+.draft-flag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.14));
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.24));
+  color: var(--theme-text-sub, #5a7c9a);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.draft-flag-chip.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
+  font-weight: 700;
+}
+.draft-flag-chip.locked {
+  opacity: 0.72;
 }
 </style>

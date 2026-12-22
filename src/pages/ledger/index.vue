@@ -586,7 +586,10 @@
                     <view class="entry-top-line">
                       <text class="entry-title">{{ entry.title }}</text>
                       <view class="entry-amt-col">
-                        <text class="entry-amount" :class="entry.type === 'INCOME' ? 'income' : 'expense'">
+                        <text
+                          class="entry-amount"
+                          :class="[entry.type === 'INCOME' ? 'income' : 'expense', { 'is-excluded': entry.excludeFromSummary }]"
+                        >
                           {{ entry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entryDisplayAmount(entry)) }}
                         </text>
                         <text v-if="showOriginalReceiptHint(entry)" class="entry-orig-sub">
@@ -609,6 +612,8 @@
                         </view>
                         <text class="tag-cat">{{ entry.categoryName }}</text>
                         <text class="tag-pay">{{ entry.paymentMethod }}</text>
+                        <text v-if="entry.excludeFromSummary" class="tag-exclude">不计收支</text>
+                        <text v-else-if="entry.excludeFromBudget" class="tag-exclude">不计预算</text>
                         <view v-if="entry.sourceType === 'VOICE'" class="tag-ai">
                           <AppIcon name="mic" color="#d64580" :size="20" />
                           <text>语音</text>
@@ -763,6 +768,43 @@
         <text class="undo-toast-text">{{ saveFeedbackText }}</text>
       </view>
       <text v-if="!hasMonthlyBudget && ledger.entryCount >= 3" class="save-feedback-cta" @tap.stop="openBudgetFromFeedback">设预算</text>
+    </view>
+
+    <!-- 左滑「不计入」底部单选弹窗（适配全站浅/暗夜主题，一步点选即刻生效） -->
+    <view v-if="excludeSheetVisible && excludeSheetEntry" class="exclude-sheet-mask" @touchmove.stop.prevent>
+      <view class="exclude-sheet-backdrop" @tap="closeExcludeSheet"></view>
+      <view class="exclude-sheet">
+        <view class="exclude-sheet-head">
+          <view class="exclude-sheet-head-copy">
+            <text class="exclude-sheet-title">统计方式</text>
+            <text class="exclude-sheet-sub">
+              {{ excludeSheetEntry.title || excludeSheetEntry.categoryName }} ·
+              {{ excludeSheetEntry.type === "INCOME" ? "+" : "-" }}¥{{ formatMoney(entryDisplayAmount(excludeSheetEntry)) }}
+            </text>
+          </view>
+          <text class="exclude-sheet-close" @tap="closeExcludeSheet">✕</text>
+        </view>
+        <view class="exclude-sheet-opts">
+          <view
+            v-for="opt in excludeSheetOptions"
+            :key="opt.key"
+            class="exclude-opt-row"
+            :class="{ active: currentExcludeMode === opt.key, disabled: excludeSheetSaving }"
+            @tap="applyExcludeMode(opt.key)"
+          >
+            <view class="exclude-opt-copy">
+              <text class="exclude-opt-title">{{ opt.title }}</text>
+              <text class="exclude-opt-desc">{{ opt.desc }}</text>
+            </view>
+            <view class="exclude-opt-check" :class="{ on: currentExcludeMode === opt.key }">
+              <text v-if="currentExcludeMode === opt.key">✓</text>
+            </view>
+          </view>
+        </view>
+        <view class="exclude-sheet-cancel" @tap="closeExcludeSheet">
+          <text>取消</text>
+        </view>
+      </view>
     </view>
 
     <!-- 拆分后的 11 个独立弹窗子组件（关闭时不挂载，显著降低 setData 体积） -->
@@ -2406,18 +2448,108 @@ const onManualDeleted = async (snapshot) => {
   await Promise.all([loadMonthData(), loadWalletsSilent()]);
 };
 
-// 左滑删除与撤销
+// 左滑菜单（不计入 + 删除）与撤销
 const swipeOptions = ref([
+  {
+    text: "不计入",
+    style: {
+      backgroundColor: "#5a7c9a",
+      color: "#fff",
+      fontSize: "26rpx",
+      padding: "0 26rpx",
+    },
+  },
   {
     text: "删除",
     style: {
       backgroundColor: "#ff6b9d",
       color: "#fff",
-      fontSize: "28rpx",
-      padding: "0 30rpx",
+      fontSize: "26rpx",
+      padding: "0 28rpx",
     },
   },
 ]);
+
+const excludeSheetVisible = ref(false);
+const excludeSheetEntry = ref(null);
+const excludeSheetSaving = ref(false);
+
+const currentExcludeMode = computed(() => {
+  const e = excludeSheetEntry.value;
+  if (!e) return "normal";
+  if (e.excludeFromSummary) return "exclude_summary";
+  if (e.type !== "INCOME" && e.excludeFromBudget) return "exclude_budget";
+  return "normal";
+});
+
+const excludeSheetOptions = computed(() => {
+  const isIncome = excludeSheetEntry.value?.type === "INCOME";
+  if (isIncome) {
+    return [
+      { key: "normal", title: "正常计入", desc: "计入总收入、结余与统计图表" },
+      { key: "exclude_summary", title: "不计入收支", desc: "仅保留流水，不计入总收入、结余与图表" },
+    ];
+  }
+  return [
+    { key: "normal", title: "正常计入", desc: "计入总收支、图表与本月预算" },
+    { key: "exclude_budget", title: "仅不计入预算", desc: "仍计入总支出与图表，但不扣本月预算" },
+    { key: "exclude_summary", title: "不计入收支与预算", desc: "总收支、图表、预算与结算均不计入" },
+  ];
+});
+
+const openExcludeSheet = (entry) => {
+  if (!entry?.id || entry.canEdit === false) return;
+  excludeSheetEntry.value = entry;
+  excludeSheetVisible.value = true;
+};
+
+const closeExcludeSheet = () => {
+  if (excludeSheetSaving.value) return;
+  excludeSheetVisible.value = false;
+  excludeSheetEntry.value = null;
+};
+
+const applyExcludeMode = async (mode) => {
+  const entry = excludeSheetEntry.value;
+  if (!entry?.id || excludeSheetSaving.value) return;
+  if (mode === currentExcludeMode.value) {
+    closeExcludeSheet();
+    return;
+  }
+  const isIncome = entry.type === "INCOME";
+  const nextExclSummary = mode === "exclude_summary";
+  const nextExclBudget = !isIncome && (nextExclSummary || mode === "exclude_budget");
+  excludeSheetSaving.value = true;
+  try {
+    await api.ledger.update(entry.id, {
+      type: entry.type || "EXPENSE",
+      amount: Number(Number(entry.amount || 0).toFixed(2)),
+      categoryKey: entry.categoryKey,
+      categoryName: entry.categoryName,
+      categoryEmoji: entry.categoryEmoji || "📝",
+      title: entry.title || entry.categoryName || "",
+      note: entry.note || "",
+      entryDate: entry.entryDate || todayISO,
+      paymentMethod: entry.paymentMethod || "微信支付",
+      sourceType: entry.sourceType || "MANUAL",
+      rawInput: entry.rawInput || "",
+      walletId: isIncome ? null : (entry.walletId ?? null),
+      excludeFromSummary: nextExclSummary,
+      excludeFromBudget: nextExclBudget,
+    });
+    excludeSheetVisible.value = false;
+    excludeSheetEntry.value = null;
+    const toastTitle =
+      mode === "normal"
+        ? "已恢复正常计入"
+        : (mode === "exclude_budget" ? "已设为仅不计入预算" : (isIncome ? "已设为不计入收支" : "已设为不计入收支与预算"));
+    uni.showToast({ title: toastTitle, icon: "success" });
+    await Promise.all([loadMonthData(), loadWalletsSilent()]);
+  } catch (_) {
+  } finally {
+    excludeSheetSaving.value = false;
+  }
+};
 
 const canSwipeDelete = (entry) => !selectMode.value && entry && entry.canEdit !== false;
 
@@ -2451,6 +2583,8 @@ const undoLastDelete = async () => {
       sourceType: snapshot.sourceType || "MANUAL",
       rawInput: snapshot.rawInput || "",
       walletId: snapshot.type === "INCOME" ? null : (snapshot.walletId ?? null),
+      excludeFromSummary: Boolean(snapshot.excludeFromSummary),
+      excludeFromBudget: snapshot.type === "INCOME" ? false : Boolean(snapshot.excludeFromBudget || snapshot.excludeFromSummary),
     }], snapshot.bookId);
     uni.showToast({ title: "已撤销删除", icon: "success" });
     await Promise.all([loadMonthData(), loadWalletsSilent()]);
@@ -2458,7 +2592,12 @@ const undoLastDelete = async () => {
 };
 
 const handleSwipeClick = (e, entry) => {
-  if (e?.index !== 0 || !entry?.id || entry.canEdit === false) return;
+  if (!entry?.id || entry.canEdit === false) return;
+  if (e?.index === 0) {
+    openExcludeSheet(entry);
+    return;
+  }
+  if (e?.index !== 1) return;
   const label = entry.title || entry.categoryName || "这条记录";
   uni.showModal({
     title: "确认删除",
@@ -4131,6 +4270,7 @@ defineExpose({
 .entry-amount { font-size: 32rpx; font-weight: 800; flex-shrink: 0; }
 .entry-amount.expense { color: var(--theme-text-main, #334e68); }
 .entry-amount.income { color: var(--theme-inc-color, #1f9d6b); }
+.entry-amount.is-excluded { opacity: 0.44; text-decoration: line-through; }
 .entry-meta-line { display: flex; justify-content: space-between; align-items: center; margin-top: 8rpx; gap: 8rpx; }
 .entry-tags { display: flex; flex-wrap: wrap; gap: 8rpx; align-items: center; }
 .tag-recorder {
@@ -4141,13 +4281,20 @@ defineExpose({
   color: var(--theme-badge-text, #367275);
   font-weight: 600;
 }
-.tag-cat, .tag-pay, .tag-ai, .tag-split {
+.tag-cat, .tag-pay, .tag-ai, .tag-split, .tag-exclude {
   font-size: 20rpx;
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
 }
 .tag-cat { background: var(--theme-surface-soft, #edf4fa); color: var(--theme-text-sub, #5a7c9a); }
 .tag-pay { background: var(--theme-surface-soft, #f5f7fa); color: var(--theme-text-muted, #7a93aa); }
+.tag-exclude {
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.14));
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.24));
+  color: var(--theme-text-sub, #5a7c9a);
+  opacity: 0.86;
+  font-weight: 600;
+}
 .tag-ai {
   display: inline-flex;
   align-items: center;
@@ -4671,4 +4818,131 @@ defineExpose({
 }
 .rec-cancel { background: var(--theme-surface-soft, #f1f5f9); color: var(--theme-text-sub, #5a7c9a); }
 .rec-done { background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)); color: var(--theme-accent-text, #fff); }
+
+/* 左滑「不计入」底部单选弹窗 */
+.exclude-sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.exclude-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+}
+.exclude-sheet {
+  position: relative;
+  z-index: 1;
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-text-main, #2f4860);
+  border-radius: 34rpx 34rpx 0 0;
+  padding: 28rpx 28rpx calc(24rpx + env(safe-area-inset-bottom));
+  box-shadow: 0 -12rpx 40rpx rgba(15, 23, 42, 0.16);
+}
+.exclude-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding-bottom: 20rpx;
+  border-bottom: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.16));
+}
+.exclude-sheet-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  min-width: 0;
+}
+.exclude-sheet-title {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.exclude-sheet-sub {
+  font-size: 23rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exclude-sheet-close {
+  font-size: 32rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  padding: 4rpx 8rpx;
+  line-height: 1;
+}
+.exclude-sheet-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 22rpx 0;
+}
+.exclude-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f7fb);
+  border: 2rpx solid transparent;
+}
+.exclude-opt-row.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+}
+.exclude-opt-row.disabled {
+  opacity: 0.6;
+}
+.exclude-opt-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  flex: 1;
+  min-width: 0;
+}
+.exclude-opt-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.exclude-opt-row.active .exclude-opt-title {
+  color: var(--theme-badge-text, #d64580);
+}
+.exclude-opt-desc {
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.4;
+}
+.exclude-opt-check {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  border: 2rpx solid var(--theme-input-border, rgba(148, 163, 184, 0.4));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--theme-accent-text, #ffffff);
+  flex-shrink: 0;
+}
+.exclude-opt-check.on {
+  background: var(--theme-accent-solid, #ff6b9d);
+  border-color: transparent;
+}
+.exclude-sheet-cancel {
+  height: 82rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-sub, #5a7c9a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  font-weight: 700;
+}
 </style>

@@ -96,6 +96,26 @@
                   </picker>
                 </view>
                 <input v-model="item.after.note" class="draft-note-input" placeholder="备注（可选）" />
+                <view class="draft-stat-flags">
+                  <view
+                    v-if="item.after.type !== 'INCOME'"
+                    class="draft-flag-chip"
+                    :class="{
+                      active: item.after.excludeFromBudget || item.after.excludeFromSummary,
+                      locked: item.after.excludeFromSummary,
+                    }"
+                    @tap="toggleUpdateExcludeBudget(item.after)"
+                  >
+                    <text>{{ item.after.excludeFromBudget || item.after.excludeFromSummary ? "✓ " : "" }}不计预算</text>
+                  </view>
+                  <view
+                    class="draft-flag-chip"
+                    :class="{ active: item.after.excludeFromSummary }"
+                    @tap="toggleUpdateExcludeSummary(item.after)"
+                  >
+                    <text>{{ item.after.excludeFromSummary ? "✓ " : "" }}不计收支</text>
+                  </view>
+                </view>
               </view>
             </view>
           </view>
@@ -187,7 +207,25 @@ const formatDiffLines = (item) => {
   if ((b.title || "") !== (a.title || "")) lines.push(`事项：${b.title} → ${a.title}`);
   if ((b.paymentMethod || "") !== (a.paymentMethod || "")) lines.push(`支付：${b.paymentMethod} → ${a.paymentMethod}`);
   if ((b.note || "") !== (a.note || "")) lines.push(`备注：${b.note || "无"} → ${a.note || "无"}`);
+  if (Boolean(b.excludeFromSummary) !== Boolean(a.excludeFromSummary)) {
+    lines.push(`收支统计：${b.excludeFromSummary ? "不计入" : "计入"} → ${a.excludeFromSummary ? "不计入" : "计入"}`);
+  } else if (Boolean(b.excludeFromBudget) !== Boolean(a.excludeFromBudget)) {
+    lines.push(`预算统计：${b.excludeFromBudget ? "不计入" : "计入"} → ${a.excludeFromBudget ? "不计入" : "计入"}`);
+  }
   return lines;
+};
+
+const toggleUpdateExcludeBudget = (after) => {
+  if (after.type === "INCOME" || after.excludeFromSummary) return;
+  after.excludeFromBudget = !after.excludeFromBudget;
+};
+
+const toggleUpdateExcludeSummary = (after) => {
+  const next = !after.excludeFromSummary;
+  after.excludeFromSummary = next;
+  if (next && after.type !== "INCOME") {
+    after.excludeFromBudget = true;
+  }
 };
 
 const toggleCatPicker = (idx) => {
@@ -240,6 +278,8 @@ const confirmApply = async () => {
         sourceType: a.sourceType || "VOICE",
         rawInput: a.rawInput || "",
         walletId: a.type === "INCOME" ? null : (a.walletId ?? null),
+        excludeFromSummary: Boolean(a.excludeFromSummary),
+        excludeFromBudget: a.type === "INCOME" ? false : Boolean(a.excludeFromBudget || a.excludeFromSummary),
       });
       lastDateStr = a.entryDate || lastDateStr;
     }
@@ -441,5 +481,31 @@ const confirmApply = async () => {
   font-size: 22rpx;
   color: var(--theme-text-muted, #7a93aa);
   line-height: 1.5;
+}
+.draft-stat-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+.draft-flag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.14));
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.24));
+  color: var(--theme-text-sub, #5a7c9a);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.draft-flag-chip.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
+  font-weight: 700;
+}
+.draft-flag-chip.locked {
+  opacity: 0.72;
 }
 </style>

@@ -340,6 +340,8 @@ function createEmptyForm(dateStr) {
     paymentMethod: "微信支付",
     sourceType: "MANUAL",
     walletId: null,
+    excludeFromBudget: false,
+    excludeFromSummary: false,
   };
 }
 
@@ -402,6 +404,8 @@ watch(
         paymentMethod: props.entry.paymentMethod || "微信支付",
         sourceType: props.entry.sourceType || "MANUAL",
         walletId: props.entry.walletId ?? null,
+        excludeFromBudget: Boolean(props.entry.excludeFromBudget || props.entry.excludeFromSummary),
+        excludeFromSummary: Boolean(props.entry.excludeFromSummary),
       };
     } else {
       targetBookId.value = props.activeBookId;
@@ -436,6 +440,13 @@ const applyVoicePatch = (after) => {
     note: after.note ?? form.value.note,
     entryDate: after.entryDate || form.value.entryDate,
     paymentMethod: after.paymentMethod || form.value.paymentMethod,
+    excludeFromSummary: after.excludeFromSummary !== undefined ? Boolean(after.excludeFromSummary) : form.value.excludeFromSummary,
+    excludeFromBudget:
+      (after.type || form.value.type) === "INCOME"
+        ? false
+        : (after.excludeFromSummary
+          ? true
+          : (after.excludeFromBudget !== undefined ? Boolean(after.excludeFromBudget) : form.value.excludeFromBudget)),
   };
   parentKey.value = resolveCategoryParentKey(
     form.value.type,
@@ -493,6 +504,9 @@ const switchType = (nextType) => {
   form.value.type = nextType;
   if (nextType === "INCOME") {
     form.value.walletId = null;
+    form.value.excludeFromBudget = false;
+  } else if (form.value.excludeFromSummary) {
+    form.value.excludeFromBudget = true;
   }
   const first = categoriesForType(nextType)[0];
   if (first) {
@@ -550,6 +564,11 @@ const saveEntry = async () => {
     paymentMethod: form.value.paymentMethod || "微信支付",
     sourceType: form.value.sourceType || "MANUAL",
     walletId: form.value.type === "EXPENSE" ? (form.value.walletId ?? null) : null,
+    excludeFromSummary: Boolean(form.value.excludeFromSummary),
+    excludeFromBudget:
+      form.value.type === "EXPENSE"
+        ? Boolean(form.value.excludeFromBudget || form.value.excludeFromSummary)
+        : false,
   };
   const resolvedTargetId = targetBookId.value ?? props.activeBookId;
   saving.value = true;

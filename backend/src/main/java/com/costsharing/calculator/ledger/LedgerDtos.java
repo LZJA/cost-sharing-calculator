@@ -40,6 +40,10 @@ public final class LedgerDtos {
         private String rawInput;
         /** 可选：从当前账本的指定攒钱荷包支取（仅支出有效）。 */
         private Long walletId;
+        /** 可选：不计入月度预算（仅支出有效）。 */
+        private Boolean excludeFromBudget;
+        /** 可选：不计入总收支与图表统计（支出勾此项时自动不计入预算）。 */
+        private Boolean excludeFromSummary;
     }
 
     @Data
@@ -946,8 +950,24 @@ public final class LedgerDtos {
             LocalDate entryDate,
             String paymentMethod,
             Long accountId,
-            String recorderName
-    ) {}
+            String recorderName,
+            boolean excludeFromBudget,
+            boolean excludeFromSummary
+    ) {
+        public OverviewRecentEntry(
+                Long id,
+                String type,
+                BigDecimal amount,
+                String title,
+                String categoryKey,
+                String categoryName,
+                LocalDate entryDate,
+                String paymentMethod,
+                Long accountId,
+                String recorderName) {
+            this(id, type, amount, title, categoryKey, categoryName, entryDate, paymentMethod, accountId, recorderName, false, false);
+        }
+    }
 
     public record OverviewBookBudget(
             Long bookId,

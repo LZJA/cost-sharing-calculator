@@ -67,10 +67,15 @@
                   v-if="item.categoryName && item.title && item.title !== item.categoryName"
                   class="cd-row-cat"
                 >{{ item.categoryName }}</text>
+                <text v-if="item.excludeFromSummary" class="cd-row-exclude">不计收支</text>
+                <text v-else-if="item.excludeFromBudget" class="cd-row-exclude">不计预算</text>
               </view>
               <text class="cd-row-meta">{{ buildMetaText(item) }}</text>
             </view>
-            <text class="cd-row-amt" :class="{ income: item.type === 'INCOME' }">
+            <text
+              class="cd-row-amt"
+              :class="{ income: item.type === 'INCOME', 'is-excluded': item.excludeFromSummary }"
+            >
               {{ formatMaskedMoney(item.amount, privacyHidden, item.type === "INCOME" ? "+¥" : "-¥") }}
             </text>
           </view>
@@ -373,6 +378,21 @@ watch(
 .cd-total-amt.income {
   color: var(--theme-inc-color, #16a34a);
 }
+.cd-row-amt.is-excluded {
+  opacity: 0.44;
+  text-decoration: line-through;
+}
+.cd-row-exclude {
+  flex-shrink: 0;
+  font-size: 19rpx;
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.14));
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.24));
+  color: var(--theme-text-sub, #5a7c9a);
+  opacity: 0.85;
+}
 
 .cd-scroll {
   height: 46vh;
@@ -467,6 +487,21 @@ watch(
 }
 .cd-row-amt.income {
   color: var(--theme-inc-color, #16a34a);
+}
+.cd-row-amt.is-excluded {
+  opacity: 0.44;
+  text-decoration: line-through;
+}
+.cd-row-exclude {
+  flex-shrink: 0;
+  font-size: 19rpx;
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.14));
+  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.24));
+  color: var(--theme-text-sub, #5a7c9a);
+  opacity: 0.85;
 }
 .cd-foot-tip {
   text-align: center;

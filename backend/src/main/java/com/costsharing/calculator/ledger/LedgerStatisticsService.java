@@ -96,11 +96,14 @@ public class LedgerStatisticsService {
 
         StringBuilder sb = new StringBuilder();
         sb.append('\uFEFF');
-        sb.append("日期,类型,分类,事项,金额(元),支付方式,记账人,录入方式,分账状态,备注\n");
+        sb.append("日期,类型,分类,事项,金额(元),支付方式,记账人,录入方式,分账状态,统计状态,备注\n");
         for (LedgerEntry e : entries) {
             BigDecimal effectiveAmt = LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType())
                     ? LedgerSupport.scale(e.getAmount())
                     : e.effectiveBookAmount();
+            String statStatus = e.isExcludedFromSummary()
+                    ? "不计入收支"
+                    : (e.isExcludedFromBudget() ? "不计入预算" : "正常");
             sb.append(LedgerSupport.csvCell(e.getEntryDate() != null ? e.getEntryDate().toString() : "")).append(',')
                     .append(LedgerSupport.csvCell(LedgerCategoryCatalog.TYPE_INCOME.equals(e.getType()) ? "收入" : "支出")).append(',')
                     .append(LedgerSupport.csvCell(e.getCategoryName())).append(',')
@@ -110,6 +113,7 @@ public class LedgerStatisticsService {
                     .append(LedgerSupport.csvCell(e.getRecorderName())).append(',')
                     .append(LedgerSupport.csvCell(LedgerSupport.formatSourceLabel(e.getSourceType()))).append(',')
                     .append(LedgerSupport.csvCell(formatSplitStatusForExport(e))).append(',')
+                    .append(LedgerSupport.csvCell(statStatus)).append(',')
                     .append(LedgerSupport.csvCell(e.getNote())).append('\n');
         }
         String safeName = (book.getName() == null ? "ledger" : book.getName())
@@ -158,10 +162,11 @@ public class LedgerStatisticsService {
         List<LedgerCustomCategory> customs = customCategoryRepository.findByBookIdOrderByIdAsc(book.getId());
         support.enrichEntries(entries, access, CurrentAccount.id(), customs, effectiveMemberId, normalizedView);
 
+        List<LedgerEntry> statEntries = entries.stream().filter(e -> !e.isExcludedFromSummary()).toList();
         BigDecimal totalExpense = LedgerSupport.sumByType(
-                entries, LedgerCategoryCatalog.TYPE_EXPENSE, effectiveMemberId, normalizedView);
+                statEntries, LedgerCategoryCatalog.TYPE_EXPENSE, effectiveMemberId, normalizedView);
         List<LedgerDtos.CategoryStat> expenseCats = buildCategoryStats(
-                entries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, effectiveMemberId, normalizedView);
+                statEntries, LedgerCategoryCatalog.TYPE_EXPENSE, totalExpense, customs, effectiveMemberId, normalizedView);
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allEntries);
 
         String memberName = effectiveMemberId == null ? null
@@ -189,8 +194,12 @@ public class LedgerStatisticsService {
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allEntries);
         String selectedMemberName = support.resolveSelectedMemberName(memberId, memberStats);
 
-        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, memberId, memberView);
-        List<LedgerEntry> prevEntries = LedgerSupport.scopeEntriesForMember(allPrevEntries, memberId, memberView);
+        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, memberId, memberView).stream()
+                .filter(e -> !e.isExcludedFromSummary())
+                .toList();
+        List<LedgerEntry> prevEntries = LedgerSupport.scopeEntriesForMember(allPrevEntries, memberId, memberView).stream()
+                .filter(e -> !e.isExcludedFromSummary())
+                .toList();
 
         BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
         BigDecimal totalIncome = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME, memberId, memberView);
@@ -302,8 +311,12 @@ public class LedgerStatisticsService {
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, allEntries);
         String selectedMemberName = support.resolveSelectedMemberName(memberId, memberStats);
 
-        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, memberId, memberView);
-        List<LedgerEntry> prevEntries = LedgerSupport.scopeEntriesForMember(allPrevEntries, memberId, memberView);
+        List<LedgerEntry> entries = LedgerSupport.scopeEntriesForMember(allEntries, memberId, memberView).stream()
+                .filter(e -> !e.isExcludedFromSummary())
+                .toList();
+        List<LedgerEntry> prevEntries = LedgerSupport.scopeEntriesForMember(allPrevEntries, memberId, memberView).stream()
+                .filter(e -> !e.isExcludedFromSummary())
+                .toList();
 
         BigDecimal totalExpense = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_EXPENSE, memberId, memberView);
         BigDecimal totalIncome = LedgerSupport.sumByType(entries, LedgerCategoryCatalog.TYPE_INCOME, memberId, memberView);

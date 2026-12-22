@@ -199,6 +199,8 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     origin_entry_id BIGINT COMMENT '跨账本流转根源流水ID（血缘去重）',
     wallet_id BIGINT COMMENT '可选：支取来源攒钱荷包ID',
     wallet_name VARCHAR(60) COMMENT '可选：支取来源攒钱荷包名称快照',
+    exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否不计入月度预算（仅支出有效）',
+    exclude_from_summary BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否不计入总收支与图表统计（为真时自动不计入预算）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY uk_ledger_book_origin (book_id, origin_entry_id),

@@ -135,6 +135,7 @@ public class LedgerSupport {
         BigDecimal totalBorneExpense = BigDecimal.ZERO;
         BigDecimal totalPaidExpense = BigDecimal.ZERO;
         for (LedgerEntry entry : entries) {
+            if (entry.isExcludedFromSummary()) continue;
             Long payerId = entry.getAccountId();
             roleMap.putIfAbsent(payerId, "FORMER");
             BigDecimal[] payerBucket = statsByAccount.computeIfAbsent(payerId, k -> new BigDecimal[]{
@@ -353,7 +354,7 @@ public class LedgerSupport {
     public static BigDecimal sumByType(List<LedgerEntry> entries, String type, Long memberId, String memberView) {
         if (entries == null || entries.isEmpty()) return BigDecimal.ZERO;
         return entries.stream()
-                .filter(e -> type.equals(e.getType()))
+                .filter(e -> !e.isExcludedFromSummary() && type.equals(e.getType()))
                 .map(e -> resolveEntryAmountForView(e, memberId, memberView))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }

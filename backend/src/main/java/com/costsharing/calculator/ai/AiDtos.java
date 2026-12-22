@@ -43,7 +43,9 @@ public final class AiDtos {
             String sourceType,
             String rawInput,
             Long walletId,
-            String walletName
+            String walletName,
+            boolean excludeFromBudget,
+            boolean excludeFromSummary
     ) {
         public LedgerDraft(
                 String type,
@@ -57,7 +59,24 @@ public final class AiDtos {
                 String paymentMethod,
                 String sourceType,
                 String rawInput) {
-            this(type, amount, categoryKey, categoryName, categoryEmoji, title, note, entryDate, paymentMethod, sourceType, rawInput, null, null);
+            this(type, amount, categoryKey, categoryName, categoryEmoji, title, note, entryDate, paymentMethod, sourceType, rawInput, null, null, false, false);
+        }
+
+        public LedgerDraft(
+                String type,
+                BigDecimal amount,
+                String categoryKey,
+                String categoryName,
+                String categoryEmoji,
+                String title,
+                String note,
+                String entryDate,
+                String paymentMethod,
+                String sourceType,
+                String rawInput,
+                Long walletId,
+                String walletName) {
+            this(type, amount, categoryKey, categoryName, categoryEmoji, title, note, entryDate, paymentMethod, sourceType, rawInput, walletId, walletName, false, false);
         }
     }
 

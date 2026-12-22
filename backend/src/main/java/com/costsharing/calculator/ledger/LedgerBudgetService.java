@@ -154,9 +154,15 @@ public class LedgerBudgetService {
         Map<String, BigDecimal> usedByGroup = new HashMap<>();
         for (LedgerEntry e : monthEntries) {
             if (LedgerCategoryCatalog.TYPE_EXPENSE.equals(e.getType())) {
+                if (e.isExcludedFromSummary()) {
+                    continue;
+                }
                 BigDecimal eff = e.effectiveBookAmount();
                 if (e.isWalletFunded() && excludedWalletIds.contains(e.getWalletId())) {
                     walletExcludedExpense = walletExcludedExpense.add(eff);
+                    continue;
+                }
+                if (e.isExcludedFromBudget()) {
                     continue;
                 }
                 totalUsed = totalUsed.add(eff);
@@ -276,9 +282,9 @@ public class LedgerBudgetService {
         LedgerBook book = access.book();
         List<LedgerEntry> allEntries = repository
                 .findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, targetMonth);
-        // 共享荷包支取的消费由公用资金池支付，不计入成员个人垫付 AA 平账。
+        // 共享荷包支取及标记「不计入收支」的流水，不计入成员个人垫付 AA 平账。
         List<LedgerEntry> entries = allEntries.stream()
-                .filter(e -> !e.isWalletFunded())
+                .filter(e -> !e.isWalletFunded() && !e.isExcludedFromSummary())
                 .toList();
 
         List<LedgerDtos.MemberStat> memberStats = support.buildMemberStats(book, entries);
