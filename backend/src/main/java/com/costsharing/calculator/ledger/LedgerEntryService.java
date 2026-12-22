@@ -802,6 +802,14 @@ public class LedgerEntryService {
             Long bookId, Integer year, Integer month, LocalDate date,
             String type, String categoryKey, String keyword, Long memberId,
             Integer page, Integer pageSize, String memberView) {
+        return getDrilldownEntries(bookId, year, month, false, date, type, categoryKey, keyword, memberId, page, pageSize, memberView);
+    }
+
+    @Transactional
+    public LedgerDtos.DrilldownResponse getDrilldownEntries(
+            Long bookId, Integer year, Integer month, Boolean allTime, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId,
+            Integer page, Integer pageSize, String memberView) {
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         int targetYear = year != null ? year : (date != null ? date.getYear() : today.getYear());
         if (targetYear < 2000 || targetYear > 2100) {
@@ -814,7 +822,9 @@ public class LedgerEntryService {
         String normalizedView = LedgerSupport.normalizeMemberView(memberView);
 
         List<LedgerEntry> rawEntries;
-        if (month != null) {
+        if (Boolean.TRUE.equals(allTime)) {
+            rawEntries = repository.findByBookIdOrderByEntryDateDescIdDesc(book.getId());
+        } else if (month != null) {
             LedgerSupport.validateYearMonth(targetYear, month);
             rawEntries = repository.findByBookIdAndYearAndMonthOrderByEntryDateDescIdDesc(book.getId(), targetYear, month);
         } else {

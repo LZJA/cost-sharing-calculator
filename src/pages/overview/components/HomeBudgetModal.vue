@@ -75,6 +75,7 @@
               scroll-x
               scroll-with-animation
               :scroll-left="bookScrollLeft"
+              @scroll="onBookScroll"
             >
               <view class="bm-books-row">
                 <view
@@ -174,10 +175,11 @@ const FILTER_OPTIONS = [
 ];
 
 const instance = getCurrentInstance();
-const { scrollLeft: bookScrollLeft, scrollToItem: scrollBookToCenter } = useScrollCenter(
-  instance,
-  "#bm-books-scroll"
-);
+const {
+  scrollLeft: bookScrollLeft,
+  onScroll: onBookScroll,
+  centerById: scrollBookToCenter,
+} = useScrollCenter("#bm-books-scroll", { instance });
 const bookItemId = (id) => `bm-book-chip-${String(id ?? "0")}`;
 
 const selectedFilter = ref("all");

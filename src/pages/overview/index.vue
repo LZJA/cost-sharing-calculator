@@ -65,9 +65,7 @@
         :class="[
           card.span,
           `type-${card.type}`,
-          `fs-${effCard(card).fontScale || 'md'}`,
           {
-            'has-custom-text': Boolean(effCard(card).textColor),
             'editing-wiggle': editMode && dragIndex !== idx && selectedCardUid !== card.uid,
             'is-selected': editMode && selectedCardUid === card.uid,
             'is-dragging': dragIndex === idx,
@@ -78,37 +76,6 @@
         @tap.stop="onCardTap(card, idx)"
         @longpress="onCardLongPress(idx, $event)"
       >
-        <!-- 背景图层：支持卡片默认与每张子页独立背景图（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸） -->
-        <template v-if="resolvedCardImage(effCard(card))">
-          <image
-            v-if="cardImageMeta(effCard(card)).mode === 'cover'"
-            class="card-bg-cover"
-            :src="resolvedCardImage(effCard(card))"
-            mode="aspectFill"
-            lazy-load
-            webp
-            :style="cardImageMeta(effCard(card)).style"
-          />
-          <view
-            v-if="cardImageMeta(effCard(card)).mode === 'cover' && Number(effCard(card).bgMask || 0) > 0"
-            class="card-bg-mask"
-            :style="{ background: cardMaskRgba(effCard(card)) }"
-          ></view>
-          <view
-            v-if="cardImageMeta(effCard(card)).mode === 'sticker'"
-            class="card-sticker-stage"
-          >
-            <image
-              class="card-sticker-free"
-              :src="resolvedCardImage(effCard(card))"
-              :mode="cardImageMeta(effCard(card)).isCircle ? 'aspectFill' : 'aspectFit'"
-              lazy-load
-              webp
-              :style="cardImageMeta(effCard(card)).style"
-            />
-          </view>
-        </template>
-
         <!-- 编辑模式角标：左上矢量拖拽手柄 + 右上删除（选中态显示右下原地变形钮） -->
         <view v-if="editMode" class="card-edit-bar">
           <view
@@ -144,468 +111,537 @@
           <text>{{ shortSpanLabel(card.span) }}</text>
         </view>
 
-        <!-- 卡片主体内容层（支持通用多页左右滑动切换 + 九宫格位置/对齐与每页独立文字底板） -->
-        <view
-          class="card-inner"
-          :class="{ 'has-mini-dots': showBottomMiniDots(card) }"
-          :style="[cardInnerStyle(effCard(card)), cardSwipeTransformStyle(card)]"
-          @touchstart="onCardSwipeStart(card, $event)"
-          @touchmove="onCardSwipeMove(card, $event)"
-          @touchend="onCardSwipeEnd(card)"
-          @touchcancel="onCardSwipeEnd(card)"
-        >
-          <!-- ① 收支核心卡（支持多账本 / 多周期左右滑动切换） -->
-          <template v-if="card.type === 'summary'">
-            <view class="card-text-box" :style="dataCardBackdropStyle(effCard(card))">
-              <view class="sum-head">
-                <view class="sum-head-left">
-                  <text class="card-kicker">{{ summaryCardKicker(card) }}</text>
-                </view>
-                <view class="sum-head-right">
-                  <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
-                    <view
-                      class="bud-pager-arrow"
-                      :class="{ disabled: cardSlideIndex(card) <= 0 }"
-                      @tap.stop="stepCardSlide(card, -1)"
-                    >
-                      <text>‹</text>
-                    </view>
-                    <view class="bud-pager-dots">
-                      <view
-                        v-for="(sl, sIdx) in cardSlides(card)"
-                        :key="sl.key"
-                        class="bud-pager-dot"
-                        :class="{ active: sIdx === cardSlideIndex(card) }"
-                        @tap.stop="setCardSlideIndex(card, sIdx)"
-                      ></view>
-                    </view>
-                    <view
-                      class="bud-pager-arrow"
-                      :class="{ disabled: cardSlideIndex(card) >= cardSlides(card).length - 1 }"
-                      @tap.stop="stepCardSlide(card, 1)"
-                    >
-                      <text>›</text>
-                    </view>
-                  </view>
-                  <view class="eye-btn" @tap.stop="togglePrivacy">
-                    <AppIcon
-                      :name="privacyHidden ? 'eye-off' : 'eye'"
-                      :color="effCard(card).textColor || theme.textMuted"
-                      :size="24"
-                      :raw-color="Boolean(effCard(card).textColor)"
-                    />
-                  </view>
-                </view>
-              </view>
-              <text class="sum-big" :class="{ compact: isNarrowSpan(card.span), half: card.span === 'span-6' }">
-                {{ summaryLeadValue(card) }}
-              </text>
-              <view class="sum-metrics">
+        <!-- 卡片轮播视口（多页卡渲染完整水平滑轨，WXS 渲染线程 60fps 跟手滑入滑出，每页独立样式与背景图） -->
+        <view class="card-carousel-viewport">
+          <view
+            class="card-carousel-track"
+            :class="{ 'is-multi': cardSlides(card).length > 1 }"
+            :data-uid="card.uid"
+            :data-slide-idx="cardSlideIndex(card)"
+            :data-slide-count="cardSlides(card).length"
+            :data-edit-mode="editMode ? 1 : 0"
+            :slideidx="cardSlideIndex(card)"
+            :change:slideidx="cardCarousel.onIndexChange"
+            @touchstart="cardCarousel.onTouchStart"
+            @touchmove="cardCarousel.onTouchMove"
+            @touchend="cardCarousel.onTouchEnd"
+            @touchcancel="cardCarousel.onTouchEnd"
+          >
+            <view
+              v-for="(sl, sIdx) in cardSlides(card)"
+              :key="sl.key"
+              class="card-carousel-slide"
+              :class="[
+                `fs-${effCardForSlide(card, sl).fontScale || 'md'}`,
+                { 'has-custom-text': Boolean(effCardForSlide(card, sl).textColor) },
+              ]"
+              :style="slideSurfaceStyle(card, sl)"
+            >
+              <!-- 每张子页独立背景图层（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸，原生支持 GIF 动图） -->
+              <template v-if="resolvedCardImage(effCardForSlide(card, sl))">
+                <image
+                  v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover'"
+                  class="card-bg-cover"
+                  :src="resolvedCardImage(effCardForSlide(card, sl))"
+                  mode="aspectFill"
+                  lazy-load
+                  :webp="!isGifImageUrl(resolvedCardImage(effCardForSlide(card, sl)))"
+                  :style="cardImageMeta(effCardForSlide(card, sl)).style"
+                />
                 <view
-                  v-for="m in summaryExtraMetrics(card)"
-                  :key="m.key"
-                  class="sum-metric-item"
+                  v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover' && Number(effCardForSlide(card, sl).bgMask || 0) > 0"
+                  class="card-bg-mask"
+                  :style="{ background: cardMaskRgba(effCardForSlide(card, sl)) }"
+                ></view>
+                <view
+                  v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'sticker'"
+                  class="card-sticker-stage"
                 >
-                  <text class="sum-metric-label">{{ m.label }}</text>
-                  <text class="sum-metric-val">{{ m.value }}</text>
-                </view>
-              </view>
-            </view>
-          </template>
-
-          <!-- ② 圆环月度预算卡（支持所有账本 / 个人账本 / 共享账本自由勾选 + 左右滑动切换） -->
-          <template v-else-if="card.type === 'budget'">
-            <view class="bud-swipe-area">
-              <view class="bud-head">
-                <view class="bud-title-group">
-                  <text class="card-title">本月预算</text>
-                  <view v-if="activeBudgetSlide(card)?.canToggleScope" class="bud-scope-seg" @tap.stop>
-                    <view
-                      class="bud-scope-opt"
-                      :class="{ active: effectiveBudgetScope(card) === 'book' }"
-                      @tap.stop="toggleBudgetCardScope(card, 'book')"
-                    >
-                      <text>整本</text>
-                    </view>
-                    <view
-                      class="bud-scope-opt"
-                      :class="{ active: effectiveBudgetScope(card) === 'mine' }"
-                      @tap.stop="toggleBudgetCardScope(card, 'mine')"
-                    >
-                      <text>我的</text>
-                    </view>
-                  </view>
-                </view>
-                <view class="bud-limit-btn" @tap.stop="openBudgetModal(card)">
-                  <text class="bud-limit-txt">
-                    {{
-                      budgetInfo(card).configured
-                        ? formatMaskedMoney(budgetInfo(card).limit, privacyHidden, "")
-                        : "去设置"
-                    }}
-                  </text>
-                  <AppIcon
-                    name="edit"
-                    :color="effCard(card).textColor || theme.accentSolid"
-                    :size="22"
-                    :raw-color="Boolean(effCard(card).textColor)"
+                  <image
+                    class="card-sticker-free"
+                    :src="resolvedCardImage(effCardForSlide(card, sl))"
+                    :mode="cardImageMeta(effCardForSlide(card, sl)).isCircle ? 'aspectFill' : 'aspectFit'"
+                    lazy-load
+                    :webp="!isGifImageUrl(resolvedCardImage(effCardForSlide(card, sl)))"
+                    :style="cardImageMeta(effCardForSlide(card, sl)).style"
                   />
                 </view>
-              </view>
+              </template>
 
-              <!-- 账本来源小标题 + 左右滑动页码指示（单页时不显示指示器） -->
-              <view class="bud-book-bar">
-                <view class="bud-book-pill">
-                  <view
-                    class="bud-book-dot"
-                    :class="activeBudgetSlide(card)?.kind === 'all' || activeBudgetSlide(card)?.kind === 'all_shared' ? 'all' : (activeBudgetSlide(card)?.personal ? 'personal' : 'shared')"
-                  ></view>
-                  <text class="bud-book-txt">
-                    {{ activeBudgetSlide(card)?.badgeText || (currentBook?.name || "个人账本") }}
-                  </text>
-                </view>
-                <view
-                  v-if="cardSlides(card).length > 1"
-                  class="bud-pager"
-                  @tap.stop
-                >
-                  <view
-                    class="bud-pager-arrow"
-                    :class="{ disabled: cardSlideIndex(card) <= 0 }"
-                    @tap.stop="stepCardSlide(card, -1)"
-                  >
-                    <text>‹</text>
-                  </view>
-                  <view class="bud-pager-dots">
-                    <view
-                      v-for="(sl, sIdx) in cardSlides(card)"
-                      :key="sl.key"
-                      class="bud-pager-dot"
-                      :class="{ active: sIdx === cardSlideIndex(card) }"
-                      @tap.stop="setCardSlideIndex(card, sIdx)"
-                    ></view>
-                  </view>
-                  <view
-                    class="bud-pager-arrow"
-                    :class="{ disabled: cardSlideIndex(card) >= cardSlides(card).length - 1 }"
-                    @tap.stop="stepCardSlide(card, 1)"
-                  >
-                    <text>›</text>
-                  </view>
-                </view>
-              </view>
-
-              <template v-if="budgetInfo(card).configured">
-                <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
-                  <view class="bud-ring" :style="budgetRingStyle(card)">
-                    <view class="bud-ring-hole" :style="budgetHoleStyle(effCard(card))">
-                      <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card) }">
-                        {{ Math.round(budgetInfo(card).usedPercent) }}%
-                      </text>
+              <!-- 卡片主体内容层（九宫格位置/对齐与每页独立文字底板） -->
+              <view
+                class="card-inner"
+                :class="{ 'has-mini-dots': showBottomMiniDots(card) }"
+                :style="cardInnerStyle(effCardForSlide(card, sl))"
+              >
+                <!-- ① 收支核心卡（支持多账本 / 多周期左右滑动切换） -->
+                <template v-if="card.type === 'summary'">
+                  <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view class="sum-head">
+                      <view class="sum-head-left">
+                        <text class="card-kicker">{{ summaryCardKicker(card, sl) }}</text>
+                      </view>
+                      <view class="sum-head-right">
+                        <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                          <view
+                            class="bud-pager-arrow"
+                            :class="{ disabled: sIdx <= 0 }"
+                            @tap.stop="setCardSlideIndex(card, sIdx - 1)"
+                          >
+                            <text>‹</text>
+                          </view>
+                          <view class="bud-pager-dots">
+                            <view
+                              v-for="(dotSl, dotIdx) in cardSlides(card)"
+                              :key="dotSl.key"
+                              class="bud-pager-dot"
+                              :class="{ active: dotIdx === sIdx }"
+                              @tap.stop="setCardSlideIndex(card, dotIdx)"
+                            ></view>
+                          </view>
+                          <view
+                            class="bud-pager-arrow"
+                            :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
+                            @tap.stop="setCardSlideIndex(card, sIdx + 1)"
+                          >
+                            <text>›</text>
+                          </view>
+                        </view>
+                        <view class="eye-btn" @tap.stop="togglePrivacy">
+                          <AppIcon
+                            :name="privacyHidden ? 'eye-off' : 'eye'"
+                            :color="effCardForSlide(card, sl).textColor || theme.textMuted"
+                            :size="24"
+                            :raw-color="Boolean(effCardForSlide(card, sl).textColor)"
+                          />
+                        </view>
+                      </view>
                     </view>
-                  </view>
-                  <view class="bud-stats">
-                    <view class="bud-stat-col">
-                      <text class="bud-stat-num">
-                        {{ formatMaskedMoney(budgetInfo(card).used, privacyHidden, "") }}
-                      </text>
-                      <text class="bud-stat-label">
-                        {{ effectiveBudgetScope(card) === "mine" ? "我已承担" : "已消费" }}
-                      </text>
-                    </view>
-                    <view class="bud-stat-divider"></view>
-                    <view class="bud-stat-col">
-                      <text
-                        class="bud-stat-num"
-                        :style="{ color: budgetInfo(card).exceeded ? '#dc2626' : '#15803d' }"
+                    <text class="sum-big" :class="{ compact: isNarrowSpan(card.span), half: card.span === 'span-6' }">
+                      {{ summaryLeadValue(card, sl) }}
+                    </text>
+                    <view class="sum-metrics">
+                      <view
+                        v-for="m in summaryExtraMetrics(card, sl)"
+                        :key="m.key"
+                        class="sum-metric-item"
                       >
+                        <text class="sum-metric-label">{{ m.label }}</text>
+                        <text class="sum-metric-val">{{ m.value }}</text>
+                      </view>
+                    </view>
+                  </view>
+                </template>
+
+                <!-- ② 圆环月度预算卡（支持所有账本 / 个人账本 / 共享账本自由勾选 + 图文背景 + 左右滑动切换） -->
+                <template v-else-if="card.type === 'budget'">
+                  <view class="bud-swipe-area" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view class="bud-head">
+                      <view class="bud-title-group">
+                        <text class="card-title">本月预算</text>
+                        <view v-if="sl?.canToggleScope" class="bud-scope-seg" @tap.stop>
+                          <view
+                            class="bud-scope-opt"
+                            :class="{ active: effectiveBudgetScope(card, sl) === 'book' }"
+                            @tap.stop="toggleBudgetCardScope(card, 'book')"
+                          >
+                            <text>整本</text>
+                          </view>
+                          <view
+                            class="bud-scope-opt"
+                            :class="{ active: effectiveBudgetScope(card, sl) === 'mine' }"
+                            @tap.stop="toggleBudgetCardScope(card, 'mine')"
+                          >
+                            <text>我的</text>
+                          </view>
+                        </view>
+                      </view>
+                      <view class="bud-limit-btn" @tap.stop="openBudgetModal(card)">
+                        <text class="bud-limit-txt">
+                          {{
+                            budgetInfo(card, sl).configured
+                              ? formatMaskedMoney(budgetInfo(card, sl).limit, privacyHidden, "")
+                              : "去设置"
+                          }}
+                        </text>
+                        <AppIcon
+                          name="edit"
+                          :color="effCardForSlide(card, sl).textColor || effectiveTheme.accentSolid"
+                          :size="22"
+                          :raw-color="Boolean(effCardForSlide(card, sl).textColor)"
+                        />
+                      </view>
+                    </view>
+
+                    <!-- 账本来源小标题 + 左右滑动页码指示（单页时不显示指示器） -->
+                    <view class="bud-book-bar">
+                      <view class="bud-book-pill">
+                        <view
+                          class="bud-book-dot"
+                          :class="sl?.kind === 'all' || sl?.kind === 'all_shared' ? 'all' : (sl?.personal ? 'personal' : 'shared')"
+                        ></view>
+                        <text class="bud-book-txt">
+                          {{ sl?.badgeText || (currentBook?.name || "个人账本") }}
+                        </text>
+                      </view>
+                      <view
+                        v-if="cardSlides(card).length > 1"
+                        class="bud-pager"
+                        @tap.stop
+                      >
+                        <view
+                          class="bud-pager-arrow"
+                          :class="{ disabled: sIdx <= 0 }"
+                          @tap.stop="setCardSlideIndex(card, sIdx - 1)"
+                        >
+                          <text>‹</text>
+                        </view>
+                        <view class="bud-pager-dots">
+                          <view
+                            v-for="(dotSl, dotIdx) in cardSlides(card)"
+                            :key="dotSl.key"
+                            class="bud-pager-dot"
+                            :class="{ active: dotIdx === sIdx }"
+                            @tap.stop="setCardSlideIndex(card, dotIdx)"
+                          ></view>
+                        </view>
+                        <view
+                          class="bud-pager-arrow"
+                          :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
+                          @tap.stop="setCardSlideIndex(card, sIdx + 1)"
+                        >
+                          <text>›</text>
+                        </view>
+                      </view>
+                    </view>
+
+                    <template v-if="budgetInfo(card, sl).configured">
+                      <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
+                        <view class="bud-ring" :class="{ compact: isNarrowSpan(card.span) }">
+                          <image
+                            class="bud-ring-svg"
+                            :src="budgetRingSvgUri(card, sl)"
+                            mode="aspectFit"
+                          />
+                          <view class="bud-ring-center">
+                            <view class="bud-ring-num-row">
+                              <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card, sl) }">
+                                {{ Math.round(budgetInfo(card, sl).usedPercent) }}
+                              </text>
+                              <text class="bud-ring-unit" :style="{ color: budgetStatusColorHex(card, sl) }">%</text>
+                            </view>
+                            <text v-if="!isNarrowSpan(card.span)" class="bud-ring-sub">
+                              {{ budgetRingStatusLabel(card, sl) }}
+                            </text>
+                          </view>
+                        </view>
+                        <view class="bud-stats">
+                          <view class="bud-stat-col">
+                            <text class="bud-stat-num">
+                              {{ formatMaskedMoney(budgetInfo(card, sl).used, privacyHidden, "") }}
+                            </text>
+                            <text class="bud-stat-label">
+                              {{ effectiveBudgetScope(card, sl) === "mine" ? "我已承担" : "已消费" }}
+                            </text>
+                          </view>
+                          <view class="bud-stat-divider"></view>
+                          <view class="bud-stat-col">
+                            <text
+                              class="bud-stat-num"
+                              :style="{ color: budgetRemainingColorHex(card, sl) }"
+                            >
+                              {{
+                                formatMaskedMoney(
+                                  Math.abs(budgetInfo(card, sl).remaining),
+                                  privacyHidden,
+                                  budgetInfo(card, sl).exceeded ? "-" : ""
+                                )
+                              }}
+                            </text>
+                            <text class="bud-stat-label">
+                              {{ budgetInfo(card, sl).exceeded ? "已超支" : "剩余额度" }}
+                            </text>
+                          </view>
+                        </view>
+                      </view>
+
+                      <view
+                        v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'"
+                        class="bud-daily"
+                      >
+                        <view class="bud-daily-row">
+                          <view class="bud-dot-label">
+                            <view class="bud-dot amber"></view>
+                            <text>本月日均消费</text>
+                          </view>
+                          <text class="bud-daily-val">
+                            {{ formatMaskedMoney(budgetInfo(card, sl).avgDailyUsed, privacyHidden, "") }}
+                          </text>
+                        </view>
+                        <view class="bud-daily-row">
+                          <view class="bud-dot-label">
+                            <view class="bud-dot blue"></view>
+                            <text>剩余每日可消费</text>
+                          </view>
+                          <text class="bud-daily-val">
+                            {{ formatMaskedMoney(budgetInfo(card, sl).dailyRemaining, privacyHidden, "") }}
+                          </text>
+                        </view>
+                      </view>
+                    </template>
+
+                    <view v-else class="bud-empty" @tap.stop="openBudgetModal(card)">
+                      <text class="bud-empty-title">
+                        {{ budgetEmptyTitle(card, sl) }}
+                      </text>
+                      <text class="bud-empty-cta">
                         {{
-                          formatMaskedMoney(
-                            Math.abs(budgetInfo(card).remaining),
-                            privacyHidden,
-                            budgetInfo(card).exceeded ? "-" : ""
-                          )
+                          sl?.kind === "empty_shared"
+                            ? "点此切换展示范围或去创建共享账本 ›"
+                            : "点此设置，开启圆环进度提醒 ›"
                         }}
                       </text>
-                      <text class="bud-stat-label">
-                        {{ budgetInfo(card).exceeded ? "已超支" : "剩余额度" }}
+                    </view>
+                  </view>
+                </template>
+
+                <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，1项固定、多项可滑动） -->
+                <template v-else-if="card.type === 'period'">
+                  <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <text class="card-kicker">{{ periodLabel(card, sl) }}</text>
+                    <view class="period-nums">
+                      <text class="period-inc">
+                        +{{ formatMaskedMoney(periodData(card, sl).income, privacyHidden, "") }}
+                      </text>
+                      <text class="period-exp">
+                        -{{ formatMaskedMoney(periodData(card, sl).expense, privacyHidden, "") }}
                       </text>
                     </view>
                   </view>
-                </view>
+                </template>
 
-                <view
-                  v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'"
-                  class="bud-daily"
-                >
-                  <view class="bud-daily-row">
-                    <view class="bud-dot-label">
-                      <view class="bud-dot amber"></view>
-                      <text>本月日均消费</text>
+                <!-- ④ 单分类收支卡（正常态轻点 (月) 切换周期，右下角迷你 + 支持 2 秒原地快记） -->
+                <template v-else-if="card.type === 'category'">
+                  <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view class="cat-top">
+                      <text class="cat-name">{{ shortCategoryName(card) }}</text>
+                      <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
                     </view>
-                    <text class="bud-daily-val">
-                      {{ formatMaskedMoney(budgetInfo(card).avgDailyUsed, privacyHidden, "") }}
-                    </text>
-                  </view>
-                  <view class="bud-daily-row">
-                    <view class="bud-dot-label">
-                      <view class="bud-dot blue"></view>
-                      <text>剩余每日可消费</text>
+                    <view class="cat-bottom">
+                      <view
+                        v-if="!effCardForSlide(card, sl).bgImage && card.span !== 'span-3'"
+                        class="cat-badge"
+                        :style="{ background: categoryVisual(card).bg }"
+                      >
+                        <AppIcon
+                          :name="categoryVisual(card).icon"
+                          :color="categoryVisual(card).color"
+                          :size="24"
+                          raw-color
+                        />
+                      </view>
+                      <text class="cat-amt" :class="{ income: card.cfg?.entryType === 'INCOME' }">
+                        {{ formatMaskedMoney(categoryAmount(card), privacyHidden, "") }}
+                      </text>
+                      <view
+                        v-if="!editMode"
+                        class="cat-quick-plus"
+                        @tap.stop="openCategoryQuickPad(card)"
+                      >
+                        <AppIcon name="plus" :color="effectiveTheme.accentSolid" :size="20" :stroke-width="2.6" raw-color />
+                      </view>
                     </view>
-                    <text class="bud-daily-val">
-                      {{ formatMaskedMoney(budgetInfo(card).dailyRemaining, privacyHidden, "") }}
-                    </text>
                   </view>
-                </view>
-              </template>
+                </template>
 
-              <view v-else class="bud-empty" @tap.stop="openBudgetModal(card)">
-                <text class="bud-empty-title">
-                  {{ budgetEmptyTitle(card) }}
-                </text>
-                <text class="bud-empty-cta">
-                  {{
-                    activeBudgetSlide(card)?.kind === "empty_shared"
-                      ? "点此切换展示范围或去创建共享账本 ›"
-                      : "点此设置，开启圆环进度提醒 ›"
-                  }}
-                </text>
-              </view>
-            </view>
-          </template>
-
-          <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，1项固定、多项可滑动） -->
-          <template v-else-if="card.type === 'period'">
-            <view class="card-text-box" :style="dataCardBackdropStyle(effCard(card))">
-              <text class="card-kicker">{{ periodLabel(card) }}</text>
-              <view class="period-nums">
-                <text class="period-inc">
-                  +{{ formatMaskedMoney(periodData(card).income, privacyHidden, "") }}
-                </text>
-                <text class="period-exp">
-                  -{{ formatMaskedMoney(periodData(card).expense, privacyHidden, "") }}
-                </text>
-              </view>
-            </view>
-          </template>
-
-          <!-- ④ 单分类收支卡（正常态轻点 (月) 切换周期，右下角迷你 + 支持 2 秒原地快记） -->
-          <template v-else-if="card.type === 'category'">
-            <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCard(card))">
-              <view class="cat-top">
-                <text class="cat-name">{{ shortCategoryName(card) }}</text>
-                <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
-              </view>
-              <view class="cat-bottom">
-                <view
-                  v-if="!effCard(card).bgImage && card.span !== 'span-3'"
-                  class="cat-badge"
-                  :style="{ background: categoryVisual(card).bg }"
-                >
-                  <AppIcon
-                    :name="categoryVisual(card).icon"
-                    :color="categoryVisual(card).color"
-                    :size="24"
-                    raw-color
-                  />
-                </view>
-                <text class="cat-amt" :class="{ income: card.cfg?.entryType === 'INCOME' }">
-                  {{ formatMaskedMoney(categoryAmount(card), privacyHidden, "") }}
-                </text>
-                <view
-                  v-if="!editMode"
-                  class="cat-quick-plus"
-                  @tap.stop="openCategoryQuickPad(card)"
-                >
-                  <AppIcon name="plus" :color="effectiveTheme.accentSolid" :size="20" :stroke-width="2.6" raw-color />
-                </view>
-              </view>
-            </view>
-          </template>
-
-          <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动） -->
-          <template v-else-if="card.type === 'countdown'">
-            <view class="cd-wrap" :style="countdownBoxStyle(effCard(card))">
-              <text class="cd-headline">{{ countdownInfo(card).headline }}</text>
-              <text class="cd-sub">{{ countdownInfo(card).sub }}</text>
-            </view>
-          </template>
-
-          <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，滑到哪个就原地 +存哪个） -->
-          <template v-else-if="card.type === 'wallet'">
-            <view class="card-text-box wal-box" :style="dataCardBackdropStyle(effCard(card))">
-              <view class="wal-top">
-                <text class="card-kicker">{{ cardSlides(card).length > 1 ? walletCardInfo(card).title : (card.cfg?.customTitle || walletCardInfo(card).title) }}</text>
-                <view
-                  v-if="!editMode && walletCardInfo(card).walletId"
-                  class="wal-quick-btn"
-                  @tap.stop="openWalletQuickPad(card)"
-                >
-                  <text>+存</text>
-                </view>
-                <text v-else-if="walletCardInfo(card).sub" class="wal-sub">{{ walletCardInfo(card).sub }}</text>
-              </view>
-              <view class="wal-bottom">
-                <text class="wal-amt">
-                  {{ formatMaskedMoney(walletCardInfo(card).balance, privacyHidden) }}
-                </text>
-                <view
-                  v-if="card.cfg?.showProgress !== false && walletCardInfo(card).hasTarget"
-                  class="wal-bar"
-                >
-                  <view
-                    class="wal-bar-fill"
-                    :style="{ width: walletCardInfo(card).pct + '%' }"
-                  ></view>
-                </view>
-              </view>
-            </view>
-          </template>
-
-          <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
-          <template v-else-if="card.type === 'calculator'">
-            <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCard(card))">
-              <view class="calc-top">
-                <view class="calc-title-wrap">
-                  <text class="calc-avatar">{{ activeCalculatorSlide(card).avatar || "🧮" }}</text>
-                  <text class="calc-name">{{ activeCalculatorSlide(card).name }}</text>
-                </view>
-                <view
-                  v-if="!editMode && !activeCalculatorSlide(card).empty"
-                  class="calc-go-pill"
-                  @tap.stop="openCalculatorCard(card)"
-                >
-                  <text>去分账</text>
-                </view>
-              </view>
-              <template v-if="!activeCalculatorSlide(card).empty">
-                <view class="calc-mid">
-                  <text v-if="activeCalculatorSlide(card).latestBillTotal != null" class="calc-amt">
-                    {{ formatMaskedMoney(activeCalculatorSlide(card).latestBillTotal, privacyHidden) }}
-                  </text>
-                  <text v-else class="calc-amt empty-amt">待记首单</text>
-                  <view
-                    v-if="activeCalculatorSlide(card).unsettledCount > 0"
-                    class="calc-status warn"
-                  >
-                    <text>{{ activeCalculatorSlide(card).unsettledCount }}笔待结</text>
+                <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动） -->
+                <template v-else-if="card.type === 'countdown'">
+                  <view class="cd-wrap" :style="countdownBoxStyle(effCardForSlide(card, sl))">
+                    <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
+                    <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
                   </view>
-                  <view
-                    v-else-if="activeCalculatorSlide(card).billCount > 0"
-                    class="calc-status ok"
-                  >
-                    <text>已结清</text>
-                  </view>
-                </view>
-                <text class="calc-meta">
-                  {{
-                    activeCalculatorSlide(card).latestBillPeriod
-                      ? `最近 ${activeCalculatorSlide(card).latestBillPeriod} · ${activeCalculatorSlide(card).memberCount}人`
-                      : `${activeCalculatorSlide(card).memberCount}人 · ${activeCalculatorSlide(card).feeCount}项费用`
-                  }}
-                </text>
-              </template>
-              <view v-else class="calc-empty">
-                <text class="calc-meta">暂无分账方案，点此前往创建 ›</text>
-              </view>
-            </view>
-          </template>
+                </template>
 
-          <!-- ⑧ 近期账单列表卡（支持 全部 / 仅支出 / 仅本人 左右滑动切换） -->
-          <template v-else-if="card.type === 'recent'">
-            <view class="rec-head">
-              <view class="rec-head-left">
-                <text class="card-title">近期账单</text>
-                <view v-if="cardSlides(card).length > 1" class="rec-filter-tag">
-                  <text>{{ activeRecentSlide(card).label }}</text>
-                </view>
-              </view>
-              <view class="rec-head-right">
-                <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
-                  <view
-                    class="bud-pager-arrow"
-                    :class="{ disabled: cardSlideIndex(card) <= 0 }"
-                    @tap.stop="stepCardSlide(card, -1)"
-                  >
-                    <text>‹</text>
+                <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，滑到哪个就原地 +存哪个） -->
+                <template v-else-if="card.type === 'wallet'">
+                  <view class="card-text-box wal-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view class="wal-top">
+                      <text class="card-kicker">{{ cardSlides(card).length > 1 ? walletCardInfo(card, sl).title : (card.cfg?.customTitle || walletCardInfo(card, sl).title) }}</text>
+                      <view
+                        v-if="!editMode && walletCardInfo(card, sl).walletId"
+                        class="wal-quick-btn"
+                        @tap.stop="openWalletQuickPad(card)"
+                      >
+                        <text>+存</text>
+                      </view>
+                      <text v-else-if="walletCardInfo(card, sl).sub" class="wal-sub">{{ walletCardInfo(card, sl).sub }}</text>
+                    </view>
+                    <view class="wal-bottom">
+                      <text class="wal-amt">
+                        {{ formatMaskedMoney(walletCardInfo(card, sl).balance, privacyHidden) }}
+                      </text>
+                      <view
+                        v-if="card.cfg?.showProgress !== false && walletCardInfo(card, sl).hasTarget"
+                        class="wal-bar"
+                      >
+                        <view
+                          class="wal-bar-fill"
+                          :style="{ width: walletCardInfo(card, sl).pct + '%' }"
+                        ></view>
+                      </view>
+                    </view>
                   </view>
-                  <view class="bud-pager-dots">
+                </template>
+
+                <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
+                <template v-else-if="card.type === 'calculator'">
+                  <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view class="calc-top">
+                      <view class="calc-title-wrap">
+                        <text class="calc-avatar">{{ sl.avatar || "🧮" }}</text>
+                        <text class="calc-name">{{ sl.name }}</text>
+                      </view>
+                      <view
+                        v-if="!editMode && !sl.empty"
+                        class="calc-go-pill"
+                        @tap.stop="openCalculatorCard(card)"
+                      >
+                        <text>去分账</text>
+                      </view>
+                    </view>
+                    <template v-if="!sl.empty">
+                      <view class="calc-mid">
+                        <text v-if="sl.latestBillTotal != null" class="calc-amt">
+                          {{ formatMaskedMoney(sl.latestBillTotal, privacyHidden) }}
+                        </text>
+                        <text v-else class="calc-amt empty-amt">待记首单</text>
+                        <view
+                          v-if="sl.unsettledCount > 0"
+                          class="calc-status warn"
+                        >
+                          <text>{{ sl.unsettledCount }}笔待结</text>
+                        </view>
+                        <view
+                          v-else-if="sl.billCount > 0"
+                          class="calc-status ok"
+                        >
+                          <text>已结清</text>
+                        </view>
+                      </view>
+                      <text class="calc-meta">
+                        {{
+                          sl.latestBillPeriod
+                            ? `最近 ${sl.latestBillPeriod} · ${sl.memberCount}人`
+                            : `${sl.memberCount}人 · ${sl.feeCount}项费用`
+                        }}
+                      </text>
+                    </template>
+                    <view v-else class="calc-empty">
+                      <text class="calc-meta">暂无分账方案，点此前往创建 ›</text>
+                    </view>
+                  </view>
+                </template>
+
+                <!-- ⑧ 近期账单列表卡（支持 全部 / 仅支出 / 仅本人 左右滑动切换 + 图文背景文字底板） -->
+                <template v-else-if="card.type === 'recent'">
+                  <view class="rec-wrap" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                  <view class="rec-head">
+                    <view class="rec-head-left">
+                      <text class="card-title">近期账单</text>
+                      <view v-if="cardSlides(card).length > 1" class="rec-filter-tag">
+                        <text>{{ sl.label }}</text>
+                      </view>
+                    </view>
+                    <view class="rec-head-right">
+                      <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                        <view
+                          class="bud-pager-arrow"
+                          :class="{ disabled: sIdx <= 0 }"
+                          @tap.stop="setCardSlideIndex(card, sIdx - 1)"
+                        >
+                          <text>‹</text>
+                        </view>
+                        <view class="bud-pager-dots">
+                          <view
+                            v-for="(dotSl, dotIdx) in cardSlides(card)"
+                            :key="dotSl.key"
+                            class="bud-pager-dot"
+                            :class="{ active: dotIdx === sIdx }"
+                            @tap.stop="setCardSlideIndex(card, dotIdx)"
+                          ></view>
+                        </view>
+                        <view
+                          class="bud-pager-arrow"
+                          :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
+                          @tap.stop="setCardSlideIndex(card, sIdx + 1)"
+                        >
+                          <text>›</text>
+                        </view>
+                      </view>
+                      <view class="rec-more" @tap.stop="goLedger()">
+                        <text>全部 ›</text>
+                      </view>
+                    </view>
+                  </view>
+                  <view v-if="filteredRecentEntries(card, sl).length" class="rec-list">
                     <view
-                      v-for="(sl, sIdx) in cardSlides(card)"
-                      :key="sl.key"
-                      class="bud-pager-dot"
-                      :class="{ active: sIdx === cardSlideIndex(card) }"
-                      @tap.stop="setCardSlideIndex(card, sIdx)"
-                    ></view>
+                      v-for="entry in filteredRecentEntries(card, sl)"
+                      :key="entry.id"
+                      class="rec-row"
+                    >
+                      <view
+                        class="rec-ic"
+                        :style="{ background: entryVisual(entry).bg }"
+                      >
+                        <AppIcon
+                          :name="entryVisual(entry).icon"
+                          :color="entryVisual(entry).color"
+                          :size="24"
+                          raw-color
+                        />
+                      </view>
+                      <view class="rec-copy">
+                        <text class="rec-name">{{ entry.categoryName || "未分类" }}</text>
+                        <text class="rec-meta">
+                          {{ formatShortDate(entry.entryDate) }}{{ formatEntrySubtitle(entry) }}
+                        </text>
+                      </view>
+                      <text
+                        class="rec-amt"
+                        :class="entry.type === 'INCOME' ? 'inc' : 'exp'"
+                      >
+                        {{ entry.type === "INCOME" ? "+" : "-" }}{{ formatMaskedMoney(entry.amount, privacyHidden, "") }}
+                      </text>
+                    </view>
+                  </view>
+                  <view v-else class="rec-empty">
+                    <text>本月暂无记录，点右下角快速记一笔</text>
+                  </view>
+                  </view>
+                </template>
+
+                <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册，每页独立美图与图文排版） -->
+                <template v-else-if="card.type === 'poster'">
+                  <view v-if="!effCardForSlide(card, sl).bgImage && sl.overlayMode === 'pure'" class="poster-empty">
+                    <AppIcon name="image" :color="theme.textMuted" :size="36" />
+                    <text class="poster-empty-txt">{{ editMode ? "点此上传美图" : "纯图画报" }}</text>
                   </view>
                   <view
-                    class="bud-pager-arrow"
-                    :class="{ disabled: cardSlideIndex(card) >= cardSlides(card).length - 1 }"
-                    @tap.stop="stepCardSlide(card, 1)"
+                    v-else-if="sl.overlayMode !== 'pure'"
+                    class="poster-stage"
+                    :style="posterStageStyle(effCardForSlide(card, sl))"
                   >
-                    <text>›</text>
+                    <view class="poster-overlay" :class="{ 'no-bg': effCardForSlide(card, sl).textBgMode === 'none' }" :style="posterOverlayStyle(effCardForSlide(card, sl))">
+                      <text class="poster-caption" :style="posterCaptionStyle(effCardForSlide(card, sl))">{{ posterCaption(card, sl) }}</text>
+                      <text v-if="sl.subSlogan && sl.overlayMode === 'slogan'" class="poster-sub" :style="posterSubStyle(effCardForSlide(card, sl))">
+                        {{ sl.subSlogan }}
+                      </text>
+                    </view>
                   </view>
-                </view>
-                <view class="rec-more" @tap.stop="goLedger()">
-                  <text>全部 ›</text>
-                </view>
+                </template>
               </view>
             </view>
-            <view v-if="filteredRecentEntries(card).length" class="rec-list">
-              <view
-                v-for="entry in filteredRecentEntries(card)"
-                :key="entry.id"
-                class="rec-row"
-              >
-                <view
-                  class="rec-ic"
-                  :style="{ background: entryVisual(entry).bg }"
-                >
-                  <AppIcon
-                    :name="entryVisual(entry).icon"
-                    :color="entryVisual(entry).color"
-                    :size="24"
-                    raw-color
-                  />
-                </view>
-                <view class="rec-copy">
-                  <text class="rec-name">{{ entry.categoryName || "未分类" }}</text>
-                  <text class="rec-meta">
-                    {{ formatShortDate(entry.entryDate) }}{{ formatEntrySubtitle(entry) }}
-                  </text>
-                </view>
-                <text
-                  class="rec-amt"
-                  :class="entry.type === 'INCOME' ? 'inc' : 'exp'"
-                >
-                  {{ entry.type === "INCOME" ? "+" : "-" }}{{ formatMaskedMoney(entry.amount, privacyHidden, "") }}
-                </text>
-              </view>
-            </view>
-            <view v-else class="rec-empty">
-              <text>本月暂无记录，点右下角快速记一笔</text>
-            </view>
-          </template>
-
-          <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册，每页独立美图与图文排版） -->
-          <template v-else-if="card.type === 'poster'">
-            <view v-if="!effCard(card).bgImage && activePosterSlide(card).overlayMode === 'pure'" class="poster-empty">
-              <AppIcon name="image" :color="theme.textMuted" :size="36" />
-              <text class="poster-empty-txt">{{ editMode ? "点此上传美图" : "纯图画报" }}</text>
-            </view>
-            <view
-              v-else-if="activePosterSlide(card).overlayMode !== 'pure'"
-              class="poster-stage"
-              :style="posterStageStyle(effCard(card))"
-            >
-              <view class="poster-overlay" :class="{ 'no-bg': effCard(card).textBgMode === 'none' }" :style="posterOverlayStyle(effCard(card))">
-                <text class="poster-caption" :style="posterCaptionStyle(effCard(card))">{{ posterCaption(card) }}</text>
-                <text v-if="activePosterSlide(card).subSlogan && activePosterSlide(card).overlayMode === 'slogan'" class="poster-sub" :style="posterSubStyle(effCard(card))">
-                  {{ activePosterSlide(card).subSlogan }}
-                </text>
-              </view>
-            </view>
-          </template>
+          </view>
         </view>
 
         <!-- 极简底部圆点指示器（仅半宽/小方/画报等多页卡显示；单页卡完全隐藏） -->
@@ -651,11 +687,14 @@
         :selected-slides="selectedCardSlides"
         :active-slide-index="selectedCardSlideIndex"
         :active-suite-key="activeSuiteKey"
+        :active-official-key="activeOfficialThemeKey"
         :extracted-palette="extractedPalette"
         :accent-color="effectiveTheme.accentSolid"
         :accent-text="effectiveTheme.accentText"
         :icon-muted="effectiveTheme.textSub"
         @apply-suite="handleApplyStyleSuite"
+        @apply-official-pack="handleApplyOfficialPack"
+        @apply-theme-asset="handleApplyThemeAsset"
         @open-bg-picker="openColorPicker"
         @open-add-sheet="addSheetVisible = true"
         @pick-image="handlePickCardImage"
@@ -686,26 +725,126 @@
       @submit="handleQuickPadSubmit"
     />
 
+    <!-- 单分类明细抽屉（轻点分类卡原地查看该分类在当前周期的流水，不打断首页心流） -->
+    <HomeCategoryDrilldownSheet
+      :visible="categoryDrilldownVisible"
+      :book-id="activeBookId"
+      :book-name="currentBook?.name || '个人账本'"
+      :is-shared-book="currentBook?.personal === false"
+      :category-key="categoryDrilldownMeta.categoryKey"
+      :entry-type="categoryDrilldownMeta.entryType"
+      :period="categoryDrilldownMeta.period"
+      :year="overview?.year || new Date().getFullYear()"
+      :month="overview?.month || (new Date().getMonth() + 1)"
+      :title="categoryDrilldownMeta.title"
+      :icon-name="categoryDrilldownMeta.iconName"
+      :icon-color="categoryDrilldownMeta.iconColor"
+      :icon-bg="categoryDrilldownMeta.iconBg"
+      :accent-text="effectiveTheme.accentText || '#ffffff'"
+      :privacy-hidden="privacyHidden"
+      @close="categoryDrilldownVisible = false"
+      @quick-add="handleCategoryDrilldownQuickAdd"
+    />
+
     <!-- 悬浮快速记账入口（样式一：原生 5 Tab 上方悬浮，支持极简圆钮/双键药丸/隐藏） -->
     <template v-if="!editMode && layout.fabStyle !== 'hidden'">
-      <!-- 4 合 1 快捷气泡菜单遮罩 -->
-      <view v-if="fabMenuOpen" class="fab-menu-mask" @tap="fabMenuOpen = false">
-        <view class="fab-menu-pop" @tap.stop>
-          <view class="fab-menu-item" @tap="triggerLedgerAction('voice')">
-            <view class="fab-menu-ic voice"><AppIcon name="mic" color="#ffffff" :size="26" raw-color /></view>
-            <text class="fab-menu-txt">语音快记</text>
-          </view>
-          <view class="fab-menu-item" @tap="triggerLedgerAction('text')">
-            <view class="fab-menu-ic ai"><AppIcon name="keyboard" color="#ffffff" :size="26" raw-color /></view>
-            <text class="fab-menu-txt">AI 一句话记账</text>
-          </view>
-          <view class="fab-menu-item" @tap="triggerLedgerAction('manual')">
-            <view class="fab-menu-ic manual"><AppIcon name="edit" color="#ffffff" :size="26" raw-color /></view>
-            <text class="fab-menu-txt">手动明细记账</text>
-          </view>
-          <view class="fab-menu-item" @tap="triggerLedgerAction('template')">
-            <view class="fab-menu-ic tpl"><AppIcon name="zap" color="#ffffff" :size="26" raw-color /></view>
-            <text class="fab-menu-txt">快捷模板入账</text>
+      <!-- 4 合 1 主题融合快速记账面板（1+3 Bento 分层结构，自适应全站浅色/暗夜/精品主题） -->
+      <view v-if="fabMenuOpen" class="fab-menu-layer">
+        <view class="fab-menu-backdrop" @tap="fabMenuOpen = false"></view>
+        <view class="fab-menu-pop" :class="{ 'is-dark': effectiveTheme.isDark }">
+          <view class="fab-menu-tint"></view>
+          <view class="fab-menu-inner">
+            <view class="fab-menu-head">
+              <view class="fab-head-left">
+                <image
+                  v-if="resolvedFabImage"
+                  class="fab-head-sticker"
+                  :class="layout.fabImageFit === 'sticker' ? 'sticker' : 'circle'"
+                  :src="resolvedFabImage"
+                  :mode="layout.fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+                  :webp="!isGifImageUrl(resolvedFabImage)"
+                />
+                <view v-else class="fab-head-badge">
+                  <AppIcon name="sparkles" :color="effectiveTheme.accentSolid" :size="24" raw-color />
+                </view>
+                <text class="fab-head-title">快速记一笔</text>
+              </view>
+              <view class="fab-book-pill">
+                <text class="fab-book-pill-txt">{{ currentBook?.name || "个人账本" }}</text>
+              </view>
+            </view>
+
+            <!-- 主入口：语音快记（主题主色渐变 Hero 卡，自动跟随主题贴纸图） -->
+            <view
+              class="fab-hero-btn"
+              :class="{ 'on-light-accent': effectiveTheme.accentText !== '#ffffff' }"
+              @tap="triggerLedgerAction('voice')"
+            >
+              <view class="fab-hero-orb" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.voice) }">
+                <image
+                  v-if="quickMenuIcons?.voice"
+                  class="fab-hero-img"
+                  :src="quickMenuIcons.voice"
+                  mode="aspectFit"
+                  webp
+                />
+                <AppIcon v-else name="mic" :color="effectiveTheme.accentText" :size="32" raw-color />
+              </view>
+              <view class="fab-hero-copy">
+                <text class="fab-hero-title">语音快记</text>
+                <text class="fab-hero-sub">说一句话，自动拆分多笔消费</text>
+              </view>
+              <view class="fab-hero-arrow">
+                <AppIcon name="chevron-right" :color="effectiveTheme.accentText" :size="26" raw-color />
+              </view>
+            </view>
+
+            <!-- 辅入口：3 列同色系 Bento 卡片（套系主题下自动展示专属贴纸图标） -->
+            <view class="fab-menu-grid">
+              <view class="fab-tile" @tap="triggerLedgerAction('text')">
+                <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.text) }">
+                  <image
+                    v-if="quickMenuIcons?.text"
+                    class="fab-tile-img"
+                    :src="quickMenuIcons.text"
+                    mode="aspectFit"
+                    webp
+                  />
+                  <AppIcon v-else name="sparkles" :color="effectiveTheme.accentSolid" :size="30" raw-color />
+                </view>
+                <text class="fab-tile-title">AI 一句话</text>
+                <text class="fab-tile-sub">文字智能拆账</text>
+              </view>
+              <view class="fab-tile" @tap="triggerLedgerAction('manual')">
+                <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.manual) }">
+                  <image
+                    v-if="quickMenuIcons?.manual"
+                    class="fab-tile-img"
+                    :class="{ circle: quickMenuIcons.isCircleManual }"
+                    :src="quickMenuIcons.manual"
+                    :mode="quickMenuIcons.isCircleManual ? 'aspectFill' : 'aspectFit'"
+                    webp
+                  />
+                  <AppIcon v-else name="edit" :color="effectiveTheme.accentSolid" :size="28" raw-color />
+                </view>
+                <text class="fab-tile-title">手动明细</text>
+                <text class="fab-tile-sub">选分类精记</text>
+              </view>
+              <view class="fab-tile" @tap="triggerLedgerAction('template')">
+                <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.template) }">
+                  <image
+                    v-if="quickMenuIcons?.template"
+                    class="fab-tile-img"
+                    :src="quickMenuIcons.template"
+                    mode="aspectFit"
+                    webp
+                  />
+                  <AppIcon v-else name="zap" :color="effectiveTheme.accentSolid" :size="28" raw-color />
+                </view>
+                <text class="fab-tile-title">快捷模板</text>
+                <text class="fab-tile-sub">固定账秒记</text>
+              </view>
+            </view>
           </view>
         </view>
       </view>
@@ -715,6 +854,7 @@
         v-if="layout.fabStyle === 'circle'"
         class="fab-circle"
         :class="{
+          'is-open': fabMenuOpen,
           'is-photo': Boolean(resolvedFabImage) && !fabMenuOpen && (layout.fabImageFit || 'circle') === 'circle',
           'is-sticker': Boolean(resolvedFabImage) && !fabMenuOpen && layout.fabImageFit === 'sticker',
         }"
@@ -727,13 +867,13 @@
           :class="layout.fabImageFit === 'sticker' ? 'sticker' : 'circle'"
           :src="resolvedFabImage"
           :mode="layout.fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
-          webp
+          :webp="!isGifImageUrl(resolvedFabImage)"
         />
         <AppIcon
           v-else
           :name="fabMenuOpen ? 'x' : (layout.fabIcon || 'edit')"
-          :color="theme.accentText"
-          :size="40"
+          :color="fabMenuOpen ? effectiveTheme.textMain : effectiveTheme.accentText"
+          :size="fabMenuOpen ? 36 : 40"
           raw-color
         />
       </view>
@@ -874,7 +1014,7 @@
         <view class="ov-sheet-head">
           <view>
             <text class="ov-sheet-title">存为我的个性化主题</text>
-            <text class="ov-sheet-sub">保存后可在「我的 → 外观主题 → 我的个性化主题」随时一键切换</text>
+            <text class="ov-sheet-sub">已保存 {{ savedCustomThemes.length }} / {{ MAX_SAVED_CUSTOM_THEMES }} 套 · 最多可存 {{ MAX_SAVED_CUSTOM_THEMES }} 套</text>
           </view>
           <view class="ov-sheet-close" @tap="saveThemeModalVisible = false">
             <AppIcon name="x" :color="effectiveTheme.textMuted" :size="26" />
@@ -934,21 +1074,33 @@
           </view>
         </view>
 
+        <view v-if="isSaveThemeQuotaFull" class="stp-quota-warn">
+          <text>已达 {{ MAX_SAVED_CUSTOM_THEMES }} 套保存上限，请前往「我的 → 外观主题 → 我的主题」删除旧主题后再新建，或切换上方更新已有主题。</text>
+        </view>
+
         <view class="stp-footer">
           <button class="stp-btn secondary" @tap="saveThemeModalVisible = false">取消</button>
           <button
             class="stp-btn primary"
             :loading="savingThemePack"
-            :disabled="savingThemePack"
+            :disabled="savingThemePack || isSaveThemeQuotaFull"
             @tap="handleSubmitSaveThemePack"
           >
-            {{ saveThemeMode === "update" && saveTargetSavedTheme ? "更新并应用主题" : "存入我的个性主题" }}
+            {{
+              isSaveThemeQuotaFull
+                ? `已达上限 (${savedCustomThemes.length}/${MAX_SAVED_CUSTOM_THEMES})`
+                : (saveThemeMode === "update" && saveTargetSavedTheme ? "更新并应用主题" : "存入我的个性主题")
+            }}
           </button>
         </view>
       </view>
     </view>
   </view>
 </template>
+
+<!-- #ifdef MP-WEIXIN -->
+<script module="cardCarousel" lang="wxs" src="./cardCarousel.wxs"></script>
+<!-- #endif -->
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, onMounted, ref } from "vue";
@@ -962,7 +1114,8 @@ import HomeBudgetModal from "./components/HomeBudgetModal.vue";
 import HomeCardEditorSheet from "./components/HomeCardEditorSheet.vue";
 import HomeDressDock from "./components/HomeDressDock.vue";
 import HomeQuickPadSheet from "./components/HomeQuickPadSheet.vue";
-import { getCategoryVisual, getDressPaletteIconUri } from "@/utils/icons.js";
+import HomeCategoryDrilldownSheet from "./components/HomeCategoryDrilldownSheet.vue";
+import { getBudgetRingSvgUri, getCategoryVisual, getDressPaletteIconUri } from "@/utils/icons.js";
 import { extractPaletteFromImagePath } from "@/utils/colorExtract.js";
 import { navigationLayout } from "@/utils/navigation.js";
 import {
@@ -996,8 +1149,15 @@ import {
   setPendingLedgerAction,
   setStoredHomeLayout,
 } from "@/utils/homeLayout.js";
-import { buildOptimizedImageUrl, getHomeCardImageSlot } from "@/utils/imageOptimize.js";
 import {
+  buildOfficialThemeBundle,
+  isOfficialThemeKey,
+  resolveQuickMenuIcons,
+  syncOfficialThemeCatalog,
+} from "@/utils/officialThemes.js";
+import { buildOptimizedImageUrl, getHomeCardImageSlot, isGifImageUrl } from "@/utils/imageOptimize.js";
+import {
+  MAX_SAVED_CUSTOM_THEMES,
   buildCustomThemeDefinition,
   buildThemeCssVars,
   extractCoverImageFromHomeLayout,
@@ -1109,6 +1269,11 @@ const selectedCardSlides = computed(() => (selectedCard.value ? cardSlides(selec
 const selectedCardSlideIndex = computed(() => (selectedCard.value ? cardSlideIndex(selectedCard.value) : 0));
 const selectedCardEffective = computed(() => (selectedCard.value ? effCard(selectedCard.value) : null));
 const activeSuiteKey = ref("");
+const activeOfficialThemeKey = computed(() =>
+  themeKey.value === "custom" && isOfficialThemeKey(activeSavedThemeId.value)
+    ? activeSavedThemeId.value
+    : ""
+);
 const extractedPalette = ref(null);
 const undoStack = ref([]);
 const editingThemeContext = ref(null);
@@ -1132,6 +1297,13 @@ const resolvedFabImage = computed(() => {
   return buildOptimizedImageUrl(url, { slot });
 });
 
+const quickMenuIcons = computed(() =>
+  resolveQuickMenuIcons(
+    effectiveTheme.value?.savedId || activeSavedThemeId.value || customTheme.value?.activeSavedId,
+    layout.value?.fabImage || ""
+  )
+);
+
 const saveTargetSavedTheme = computed(() => {
   if (editingThemeContext.value?.id) {
     return (
@@ -1143,6 +1315,11 @@ const saveTargetSavedTheme = computed(() => {
     return savedCustomThemes.value.find((t) => t.savedId === activeSavedThemeId.value) || null;
   }
   return null;
+});
+
+const isSaveThemeQuotaFull = computed(() => {
+  const isUpdate = saveThemeMode.value === "update" && Boolean(saveTargetSavedTheme.value?.savedId);
+  return !isUpdate && savedCustomThemes.value.length >= MAX_SAVED_CUSTOM_THEMES;
 });
 
 const quickPadVisible = ref(false);
@@ -1157,6 +1334,18 @@ const quickPadMeta = ref({
   isIncome: false,
   card: null,
   walletId: null,
+});
+
+const categoryDrilldownVisible = ref(false);
+const categoryDrilldownMeta = ref({
+  categoryKey: "",
+  entryType: "EXPENSE",
+  period: "month",
+  title: "分类",
+  iconName: "tag",
+  iconColor: "#ff5c93",
+  iconBg: "#fff0f6",
+  card: null,
 });
 
 const books = ref([]);
@@ -1209,8 +1398,6 @@ const budgetModalSelectedSlides = ref([]);
 const budgetModalCardUid = ref("");
 const budgetModalOpenedFromAll = ref(false);
 const cardSlideIndexMap = ref({});
-const cardDragOffsetMap = ref({});
-const cardSwipeLock = { active: false, uid: "", startX: 0, startY: 0, dx: 0, locked: null };
 let cardJustSwipedAt = 0;
 const editingCardSlideIndex = ref(0);
 const colorPickerVisible = ref(false);
@@ -1325,6 +1512,7 @@ onShow(async () => {
     hydrateAccountPreferences(),
     loadBooksAndOverview(),
     syncSavedCustomThemes(() => api.customThemes.listSilent()),
+    syncOfficialThemeCatalog(() => api.officialThemes.catalog()),
   ]);
   try {
     const rawEditCtx = uni.getStorageSync("overview_pending_edit_theme_v1");
@@ -1346,8 +1534,23 @@ onShow(async () => {
 const isNarrowSpan = (span) => span === "span-3" || span === "span-4";
 const isWideSpan = (span) => span === "span-12" || span === "span-12x2";
 
-// 通用多页叠放滑块引擎（单页不滑动，>=2 页自动支持手指左右滑动 + 每页独立样式与背景图）
-const cardSlides = (card) => buildCardSlides(card, overview.value);
+// 通用多页叠放滑块引擎（单页不滑动，>=2 页渲染水平轮播轨，由 WXS 渲染线程 60fps 跟手滑入滑出）
+const cardSlidesMap = computed(() => {
+  const map = {};
+  const ov = overview.value;
+  for (const card of displayCards.value) {
+    if (card?.uid) {
+      map[card.uid] = buildCardSlides(card, ov);
+    }
+  }
+  return map;
+});
+
+const cardSlides = (card) => {
+  if (!card) return [];
+  if (card.uid && cardSlidesMap.value[card.uid]) return cardSlidesMap.value[card.uid];
+  return buildCardSlides(card, overview.value);
+};
 
 const cardSlideIndex = (card) => {
   const slides = cardSlides(card);
@@ -1377,12 +1580,37 @@ const activeCardSlide = (card) => {
   return slides[cardSlideIndex(card)] || slides[0];
 };
 
+const effCardForSlide = (card, sl) => {
+  if (!card) return {};
+  const slides = cardSlides(card);
+  if (slides.length <= 1) return card;
+  return resolveEffectiveSlideCard(card, sl?.key) || card;
+};
+
 const effCard = (card) => {
   if (!card) return {};
   const slides = cardSlides(card);
   if (slides.length <= 1) return card;
   const sl = slides[cardSlideIndex(card)] || slides[0];
   return resolveEffectiveSlideCard(card, sl?.key) || card;
+};
+
+const hasPerSlideSurface = (card) => {
+  const styles = card?.slideStyles;
+  if (!styles || typeof styles !== "object") return false;
+  return Object.values(styles).some(
+    (st) => st && (st.bgColor || st.bgOpacity !== undefined)
+  );
+};
+
+const slideSurfaceStyle = (card, sl) => {
+  if (!card || cardSlides(card).length <= 1 || !hasPerSlideSurface(card)) return {};
+  const eff = effCardForSlide(card, sl);
+  const style = cardSurfaceStyle(eff);
+  if (!style.background) {
+    style.background = effectiveTheme.value?.cardBg || "rgba(255, 255, 255, 0.94)";
+  }
+  return style;
 };
 
 const showBottomMiniDots = (card) => {
@@ -1395,65 +1623,21 @@ const showBottomMiniDots = (card) => {
   return true;
 };
 
-const cardSwipeTransformStyle = (card) => {
-  const dx = Number(cardDragOffsetMap.value[card?.uid] || 0);
-  if (!dx) return {};
-  return {
-    transform: `translate3d(${dx}px, 0, 0)`,
-    transition: "none",
-  };
-};
-
-const onCardSwipeStart = (card, event) => {
-  if (editMode.value || cardSlides(card).length <= 1) return;
-  const touch = event?.touches?.[0];
-  if (!touch) return;
-  cardSwipeLock.active = true;
-  cardSwipeLock.uid = card.uid;
-  cardSwipeLock.startX = touch.clientX;
-  cardSwipeLock.startY = touch.clientY;
-  cardSwipeLock.dx = 0;
-  cardSwipeLock.locked = null;
-};
-
-const onCardSwipeMove = (card, event) => {
-  if (!cardSwipeLock.active || cardSwipeLock.uid !== card.uid) return;
-  const touch = event?.touches?.[0];
-  if (!touch) return;
-  const dx = touch.clientX - cardSwipeLock.startX;
-  const dy = touch.clientY - cardSwipeLock.startY;
-  if (!cardSwipeLock.locked) {
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-    cardSwipeLock.locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
-  }
-  if (cardSwipeLock.locked !== "h") return;
-  const slides = cardSlides(card);
-  const idx = cardSlideIndex(card);
-  const atEdge = (dx > 0 && idx <= 0) || (dx < 0 && idx >= slides.length - 1);
-  const damped = atEdge ? Math.round(dx * 0.24) : Math.max(-72, Math.min(72, Math.round(dx * 0.65)));
-  cardSwipeLock.dx = dx;
-  cardDragOffsetMap.value = { ...cardDragOffsetMap.value, [card.uid]: damped };
-};
-
-const onCardSwipeEnd = (card) => {
-  if (!cardSwipeLock.active || cardSwipeLock.uid !== card.uid) return;
-  const wasHorizontal = cardSwipeLock.locked === "h";
-  const dx = cardSwipeLock.dx;
-  cardSwipeLock.active = false;
-  cardSwipeLock.uid = "";
-  cardSwipeLock.locked = null;
-  cardSwipeLock.dx = 0;
-  if (cardDragOffsetMap.value[card.uid]) {
-    cardDragOffsetMap.value = { ...cardDragOffsetMap.value, [card.uid]: 0 };
-  }
-  if (!wasHorizontal) return;
-  if (Math.abs(dx) > 12) {
+const onCarouselSlideCommit = (payload) => {
+  const uid = payload?.uid;
+  const nextIdx = Number(payload?.nextIdx);
+  if (payload?.moved) {
     cardJustSwipedAt = Date.now();
   }
-  if (dx <= -32) {
-    stepCardSlide(card, 1);
-  } else if (dx >= 32) {
-    stepCardSlide(card, -1);
+  if (!uid || !Number.isFinite(nextIdx)) return;
+  const card = displayCards.value.find((c) => c.uid === uid);
+  if (!card) return;
+  const slides = cardSlides(card);
+  if (!slides.length) return;
+  const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx));
+  if (cardSlideIndex(card) !== clamped) {
+    cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [uid]: clamped };
+    triggerHaptic("light");
   }
 };
 
@@ -1566,6 +1750,12 @@ const posterSubStyle = (card) => {
 
 const cardMaskRgba = (card) => {
   const alpha = Math.max(0, Math.min(0.75, Number(card?.bgMask || 0) / 100));
+  if (card?.bgColor && /^#[0-9a-fA-F]{6}$/.test(card.bgColor)) {
+    const r = parseInt(card.bgColor.slice(1, 3), 16);
+    const g = parseInt(card.bgColor.slice(3, 5), 16);
+    const b = parseInt(card.bgColor.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
   const dark = card?.bgColor ? isDarkColor(card.bgColor) : isDarkTheme.value;
   return dark ? `rgba(15, 23, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
 };
@@ -1597,16 +1787,16 @@ const summaryLeadKey = (card) => {
 
 const summaryLeadLabel = (card) => SUMMARY_LABEL_MAP[summaryLeadKey(card)] || "支出";
 
-const summaryCardKicker = (card) => {
-  const sl = activeSummarySlide(card);
+const summaryCardKicker = (card, slide = null) => {
+  const sl = slide || activeSummarySlide(card);
   if (cardSlides(card).length > 1) {
     return `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`;
   }
   return card.cfg?.customTitle || `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`;
 };
 
-const formatSummaryMetricValue = (card, key) => {
-  const sl = activeSummarySlide(card);
+const formatSummaryMetricValue = (card, key, slide = null) => {
+  const sl = slide || activeSummarySlide(card);
   const ov = overview.value || {};
   if (key === "expense") return formatMaskedMoney(sl.expense, privacyHidden.value, "");
   if (key === "income") return formatMaskedMoney(sl.income, privacyHidden.value, "");
@@ -1622,9 +1812,9 @@ const formatSummaryMetricValue = (card, key) => {
   return "0.00";
 };
 
-const summaryLeadValue = (card) => formatSummaryMetricValue(card, summaryLeadKey(card));
+const summaryLeadValue = (card, slide = null) => formatSummaryMetricValue(card, summaryLeadKey(card), slide);
 
-const summaryExtraMetrics = (card) => {
+const summaryExtraMetrics = (card, slide = null) => {
   const lead = summaryLeadKey(card);
   const fields = Array.isArray(card?.cfg?.fields) ? card.cfg.fields : ["expense", "income", "balance", "count"];
   const limit = isNarrowSpan(card.span) || card.span === "span-6" ? 1 : 3;
@@ -1634,56 +1824,71 @@ const summaryExtraMetrics = (card) => {
     .map((k) => ({
       key: k,
       label: SUMMARY_LABEL_MAP[k] || k,
-      value: formatSummaryMetricValue(card, k),
+      value: formatSummaryMetricValue(card, k, slide),
     }));
 };
 
 // ② Budget 卡片计算（使用通用多页滑块引擎）
 const activeBudgetSlide = (card) => activeCardSlide(card);
 
-const effectiveBudgetScope = (card) => {
-  const slide = activeBudgetSlide(card);
-  if (!slide?.canToggleScope) return "book";
+const effectiveBudgetScope = (card, slide = null) => {
+  const sl = slide || activeBudgetSlide(card);
+  if (!sl?.canToggleScope) return "book";
   return card?.cfg?.scope === "mine" ? "mine" : "book";
 };
 
-const budgetInfo = (card) => {
-  const slide = activeBudgetSlide(card);
-  return resolveBudgetSlideMetrics(slide, card?.cfg?.scope === "mine" ? "mine" : "book");
+const budgetInfo = (card, slide = null) => {
+  const sl = slide || activeBudgetSlide(card);
+  return resolveBudgetSlideMetrics(sl, card?.cfg?.scope === "mine" ? "mine" : "book");
 };
 
-const budgetEmptyTitle = (card) => {
-  const slide = activeBudgetSlide(card);
-  if (slide?.kind === "empty_shared") return "暂未加入任何共享账本";
-  if (slide?.kind === "all" || slide?.kind === "all_shared") {
-    return effectiveBudgetScope(card) === "mine"
+const budgetEmptyTitle = (card, slide = null) => {
+  const sl = slide || activeBudgetSlide(card);
+  if (sl?.kind === "empty_shared") return "暂未加入任何共享账本";
+  if (sl?.kind === "all" || sl?.kind === "all_shared") {
+    return effectiveBudgetScope(card, sl) === "mine"
       ? "尚未为各账本设置我的月度预算"
       : "尚未为各账本设置月度预算";
   }
-  return effectiveBudgetScope(card) === "mine"
-    ? `尚未设置「${slide?.bookName || "本账本"}」我的预算`
-    : `尚未设置「${slide?.bookName || "本账本"}」本月预算`;
+  return effectiveBudgetScope(card, sl) === "mine"
+    ? `尚未设置「${sl?.bookName || "本账本"}」我的预算`
+    : `尚未设置「${sl?.bookName || "本账本"}」本月预算`;
 };
 
-const budgetStatusColorHex = (card) => {
-  const st = budgetInfo(card).status;
-  if (st === "EXCEEDED") return "#ef4444";
-  if (st === "WARNING") return "#f59e0b";
-  return theme.value.accentSolid || "#10b981";
+const budgetStatusColorHex = (card, slide = null) => {
+  const st = budgetInfo(card, slide).status;
+  const dark = Boolean(effectiveTheme.value?.isDark);
+  if (st === "EXCEEDED") return dark ? "#fb7185" : "#dc2626";
+  if (st === "WARNING") return dark ? "#fbbf24" : "#ea580c";
+  return effectiveTheme.value?.badgeText || effectiveTheme.value?.accentSolid || "#10b981";
 };
 
-const budgetRingStyle = (card) => {
-  const pct = Math.max(0, Math.min(100, Number(budgetInfo(card).usedPercent || 0)));
-  const color = budgetStatusColorHex(card);
-  const track = isDarkTheme.value ? "rgba(255,255,255,0.14)" : "rgba(148,163,184,0.22)";
-  return {
-    background: `conic-gradient(${color} 0% ${pct}%, ${track} ${pct}% 100%)`,
-  };
+const budgetRemainingColorHex = (card, slide = null) => {
+  const exceeded = budgetInfo(card, slide).exceeded;
+  const dark = Boolean(effectiveTheme.value?.isDark);
+  if (exceeded) return dark ? "#fb7185" : "#dc2626";
+  return effectiveTheme.value?.incColor || (dark ? "#4ade80" : "#15803d");
 };
 
-const budgetHoleStyle = (card) => {
-  if (card?.bgColor) return { background: card.bgColor };
-  return {};
+const budgetRingStatusLabel = (card, slide = null) => {
+  const st = budgetInfo(card, slide).status;
+  if (st === "EXCEEDED") return "已超支";
+  if (st === "WARNING") return "偏高";
+  return "已用";
+};
+
+const budgetRingSvgUri = (card, slide = null) => {
+  const info = budgetInfo(card, slide);
+  const eff = effCardForSlide(card, slide);
+  const t = effectiveTheme.value || theme.value;
+  return getBudgetRingSvgUri({
+    percent: info.usedPercent,
+    status: info.status,
+    accentSolid: t?.accentSolid || "#ff5c93",
+    accentGradient: t?.accent || "",
+    isDark: Boolean(t?.isDark),
+    hasBgImage: Boolean(eff?.bgImage),
+  });
 };
 
 const toggleBudgetCardScope = (card, scope) => {
@@ -1694,14 +1899,14 @@ const toggleBudgetCardScope = (card, scope) => {
 };
 
 // ③ Period 卡片计算（支持年/月/周/日自由组合，1项静态、多项左右滑动）
-const periodLabel = (card) => {
-  const sl = activeCardSlide(card);
+const periodLabel = (card, slide = null) => {
+  const sl = slide || activeCardSlide(card);
   if (cardSlides(card).length > 1) return sl?.label || "本月";
   return card.cfg?.customTitle || sl?.label || "本年";
 };
 
-const periodData = (card) => {
-  const sl = activeCardSlide(card);
+const periodData = (card, slide = null) => {
+  const sl = slide || activeCardSlide(card);
   return { income: Number(sl?.income || 0), expense: Number(sl?.expense || 0) };
 };
 
@@ -1757,15 +1962,15 @@ const categoryVisual = (card) => {
 };
 
 // ⑤ Countdown 卡片（支持 1～5 条叠放滑动）
-const countdownInfo = (card) => {
-  const sl = activeCardSlide(card);
+const countdownInfo = (card, slide = null) => {
+  const sl = slide || activeCardSlide(card);
   if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days };
   return computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
 };
 
 // ⑥ Wallet 卡片（支持单荷包或多荷包滑动）
-const walletCardInfo = (card) => {
-  const sl = activeCardSlide(card);
+const walletCardInfo = (card, slide = null) => {
+  const sl = slide || activeCardSlide(card);
   if (sl) {
     return {
       title: sl.title || "攒钱荷包",
@@ -1807,9 +2012,10 @@ const openCalculatorCard = (card) => {
 // ⑧ Recent 卡片（支持 全部 / 仅支出 / 仅本人 多视角滑动）
 const activeRecentSlide = (card) => activeCardSlide(card) || { key: "recent:all", filter: "all", label: "全部收支" };
 
-const filteredRecentEntries = (card) => {
+const filteredRecentEntries = (card, slide = null) => {
   const list = Array.isArray(overview.value?.recentEntries) ? overview.value.recentEntries : [];
-  const filter = activeRecentSlide(card)?.filter || card?.cfg?.filter || "all";
+  const sl = slide || activeRecentSlide(card);
+  const filter = sl?.filter || card?.cfg?.filter || "all";
   const limit = Math.max(1, Math.min(5, Number(card?.cfg?.limit || 3)));
   return list
     .filter((e) => {
@@ -1851,8 +2057,8 @@ const activePosterSlide = (card) => activeCardSlide(card) || {
   subSlogan: card?.cfg?.subSlogan || "",
 };
 
-const posterCaption = (card) => {
-  const sl = activePosterSlide(card);
+const posterCaption = (card, slide = null) => {
+  const sl = slide || activePosterSlide(card);
   const mode = sl.overlayMode || "slogan";
   if (mode === "date") {
     const d = new Date();
@@ -1968,6 +2174,13 @@ const switchSaveThemeMode = (mode) => {
 
 const handleSubmitSaveThemePack = async () => {
   if (savingThemePack.value) return;
+  if (isSaveThemeQuotaFull.value) {
+    uni.showToast({
+      title: `最多可保存 ${MAX_SAVED_CUSTOM_THEMES} 套主题，请先删除旧主题`,
+      icon: "none",
+    });
+    return;
+  }
   savingThemePack.value = true;
   try {
     const cur = effectiveTheme.value;
@@ -2055,6 +2268,53 @@ const handleApplyStyleSuite = async (suite) => {
   persistHomeLayout({ ...layout.value, cards });
   triggerHaptic("light");
   uni.showToast({ title: `已换上「${suite.name}」布局`, icon: "none" });
+};
+
+const handleApplyOfficialPack = async (pack) => {
+  const bundle = buildOfficialThemeBundle(pack?.key || pack);
+  if (!bundle) return;
+  pushUndoSnapshot();
+  activeSuiteKey.value = "";
+  await saveCustomTheme(
+    bundle.customTheme,
+    (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
+    { includeTabBar: true, activate: true }
+  );
+  persistHomeLayout(bundle.homeLayout);
+  triggerHaptic("medium");
+  uni.showToast({ title: `已换上整套「${bundle.pack.name}」✨`, icon: "none" });
+};
+
+const handleApplyThemeAsset = (asset) => {
+  if (!selectedCard.value || !asset?.url) return;
+  const card = selectedCard.value;
+  if (asset.fit === "sticker") {
+    handlePatchSelectedCard({
+      bgImage: asset.url,
+      bgFit: "sticker",
+      bgPosX: 94,
+      bgPosY: 92,
+      bgScale: 56,
+      bgRadius: asset.isCircle ? 999 : 0,
+      bgImageOpacity: 96,
+    });
+  } else {
+    const isPoster = card.type === "poster";
+    handlePatchSelectedCard({
+      bgImage: asset.url,
+      bgFit: "cover",
+      bgPosX: 50,
+      bgPosY: 50,
+      bgScale: 100,
+      bgMask: isPoster ? 0 : (asset.suggestedMask ?? 12),
+      bgImageOpacity: isPoster ? 100 : (asset.suggestedOpacity ?? 94),
+    });
+  }
+  triggerHaptic("light");
+  uni.showToast({
+    title: asset.isGif ? `已应用「${asset.label}」GIF 动图 ✨` : `已应用「${asset.label}」`,
+    icon: "none",
+  });
 };
 
 const handleSelectSelectedCardSlide = (idx) => {
@@ -2171,6 +2431,28 @@ const handleApplyExtractedPart = ({ part, palette }) => {
 };
 
 // 日常高频 2 秒原地快记（分类小卡）与荷包存钱
+const openCategoryDrilldown = (card) => {
+  if (!card?.cfg?.categoryKey) return;
+  const visual = categoryVisual(card);
+  categoryDrilldownMeta.value = {
+    categoryKey: card.cfg.categoryKey,
+    entryType: card.cfg.entryType === "INCOME" ? "INCOME" : "EXPENSE",
+    period: card.cfg.period || "month",
+    title: shortCategoryName(card),
+    iconName: visual.icon,
+    iconColor: visual.color,
+    iconBg: visual.bg,
+    card,
+  };
+  categoryDrilldownVisible.value = true;
+};
+
+const handleCategoryDrilldownQuickAdd = () => {
+  const card = categoryDrilldownMeta.value.card;
+  categoryDrilldownVisible.value = false;
+  if (card) openCategoryQuickPad(card);
+};
+
 const openCategoryQuickPad = (card) => {
   const visual = categoryVisual(card);
   const isIncome = card?.cfg?.entryType === "INCOME";
@@ -2362,7 +2644,9 @@ const onCardTap = (card) => {
     goLedger();
   } else if (card.type === "budget") {
     openBudgetModal(card);
-  } else if (card.type === "period" || card.type === "category") {
+  } else if (card.type === "category") {
+    openCategoryDrilldown(card);
+  } else if (card.type === "period") {
     uni.switchTab({ url: "/pages/statistics/index" });
   } else if (card.type === "wallet") {
     const info = walletCardInfo(card);
@@ -2776,7 +3060,7 @@ const setCardBackground = async (tempFilePath, cardToken) => {
   } catch (_) {}
 };
 
-defineExpose({ setCardBackground });
+defineExpose({ setCardBackground, onCarouselSlideCommit });
 
 onShareAppMessage(() => ({
   title: "小脑瓜记账分账 · 搭出你的专属记账首页",
@@ -3121,6 +3405,23 @@ onShareTimeline(() => ({
   border: none;
 }
 
+.stp-quota-warn {
+  margin: 0 28rpx 18rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1rpx solid rgba(245, 158, 11, 0.34);
+  font-size: 21rpx;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #b45309;
+}
+
+.ov-page.theme-dark .stp-quota-warn {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+
 .stp-btn.secondary {
   background: var(--theme-surface-soft, #f5f9fc);
   color: var(--theme-text-sub, #5a7c9a);
@@ -3158,11 +3459,42 @@ onShareTimeline(() => ({
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
-.bento-card.has-custom-text .cat-amt.income,
-.bento-card.has-custom-text .cd-headline,
-.bento-card.has-custom-text .bud-empty-cta,
-.bento-card.has-custom-text .period-inc,
-.bento-card.has-custom-text .period-exp {
+.card-carousel-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+
+.card-carousel-track {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  transform: translate3d(0%, 0, 0) translate3d(0px, 0, 0);
+  will-change: transform;
+}
+
+.card-carousel-slide {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.card-carousel-slide.has-custom-text .cat-amt.income,
+.card-carousel-slide.has-custom-text .cd-headline,
+.card-carousel-slide.has-custom-text .bud-empty-cta,
+.card-carousel-slide.has-custom-text .period-inc,
+.card-carousel-slide.has-custom-text .period-exp {
   color: inherit;
 }
 
@@ -3342,6 +3674,8 @@ onShareTimeline(() => ({
 .card-inner {
   position: relative;
   z-index: 2;
+  flex: 1;
+  width: 100%;
   height: 100%;
   min-height: 176rpx;
   padding: 20rpx 20rpx;
@@ -3349,8 +3683,6 @@ onShareTimeline(() => ({
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
 }
 
 .card-inner.has-mini-dots {
@@ -3376,7 +3708,7 @@ onShareTimeline(() => ({
   height: 8rpx;
   border-radius: 999rpx;
   background: rgba(148, 163, 184, 0.56);
-  transition: width 0.16s ease, background 0.16s ease;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease;
 }
 
 .card-mini-dot.active {
@@ -3415,25 +3747,25 @@ onShareTimeline(() => ({
   flex: 1;
 }
 
-/* 卡片字号缩放档位（小/标准/大/特大） */
-.bento-card.fs-sm .sum-big { font-size: 42rpx; }
-.bento-card.fs-lg .sum-big { font-size: 60rpx; }
-.bento-card.fs-xl .sum-big { font-size: 68rpx; }
-.bento-card.fs-sm .cat-amt,
-.bento-card.fs-sm .wal-amt { font-size: 24rpx; }
-.bento-card.fs-lg .cat-amt,
-.bento-card.fs-lg .wal-amt { font-size: 36rpx; }
-.bento-card.fs-xl .cat-amt,
-.bento-card.fs-xl .wal-amt { font-size: 42rpx; }
-.bento-card.fs-sm .cd-headline { font-size: 30rpx; }
-.bento-card.fs-lg .cd-headline { font-size: 44rpx; }
-.bento-card.fs-xl .cd-headline { font-size: 52rpx; }
-.bento-card.fs-sm .card-kicker,
-.bento-card.fs-sm .cat-name { font-size: 20rpx; }
-.bento-card.fs-lg .card-kicker,
-.bento-card.fs-lg .cat-name { font-size: 27rpx; }
-.bento-card.fs-xl .card-kicker,
-.bento-card.fs-xl .cat-name { font-size: 31rpx; }
+/* 卡片字号缩放档位（小/标准/大/特大，支持多页卡每页独立字号） */
+.card-carousel-slide.fs-sm .sum-big { font-size: 42rpx; }
+.card-carousel-slide.fs-lg .sum-big { font-size: 60rpx; }
+.card-carousel-slide.fs-xl .sum-big { font-size: 68rpx; }
+.card-carousel-slide.fs-sm .cat-amt,
+.card-carousel-slide.fs-sm .wal-amt { font-size: 24rpx; }
+.card-carousel-slide.fs-lg .cat-amt,
+.card-carousel-slide.fs-lg .wal-amt { font-size: 36rpx; }
+.card-carousel-slide.fs-xl .cat-amt,
+.card-carousel-slide.fs-xl .wal-amt { font-size: 42rpx; }
+.card-carousel-slide.fs-sm .cd-headline { font-size: 30rpx; }
+.card-carousel-slide.fs-lg .cd-headline { font-size: 44rpx; }
+.card-carousel-slide.fs-xl .cd-headline { font-size: 52rpx; }
+.card-carousel-slide.fs-sm .card-kicker,
+.card-carousel-slide.fs-sm .cat-name { font-size: 20rpx; }
+.card-carousel-slide.fs-lg .card-kicker,
+.card-carousel-slide.fs-lg .cat-name { font-size: 27rpx; }
+.card-carousel-slide.fs-xl .card-kicker,
+.card-carousel-slide.fs-xl .cat-name { font-size: 31rpx; }
 
 .card-kicker {
   font-size: 23rpx;
@@ -3550,7 +3882,17 @@ onShareTimeline(() => ({
 
 .calc-status.ok {
   background: rgba(16, 185, 129, 0.14);
-  color: #059669;
+  color: var(--theme-inc-color, #059669);
+}
+
+.ov-page.theme-dark .calc-status.warn {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fbbf24;
+}
+
+.ov-page.theme-dark .calc-status.ok {
+  background: rgba(52, 211, 153, 0.2);
+  color: var(--theme-inc-color, #34d399);
 }
 
 .calc-meta {
@@ -3634,8 +3976,6 @@ onShareTimeline(() => ({
 /* ② Budget */
 .bud-swipe-area {
   width: 100%;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
 }
 
 .bud-head {
@@ -3730,7 +4070,7 @@ onShareTimeline(() => ({
   height: 10rpx;
   border-radius: 999rpx;
   background: rgba(148, 163, 184, 0.36);
-  transition: width 0.18s ease, background 0.18s ease;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease;
 }
 
 .bud-pager-dot.active {
@@ -3793,38 +4133,75 @@ onShareTimeline(() => ({
 }
 
 .bud-ring {
-  width: 132rpx;
-  height: 132rpx;
-  border-radius: 50%;
+  position: relative;
+  width: 148rpx;
+  height: 148rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.bud-main.compact .bud-ring {
-  width: 96rpx;
-  height: 96rpx;
+.bud-main.compact .bud-ring,
+.bud-ring.compact {
+  width: 108rpx;
+  height: 108rpx;
 }
 
-.bud-ring-hole {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 50%;
-  background: var(--theme-card-solid, #ffffff);
+.bud-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bud-ring-center {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.bud-ring-num-row {
+  display: flex;
+  align-items: baseline;
   justify-content: center;
 }
 
-.bud-main.compact .bud-ring-hole {
-  width: 68rpx;
-  height: 68rpx;
+.bud-ring-pct {
+  font-size: 32rpx;
+  font-weight: 800;
+  letter-spacing: -1rpx;
+  font-variant-numeric: tabular-nums;
 }
 
-.bud-ring-pct {
-  font-size: 26rpx;
-  font-weight: 900;
+.bud-ring-unit {
+  font-size: 18rpx;
+  font-weight: 700;
+  margin-left: 2rpx;
+  opacity: 0.85;
+}
+
+.bud-ring-sub {
+  margin-top: 4rpx;
+  font-size: 18rpx;
+  font-weight: 600;
+  opacity: 0.62;
+  letter-spacing: 0.5rpx;
+}
+
+.bud-main.compact .bud-ring-pct,
+.bud-ring.compact .bud-ring-pct {
+  font-size: 24rpx;
+}
+
+.bud-main.compact .bud-ring-unit,
+.bud-ring.compact .bud-ring-unit {
+  font-size: 15rpx;
 }
 
 .bud-stats {
@@ -3854,12 +4231,12 @@ onShareTimeline(() => ({
 .bud-stat-divider {
   width: 1rpx;
   height: 48rpx;
-  background: rgba(148, 163, 184, 0.28);
+  background: var(--theme-divider, rgba(148, 163, 184, 0.26));
 }
 
 .bud-daily {
   padding-top: 14rpx;
-  border-top: 1rpx dashed rgba(148, 163, 184, 0.35);
+  border-top: 1rpx dashed var(--theme-divider, rgba(148, 163, 184, 0.32));
   display: flex;
   flex-direction: column;
   gap: 8rpx;
@@ -3886,11 +4263,13 @@ onShareTimeline(() => ({
 }
 
 .bud-dot.amber {
-  background: #f59e0b;
+  background: var(--theme-accent-solid, #f59e0b);
+  box-shadow: 0 0 8rpx var(--theme-badge-bg, rgba(245, 158, 11, 0.35));
 }
 
 .bud-dot.blue {
-  background: #3b82f6;
+  background: var(--theme-inc-color, #16a34a);
+  box-shadow: 0 0 8rpx rgba(74, 222, 128, 0.3);
 }
 
 .bud-daily-val {
@@ -3929,13 +4308,17 @@ onShareTimeline(() => ({
 .period-inc {
   font-size: 22rpx;
   font-weight: 800;
-  color: #15803d;
+  color: var(--theme-inc-color, #15803d);
 }
 
 .period-exp {
   font-size: 22rpx;
   font-weight: 800;
   color: #dc2626;
+}
+
+.ov-page.theme-dark .card-carousel-slide:not(.has-custom-text) .period-exp {
+  color: #fb7185;
 }
 
 /* ④ Category */
@@ -3985,7 +4368,7 @@ onShareTimeline(() => ({
 }
 
 .cat-amt.income {
-  color: #15803d;
+  color: var(--theme-inc-color, #15803d);
 }
 
 /* ⑤ Countdown */
@@ -4050,6 +4433,14 @@ onShareTimeline(() => ({
 }
 
 /* ⑦ Recent */
+.rec-wrap {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
 .rec-head {
   display: flex;
   align-items: center;
@@ -4119,8 +4510,12 @@ onShareTimeline(() => ({
   color: #dc2626;
 }
 
+.ov-page.theme-dark .card-carousel-slide:not(.has-custom-text) .rec-amt.exp {
+  color: #fb7185;
+}
+
 .rec-amt.inc {
-  color: #15803d;
+  color: var(--theme-inc-color, #15803d);
 }
 
 .rec-empty {
@@ -4231,6 +4626,17 @@ onShareTimeline(() => ({
   box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.22);
   overflow: hidden;
   box-sizing: border-box;
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.fab-circle.is-open {
+  width: 96rpx;
+  height: 96rpx;
+  right: 36rpx;
+  bottom: 40rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.08));
+  box-shadow: 0 10rpx 28rpx rgba(15, 23, 42, 0.16);
 }
 
 .fab-circle.is-photo {
@@ -4327,66 +4733,299 @@ onShareTimeline(() => ({
   background: rgba(255, 255, 255, 0.35);
 }
 
-.fab-menu-mask {
+.fab-menu-layer {
   position: fixed;
   inset: 0;
   z-index: 940;
-  background: rgba(15, 23, 42, 0.26);
+}
+
+.fab-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .fab-menu-pop {
   position: fixed;
-  right: 32rpx;
-  bottom: 162rpx;
+  right: 28rpx;
+  bottom: 158rpx;
   z-index: 960;
-  width: 310rpx;
-  padding: 14rpx;
-  border-radius: 28rpx;
-  background: var(--theme-card-solid, #ffffff);
-  box-shadow: 0 16rpx 40rpx rgba(15, 23, 42, 0.18);
+  width: 520rpx;
+  max-width: calc(100vw - 56rpx);
+  border-radius: 34rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.94));
+  border: 2rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.88));
+  box-shadow: 0 22rpx 56rpx rgba(15, 23, 42, 0.18), 0 4rpx 14rpx rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  overflow: hidden;
+  box-sizing: border-box;
+  transform-origin: right bottom;
+  animation: fabMenuPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fab-menu-pop.is-dark {
+  box-shadow: 0 24rpx 60rpx rgba(0, 0, 0, 0.48), 0 0 0 1rpx rgba(255, 255, 255, 0.08);
+}
+
+@keyframes fabMenuPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(16rpx) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 顶部极轻的主题柔光晕染，让卡片与当前主题背景无缝呼应 */
+.fab-menu-tint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 150rpx;
+  background: var(--theme-bg, transparent);
+  opacity: 0.32;
+  pointer-events: none;
+  z-index: 0;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.fab-menu-inner {
+  position: relative;
+  z-index: 1;
+  padding: 22rpx 22rpx 24rpx;
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 16rpx;
 }
 
-.fab-menu-item {
+.fab-menu-head {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 14rpx 16rpx;
-  border-radius: 20rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 0 4rpx;
 }
 
-.fab-menu-ic {
-  width: 54rpx;
-  height: 54rpx;
-  border-radius: 16rpx;
+.fab-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.fab-head-sticker {
+  width: 48rpx;
+  height: 48rpx;
+  flex-shrink: 0;
+}
+
+.fab-head-sticker.circle {
+  border-radius: 50%;
+  border: 2rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.9));
+}
+
+.fab-head-sticker.sticker {
+  filter: drop-shadow(0 3rpx 6rpx rgba(15, 23, 42, 0.14));
+}
+
+.fab-head-badge {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 14rpx;
+  background: var(--theme-badge-bg, #fff0f6);
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-.fab-menu-ic.voice {
-  background: #f43f5e;
-}
-
-.fab-menu-ic.ai {
-  background: #8b5cf6;
-}
-
-.fab-menu-ic.manual {
-  background: #0ea5e9;
-}
-
-.fab-menu-ic.tpl {
-  background: #f59e0b;
-}
-
-.fab-menu-txt {
-  font-size: 26rpx;
-  font-weight: 700;
+.fab-head-title {
+  font-size: 27rpx;
+  font-weight: 800;
   color: var(--theme-text-main, #2f4860);
+  letter-spacing: 0.5rpx;
+}
+
+.fab-book-pill {
+  max-width: 210rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  flex-shrink: 0;
+}
+
+.fab-book-pill-txt {
+  display: block;
+  font-size: 20rpx;
+  font-weight: 700;
+  color: var(--theme-badge-text, #ff5c93);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fab-hero-btn {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 20rpx 20rpx 18rpx;
+  border-radius: 24rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%));
+  box-shadow: 0 10rpx 24rpx rgba(15, 23, 42, 0.14);
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.fab-hero-btn:active {
+  transform: scale(0.98);
+  opacity: 0.94;
+}
+
+.fab-hero-orb {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.fab-hero-orb.has-theme-img {
+  padding: 6rpx;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.12);
+}
+
+.fab-hero-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fab-hero-btn.on-light-accent .fab-hero-orb {
+  background: rgba(15, 23, 42, 0.1);
+}
+
+.fab-hero-btn.on-light-accent .fab-hero-orb.has-theme-img {
+  background: rgba(15, 23, 42, 0.24);
+}
+
+.fab-hero-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.fab-hero-title {
+  font-size: 29rpx;
+  font-weight: 800;
+  color: var(--theme-accent-text, #ffffff);
+  line-height: 1.2;
+}
+
+.fab-hero-sub {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--theme-accent-text, #ffffff);
+  opacity: 0.84;
+  line-height: 1.25;
+}
+
+.fab-hero-arrow {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fab-hero-btn.on-light-accent .fab-hero-arrow {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.fab-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.fab-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 18rpx 8rpx 16rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f7fafd);
+  border: 1.5rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.fab-tile:active {
+  transform: scale(0.95);
+  background: var(--theme-badge-bg, #fff0f6);
+}
+
+.fab-tile-ic {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 20rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10rpx;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.fab-tile-ic.has-theme-img {
+  width: 68rpx;
+  height: 68rpx;
+  padding: 6rpx;
+  border-radius: 22rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+}
+
+.fab-tile-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 3rpx 6rpx rgba(15, 23, 42, 0.12));
+}
+
+.fab-tile-img.circle {
+  border-radius: 50%;
+}
+
+.fab-tile-title {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  line-height: 1.25;
+}
+
+.fab-tile-sub {
+  margin-top: 4rpx;
+  font-size: 18rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.2;
 }
 
 /* 账本切换弹窗 */

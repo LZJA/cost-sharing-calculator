@@ -164,7 +164,15 @@ public class LedgerService {
             String type, String categoryKey, String keyword, Long memberId,
             Integer page, Integer pageSize, String memberView) {
         return entryService.getDrilldownEntries(
-                bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, memberView);
+                bookId, year, month, false, date, type, categoryKey, keyword, memberId, page, pageSize, memberView);
+    }
+
+    public LedgerDtos.DrilldownResponse getDrilldownEntries(
+            Long bookId, Integer year, Integer month, Boolean allTime, LocalDate date,
+            String type, String categoryKey, String keyword, Long memberId,
+            Integer page, Integer pageSize, String memberView) {
+        return entryService.getDrilldownEntries(
+                bookId, year, month, allTime, date, type, categoryKey, keyword, memberId, page, pageSize, memberView);
     }
 
     public LedgerDtos.StatisticsResponse getStatistics(Integer year, Integer month) {

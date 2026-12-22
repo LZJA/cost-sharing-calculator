@@ -268,6 +268,8 @@ export const deleteFromCloud = (fileIdOrUrl, { ossDeleter = null } = {}) => {
 
   if (isManagedImageUrl(raw)) {
     const cleanUrl = raw.split("?")[0];
+    // 官方精品主题素材目录为只读共享资源，用户换图/删卡时绝不触发删除
+    if (cleanUrl.includes("/official-themes/")) return Promise.resolve();
     const deleter = typeof ossDeleter === "function" ? ossDeleter : api.oss.deleteObject;
     return Promise.resolve(deleter(cleanUrl)).catch(() => {});
   }

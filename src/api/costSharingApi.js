@@ -115,6 +115,14 @@ async function authedSilentPostGet(url) {
   }
 }
 
+async function silentPublicGet(url) {
+  try {
+    return await transport(url, 'GET', null, '')
+  } catch (_) {
+    return null
+  }
+}
+
 export function startAccountSession() {
   uni.removeStorageSync(TOKEN_KEY)
 }
@@ -358,5 +366,8 @@ export default {
     activate: (themeUid, applyLayout = true) =>
       request(`/themes/custom/${encodeURIComponent(themeUid)}/activate`, 'POST', { applyLayout }),
     remove: (themeUid) => request(`/themes/custom/${encodeURIComponent(themeUid)}`, 'DELETE')
+  },
+  officialThemes: {
+    catalog: () => silentPublicGet('/themes/official')
   }
 }

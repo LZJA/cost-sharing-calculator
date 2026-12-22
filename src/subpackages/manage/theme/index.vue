@@ -6,6 +6,13 @@
     <view class="current-banner">
       <view class="cb-left">
         <view class="cb-preview-dot" :style="{ background: theme.bg }">
+          <image
+            v-if="activeOfficialPreview?.posterThumb"
+            class="cb-preview-img"
+            :src="activeOfficialPreview.posterThumb"
+            mode="aspectFill"
+            webp
+          />
           <view class="cb-inner-dot" :style="{ background: theme.accentSolid }"></view>
         </view>
         <view class="cb-copy">
@@ -13,8 +20,11 @@
             <text class="cb-title">{{ theme.name }}</text>
             <text class="cb-mode-tag">{{ currentThemeBadge }}</text>
           </view>
-          <text class="cb-sub">{{ theme.tagline }} · 已开启云端与本地双缓存</text>
+          <text class="cb-sub">{{ activeOfficialPreview ? `${activeOfficialPreview.tagline} · 已同步首页整套装扮` : `${theme.tagline} · 已开启云端与本地双缓存` }}</text>
         </view>
+      </view>
+      <view v-if="activeOfficialPreview" class="cb-go-home" @tap="goHomePreview">
+        <text>看首页 ›</text>
       </view>
     </view>
 
@@ -31,9 +41,9 @@
         <view class="ct-copy">
           <view class="ct-title-row">
             <text class="ct-title">DIY 我的个性化主题</text>
-            <text v-if="savedCustomThemes.length" class="ct-using">已存 {{ savedCustomThemes.length }} 套</text>
+            <text class="ct-using">已存 {{ savedCustomThemes.length }}/{{ MAX_SAVED_CUSTOM_THEMES }}</text>
           </view>
-          <text class="ct-sub">去首页自由调色、换贴图与排布局，满意后一键存为主题</text>
+          <text class="ct-sub">去首页自由调色、换贴图与排布局，最多可存 {{ MAX_SAVED_CUSTOM_THEMES }} 套</text>
         </view>
       </view>
       <view class="ct-action">
@@ -41,8 +51,37 @@
       </view>
     </view>
 
-    <!-- 横向可滑动分组筛选 Tab 栏（点击平滑自动居中） -->
+    <!-- 主题商店装修升级提示（提审期间通过后端开关控制，预设皮肤与 DIY 不受影响） -->
+    <view v-if="maintenanceMode && sectionMode === 'official'" class="maintenance-banner">
+      <AppIcon name="sparkles" :color="theme.accentSolid" :size="28" />
+      <text class="mb-text">{{ maintenanceMessage }}</text>
+    </view>
+
+    <!-- 顶层一级分类：清晰区分「精品装扮（含布局贴图）」「纯净皮肤（仅换配色）」「我的主题」 -->
+    <view class="section-seg">
+      <view
+        v-for="sec in sectionTabs"
+        :key="sec.value"
+        class="section-seg-item"
+        :class="{ active: sectionMode === sec.value }"
+        @tap="selectSectionMode(sec.value)"
+      >
+        <text class="section-seg-label">{{ sec.label }}</text>
+        <text v-if="sec.count > 0" class="section-seg-cnt">{{ sec.count }}</text>
+      </view>
+    </view>
+
+    <!-- 当前一级分区的一句话行为提示（明确是否改动首页布局 + 配额提示） -->
+    <view class="section-hint-bar">
+      <text class="section-hint-txt">{{ currentSectionHint }}</text>
+      <text v-if="sectionMode === 'mine'" class="section-quota-pill" :class="{ full: savedCustomThemes.length >= MAX_SAVED_CUSTOM_THEMES }">
+        {{ savedCustomThemes.length }} / {{ MAX_SAVED_CUSTOM_THEMES }} 套
+      </text>
+    </view>
+
+    <!-- 二级横向类目胶囊（精品装扮由后端动态类目驱动；纯净皮肤分浅色意境/暗夜玻璃） -->
     <scroll-view
+      v-if="subFilterTabs.length > 0"
       class="filter-bar-scroll"
       scroll-x
       scroll-with-animation
@@ -52,25 +91,37 @@
     >
       <view class="filter-bar">
         <view
-          v-for="tab in filterTabs"
+          v-for="tab in subFilterTabs"
           :key="tab.value"
           :id="'theme-filter-' + tab.value"
           class="filter-tab"
-          :class="{ active: filterGroup === tab.value }"
-          @tap="selectFilterGroup(tab.value)"
+          :class="{ active: activeSubFilter === tab.value }"
+          @tap="selectSubFilter(tab.value)"
         >
           <text>{{ tab.label }}</text>
         </view>
       </view>
     </scroll-view>
 
-    <!-- 我的个性化主题空态引导 -->
-    <view v-if="filterGroup === 'custom' && !filteredThemes.length" class="custom-empty-card">
+    <!-- 精品装扮空态（如后端维护模式或该类目暂未上架） -->
+    <view v-if="sectionMode === 'official' && !filteredThemes.length" class="custom-empty-card">
+      <view class="ce-ic">
+        <AppIcon name="sparkles" :color="theme.accentSolid" :size="44" />
+      </view>
+      <text class="ce-title">{{ maintenanceMode ? "精品装扮装修升级中" : "该类目暂未上架装扮" }}</text>
+      <text class="ce-sub">{{ maintenanceMode ? maintenanceMessage : "可以先去「纯净皮肤」挑选配色，或去首页 DIY 专属装扮" }}</text>
+      <view class="ce-btn" @tap="selectSectionMode('skin')">
+        <text>看看纯净皮肤 ›</text>
+      </view>
+    </view>
+
+    <!-- 我的主题空态引导 -->
+    <view v-else-if="sectionMode === 'mine' && !filteredThemes.length" class="custom-empty-card">
       <view class="ce-ic">
         <AppIcon name="palette" :color="theme.accentSolid" :size="44" />
       </view>
       <text class="ce-title">还没有保存的个性化主题</text>
-      <text class="ce-sub">去首页搭配喜欢的布局、背景图与配色，点顶部「存为主题」即可收藏在这里</text>
+      <text class="ce-sub">去首页搭配喜欢的布局、背景图与配色，点顶部「存为主题」即可收藏在这里（最多保存 {{ MAX_SAVED_CUSTOM_THEMES }} 套）</text>
       <view class="ce-btn" @tap="goHomeDressUp">
         <AppIcon name="sparkles" :color="theme.accentText" :size="24" raw-color />
         <text>去首页装扮第一套主题</text>
@@ -83,11 +134,41 @@
         v-for="item in filteredThemes"
         :key="item.key"
         class="theme-tile"
-        :class="{ active: isThemeItemActive(item) }"
+        :class="{ active: isThemeItemActive(item), official: item.isOfficialPack }"
         @tap="onPickTheme(item)"
       >
-        <!-- 真实迷你手机界面预览 -->
-        <view class="tile-stage" :style="{ background: item.bg }">
+        <!-- 官方原创精品主题：真实画报封面 + 专属卡通浮钮缩略图 + 一键整套标识 -->
+        <view v-if="item.isOfficialPack" class="tile-official-stage" :style="{ background: item.bg }">
+          <image
+            class="tile-official-poster"
+            :src="item.posterThumb"
+            mode="aspectFill"
+            lazy-load
+            webp
+          />
+          <view class="tile-official-scrim"></view>
+          <view class="tile-top-row tile-official-top">
+            <view class="tile-official-cat" :style="{ background: item.cardBg, color: item.textMain }">
+              <text>{{ item.category }}</text>
+            </view>
+            <view
+              v-if="isThemeItemActive(item)"
+              class="tile-using-tag"
+              :style="{ background: item.accent, color: item.accentText }"
+            >使用中</view>
+            <view
+              v-else
+              class="tile-custom-tag"
+              :style="{ background: item.accent, color: item.accentText }"
+            >{{ item.badge || "整套" }}</view>
+          </view>
+          <view class="tile-official-fab" :style="{ background: item.cardSolid }">
+            <image class="tile-official-fab-img" :src="item.fabThumb" mode="aspectFit" lazy-load webp />
+          </view>
+        </view>
+
+        <!-- 预设/自定义纯色：真实迷你手机界面预览 -->
+        <view v-else class="tile-stage" :style="{ background: item.bg }">
           <view class="tile-top-row">
             <view class="tile-pill" :style="{ background: item.cardBg, color: item.textMain }">
               <view class="tile-dot" :style="{ background: item.accentSolid }"></view>
@@ -154,19 +235,63 @@
         </view>
       </view>
     </view>
+
+    <!-- 从带背景图的装扮切换至纯净皮肤时的确认弹层（布局排布不动，仅确认是否保留背景图） -->
+    <view
+      v-if="pendingSkinTarget"
+      class="skin-modal-mask"
+      @tap="pendingSkinTarget = null"
+      @touchmove.stop.prevent
+    >
+      <view class="skin-modal" @tap.stop>
+        <view class="sm-head">
+          <view class="sm-swatch" :style="{ background: pendingSkinTarget.bg }">
+            <view class="sm-swatch-dot" :style="{ background: pendingSkinTarget.accentSolid }"></view>
+          </view>
+          <view class="sm-copy">
+            <text class="sm-title">切换为「{{ pendingSkinTarget.name }}」</text>
+            <text class="sm-sub">首页卡片布局与排布保持不变，是否保留当前卡片的背景贴图？</text>
+          </view>
+        </view>
+        <view class="sm-actions">
+          <view class="sm-btn primary" @tap="confirmSwitchPureSkin(false)">
+            <text class="sm-btn-title">清除背景图并切换（推荐）</text>
+            <text class="sm-btn-desc">保留当前卡片排布，清除背景贴图以呈现纯净皮肤质感</text>
+          </view>
+          <view class="sm-btn secondary" @tap="confirmSwitchPureSkin(true)">
+            <text class="sm-btn-title">保留背景图并切换</text>
+            <text class="sm-btn-desc">保留当前卡片背景贴图与排布，仅切换全局皮肤配色</text>
+          </view>
+          <view class="sm-cancel" @tap="pendingSkinTarget = null">
+            <text>取消</text>
+          </view>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
-import { setStoredHomeLayout } from "@/utils/homeLayout.js";
+import {
+  getStoredHomeLayout,
+  hasHomeLayoutBackgroundImages,
+  setStoredHomeLayout,
+  stripHomeLayoutBackgrounds,
+} from "@/utils/homeLayout.js";
+import {
+  buildOfficialThemeBundle,
+  isOfficialThemeKey,
+  useOfficialThemeCatalog,
+} from "@/utils/officialThemes.js";
 import {
   APP_THEMES,
+  MAX_SAVED_CUSTOM_THEMES,
   buildCustomThemeDefinition,
   useAppTheme,
 } from "@/utils/theme.js";
@@ -181,10 +306,19 @@ const {
   themeStyle,
   syncChrome,
   selectTheme,
+  saveCustomTheme,
   syncSavedCustomThemes,
   applySavedCustomTheme,
   deleteSavedCustomTheme,
 } = useAppTheme();
+
+const {
+  categories: officialCategories,
+  previews: officialThemes,
+  maintenanceMode,
+  maintenanceMessage,
+  syncOfficialThemeCatalog,
+} = useOfficialThemeCatalog();
 
 const {
   scrollLeft: filterScrollLeft,
@@ -194,12 +328,22 @@ const {
 
 const customPreview = computed(() => buildCustomThemeDefinition(customTheme.value));
 
+const activeOfficialPreview = computed(() => {
+  if (themeKey.value !== "custom" || !isOfficialThemeKey(activeSavedThemeId.value)) return null;
+  return officialThemes.value.find((o) => o.key === activeSavedThemeId.value) || null;
+});
+
 const currentThemeBadge = computed(() => {
+  if (activeOfficialPreview.value) return activeOfficialPreview.value.category || "风格主题";
   if (themeKey.value === "custom") {
     return activeSavedThemeId.value ? "我的个性" : "自由调色";
   }
   return theme.value.isDark ? "暗夜玻璃" : "浅色意境";
 });
+
+const goHomePreview = () => {
+  uni.switchTab({ url: "/pages/overview/index" });
+};
 
 const goHomeDressUp = () => {
   try {
@@ -249,44 +393,176 @@ const confirmDeleteCustomTheme = (item) => {
   });
 };
 
-const filterGroup = ref("all");
+const sectionMode = ref("official");
+const officialCategoryFilter = ref("all");
+const skinSubFilter = ref("all");
+const userPickedSection = ref(false);
+const pendingSkinTarget = ref(null);
 const lightCount = APP_THEMES.filter((t) => !t.isDark).length;
 const darkCount = APP_THEMES.filter((t) => t.isDark).length;
 
-const filterTabs = computed(() => [
-  { value: "all", label: `全部 ${APP_THEMES.length + savedCustomThemes.value.length}` },
-  { value: "light", label: `浅色意境 ${lightCount}` },
-  { value: "dark", label: `暗夜玻璃 ${darkCount}` },
-  {
-    value: "custom",
-    label: savedCustomThemes.value.length
-      ? `我的个性化主题 ${savedCustomThemes.value.length}`
-      : "我的个性化主题",
-  },
+const styleCategoryKeys = computed(() => new Set(officialCategories.value.map((c) => c.key)));
+
+watch(styleCategoryKeys, (keys) => {
+  if (officialCategoryFilter.value !== "all" && !keys.has(officialCategoryFilter.value)) {
+    officialCategoryFilter.value = "all";
+  }
+});
+
+watch(maintenanceMode, (inMaintenance) => {
+  if (inMaintenance && !userPickedSection.value && sectionMode.value === "official") {
+    sectionMode.value = "skin";
+  }
+});
+
+const resolveInitialSection = () => {
+  if (userPickedSection.value) return;
+  if (maintenanceMode.value || !officialThemes.value.length) {
+    sectionMode.value = themeKey.value === "custom" && activeSavedThemeId.value && !isOfficialThemeKey(activeSavedThemeId.value)
+      ? "mine"
+      : "skin";
+    return;
+  }
+  if (activeOfficialPreview.value) {
+    sectionMode.value = "official";
+  } else if (themeKey.value === "custom" && activeSavedThemeId.value) {
+    sectionMode.value = "mine";
+  } else if (themeKey.value !== "custom") {
+    sectionMode.value = "skin";
+  } else {
+    sectionMode.value = "official";
+  }
+};
+
+const sectionTabs = computed(() => [
+  { value: "official", label: "精品装扮", count: officialThemes.value.length },
+  { value: "skin", label: "纯净皮肤", count: APP_THEMES.length },
+  { value: "mine", label: "我的主题", count: savedCustomThemes.value.length },
 ]);
 
-const selectFilterGroup = (val) => {
-  filterGroup.value = val;
+const currentSectionHint = computed(() => {
+  if (sectionMode.value === "official") {
+    return "含专属首页卡片排布与贴图，点选一键换整套";
+  }
+  if (sectionMode.value === "skin") {
+    return "仅切换全站配色与卡片质感，保留你的首页布局排布";
+  }
+  return `最多可保存 ${MAX_SAVED_CUSTOM_THEMES} 套个性主题，删除旧主题可释放名额`;
+});
+
+const subFilterTabs = computed(() => {
+  if (sectionMode.value === "official") {
+    if (!officialThemes.value.length) return [];
+    return [
+      { value: "all", label: `全部 ${officialThemes.value.length}` },
+      ...officialCategories.value.map((cat) => {
+        const count = officialThemes.value.filter((o) => o.categoryKey === cat.key).length;
+        return {
+          value: cat.key,
+          label: count > 0 ? `${cat.label} ${count}` : cat.label,
+        };
+      }),
+    ];
+  }
+  if (sectionMode.value === "skin") {
+    return [
+      { value: "all", label: `全部 ${APP_THEMES.length}` },
+      { value: "light", label: `浅色意境 ${lightCount}` },
+      { value: "dark", label: `暗夜玻璃 ${darkCount}` },
+    ];
+  }
+  return [];
+});
+
+const activeSubFilter = computed(() =>
+  sectionMode.value === "official" ? officialCategoryFilter.value : skinSubFilter.value
+);
+
+const selectSectionMode = (mode) => {
+  userPickedSection.value = true;
+  sectionMode.value = mode;
+  const targetSub = mode === "official" ? officialCategoryFilter.value : skinSubFilter.value;
+  if (mode !== "mine") {
+    centerFilterTab(`theme-filter-${targetSub}`);
+  }
+};
+
+const selectSubFilter = (val) => {
+  if (sectionMode.value === "official") {
+    officialCategoryFilter.value = val;
+  } else if (sectionMode.value === "skin") {
+    skinSubFilter.value = val;
+  }
   centerFilterTab(`theme-filter-${val}`);
 };
 
 const filteredThemes = computed(() => {
-  if (filterGroup.value === "custom") return savedCustomThemes.value;
-  if (filterGroup.value === "light") return APP_THEMES.filter((t) => !t.isDark);
-  if (filterGroup.value === "dark") return APP_THEMES.filter((t) => t.isDark);
-  return [...savedCustomThemes.value, ...APP_THEMES];
+  if (sectionMode.value === "official") {
+    if (officialCategoryFilter.value === "all") return officialThemes.value;
+    return officialThemes.value.filter((o) => o.categoryKey === officialCategoryFilter.value);
+  }
+  if (sectionMode.value === "mine") {
+    return savedCustomThemes.value;
+  }
+  if (skinSubFilter.value === "light") return APP_THEMES.filter((t) => !t.isDark);
+  if (skinSubFilter.value === "dark") return APP_THEMES.filter((t) => t.isDark);
+  return APP_THEMES;
 });
 
 const isThemeItemActive = (item) => {
   if (!item) return false;
+  if (item.isOfficialPack) {
+    return themeKey.value === "custom" && activeSavedThemeId.value === item.key;
+  }
   if (item.isCustomSaved) {
     return themeKey.value === "custom" && activeSavedThemeId.value === item.savedId;
   }
   return item.key === themeKey.value;
 };
 
+const applyPureSkinDirect = async (item, { clearBackgrounds = false } = {}) => {
+  if (!item) return;
+  if (clearBackgrounds) {
+    const cleanedLayout = stripHomeLayoutBackgrounds(getStoredHomeLayout());
+    setStoredHomeLayout(cleanedLayout);
+    api.auth.updateHomeLayout(JSON.stringify(cleanedLayout)).catch(() => {});
+  }
+  await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: false });
+  uni.showToast({
+    title: clearBackgrounds
+      ? `已切换「${item.name}」并清除背景图`
+      : `已切换「${item.name}」`,
+    icon: "none",
+  });
+};
+
+const confirmSwitchPureSkin = async (keepBackgrounds) => {
+  const target = pendingSkinTarget.value;
+  pendingSkinTarget.value = null;
+  if (!target) return;
+  await applyPureSkinDirect(target, { clearBackgrounds: !keepBackgrounds });
+};
+
 const onPickTheme = async (item) => {
-  if (!item || isThemeItemActive(item)) return;
+  if (!item) return;
+  const alreadyActive = isThemeItemActive(item);
+  if (item.isOfficialPack) {
+    const bundle = buildOfficialThemeBundle(item.key);
+    if (!bundle) return;
+    await saveCustomTheme(
+      bundle.customTheme,
+      (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
+      { includeTabBar: false, activate: true }
+    );
+    const normalizedLayout = setStoredHomeLayout(bundle.homeLayout);
+    api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {});
+    uni.showToast({
+      title: alreadyActive ? `已刷新「${item.name}」最新装扮 ✨` : `已换上整套「${item.name}」✨`,
+      icon: "none",
+    });
+    return;
+  }
+  if (alreadyActive) return;
   if (item.isCustomSaved && item.savedId) {
     const res = await applySavedCustomTheme(
       item.savedId,
@@ -306,14 +582,26 @@ const onPickTheme = async (item) => {
     }
     return;
   }
-  await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: false });
-  uni.showToast({ title: `已切换「${item.name}」`, icon: "none" });
+  // 切换至纯净皮肤：若当前首页布局带有背景图（如从精品装扮或带贴图布局切回），
+  // 首页布局和排布不动，仅弹窗请用户确认是否保留背景图
+  if (hasHomeLayoutBackgroundImages(getStoredHomeLayout())) {
+    pendingSkinTarget.value = item;
+    return;
+  }
+  await applyPureSkinDirect(item, { clearBackgrounds: false });
 };
 
-onShow(() => {
+onShow(async () => {
   syncChrome(false);
-  centerFilterTab(`theme-filter-${filterGroup.value}`);
-  syncSavedCustomThemes(() => api.customThemes.listSilent());
+  resolveInitialSection();
+  if (sectionMode.value !== "mine") {
+    centerFilterTab(`theme-filter-${activeSubFilter.value}`);
+  }
+  await Promise.all([
+    syncSavedCustomThemes(() => api.customThemes.listSilent()),
+    syncOfficialThemeCatalog(() => api.officialThemes.catalog()),
+  ]);
+  resolveInitialSection();
 });
 </script>
 
@@ -324,13 +612,50 @@ onShow(() => {
   box-sizing: border-box;
 }
 
+.maintenance-banner {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 22rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.88));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.92));
+  box-shadow: var(--theme-shadow, 0 8rpx 20rpx rgba(15, 23, 42, 0.05));
+}
+
+.mb-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #475569);
+  line-height: 1.45;
+}
+
 .current-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
   background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
   border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.9));
   box-shadow: var(--theme-card-shadow, 0 8rpx 24rpx rgba(90, 124, 154, 0.1));
   border-radius: 26rpx;
   padding: 22rpx 24rpx;
   margin-bottom: 18rpx;
+}
+.cb-preview-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 20rpx;
+}
+.cb-go-home {
+  flex-shrink: 0;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff6b9d);
+  font-size: 22rpx;
+  font-weight: 800;
 }
 .custom-theme-card {
   display: flex;
@@ -464,6 +789,66 @@ onShow(() => {
   color: var(--theme-text-muted, #7a93aa);
 }
 
+.section-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8rpx;
+  padding: 8rpx;
+  border-radius: 24rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.86));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.85));
+  box-shadow: var(--theme-card-shadow, 0 6rpx 18rpx rgba(90, 124, 154, 0.08));
+  margin-bottom: 14rpx;
+}
+.section-seg-item {
+  height: 68rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.section-seg-item.active {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #ffffff);
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
+}
+.section-seg-cnt {
+  font-size: 20rpx;
+  font-weight: 800;
+  opacity: 0.82;
+}
+.section-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 0 6rpx 14rpx;
+}
+.section-hint-txt {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.4;
+}
+.section-quota-pill {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+  font-size: 20rpx;
+  font-weight: 800;
+}
+.section-quota-pill.full {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+}
+
 .filter-bar-scroll {
   width: calc(100% + 48rpx);
   margin: 0 -24rpx 18rpx;
@@ -564,6 +949,52 @@ onShow(() => {
   display: flex;
   flex-direction: column;
   gap: 10rpx;
+}
+.tile-official-stage {
+  position: relative;
+  height: 226rpx;
+  overflow: hidden;
+}
+.tile-official-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tile-official-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0) 45%, rgba(15, 23, 42, 0.16) 100%);
+}
+.tile-official-top {
+  position: relative;
+  z-index: 2;
+  padding: 14rpx 14rpx 0;
+}
+.tile-official-cat {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 18rpx;
+  font-weight: 800;
+}
+.tile-official-fab {
+  position: absolute;
+  right: 12rpx;
+  bottom: 12rpx;
+  z-index: 2;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  padding: 6rpx;
+  box-sizing: border-box;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tile-official-fab-img {
+  width: 100%;
+  height: 100%;
 }
 .tile-top-row {
   display: flex;
@@ -698,5 +1129,104 @@ onShow(() => {
   border-radius: 50%;
   border: 2rpx solid rgba(255, 255, 255, 0.9);
   box-shadow: 0 0 0 1rpx rgba(15, 23, 42, 0.14);
+}
+
+/* 切回纯净皮肤的背景图保留确认弹层 */
+.skin-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.skin-modal {
+  width: 100%;
+  border-radius: 32rpx 32rpx 0 0;
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-text-main, #2f4860);
+  padding: 28rpx 28rpx calc(32rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  box-shadow: 0 -12rpx 36rpx rgba(15, 23, 42, 0.22);
+}
+.sm-head {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-bottom: 24rpx;
+}
+.sm-swatch {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
+  position: relative;
+  flex-shrink: 0;
+  border: 2rpx solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 6rpx 14rpx rgba(15, 23, 42, 0.16);
+}
+.sm-swatch-dot {
+  position: absolute;
+  right: 8rpx;
+  bottom: 8rpx;
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  border: 2rpx solid #ffffff;
+}
+.sm-copy {
+  flex: 1;
+  min-width: 0;
+}
+.sm-title {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.sm-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.45;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.sm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.sm-btn {
+  padding: 20rpx 22rpx;
+  border-radius: 22rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.sm-btn.primary {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #ffffff);
+}
+.sm-btn.secondary {
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.16));
+  color: var(--theme-text-main, #2f4860);
+}
+.sm-btn-title {
+  font-size: 26rpx;
+  font-weight: 800;
+}
+.sm-btn-desc {
+  font-size: 20rpx;
+  opacity: 0.84;
+  line-height: 1.4;
+}
+.sm-cancel {
+  margin-top: 4rpx;
+  padding: 18rpx 0 8rpx;
+  text-align: center;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
 }
 </style>

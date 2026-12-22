@@ -52,6 +52,7 @@ import {
   WALLET_COLOR_THEMES,
   WALLET_ICON_OPTIONS,
   getWalletVisual,
+  getBudgetRingSvgUri,
   getSvgIconDataUri,
   getCategoryVisual,
   getBookVisual,
@@ -65,6 +66,32 @@ test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类�
   const decoded = Buffer.from(activeUri.split(",")[1], "base64").toString("utf8");
   assert.match(decoded, /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="24" height="24" viewBox="0 0 24 24"/);
   assert.ok(decoded.includes('stroke="#ff6b9d"'));
+
+  // 预算圆环 SVG：继承主题双色渐变、透明内孔、警告/超支自动切换色板
+  const normalRingUri = getBudgetRingSvgUri({
+    percent: 64,
+    status: "NORMAL",
+    accentSolid: "#e5b857",
+    accentGradient: "linear-gradient(135deg, #c69638 0%, #f0c96f 100%)",
+    isDark: true,
+  });
+  assert.ok(normalRingUri.startsWith("data:image/svg+xml;base64,"));
+  const decodedRing = Buffer.from(normalRingUri.split(",")[1], "base64").toString("utf8");
+  assert.ok(decodedRing.includes("#c69638") && decodedRing.includes("#f0c96f"));
+  assert.ok(decodedRing.includes('stroke-linecap="round"'));
+  assert.ok(decodedRing.includes('url(#rg)'));
+
+  const zeroRing = Buffer.from(
+    getBudgetRingSvgUri({ percent: 0, status: "NORMAL", accentSolid: "#ff5c93" }).split(",")[1],
+    "base64"
+  ).toString("utf8");
+  assert.ok(!zeroRing.includes("stroke-dasharray=\"0"));
+
+  const exceededRing = Buffer.from(
+    getBudgetRingSvgUri({ percent: 120, status: "EXCEEDED", accentSolid: "#10b981", isDark: true }).split(",")[1],
+    "base64"
+  ).toString("utf8");
+  assert.ok(exceededRing.includes("#f43f5e"));
 
   const dining = getCategoryVisual("dining");
   assert.equal(dining.icon, "dining");

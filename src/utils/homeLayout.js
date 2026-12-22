@@ -447,6 +447,15 @@ export function normalizeCard(raw) {
  * 计算卡片背景图（铺满缩放平移 / 自由贴纸位置大小圆角）的硬件加速样式。
  * 铺满模式下即使平移焦点也数学保证永不露边。
  */
+const STICKER_SPAN_BASE_RPX = {
+  "span-3": 138,
+  "span-4": 152,
+  "span-6": 152,
+  "span-6x2": 316,
+  "span-12": 152,
+  "span-12x2": 320,
+};
+
 export function computeCardImageStyles(card = {}) {
   const fit = card?.bgFit === "sticker" || String(card?.bgFit || "").startsWith("sticker") ? "sticker" : "cover";
   const opacity = Math.max(0.15, Math.min(1, Number(card?.bgImageOpacity ?? 100) / 100));
@@ -457,13 +466,16 @@ export function computeCardImageStyles(card = {}) {
     const sizePct = Math.max(20, Math.min(96, Number(card?.bgScale ?? 52)));
     const rad = Number(card?.bgRadius ?? 20);
     const borderRadius = rad >= 500 ? "9999rpx" : `${Math.max(0, rad)}rpx`;
+    // 按卡片实际短边算出严格 1:1 正方形 rpx，避免宽卡中百分比拉伸导致贴纸偏到中间或正圆变椭圆
+    const baseSideRpx = STICKER_SPAN_BASE_RPX[card?.span] || 152;
+    const boxRpx = Math.max(36, Math.round((baseSideRpx * sizePct) / 100));
     return {
       mode: "sticker",
       style: {
         left: `${posX}%`,
         top: `${posY}%`,
-        width: `${sizePct}%`,
-        height: `${sizePct}%`,
+        width: `${boxRpx}rpx`,
+        height: `${boxRpx}rpx`,
         transform: `translate(-${posX}%, -${posY}%)`,
         borderRadius,
         opacity: String(opacity),
@@ -1939,6 +1951,62 @@ export function applyStyleToAllCards(cards, sourceCard) {
     bgOpacity,
     textColor,
   }));
+}
+
+/**
+ * 判断首页布局是否包含背景图（卡片背景图、子页独立背景图或自定义悬浮按钮图片）
+ */
+export function hasHomeLayoutBackgroundImages(layout) {
+  if (!layout || typeof layout !== "object") return false;
+  if (typeof layout.fabImage === "string" && layout.fabImage.trim()) return true;
+  const cards = Array.isArray(layout.cards) ? layout.cards : [];
+  for (const card of cards) {
+    if (!card || typeof card !== "object") continue;
+    if (typeof card.bgImage === "string" && card.bgImage.trim()) return true;
+    const styles = card.slideStyles;
+    if (styles && typeof styles === "object") {
+      for (const st of Object.values(styles)) {
+        if (st && typeof st.bgImage === "string" && st.bgImage.trim()) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * 切回纯净皮肤时清除背景图及精品主题写死的卡片配色，100% 保留原有首页卡片数量、顺序、尺寸与功能配置
+ */
+export function stripHomeLayoutBackgrounds(layout) {
+  const normalized = normalizeHomeLayout(layout);
+  const nextCards = (normalized.cards || []).map((card) => {
+    const nextSlideStyles = {};
+    if (card.slideStyles && typeof card.slideStyles === "object") {
+      for (const [k, st] of Object.entries(card.slideStyles)) {
+        if (!st || typeof st !== "object") continue;
+        const cleaned = { ...st };
+        delete cleaned.bgImage;
+        delete cleaned.bgColor;
+        delete cleaned.textColor;
+        delete cleaned.textBgColor;
+        if (Object.keys(cleaned).length) {
+          nextSlideStyles[k] = cleaned;
+        }
+      }
+    }
+    return {
+      ...card,
+      bgImage: "",
+      bgColor: "",
+      textColor: "",
+      textBgColor: "",
+      slideStyles: nextSlideStyles,
+    };
+  });
+  return {
+    ...normalized,
+    fabImage: "",
+    cards: nextCards,
+  };
 }
 
 export function buildDefaultHomeLayout() {

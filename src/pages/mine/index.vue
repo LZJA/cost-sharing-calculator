@@ -46,7 +46,7 @@
       </view>
 
       <text class="th-title">{{ theme.name }} · {{ themeModeLabel }}</text>
-      <text class="th-sub">{{ APP_THEMES.length }} 套预设皮肤{{ savedCustomThemes.length ? ` · ${savedCustomThemes.length} 套个性定制` : " · 支持自由色盘" }}</text>
+      <text class="th-sub">{{ officialThemes.length }} 套风格整套 · {{ APP_THEMES.length }} 套预设皮肤{{ savedCustomThemes.length ? ` · ${savedCustomThemes.length} 套个性定制` : "" }}</text>
 
       <scroll-view
         class="th-swatch-scroll"
@@ -63,11 +63,22 @@
             :key="item.key"
             :id="'th-sw-' + idx"
             class="th-swatch"
-            :class="{ active: isQuickThemeActive(item) }"
+            :class="{ active: isQuickThemeActive(item), official: item.isOfficialPack }"
             :style="{ background: item.bg }"
             @tap.stop="handleQuickSelectTheme(item, idx)"
           >
-            <view class="th-swatch-bar" :style="{ background: item.cardBg }"></view>
+            <image
+              v-if="item.isOfficialPack && item.posterThumb"
+              class="th-swatch-poster"
+              :src="item.posterThumb"
+              mode="aspectFill"
+              lazy-load
+              webp
+            />
+            <view v-if="item.isOfficialPack" class="th-swatch-badge">
+              <text>精品</text>
+            </view>
+            <view v-else class="th-swatch-bar" :style="{ background: item.cardBg }"></view>
             <view
               v-if="isQuickThemeActive(item)"
               class="th-swatch-check"
@@ -271,6 +282,11 @@ import { navigationLayout } from "@/utils/navigation.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import { setStoredHomeLayout } from "@/utils/homeLayout.js";
 import {
+  buildOfficialThemeBundle,
+  isOfficialThemeKey,
+  useOfficialThemeCatalog,
+} from "@/utils/officialThemes.js";
+import {
   chooseCardBackground,
   deleteFromCloud,
   uploadImageWithCompress,
@@ -295,9 +311,12 @@ const {
   themeStyle,
   syncChrome,
   selectTheme,
+  saveCustomTheme,
   syncSavedCustomThemes,
   applySavedCustomTheme,
 } = useAppTheme();
+
+const { previews: officialThemes, syncOfficialThemeCatalog } = useOfficialThemeCatalog();
 
 const {
   scrollLeft: themeScrollLeft,
@@ -335,7 +354,11 @@ const statsLineText = computed(() => {
 });
 
 const themeModeLabel = computed(() => {
-  if (themeKey.value === "custom") return "自由调色";
+  if (themeKey.value === "custom") {
+    const official = officialThemes.value.find((o) => o.key === activeSavedThemeId.value);
+    if (official) return official.category || "风格主题";
+    return activeSavedThemeId.value ? "我的个性" : "自由调色";
+  }
   return theme.value?.isDark ? "暗夜玻璃" : "意境皮肤";
 });
 
@@ -357,18 +380,21 @@ const themeHeroGlow = computed(() => {
   return `radial-gradient(circle, rgba(${r}, ${g}, ${b}, ${alpha}) 0%, rgba(${r}, ${g}, ${b}, 0) 70%)`;
 });
 
-const totalThemeCount = computed(() => APP_THEMES.length + savedCustomThemes.value.length);
+const totalThemeCount = computed(() => officialThemes.value.length + APP_THEMES.length + savedCustomThemes.value.length);
 
 const quickThemes = computed(() => {
   const saved = savedCustomThemes.value || [];
   if (themeKey.value === "custom" && !activeSavedThemeId.value && theme.value) {
-    return [theme.value, ...saved, ...APP_THEMES];
+    return [theme.value, ...officialThemes.value, ...saved, ...APP_THEMES];
   }
-  return [...saved, ...APP_THEMES];
+  return [...officialThemes.value, ...saved, ...APP_THEMES];
 });
 
 const isQuickThemeActive = (item) => {
   if (!item) return false;
+  if (item.isOfficialPack) {
+    return themeKey.value === "custom" && activeSavedThemeId.value === item.key;
+  }
   if (item.isCustomSaved) {
     return themeKey.value === "custom" && activeSavedThemeId.value === item.savedId;
   }
@@ -437,6 +463,19 @@ const refreshData = async () => {
 const handleQuickSelectTheme = async (item, idx) => {
   if (!item) return;
   if (typeof idx === "number") centerThemeSwatchById(`th-sw-${idx}`);
+  if (item.isOfficialPack) {
+    const bundle = buildOfficialThemeBundle(item.key);
+    if (!bundle) return;
+    await saveCustomTheme(
+      bundle.customTheme,
+      (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
+      { includeTabBar: true, activate: true }
+    );
+    const normalizedLayout = setStoredHomeLayout(bundle.homeLayout);
+    api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {});
+    uni.showToast({ title: `已换上整套「${item.name}」✨`, icon: "none" });
+    return;
+  }
   if (item.isCustomSaved && item.savedId) {
     const res = await applySavedCustomTheme(
       item.savedId,
@@ -626,6 +665,7 @@ onShow(() => {
   syncChrome(true);
   centerActiveThemeSwatch();
   refreshData();
+  syncOfficialThemeCatalog(() => api.officialThemes.catalog());
 });
 
 onShareAppMessage(() => ({
@@ -795,6 +835,22 @@ onShareTimeline(() => ({
 .th-swatch.active {
   border: 3rpx solid var(--theme-accent-solid, #ff6b9d);
   box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
+}
+.th-swatch-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.th-swatch-badge {
+  position: relative;
+  z-index: 2;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.52);
+  color: #ffffff;
+  font-size: 17rpx;
+  font-weight: 800;
 }
 .th-swatch-bar {
   width: 64%;

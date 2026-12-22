@@ -2432,4 +2432,65 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.daySummary.expense").isNumber())
                 .andExpect(jsonPath("$.data.calculators").isArray());
     }
+
+    @Test
+    void drilldownSupportsAllTimePeriodForCategoryCards() throws Exception {
+        String createdRaw = mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("{\"name\":\"分类明细测试\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long bookId = json.readTree(createdRaw).path("data").path("id").asLong();
+
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "bookId": %d,
+                                  "entries": [
+                                    { "type": "EXPENSE", "amount": 50.00, "title": "去年晚餐", "categoryKey": "dining", "entryDate": "2025-11-12" },
+                                    { "type": "EXPENSE", "amount": 30.00, "title": "今年1月早餐", "categoryKey": "dining", "entryDate": "2026-01-05" },
+                                    { "type": "EXPENSE", "amount": 80.00, "title": "今年3月火锅", "categoryKey": "dining", "entryDate": "2026-03-18" },
+                                    { "type": "EXPENSE", "amount": 99.00, "title": "买衣服", "categoryKey": "shopping", "entryDate": "2026-03-18" }
+                                  ]
+                                }
+                                """.formatted(bookId)))
+                .andExpect(status().isOk());
+
+        // 本月：仅返回 2026-03 饮食
+        mvc.perform(get("/ledger/entries/drilldown")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("month", "3")
+                        .param("type", "EXPENSE")
+                        .param("categoryKey", "dining")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(1))
+                .andExpect(jsonPath("$.data.totalExpense").value(80.0));
+
+        // 本年：返回 2026 全年饮食
+        mvc.perform(get("/ledger/entries/drilldown")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("year", "2026")
+                        .param("type", "EXPENSE")
+                        .param("categoryKey", "dining")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(2))
+                .andExpect(jsonPath("$.data.totalExpense").value(110.0));
+
+        // 全部：跨年汇总全部饮食
+        mvc.perform(get("/ledger/entries/drilldown")
+                        .param("bookId", String.valueOf(bookId))
+                        .param("allTime", "true")
+                        .param("type", "EXPENSE")
+                        .param("categoryKey", "dining")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(3))
+                .andExpect(jsonPath("$.data.totalExpense").value(160.0));
+    }
 }

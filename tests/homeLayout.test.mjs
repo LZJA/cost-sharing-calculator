@@ -16,6 +16,7 @@ import {
   computeTextBackdropStyle,
   consumePendingLedgerAction,
   createCardInstance,
+  hasHomeLayoutBackgroundImages,
   nextSpanKey,
   normalizeCard,
   normalizeHomeLayout,
@@ -25,7 +26,22 @@ import {
   resolveBudgetSlideMetrics,
   resolveEffectiveSlideCard,
   setPendingLedgerAction,
+  stripHomeLayoutBackgrounds,
 } from "../src/utils/homeLayout.js";
+import {
+  OFFICIAL_THEME_CATEGORIES,
+  OFFICIAL_THEME_PACKS,
+  buildOfficialThemeBundle,
+  getOfficialThemeCategories,
+  hydrateOfficialThemeCatalog,
+  isOfficialThemeKey,
+  listOfficialImageAssets,
+  listOfficialThemePreviews,
+  resetOfficialThemeCatalogToDefaults,
+  resolveQuickMenuIcons,
+  syncOfficialThemeCatalog,
+  useOfficialThemeCatalog,
+} from "../src/utils/officialThemes.js";
 import {
   buildOptimizedImageUrl,
   computeTarget2xDimensions,
@@ -322,11 +338,12 @@ test("卡片排版底板与背景图工坊计算：九宫格、字号、底板�
   assert.match(coverStyle.style.transform, /scale\(1\.28\)/);
   assert.equal(coverStyle.style.opacity, "0.8");
 
-  // 自由贴纸圆形样式
-  const stickerStyle = computeCardImageStyles({ bgFit: "sticker", bgScale: 60, bgPosX: 50, bgPosY: 50, bgRadius: 999, bgImageOpacity: 90 });
+  // 自由贴纸圆形样式（按卡片短边计算严格 1:1 正方形 rpx，杜绝宽卡变形）
+  const stickerStyle = computeCardImageStyles({ span: "span-6", bgFit: "sticker", bgScale: 60, bgPosX: 50, bgPosY: 50, bgRadius: 999, bgImageOpacity: 90 });
   assert.equal(stickerStyle.mode, "sticker");
   assert.equal(stickerStyle.isCircle, true);
-  assert.equal(stickerStyle.style.width, "60%");
+  assert.equal(stickerStyle.style.width, "91rpx");
+  assert.equal(stickerStyle.style.height, "91rpx");
   assert.equal(stickerStyle.style.borderRadius, "9999rpx");
 
   // 文字底板：无底板 / 磨砂胶囊 / 圆角色块
@@ -904,4 +921,234 @@ test("GIF 动图支持：原样直传跳过缩放压缩、读取跳过 OSS 静�
   } finally {
     globalThis.uni = prevUni;
   }
+});
+
+test("风格整套主题库：4 大风格分类（含 15 套高品质原创主题）、连景切图、快捷记账图标联动与删除保护", async () => {
+  assert.equal(OFFICIAL_THEME_PACKS.length, 15);
+  assert.deepEqual(
+    OFFICIAL_THEME_CATEGORIES.map((c) => c.label),
+    ["治愈风景风", "女生甜美风", "卡通 IP 风", "男生潮酷风"]
+  );
+  const previews = listOfficialThemePreviews();
+  assert.equal(previews.length, 15);
+
+  for (const preview of previews) {
+    assert.equal(preview.isOfficialPack, true);
+    assert.equal(isOfficialThemeKey(preview.key), true);
+    assert.ok(["scenic", "sweet", "cartoon", "cool"].includes(preview.categoryKey));
+    assert.ok(preview.posterThumb.includes("x-oss-process="));
+    assert.ok(preview.fabThumb.includes("x-oss-process="));
+
+    const icons = resolveQuickMenuIcons(preview.key);
+    assert.ok(icons && icons.voice && icons.text && icons.manual && icons.template);
+    assert.ok(icons.voice.includes("x-oss-process="));
+
+    const bundle = buildOfficialThemeBundle(preview.key);
+    assert.ok(bundle);
+    assert.equal(bundle.customTheme.activeSavedId, preview.key);
+    assert.equal(bundle.customTheme.activeSavedName, preview.name);
+    assert.ok(bundle.homeLayout.cards.length >= 5);
+    assert.ok(bundle.homeLayout.fabImage.includes("/official-themes/"));
+    assert.equal(bundle.homeLayout.fabImageFit, "sticker");
+
+    const summaryCard = bundle.homeLayout.cards.find((c) => c.type === "summary");
+    const budgetCard = bundle.homeLayout.cards.find((c) => c.type === "budget");
+    assert.equal(summaryCard?.bgFit, "cover");
+    assert.ok(summaryCard?.bgImage?.includes("/official-themes/"));
+    assert.ok(budgetCard);
+
+    if (preview.key === "official-strawberry-bunny" || preview.key === "official-cheese-peach-cp") {
+      assert.ok(isGifImageUrl(summaryCard?.bgImage));
+      assert.ok(isGifImageUrl(bundle.homeLayout.fabImage));
+    }
+    if (preview.key === "official-cheese-peach-cp") {
+      assert.ok(bundle.pack.posterUrl.endsWith("/cheese-peach-cp/poster_v2.jpg"));
+      assert.ok(bundle.homeLayout.fabImage.endsWith("/cheese-peach-cp/fab_anim_v2.gif"));
+      assert.ok(summaryCard?.bgImage?.endsWith("/cheese-peach-cp/bg_summary_v2.gif"));
+    }
+    if (preview.key === "official-obsidian-cyber-cat") {
+      assert.ok(bundle.pack.posterUrl.endsWith("/poster_v2.jpg"));
+      assert.ok(bundle.homeLayout.fabImage.endsWith("/fab_v2.png"));
+      assert.ok(summaryCard?.bgImage?.endsWith("/bg_summary_v2.jpg"));
+    }
+    if (preview.key === "official-sunlit-meadow" || preview.key === "official-whitewall-rose") {
+      assert.ok(bundle.homeLayout.fabImage.endsWith("/fab_v2.png"));
+    }
+    if (preview.key === "official-undersea-buddy-cp") {
+      assert.ok(bundle.pack.posterUrl.endsWith("/undersea-buddy-cp/poster.jpg"));
+      assert.ok(bundle.homeLayout.fabImage.endsWith("/undersea-buddy-cp/fab.png"));
+      assert.ok(summaryCard?.bgImage?.endsWith("/undersea-buddy-cp/bg_summary.jpg"));
+    }
+    if (preview.key === "official-line-puppy-diary") {
+      assert.ok(bundle.pack.posterUrl.endsWith("/line-puppy-diary/poster.jpg"));
+      assert.ok(bundle.homeLayout.fabImage.endsWith("/line-puppy-diary/fab.png"));
+      assert.ok(summaryCard?.bgImage?.endsWith("/line-puppy-diary/bg_summary.jpg"));
+    }
+    if (preview.categoryKey === "scenic") {
+      assert.equal(budgetCard?.bgFit, "cover");
+      assert.ok(budgetCard?.bgImage?.includes("bg_budget.jpg"));
+    }
+  }
+
+  // 内置主题素材库：按当前主题优先排序，同时包含各套主题的图文背景（含 GIF 动图）与贴纸
+  const lib = listOfficialImageAssets("official-cheese-peach-cp");
+  assert.ok(lib.backgrounds.length >= 20);
+  assert.ok(lib.stickers.length >= 8);
+  assert.equal(lib.backgrounds[0].themeKey, "official-cheese-peach-cp");
+  assert.equal(lib.backgrounds[0].isGif, true);
+  // GIF 动图缩略图保持原样不加 OSS 静态 WebP 转换，避免丢帧
+  assert.equal(lib.backgrounds[0].thumb.includes("x-oss-process="), false);
+
+  // 即使按浮钮 URL 回溯也能匹配到主题快捷图标
+  const fallbackIcons = resolveQuickMenuIcons("custom-copy-1", OFFICIAL_THEME_PACKS[0].fabUrl);
+  assert.ok(fallbackIcons?.voice);
+  assert.equal(resolveQuickMenuIcons("mint-sakura", ""), null);
+
+  // 官方主题共享素材绝不允许被用户删卡/换图时调用 OSS 删除接口
+  let deleted = 0;
+  await deleteFromCloud(OFFICIAL_THEME_PACKS[0].posterUrl, {
+    ossDeleter: async () => {
+      deleted++;
+    },
+  });
+  assert.equal(deleted, 0);
+});
+
+test("动态官方主题与类目热更新：远端新增类目与纯 JSON 主题免发版生效，维护模式清空官方素材", async () => {
+  try {
+    resetOfficialThemeCatalogToDefaults();
+    const { categories, previews, maintenanceMode, maintenanceMessage } = useOfficialThemeCatalog();
+    assert.equal(categories.value.length, 4);
+    assert.equal(previews.value.length, 15);
+    assert.equal(maintenanceMode.value, false);
+
+    // 1. 模拟后端返回全新类目「复古胶片风」与新主题（纯 cards JSON + 自定义背景键名）
+    const synced = await syncOfficialThemeCatalog(
+      async () => ({
+        version: 2026122201,
+        maintenanceMode: false,
+        maintenanceMessage: "",
+        categories: [
+          { key: "retro", label: "复古胶片风", sortOrder: 10, enabled: true },
+        ],
+        packs: [
+          {
+            key: "official-film-cafe",
+            slug: "film-cafe",
+            name: "胶片秋日咖啡",
+            categoryKey: "retro",
+            badge: "胶片实拍",
+            tagline: "暖调秋日街角咖啡馆",
+            isDark: false,
+            bgColor: "#F8F3EC",
+            bgMode: "solid",
+            accentColor: "#C86D3B",
+            swatches: ["#F8F3EC", "#E8C5A5", "#C86D3B"],
+            posterUrl: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/poster.jpg",
+            fabUrl: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/fab.png",
+            backgrounds: {
+              summary: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/bg_summary.jpg",
+              customFilm: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/custom_film.jpg",
+            },
+            quickMenuIcons: {
+              voice: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/fab.png",
+              text: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/poster.jpg",
+              manual: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/poster.jpg",
+              template: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/poster.jpg",
+            },
+            cards: [
+              {
+                uid: "ofc_sum",
+                type: "summary",
+                span: "span-12",
+                bgColor: "#F8F3EC",
+                bgImage: "https://image.higheq.top/cost-sharing/official-themes/film-cafe/bg_summary.jpg",
+                bgFit: "cover",
+              },
+            ],
+            sortOrder: 10,
+            enabled: true,
+          },
+        ],
+      }),
+      { force: true }
+    );
+    assert.equal(synced, true);
+    assert.equal(getOfficialThemeCategories().length, 1);
+    assert.equal(categories.value[0].label, "复古胶片风");
+    assert.equal(previews.value.length, 1);
+    assert.equal(previews.value[0].category, "复古胶片风");
+    assert.equal(isOfficialThemeKey("official-film-cafe"), true);
+
+    const bundle = buildOfficialThemeBundle("official-film-cafe");
+    assert.ok(bundle);
+    assert.equal(bundle.homeLayout.cards.length, 1);
+    assert.equal(bundle.homeLayout.cards[0].uid, "ofc_sum");
+    assert.ok(resolveQuickMenuIcons("official-film-cafe")?.voice.includes("film-cafe/fab.png"));
+
+    // 自定义背景键名自动纳入装扮素材库
+    const assets = listOfficialImageAssets("official-film-cafe");
+    assert.ok(assets.backgrounds.some((b) => b.url.includes("custom_film.jpg")));
+
+    // 2. 开启提审装修升级模式：清空全部官方类目与主题预览
+    hydrateOfficialThemeCatalog(
+      {
+        version: 2026122202,
+        maintenanceMode: true,
+        maintenanceMessage: "主题库装修升级中，稍后开放",
+        categories: [],
+        packs: [],
+      },
+      { persist: false }
+    );
+    assert.equal(maintenanceMode.value, true);
+    assert.equal(maintenanceMessage.value, "主题库装修升级中，稍后开放");
+    assert.equal(categories.value.length, 0);
+    assert.equal(previews.value.length, 0);
+  } finally {
+    resetOfficialThemeCatalogToDefaults();
+  }
+});
+
+test("精品装扮切回纯净皮肤：准确检测背景图，并在清除背景图时完整保留首页卡片排布与配置", () => {
+  const def = buildDefaultHomeLayout();
+  assert.equal(hasHomeLayoutBackgroundImages(def), false);
+
+  const bundle = buildOfficialThemeBundle("official-ink-jiangnan");
+  assert.ok(bundle);
+  assert.equal(hasHomeLayoutBackgroundImages(bundle.homeLayout), true);
+
+  // 给其中一张卡片额外增加子页独立背景图与字号设置
+  const withSlideImg = {
+    ...bundle.homeLayout,
+    cards: bundle.homeLayout.cards.map((c, i) =>
+      i === 0
+        ? {
+            ...c,
+            slideStyles: {
+              current: { bgImage: "https://example.com/s0.jpg", bgColor: "#FFE4EF", fontScale: "lg" },
+            },
+          }
+        : c
+    ),
+  };
+  assert.equal(hasHomeLayoutBackgroundImages(withSlideImg), true);
+
+  const stripped = stripHomeLayoutBackgrounds(withSlideImg);
+  assert.equal(hasHomeLayoutBackgroundImages(stripped), false);
+  // 卡片数量、uid、type、span 与 cfg 全部完整保留
+  assert.equal(stripped.cards.length, withSlideImg.cards.length);
+  for (let i = 0; i < withSlideImg.cards.length; i++) {
+    assert.equal(stripped.cards[i].uid, withSlideImg.cards[i].uid);
+    assert.equal(stripped.cards[i].type, withSlideImg.cards[i].type);
+    assert.equal(stripped.cards[i].span, withSlideImg.cards[i].span);
+    assert.deepEqual(stripped.cards[i].cfg, withSlideImg.cards[i].cfg);
+    assert.equal(stripped.cards[i].bgImage, "");
+    assert.equal(stripped.cards[i].bgColor, "");
+    assert.equal(stripped.cards[i].textColor, "");
+  }
+  assert.equal(stripped.fabImage, "");
+  // 非背景色/图的子页排版属性（如 fontScale）保留
+  assert.equal(stripped.cards[0].slideStyles.current.fontScale, "lg");
+  assert.equal(stripped.cards[0].slideStyles.current.bgImage, undefined);
 });

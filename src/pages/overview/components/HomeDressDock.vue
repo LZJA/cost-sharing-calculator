@@ -4,8 +4,39 @@
 
     <!-- 紧凑实时子面板（上半屏始终露出真实首页画布） -->
     <view v-if="activeTab" class="dk-panel">
+      <!-- 画布态 ⓪：风格整套主题（一键套用配色 + 排布 + 专属贴纸与记账钮） -->
+      <template v-if="!selectedCard && activeTab === 'official'">
+        <view class="dk-panel-head">
+          <text class="dk-panel-title">风格整套主题 · 一键换肤（支持撤销）</text>
+          <text class="dk-panel-close" @tap="activeTab = ''">收起</text>
+        </view>
+        <scroll-view class="dk-suite-scroll" scroll-x :show-scrollbar="false">
+          <view class="dk-suite-row">
+            <view
+              v-for="pack in officialPacks"
+              :key="pack.key"
+              class="dk-official-card"
+              :class="{ active: activeOfficialKey === pack.key }"
+              @tap="$emit('apply-official-pack', pack)"
+            >
+              <view class="dk-official-cover" :style="{ background: pack.bg }">
+                <image class="dk-official-poster" :src="pack.posterThumb" mode="aspectFill" lazy-load webp />
+                <view class="dk-official-fab" :style="{ background: pack.cardSolid }">
+                  <image class="dk-official-fab-img" :src="pack.fabThumb" mode="aspectFit" lazy-load webp />
+                </view>
+                <view class="dk-official-cat">
+                  <text>{{ pack.category }}</text>
+                </view>
+              </view>
+              <text class="dk-suite-name">{{ pack.name }}</text>
+              <text class="dk-suite-tag">{{ pack.badge }}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </template>
+
       <!-- 画布态 ①：纯个性布局推荐（不改变当前色系，点击自动滚动居中） -->
-      <template v-if="!selectedCard && activeTab === 'suites'">
+      <template v-else-if="!selectedCard && activeTab === 'suites'">
         <view class="dk-panel-head">
           <text class="dk-panel-title">个性布局推荐 · 仅换排布不改色系</text>
           <text class="dk-panel-close" @tap="activeTab = ''">收起</text>
@@ -100,7 +131,7 @@
         <view class="dk-img-actions">
           <view class="dk-action-pill primary" @tap="$emit('pick-image', selectedCard)">
             <AppIcon name="image" :color="accentText" :size="24" raw-color />
-            <text>{{ selectedCard.bgImage ? "换一张图（自动取色）" : "上传相册图（自动取色）" }}</text>
+            <text>{{ selectedCard.bgImage ? "相册换图（含GIF）" : "上传相册图（含GIF）" }}</text>
           </view>
           <view
             v-if="selectedCard.bgImage"
@@ -111,6 +142,57 @@
           </view>
         </view>
 
+        <!-- 内置主题图库：一键为任意大卡/小卡套用图文背景、GIF动图或卡通贴纸 -->
+        <view class="dk-lib-box">
+          <view class="dk-lib-head">
+            <text class="dk-lib-title">主题素材库 · 一键套用</text>
+            <view class="dk-lib-tabs">
+              <view
+                class="dk-lib-tab"
+                :class="{ active: assetLibTab === 'bg' }"
+                @tap.stop="assetLibTab = 'bg'"
+              >
+                <text>图文背景</text>
+              </view>
+              <view
+                class="dk-lib-tab"
+                :class="{ active: assetLibTab === 'sticker' }"
+                @tap.stop="assetLibTab = 'sticker'"
+              >
+                <text>卡通贴纸</text>
+              </view>
+            </view>
+          </view>
+          <scroll-view class="dk-lib-scroll" scroll-x :show-scrollbar="false">
+            <view class="dk-lib-row">
+              <view
+                v-for="item in activeLibItems"
+                :key="item.id"
+                class="dk-lib-item"
+                :class="{
+                  'is-sticker': assetLibTab === 'sticker',
+                  active: (selectedCard.bgImage || '') === item.url,
+                }"
+                @tap.stop="$emit('apply-theme-asset', item)"
+              >
+                <view class="dk-lib-thumb-wrap" :class="{ 'is-sticker': assetLibTab === 'sticker' }">
+                  <image
+                    class="dk-lib-thumb"
+                    :src="item.thumb"
+                    :mode="assetLibTab === 'sticker' ? 'aspectFit' : 'aspectFill'"
+                    :webp="!item.isGif"
+                    lazy-load
+                  />
+                  <view v-if="item.tag" class="dk-lib-badge" :class="{ gif: item.isGif }">
+                    <text>{{ item.tag }}</text>
+                  </view>
+                </view>
+                <text class="dk-lib-name">{{ item.label }}</text>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+
         <!-- 贴图摆法 & 精细图片工坊（支持铺满缩放平移 / 自由贴纸位置大小圆角透明度，实时预览） -->
         <template v-if="selectedCard.bgImage">
           <view class="dk-mode-seg">
@@ -119,7 +201,7 @@
               :class="{ active: !isStickerMode }"
               @tap.stop="switchImageMode('cover')"
             >
-              <text>铺满背景</text>
+              <text>铺满图文背景</text>
             </view>
             <view
               class="dk-mode-opt"
@@ -131,8 +213,20 @@
           </view>
 
           <scroll-view class="dk-img-studio-scroll" scroll-y>
-            <!-- 模式 A：整卡铺满（焦点快捷锚点 + 缩放 + XY 平移 + 图片透明 + 文字遮罩） -->
+            <!-- 模式 A：整卡铺满（图文观感预设 + 焦点快捷锚点 + 缩放 + XY 平移 + 图片透明 + 文字遮罩） -->
             <template v-if="!isStickerMode">
+              <view class="dk-mood-row">
+                <view
+                  v-for="m in COVER_MOOD_PRESETS"
+                  :key="m.key"
+                  class="dk-mood-chip"
+                  :class="{ active: isCoverMoodActive(m) }"
+                  @tap.stop="applyCoverMood(m)"
+                >
+                  <text>{{ m.label }}</text>
+                </view>
+              </view>
+
               <view class="dk-anchor-row">
                 <view
                   v-for="a in COVER_ANCHORS"
@@ -485,7 +579,17 @@
       </view>
     </view>
 
-    <view v-else class="dk-bar cols-3">
+    <view v-else class="dk-bar cols-4">
+      <view
+        class="dk-btn"
+        :class="{ active: activeTab === 'official' }"
+        @tap="toggleTab('official')"
+      >
+        <view class="dk-btn-ic">
+          <AppIcon name="sparkles" :color="activeTab === 'official' ? accentColor : iconMuted" :size="34" />
+        </view>
+        <text class="dk-btn-txt">风格主题</text>
+      </view>
       <view
         class="dk-btn"
         :class="{ active: activeTab === 'suites' }"
@@ -525,6 +629,9 @@ import {
   STICKER_RADIUS_OPTIONS,
   getSpanMeta,
 } from "@/utils/homeLayout.js";
+import { listOfficialImageAssets, useOfficialThemeCatalog } from "@/utils/officialThemes.js";
+
+const { previews: officialPacks } = useOfficialThemeCatalog();
 
 const instance = getCurrentInstance();
 
@@ -534,6 +641,7 @@ const props = defineProps({
   selectedSlides: { type: Array, default: () => [] },
   activeSlideIndex: { type: Number, default: 0 },
   activeSuiteKey: { type: String, default: "" },
+  activeOfficialKey: { type: String, default: "" },
   extractedPalette: { type: Object, default: null },
   accentColor: { type: String, default: "#ff5c93" },
   accentText: { type: String, default: "#ffffff" },
@@ -542,6 +650,8 @@ const props = defineProps({
 
 const emit = defineEmits([
   "apply-suite",
+  "apply-official-pack",
+  "apply-theme-asset",
   "open-bg-picker",
   "open-add-sheet",
   "pick-image",
@@ -555,6 +665,31 @@ const emit = defineEmits([
   "apply-extracted-all",
   "apply-extracted-part",
 ]);
+
+const COVER_MOOD_PRESETS = [
+  { key: "vivid", label: "原图鲜明", opacity: 100, mask: 0 },
+  { key: "soft", label: "柔光图文", opacity: 94, mask: 14 },
+  { key: "watermark", label: "淡雅水印", opacity: 48, mask: 12 },
+  { key: "contrast", label: "护眼高对比", opacity: 90, mask: 38 },
+];
+
+const assetLibTab = ref("bg"); // "bg" | "sticker"
+const officialAssetLib = computed(() => listOfficialImageAssets(props.activeOfficialKey));
+const activeLibItems = computed(() =>
+  assetLibTab.value === "sticker"
+    ? officialAssetLib.value.stickers
+    : officialAssetLib.value.backgrounds
+);
+
+const isCoverMoodActive = (m) => {
+  const op = Math.round(Number(props.selectedCard?.bgImageOpacity ?? 100));
+  const mk = Math.round(Number(props.selectedCard?.bgMask ?? 10));
+  return Math.abs(op - m.opacity) <= 6 && Math.abs(mk - m.mask) <= 6;
+};
+
+const applyCoverMood = (m) => {
+  emit("patch-card", { bgImageOpacity: m.opacity, bgMask: m.mask });
+};
 
 const COVER_ANCHORS = [
   { key: "center", label: "居中", x: 50, y: 50 },
@@ -828,6 +963,59 @@ const currentSpanShort = computed(() => {
   width: 100%;
   white-space: nowrap;
 }
+.dk-official-card {
+  width: 224rpx;
+  flex-shrink: 0;
+  padding: 10rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  box-sizing: border-box;
+}
+.dk-official-card.active {
+  border-color: var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+}
+.dk-official-cover {
+  position: relative;
+  width: 100%;
+  height: 122rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  margin-bottom: 10rpx;
+}
+.dk-official-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dk-official-cat {
+  position: absolute;
+  left: 8rpx;
+  top: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.52);
+  color: #ffffff;
+  font-size: 17rpx;
+  font-weight: 800;
+}
+.dk-official-fab {
+  position: absolute;
+  right: 8rpx;
+  bottom: 8rpx;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  padding: 5rpx;
+  box-sizing: border-box;
+  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.22);
+}
+.dk-official-fab-img {
+  width: 100%;
+  height: 100%;
+}
 .dk-suite-row {
   display: inline-flex;
   gap: 16rpx;
@@ -994,8 +1182,139 @@ const currentSpanShort = computed(() => {
   box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.06);
 }
 .dk-img-studio-scroll {
-  max-height: 270rpx;
+  max-height: 250rpx;
   margin-top: 10rpx;
+}
+.dk-lib-box {
+  margin-top: 12rpx;
+  padding: 12rpx 12rpx 10rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f5f8fb);
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
+}
+.dk-lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-bottom: 10rpx;
+}
+.dk-lib-title {
+  font-size: 21rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.dk-lib-tabs {
+  display: inline-flex;
+  gap: 6rpx;
+  padding: 3rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+}
+.dk-lib-tab {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 19rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.dk-lib-tab.active {
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+}
+.dk-lib-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.dk-lib-row {
+  display: inline-flex;
+  gap: 10rpx;
+  padding: 2rpx 2rpx 4rpx;
+}
+.dk-lib-item {
+  width: 150rpx;
+  flex-shrink: 0;
+  padding: 6rpx;
+  border-radius: 16rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  box-sizing: border-box;
+}
+.dk-lib-item.is-sticker {
+  width: 112rpx;
+}
+.dk-lib-item.active {
+  border-color: var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+}
+.dk-lib-thumb-wrap {
+  position: relative;
+  width: 100%;
+  height: 76rpx;
+  border-radius: 10rpx;
+  overflow: hidden;
+  background: var(--theme-surface-soft, #f1f5f9);
+}
+.dk-lib-thumb-wrap.is-sticker {
+  height: 82rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6rpx;
+  box-sizing: border-box;
+}
+.dk-lib-thumb {
+  width: 100%;
+  height: 100%;
+}
+.dk-lib-badge {
+  position: absolute;
+  left: 4rpx;
+  top: 4rpx;
+  padding: 1rpx 7rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.56);
+  color: #ffffff;
+  font-size: 16rpx;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.dk-lib-badge.gif {
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+}
+.dk-lib-name {
+  display: block;
+  margin-top: 5rpx;
+  font-size: 18rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.dk-mood-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8rpx;
+  margin-bottom: 8rpx;
+}
+.dk-mood-chip {
+  text-align: center;
+  padding: 8rpx 4rpx;
+  border-radius: 12rpx;
+  background: var(--theme-surface-soft, #f4f7fb);
+  font-size: 19rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  border: 2rpx solid transparent;
+}
+.dk-mood-chip.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d6336c);
+  border-color: var(--theme-accent-solid, #ff5c93);
 }
 .dk-anchor-row {
   display: grid;

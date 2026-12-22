@@ -1,0 +1,207 @@
+// 首页多页卡片轮播手势引擎（运行于小程序渲染线程，零 setData 延迟，丝滑跟手 + 惯性滑入滑出）
+
+function applyTrackTransform(ins, slideIdx, offsetPx, durationMs) {
+  var pct = -slideIdx * 100;
+  var px = Math.round(offsetPx * 10) / 10;
+  var transform = "translate3d(" + pct + "%, 0, 0) translate3d(" + px + "px, 0, 0)";
+  var transition =
+    durationMs > 0
+      ? "transform " + durationMs + "ms cubic-bezier(0.22, 1, 0.36, 1)"
+      : "none";
+  ins.setStyle({
+    transform: transform,
+    transition: transition
+  });
+}
+
+function onIndexChange(newVal, oldVal, ownerInstance, ins) {
+  if (!ins) return;
+  var nextIdx = parseInt(newVal, 10);
+  if (isNaN(nextIdx) || nextIdx < 0) nextIdx = 0;
+  var state = ins.getState();
+  var now = getDate().getTime();
+  state.currentIdx = nextIdx;
+
+  // 首次挂载直接就位，避免首屏闪烁
+  if (oldVal === undefined || oldVal === null) {
+    applyTrackTransform(ins, nextIdx, 0, 0);
+    return;
+  }
+
+  // 若刚刚由手指松手触发了同一目标页的过渡动画，避免重复重置 transition 引起顿挫
+  if (
+    state.justCommittedIdx === nextIdx &&
+    now - (state.justCommittedAt || 0) < 550
+  ) {
+    return;
+  }
+
+  // 点击左右箭头、分页点或装扮栏子页胶囊时，平滑滑入滑出
+  applyTrackTransform(ins, nextIdx, 0, 360);
+}
+
+function onTouchStart(event, ownerInstance) {
+  var ins = event.instance;
+  if (!ins) return;
+  var ds = ins.getDataset() || {};
+  var slideCount = parseInt(ds.slideCount, 10) || 1;
+  var editMode = parseInt(ds.editMode, 10) || 0;
+  var state = ins.getState();
+  state.active = false;
+  state.locked = "";
+  if (editMode || slideCount <= 1) return;
+
+  var touch =
+    (event.touches && event.touches[0]) ||
+    (event.changedTouches && event.changedTouches[0]);
+  if (!touch) return;
+
+  var now = getDate().getTime();
+  var curIdx =
+    state.justCommittedIdx >= 0 && now - (state.justCommittedAt || 0) < 550
+      ? state.justCommittedIdx
+      : parseInt(ds.slideIdx, 10);
+  if (isNaN(curIdx) || curIdx < 0) curIdx = 0;
+  if (curIdx >= slideCount) curIdx = slideCount - 1;
+
+  state.active = true;
+  state.uid = ds.uid || "";
+  state.slideIdx = curIdx;
+  state.slideCount = slideCount;
+  state.startX = touch.clientX;
+  state.startY = touch.clientY;
+  state.lastX = touch.clientX;
+  state.lastTime = now;
+  state.startTime = now;
+  state.dx = 0;
+  state.vx = 0;
+  state.locked = "";
+  state.justCommittedIdx = -1;
+}
+
+function onTouchMove(event, ownerInstance) {
+  var ins = event.instance;
+  if (!ins) return;
+  var state = ins.getState();
+  if (!state.active) return;
+
+  var touch =
+    (event.touches && event.touches[0]) ||
+    (event.changedTouches && event.changedTouches[0]);
+  if (!touch) return;
+
+  var dx = touch.clientX - state.startX;
+  var dy = touch.clientY - state.startY;
+  var absDx = Math.abs(dx);
+  var absDy = Math.abs(dy);
+
+  if (!state.locked) {
+    if (absDx < 6 && absDy < 6) return;
+    // 纵向意图优先放行给页面滚动，不抢手势
+    if (absDy > absDx * 1.08) {
+      state.locked = "v";
+      state.active = false;
+      return;
+    }
+    state.locked = "h";
+  }
+
+  if (state.locked !== "h") return;
+
+  var now = getDate().getTime();
+  var dt = now - (state.lastTime || now);
+  if (dt > 0) {
+    var instVx = (touch.clientX - state.lastX) / dt;
+    state.vx = state.vx * 0.4 + instVx * 0.6;
+  }
+  state.lastX = touch.clientX;
+  state.lastTime = now;
+  state.dx = dx;
+
+  var idx = state.slideIdx;
+  var count = state.slideCount;
+  var atEdge = (dx > 0 && idx <= 0) || (dx < 0 && idx >= count - 1);
+  var visualOffset = dx;
+  if (atEdge) {
+    // 首页首尾边缘橡皮筋渐进阻尼
+    var sign = dx > 0 ? 1 : -1;
+    visualOffset = sign * ((absDx * 0.42) / (1 + absDx / 120));
+  }
+
+  applyTrackTransform(ins, idx, visualOffset, 0);
+  return false;
+}
+
+function onTouchEnd(event, ownerInstance) {
+  var ins = event.instance;
+  if (!ins) return;
+  var state = ins.getState();
+  if (!state.active) return;
+
+  var wasH = state.locked === "h";
+  var dx = state.dx || 0;
+  var absDx = Math.abs(dx);
+  var idx = state.slideIdx || 0;
+  var count = state.slideCount || 1;
+  var uid = state.uid || "";
+  var now = getDate().getTime();
+  var elapsed = Math.max(1, now - (state.startTime || now));
+  var vx = state.vx || 0;
+
+  state.active = false;
+  state.locked = "";
+  state.dx = 0;
+
+  if (!wasH) return;
+
+  var targetIdx = idx;
+  // 若松手前反向猛甩，视为取消翻页，自然回弹
+  var canceledByReverseFlick =
+    (dx < 0 && vx > 0.25) || (dx > 0 && vx < -0.25);
+
+  if (!canceledByReverseFlick) {
+    var isFastFlick = absDx >= 16 && (elapsed < 260 || Math.abs(vx) >= 0.26);
+    var isFarDrag = absDx >= 44;
+    if (isFarDrag || isFastFlick) {
+      if (dx < 0 && idx < count - 1) {
+        targetIdx = idx + 1;
+      } else if (dx > 0 && idx > 0) {
+        targetIdx = idx - 1;
+      }
+    }
+  }
+
+  var speed = Math.abs(vx);
+  var dur =
+    targetIdx !== idx
+      ? speed > 0.7
+        ? 250
+        : speed > 0.35
+        ? 290
+        : 340
+      : 300;
+
+  state.justCommittedIdx = targetIdx;
+  state.justCommittedAt = now;
+  applyTrackTransform(ins, targetIdx, 0, dur);
+
+  if (ownerInstance && uid) {
+    ownerInstance.callMethod("onCarouselSlideCommit", {
+      uid: uid,
+      nextIdx: targetIdx,
+      changed: targetIdx !== idx,
+      moved: absDx > 8
+    });
+  }
+
+  if (absDx > 8) {
+    return false;
+  }
+}
+
+module.exports = {
+  onIndexChange: onIndexChange,
+  onTouchStart: onTouchStart,
+  onTouchMove: onTouchMove,
+  onTouchEnd: onTouchEnd
+};

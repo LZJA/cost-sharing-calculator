@@ -198,6 +198,7 @@ public class LedgerController {
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) Boolean allTime,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String categoryKey,
@@ -208,7 +209,7 @@ public class LedgerController {
             @RequestParam(required = false) String memberView) {
         try {
             return ApiResponse.success(ledgerService.getDrilldownEntries(
-                    bookId, year, month, date, type, categoryKey, keyword, memberId, page, pageSize, memberView));
+                    bookId, year, month, allTime, date, type, categoryKey, keyword, memberId, page, pageSize, memberView));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

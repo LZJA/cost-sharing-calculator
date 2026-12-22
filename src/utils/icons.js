@@ -467,3 +467,140 @@ export function getDressPaletteIconUri(accentHex = "#FF5C93") {
   uriCache.set(key, uri);
   return uri;
 }
+
+function normalizeRingHex(hex, fallback = "#ff5c93") {
+  const clean = String(hex || "").trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean;
+  if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+    return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`;
+  }
+  return fallback;
+}
+
+function mixRingHex(hexA, hexB, ratio = 0.28) {
+  const a = normalizeRingHex(hexA);
+  const b = normalizeRingHex(hexB, "#ffffff");
+  const t = Math.max(0, Math.min(1, Number(ratio) || 0));
+  const ar = parseInt(a.slice(1, 3), 16);
+  const ag = parseInt(a.slice(3, 5), 16);
+  const ab = parseInt(a.slice(5, 7), 16);
+  const br = parseInt(b.slice(1, 3), 16);
+  const bg = parseInt(b.slice(3, 5), 16);
+  const bb = parseInt(b.slice(5, 7), 16);
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const bl = Math.round(ab + (bb - ab) * t);
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${bl.toString(16).padStart(2, "0")}`;
+}
+
+function extractThemeGradientStops(accentGradient, fallbackSolid) {
+  const matches = String(accentGradient || "").match(/#[0-9a-fA-F]{6}\b/g);
+  const solid = normalizeRingHex(fallbackSolid, "#ff5c93");
+  if (matches && matches.length >= 2) {
+    return [matches[0], matches[matches.length - 1]];
+  }
+  return [solid, mixRingHex(solid, "#ffffff", 0.32)];
+}
+
+/**
+ * 首页月度预算精致圆环 SVG（透明内孔 + 主题双色渐变弧 + 柔和光晕 + 刻度外环 + 亮色端点球）。
+ * 完全纯 ASCII Base64 Data URI，适配全站 21 套主题、暗夜玻璃及自定义背景图卡片。
+ */
+export function getBudgetRingSvgUri({
+  percent = 0,
+  status = "NORMAL",
+  accentSolid = "#ff5c93",
+  accentGradient = "",
+  isDark = false,
+  hasBgImage = false,
+} = {}) {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  const normStatus = String(status || "NORMAL").toUpperCase();
+  const dark = Boolean(isDark);
+  const photo = Boolean(hasBgImage);
+
+  let startColor;
+  let endColor;
+  if (normStatus === "EXCEEDED") {
+    startColor = dark ? "#f43f5e" : "#dc2626";
+    endColor = dark ? "#fb7185" : "#f97316";
+  } else if (normStatus === "WARNING") {
+    startColor = dark ? "#f59e0b" : "#ea580c";
+    endColor = dark ? "#fde047" : "#fbbf24";
+  } else {
+    const [g1, g2] = extractThemeGradientStops(accentGradient, accentSolid);
+    startColor = g1;
+    endColor = g2.toLowerCase() === g1.toLowerCase() ? mixRingHex(g1, "#ffffff", 0.34) : g2;
+  }
+  const midColor = mixRingHex(startColor, endColor, 0.5);
+
+  const cacheKey = `budget-ring|${pct}|${normStatus}|${startColor}|${endColor}|${dark ? 1 : 0}|${photo ? 1 : 0}`;
+  if (uriCache.has(cacheKey)) return uriCache.get(cacheKey);
+
+  const cx = 60;
+  const cy = 60;
+  const r = 45.5;
+  const circ = 2 * Math.PI * r;
+  const dashLen = pct > 0 ? Math.max(2.5, (pct / 100) * circ) : 0;
+  const isFull = pct >= 99.5;
+
+  const haloOpacity = dark ? 0.26 : 0.22;
+  const trackTintOpacity = dark ? 0.16 : 0.13;
+  const trackBaseColor = dark ? "#ffffff" : "#64748b";
+  const trackBaseOpacity = photo ? (dark ? 0.16 : 0.14) : (dark ? 0.08 : 0.09);
+  const grooveColor = dark ? "#ffffff" : startColor;
+  const grooveOpacity = dark ? 0.09 : 0.13;
+  const innerTintOpacity = photo ? (dark ? 0.18 : 0.14) : (dark ? 0.11 : 0.08);
+  const glowOpacity = dark ? 0.26 : 0.20;
+  const sheenOpacity = dark ? 0.26 : 0.32;
+
+  let progressSvg = "";
+  if (pct <= 0) {
+    progressSvg = `<circle cx="${cx}" cy="${(cy - r).toFixed(2)}" r="3.4" fill="${startColor}" fill-opacity="0.72"/>`;
+  } else if (isFull) {
+    progressSvg =
+      `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="url(#rg)" stroke-width="15.5" stroke-opacity="${glowOpacity}"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="url(#rg)" stroke-width="10.4"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="#ffffff" stroke-width="2.2" stroke-opacity="${sheenOpacity}"/>`;
+  } else {
+    const dashAttr = `${dashLen.toFixed(2)} ${circ.toFixed(2)}`;
+    const sheenDash = pct >= 6 ? `${Math.max(1.5, dashLen - 2.4).toFixed(2)} ${circ.toFixed(2)}` : "";
+    const angleRad = ((-90 + (pct / 100) * 360) * Math.PI) / 180;
+    const tipX = (cx + r * Math.cos(angleRad)).toFixed(2);
+    const tipY = (cy + r * Math.sin(angleRad)).toFixed(2);
+
+    progressSvg =
+      `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="url(#rg)" stroke-width="15.5" stroke-linecap="round" stroke-opacity="${glowOpacity}" stroke-dasharray="${dashAttr}" transform="rotate(-90 ${cx} ${cy})"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="url(#rg)" stroke-width="10.4" stroke-linecap="round" stroke-dasharray="${dashAttr}" transform="rotate(-90 ${cx} ${cy})"/>` +
+      (sheenDash
+        ? `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-opacity="${sheenOpacity}" stroke-dasharray="${sheenDash}" transform="rotate(-90 ${cx} ${cy})"/>`
+        : "") +
+      `<circle cx="${tipX}" cy="${tipY}" r="6.4" fill="${endColor}" fill-opacity="0.34"/>` +
+      `<circle cx="${tipX}" cy="${tipY}" r="3.1" fill="#ffffff" stroke="${endColor}" stroke-width="1.2"/>`;
+  }
+
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" fill="none">` +
+    `<defs>` +
+    `<linearGradient id="rg" x1="14" y1="14" x2="106" y2="106" gradientUnits="userSpaceOnUse">` +
+    `<stop offset="0%" stop-color="${startColor}"/>` +
+    `<stop offset="52%" stop-color="${midColor}"/>` +
+    `<stop offset="100%" stop-color="${endColor}"/>` +
+    `</linearGradient>` +
+    `<radialGradient id="ig" cx="50%" cy="50%" r="50%">` +
+    `<stop offset="0%" stop-color="${startColor}" stop-opacity="${innerTintOpacity}"/>` +
+    `<stop offset="100%" stop-color="${endColor}" stop-opacity="0"/>` +
+    `</radialGradient>` +
+    `</defs>` +
+    `<circle cx="${cx}" cy="${cy}" r="55.2" stroke="${startColor}" stroke-width="1.35" stroke-dasharray="2.4 5.4" stroke-linecap="round" stroke-opacity="${haloOpacity}"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="37.5" fill="url(#ig)"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="${startColor}" stroke-width="10.4" stroke-opacity="${trackTintOpacity}"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r}" stroke="${trackBaseColor}" stroke-width="10.4" stroke-opacity="${trackBaseOpacity}"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="39.8" stroke="${grooveColor}" stroke-width="0.9" stroke-opacity="${grooveOpacity}"/>` +
+    progressSvg +
+    `</svg>`;
+
+  const uri = `data:image/svg+xml;base64,${encodeAsciiBase64(svg)}`;
+  uriCache.set(cacheKey, uri);
+  return uri;
+}
