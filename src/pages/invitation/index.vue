@@ -6,9 +6,21 @@
         <text class="sharing-title">{{ invitation.ownerName }} 邀请你</text>
         <text class="calculator-name">加入「{{ invitation.calculatorName }}」</text>
         <text class="sharing-note">加入后可查看计算器及其全部账单，也可以新增账单。配置和同伴由创建者管理。你在其他计算器里的数据仍独立。</text>
-        <text v-if="!invitation.alreadyJoined" class="sharing-note">给同伴看的名字</text>
-        <input v-if="!invitation.alreadyJoined" v-model="displayName" class="sharing-input" maxlength="40" placeholder="填写你的名字，方便同伴辨认" />
-        <button class="sharing-primary" :loading="busy" :disabled="busy" @tap="accept">{{ invitation.alreadyJoined ? '打开计算器' : '确认加入' }}</button>
+        <form @submit="accept">
+          <text v-if="!invitation.alreadyJoined" class="sharing-note">给同伴看的名字</text>
+          <input
+            v-if="!invitation.alreadyJoined"
+            v-model="displayName"
+            name="nickname"
+            type="nickname"
+            class="sharing-input"
+            maxlength="40"
+            placeholder="点此一键填入微信昵称，方便同伴辨认"
+            @blur="onNicknameSync"
+            @change="onNicknameSync"
+          />
+          <button class="sharing-primary" form-type="submit" :loading="busy" :disabled="busy">{{ invitation.alreadyJoined ? '打开计算器' : '确认加入' }}</button>
+        </form>
         <button class="home-button" @tap="goHome">返回我的计算器</button>
       </template>
       <template v-else-if="!token">
@@ -49,8 +61,18 @@ const load = async () => {
     displayName.value = account.displayName === '微信用户' ? '' : account.displayName;
   } catch (e) { error.value = e.message; }
 };
-const accept = async () => {
+const onNicknameSync = (e) => {
+  const value = e?.detail?.value;
+  if (typeof value === 'string' && value !== displayName.value) {
+    displayName.value = value;
+  }
+};
+const accept = async (e) => {
   if (busy.value) return;
+  const formValue = e?.detail?.value?.nickname;
+  if (typeof formValue === 'string') {
+    displayName.value = formValue;
+  }
   if (!invitation.value?.alreadyJoined && !displayName.value.trim()) { uni.showToast({ title: '请填写给同伴看的名字', icon: 'none' }); return; }
   busy.value = true;
   try {

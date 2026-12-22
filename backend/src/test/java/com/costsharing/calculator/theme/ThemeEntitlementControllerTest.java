@@ -145,12 +145,12 @@ class ThemeEntitlementControllerTest {
         JsonNode reloginA = login("user-a-" + suffix, idB, "share", null);
         assertFalse(reloginA.path("referralRewarded").asBoolean());
 
-        // A 变为 1 券、5 槽位（3+2）、已邀 1 人；现在第 4 套自定义主题可以保存成功
+        // A 变为 1 券、4 套位置（3+1）、已邀 1 人；现在第 4 套自定义主题可以保存成功
         mvc.perform(get("/themes/entitlements").header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tickets").value(1))
-                .andExpect(jsonPath("$.data.extraSlots").value(2))
-                .andExpect(jsonPath("$.data.maxSlots").value(5))
+                .andExpect(jsonPath("$.data.extraSlots").value(1))
+                .andExpect(jsonPath("$.data.maxSlots").value(4))
                 .andExpect(jsonPath("$.data.invitedCount").value(1));
 
         mvc.perform(post("/themes/custom")

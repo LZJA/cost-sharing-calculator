@@ -1055,7 +1055,7 @@
               {{
                 entitlements.unlimited
                   ? `专属免限 · 已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套`
-                  : `已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套（邀新好友可 +2 槽位）`
+                  : `已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套（邀新好友可多 1 套我的主题位置）`
               }}
             </text>
           </view>
@@ -1121,7 +1121,7 @@
           <text>
             {{
               !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots
-                ? `当前可用槽位已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费扩容 +2 槽位并获赠 1 张装扮券，或删除旧主题后再新建。`
+                ? `我的主题位置已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费多 1 套我的主题位置并获赠 1 张装扮券，或删除旧主题后再新建。`
                 : `已达 ${entitlements.maxSlots} 套保存上限，请前往「我的 → 外观主题 → 我的主题」删除旧主题后再新建，或切换上方更新已有主题。`
             }}
           </text>
@@ -1130,7 +1130,7 @@
             class="stp-expand-btn"
             open-type="share"
             data-share-scene="theme"
-          >送好友装扮券 · 扩容 +2 槽位</button>
+          >送好友装扮券 · 多 1 套我的主题位置</button>
         </view>
 
         <view class="stp-footer">
@@ -1143,7 +1143,7 @@
           >
             {{
               isSaveThemeQuotaFull
-                ? `槽位已满 (${savedCustomThemes.length}/${entitlements.maxSlots})`
+                ? `位置已满 (${savedCustomThemes.length}/${entitlements.maxSlots})`
                 : (saveThemeMode === "update" && saveTargetSavedTheme ? "更新并应用主题" : "存入我的个性主题")
             }}
           </button>
@@ -1151,17 +1151,20 @@
       </view>
     </view>
 
-    <!-- 弹窗 6：首页装扮栏点击未解锁精品主题时的解锁/送同款引导 -->
-    <view v-if="pendingUnlockPack" class="ov-sheet-mask" @tap.stop="pendingUnlockPack = null" @touchmove.stop.prevent>
+    <!-- 弹窗 6：首页装扮栏点击未解锁精品主题时的实景小窗预览与解锁/送同款引导 -->
+    <view v-if="pendingUnlockPack" class="ov-sheet-mask">
+      <view
+        class="ov-sheet-backdrop"
+        @tap.stop="pendingUnlockPack = null"
+        @touchmove.stop.prevent
+      ></view>
       <view class="ov-sheet ov-unlock-sheet" @tap.stop>
-        <view class="ov-unlock-hero" :style="{ background: pendingUnlockPack.bg }">
-          <image class="ov-unlock-poster" :src="pendingUnlockPack.posterThumb" mode="aspectFill" webp />
-          <view class="ov-unlock-scrim"></view>
-          <view class="ov-unlock-badges">
-            <text class="ov-unlock-cat">{{ pendingUnlockPack.category }}</text>
-            <text class="ov-unlock-lock">🔒 需 1 张装扮券永久解锁</text>
-          </view>
-        </view>
+        <ThemeHomePreview
+          :pack-key="pendingUnlockPack.key"
+          :category-label="pendingUnlockPack.category"
+          lock-badge="🔒 1张券永久解锁"
+          :height="440"
+        />
         <text class="ov-unlock-title">{{ pendingUnlockPack.name }}</text>
         <text class="ov-unlock-sub">{{ pendingUnlockPack.tagline }} · 含整套首页卡片布局与贴图</text>
         <view class="ov-unlock-actions">
@@ -1185,17 +1188,21 @@
       </view>
     </view>
 
-    <!-- 弹窗 7：新用户通过好友邀请进入时弹出的「好友送你同款装扮」欢迎礼卡 -->
-    <view v-if="referralWelcomeModal" class="ov-sheet-mask" @tap.stop="referralWelcomeModal = null" @touchmove.stop.prevent>
+    <!-- 弹窗 7：新用户通过好友邀请进入时弹出的「好友送你同款装扮」实景预览欢迎礼卡 -->
+    <view v-if="referralWelcomeModal" class="ov-sheet-mask">
+      <view
+        class="ov-sheet-backdrop"
+        @tap.stop="referralWelcomeModal = null"
+        @touchmove.stop.prevent
+      ></view>
       <view class="ov-sheet ov-unlock-sheet" @tap.stop>
-        <view v-if="welcomeSharedPack" class="ov-unlock-hero" :style="{ background: welcomeSharedPack.bg }">
-          <image class="ov-unlock-poster" :src="welcomeSharedPack.posterThumb" mode="aspectFill" webp />
-          <view class="ov-unlock-scrim"></view>
-          <view class="ov-unlock-badges">
-            <text class="ov-unlock-cat">🎁 好友赠礼</text>
-            <text class="ov-unlock-lock">免费领 1 张装扮券</text>
-          </view>
-        </view>
+        <ThemeHomePreview
+          v-if="welcomeSharedPack"
+          :pack-key="welcomeSharedPack.key"
+          category-label="🎁 好友赠礼"
+          lock-badge="免费领 1 张装扮券"
+          :height="420"
+        />
         <text class="ov-unlock-title">
           {{ referralWelcomeModal.inviterName || "好友" }} 送你 {{ referralWelcomeModal.ticketsGranted || 1 }} 张精品装扮券 🎁
         </text>
@@ -1239,6 +1246,7 @@ import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import ColorPickerSheet from "@/components/ColorPickerSheet/ColorPickerSheet.vue";
+import ThemeHomePreview from "@/components/ThemeHomePreview/ThemeHomePreview.vue";
 import HomeAddCardSheet from "./components/HomeAddCardSheet.vue";
 import HomeBudgetModal from "./components/HomeBudgetModal.vue";
 import HomeCardEditorSheet from "./components/HomeCardEditorSheet.vue";
@@ -1681,7 +1689,7 @@ onShow(async () => {
       uni.showToast({
         title: entitlements.value.unlimited
           ? `🎉 ${newInvites} 位新好友已通过你的邀请加入并领券！`
-          : `🎉 ${newInvites} 位新好友加入啦！+${newInvites}券 +${newInvites * 2}槽位已到账`,
+          : `🎉 ${newInvites} 位新好友加入啦！+${newInvites} 张装扮券，多 ${newInvites} 套我的主题位置`,
         icon: "none",
         duration: 2800,
       });
@@ -2438,7 +2446,7 @@ const handleSubmitSaveThemePack = async () => {
     const limit = entitlements.value.maxSlots || MAX_SAVED_CUSTOM_THEMES;
     uni.showToast({
       title: !entitlements.value.unlimited && limit < entitlements.value.capSlots
-        ? `当前槽位已满（${limit}套），邀请好友可免费 +2 槽位`
+        ? `我的主题位置已满（${limit}套），邀新好友可免费多 1 套位置`
         : `最多可保存 ${limit} 套主题，请先删除旧主题`,
       icon: "none",
     });
@@ -3772,7 +3780,15 @@ onShareTimeline(() => ({
   border: none;
 }
 
+.ov-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
 .ov-unlock-sheet {
+  position: relative;
+  z-index: 2;
   padding: 28rpx 28rpx calc(32rpx + env(safe-area-inset-bottom));
 }
 .ov-unlock-hero {

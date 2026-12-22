@@ -47,9 +47,20 @@
 
     <view class="sharing-card">
       <text class="sharing-title">我的显示名称</text>
-      <text class="sharing-note">使用当前微信账号登录，用于在记账明细与分账记录中标识记录人，与分账方案里的费用承担人名称相互独立。</text>
-      <input v-model="displayName" class="sharing-input" maxlength="40" placeholder="例如：李子" />
-      <button class="sharing-primary" :loading="busy" :disabled="busy || !account" @tap="save">保存名称</button>
+      <text class="sharing-note">点击输入框可一键填入微信昵称，用于在记账明细与分账记录中标识记录人，与分账方案里的费用承担人名称相互独立。</text>
+      <form @submit="save">
+        <input
+          v-model="displayName"
+          name="nickname"
+          type="nickname"
+          class="sharing-input"
+          maxlength="40"
+          placeholder="点此一键填入微信昵称"
+          @blur="onNicknameSync"
+          @change="onNicknameSync"
+        />
+        <button class="sharing-primary" form-type="submit" :loading="busy" :disabled="busy || !account">保存名称</button>
+      </form>
       <text v-if="error" class="sharing-error">{{ error }}</text>
     </view>
 
@@ -83,15 +94,25 @@ const openThemeCenter = () => uni.navigateTo({ url: '/subpackages/manage/theme/i
 onLoad(async () => {
   try {
     account.value = await api.auth.me();
-    displayName.value = account.value.displayName;
+    displayName.value = account.value?.displayName === '微信用户' ? '' : (account.value?.displayName || '');
     hydrateThemeFromAccount(account.value);
   } catch (e) { error.value = e.message; }
 });
 onShow(() => {
   syncChrome(false);
 });
-const save = async () => {
+const onNicknameSync = (e) => {
+  const value = e?.detail?.value;
+  if (typeof value === 'string' && value !== displayName.value) {
+    displayName.value = value;
+  }
+};
+const save = async (e) => {
   if (busy.value) return;
+  const formValue = e?.detail?.value?.nickname;
+  if (typeof formValue === 'string') {
+    displayName.value = formValue;
+  }
   if (!displayName.value.trim()) { uni.showToast({ title: '请填写名字', icon: 'none' }); return; }
   busy.value = true;
   try { account.value = await api.auth.rename(displayName.value.trim()); error.value = ''; uni.showToast({ title: '已保存', icon: 'success' }); }

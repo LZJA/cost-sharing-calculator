@@ -35,7 +35,7 @@
           <text v-if="entitlements.unlimited" class="ent-vip-tag">✨ 专属免限</text>
           <text v-else class="ent-ticket-txt">🎟 装扮券 {{ entitlements.tickets }} 张</text>
           <text class="ent-dot">·</text>
-          <text class="ent-slot-txt">槽位 {{ savedCustomThemes.length }}/{{ entitlements.maxSlots }}</text>
+          <text class="ent-slot-txt">我的主题位置 {{ savedCustomThemes.length }}/{{ entitlements.maxSlots }}</text>
         </view>
         <text class="ent-sub">
           {{
@@ -43,7 +43,7 @@
               ? `全站主题畅享 · 已邀 ${entitlements.invitedCount} 位新好友 ›`
               : (entitlements.invitedCount > 0
                 ? `已邀 ${entitlements.invitedCount} 位新好友（点击看记录）›`
-                : "送好友 1 张装扮券，对方首登你得 +1券 +2槽位")
+                : "送好友 1 张装扮券，对方首登你得 1 券 + 多 1 套我的主题位置")
           }}
         </text>
       </view>
@@ -71,7 +71,7 @@
             {{
               entitlements.unlimited
                 ? `去首页自由调色、换贴图与排布局，可存 ${entitlements.maxSlots} 套`
-                : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次 +2 槽位（封顶 ${entitlements.capSlots} 套）`
+                : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次多 1 套我的主题位置（封顶 ${entitlements.capSlots} 套）`
             }}
           </text>
         </view>
@@ -113,7 +113,7 @@
           class="section-expand-btn"
           open-type="share"
           data-share-scene="theme"
-        >+2槽位</button>
+        >+1 主题位置</button>
       </view>
     </view>
 
@@ -159,7 +159,7 @@
         <AppIcon name="palette" :color="theme.accentSolid" :size="44" />
       </view>
       <text class="ce-title">还没有保存的个性化主题</text>
-      <text class="ce-sub">去首页搭配喜欢的布局、背景图与配色，点顶部「存为主题」即可收藏在这里（当前可用 {{ entitlements.maxSlots }} 个槽位）</text>
+      <text class="ce-sub">去首页搭配喜欢的布局、背景图与配色，点顶部「存为主题」即可收藏在这里（当前有 {{ entitlements.maxSlots }} 套我的主题位置）</text>
       <view class="ce-btn" @tap="goHomeDressUp">
         <AppIcon name="sparkles" :color="theme.accentText" :size="24" raw-color />
         <text>去首页装扮第一套主题</text>
@@ -284,25 +284,20 @@
       </view>
     </view>
 
-    <!-- 精品主题解锁 / 送同款弹层 -->
-    <view
-      v-if="pendingUnlockPack"
-      class="skin-modal-mask"
-      @tap="pendingUnlockPack = null"
-      @touchmove.stop.prevent
-    >
+    <!-- 精品主题解锁 / 送同款弹层（内置可滚动迷你首页实景预览，强化想拥有的冲动） -->
+    <view v-if="pendingUnlockPack" class="skin-modal-mask">
+      <view
+        class="skin-modal-backdrop"
+        @tap="pendingUnlockPack = null"
+        @touchmove.stop.prevent
+      ></view>
       <view class="skin-modal unlock-modal" @tap.stop>
-        <view class="um-hero" :style="{ background: pendingUnlockPack.bg }">
-          <image class="um-poster" :src="pendingUnlockPack.posterThumb" mode="aspectFill" webp />
-          <view class="um-scrim"></view>
-          <view class="um-badges">
-            <text class="um-cat">{{ pendingUnlockPack.category }}</text>
-            <text class="um-lock-pill">🔒 需 1 张装扮券永久解锁</text>
-          </view>
-          <view class="um-fab" :style="{ background: pendingUnlockPack.cardSolid }">
-            <image class="um-fab-img" :src="pendingUnlockPack.fabThumb" mode="aspectFit" webp />
-          </view>
-        </view>
+        <ThemeHomePreview
+          :pack-key="pendingUnlockPack.key"
+          :category-label="pendingUnlockPack.category"
+          lock-badge="🔒 1张券永久解锁"
+          :height="460"
+        />
         <text class="um-name">{{ pendingUnlockPack.name }}</text>
         <text class="um-tagline">{{ pendingUnlockPack.tagline }} · 含专属首页卡片排布与灵动贴图</text>
 
@@ -324,7 +319,7 @@
             :data-pack-key="pendingUnlockPack.key"
           >
             <text class="sm-btn-title">送好友同款装扮 · 双方各得 1 张券</text>
-            <text class="sm-btn-desc">好友作为新用户进入即可领券，同时你获赠 +1 装扮券与 +2 主题槽位</text>
+            <text class="sm-btn-desc">好友作为新用户进入即可领券，同时你获赠 1 张装扮券 + 多 1 套我的主题位置</text>
           </button>
           <view class="sm-cancel" @tap="pendingUnlockPack = null">
             <text>先看看别的</text>
@@ -348,7 +343,7 @@
               {{
                 entitlements.unlimited
                   ? `已邀请 ${entitlements.invitedCount} 位新好友体验，好友均已获赠 1 张精品装扮券`
-                  : `已邀 ${entitlements.invitedCount} 位新好友 · 累计已扩容 +${entitlements.extraSlots} 槽位`
+                  : `已邀 ${entitlements.invitedCount} 位新好友 · 累计已增加 +${entitlements.extraSlots} 套我的主题位置`
               }}
             </text>
           </view>
@@ -359,7 +354,7 @@
               <text class="ref-name">{{ rec.inviteeName || "新好友" }}</text>
               <text class="ref-meta">{{ formatReferralScene(rec.scene) }} · {{ formatReferralTime(rec.createdAt) }}</text>
             </view>
-            <text class="ref-reward">{{ entitlements.unlimited ? "好友已领 1 券" : `+${rec.ticketsGranted}券 +${rec.slotsGranted}槽` }}</text>
+            <text class="ref-reward">{{ entitlements.unlimited ? "好友已领 1 券" : `+${rec.ticketsGranted}券 +${rec.slotsGranted}位置` }}</text>
           </view>
         </scroll-view>
         <view v-else class="ref-empty">
@@ -417,6 +412,7 @@ import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import ThemeHomePreview from "@/components/ThemeHomePreview/ThemeHomePreview.vue";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
   getStoredHomeLayout,
@@ -608,7 +604,7 @@ const currentSectionHint = computed(() => {
   if (entitlements.value.unlimited) {
     return `专属免限可存 ${entitlements.value.maxSlots} 套个性主题，删除旧主题可释放名额`;
   }
-  return `免费 ${entitlements.value.freeSlots} 套，邀新好友每次 +2 槽位（封顶 ${entitlements.value.capSlots} 套）`;
+  return `免费 ${entitlements.value.freeSlots} 套，每邀 1 位新好友多 1 套我的主题位置（封顶 ${entitlements.value.capSlots} 套）`;
 });
 
 const subFilterTabs = computed(() => {
@@ -815,7 +811,7 @@ onShow(async () => {
     uni.showToast({
       title: entitlements.value.unlimited
         ? `🎉 ${newInvites} 位新好友已加入并领券！`
-        : `🎉 ${newInvites} 位新好友已加入！+${newInvites}券 +${newInvites * 2}槽位已到账`,
+        : `🎉 ${newInvites} 位新好友已加入！+${newInvites} 张装扮券，多 ${newInvites} 套我的主题位置`,
       icon: "none",
       duration: 2600,
     });
@@ -1627,7 +1623,14 @@ onShareTimeline(() => ({
   align-items: flex-end;
   justify-content: center;
 }
+.skin-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
 .skin-modal {
+  position: relative;
+  z-index: 2;
   width: 100%;
   border-radius: 32rpx 32rpx 0 0;
   background: var(--theme-card-solid, #ffffff);

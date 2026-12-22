@@ -14,8 +14,8 @@ import java.util.*;
 /**
  * 主题装扮权益、自定义槽位配额、拉新兑换券与白名单管理服务。
  * 规则：
- * 1. 普通用户免费 3 个自定义主题槽位；每成功邀请 1 位新用户注册，邀请人 +1 兑换券 & +2 槽位（封顶 30），被邀新用户 +1 兑换券。
- * 2. theme_unlimited=true 的白名单账号（可在 higheq 后台开关）享有全站精品主题免限 + 30 槽位；
+ * 1. 普通用户免费 3 套「我的主题」保存位置；每成功邀请 1 位新用户注册，邀请人 +1 兑换券 & 多 1 套我的主题位置（封顶 30），被邀新用户 +1 兑换券。
+ * 2. theme_unlimited=true 的白名单账号（可在 higheq 后台开关）享有全站精品主题免限 + 30 套位置；
  *    但白名单账号发出的邀请依然正常记录拉新，被邀新用户照常获赠 1 张精品装扮兑换券。
  * 3. 后台可通过 referral_gate_enabled 总开关一键进行全站限时免费活动。
  */
@@ -27,7 +27,7 @@ public class ThemeEntitlementService {
     public static final int FREE_CUSTOM_THEME_SLOTS = 3;
     public static final int MAX_CUSTOM_THEME_SLOTS = UserCustomThemeService.MAX_THEMES_PER_ACCOUNT;
     public static final int INVITER_TICKET_REWARD = 1;
-    public static final int INVITER_SLOT_REWARD = 2;
+    public static final int INVITER_SLOT_REWARD = 1;
     public static final int INVITEE_TICKET_REWARD = 1;
 
     public static final String CONFIG_GATE_ENABLED = "referral_gate_enabled";

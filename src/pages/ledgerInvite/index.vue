@@ -21,18 +21,24 @@
         <text class="sharing-note">
           加入后可一起语音或手动记账、查看共同明细与成员支出对比。自己记的流水随时可改删，账本设置由创建者管理，你的个人账本仍完全私密独立。
         </text>
-        <template v-if="!invitation.alreadyJoined">
-          <text class="field-label">给同伴看的称呼</text>
-          <input
-            v-model="displayName"
-            class="sharing-input"
-            maxlength="40"
-            placeholder="填写你的称呼，方便同伴辨认是谁记的账"
-          />
-        </template>
-        <button class="sharing-primary accept-btn" :loading="busy" :disabled="busy" @tap="accept">
-          {{ invitation.alreadyJoined ? "进入共享账本" : "确认加入共同记账" }}
-        </button>
+        <form @submit="accept">
+          <template v-if="!invitation.alreadyJoined">
+            <text class="field-label">给同伴看的称呼</text>
+            <input
+              v-model="displayName"
+              name="nickname"
+              type="nickname"
+              class="sharing-input"
+              maxlength="40"
+              placeholder="点此一键填入微信昵称，方便同伴辨认"
+              @blur="onNicknameSync"
+              @change="onNicknameSync"
+            />
+          </template>
+          <button class="sharing-primary accept-btn" form-type="submit" :loading="busy" :disabled="busy">
+            {{ invitation.alreadyJoined ? "进入共享账本" : "确认加入共同记账" }}
+          </button>
+        </form>
         <button class="home-button" @tap="goLedger">返回我的记账簿</button>
       </template>
 
@@ -94,12 +100,23 @@ const load = async () => {
   }
 };
 
-const accept = async () => {
+const onNicknameSync = (e) => {
+  const value = e?.detail?.value;
+  if (typeof value === "string" && value !== displayName.value) {
+    displayName.value = value;
+  }
+};
+
+const accept = async (e) => {
   if (busy.value || !invitation.value) return;
   if (invitation.value.alreadyJoined) {
     setActiveLedgerBookId(invitation.value.bookId);
     goLedger();
     return;
+  }
+  const formValue = e?.detail?.value?.nickname;
+  if (typeof formValue === "string") {
+    displayName.value = formValue;
   }
   if (!displayName.value.trim()) {
     uni.showToast({ title: "请填写给同伴看的称呼", icon: "none" });

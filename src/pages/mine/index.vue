@@ -28,6 +28,10 @@
         </view>
       </view>
 
+      <view v-if="isDefaultWechatName" class="sync-nickname-pill" @tap="openRenameModal">
+        <text>点此一键同步微信昵称 ›</text>
+      </view>
+
       <text class="hero-stats">{{ statsLineText }}</text>
     </view>
 
@@ -245,27 +249,33 @@
         <view class="sheet-header">
           <view>
             <text class="sheet-title">修改给同伴看的名字</text>
-            <text class="sheet-sub">用于共享账本与分账同伴列表展示</text>
+            <text class="sheet-sub">用于共享账本与分账展示 · 点击输入框可一键填入微信昵称</text>
           </view>
           <view class="sheet-close-ic" @tap="renameVisible = false">
             <AppIcon name="x" :color="theme.textMuted" :size="28" />
           </view>
         </view>
-        <view class="sheet-body-inner">
-          <input
-            v-model="renameDraft"
-            class="form-row-input"
-            maxlength="40"
-            placeholder="例如：李子"
-            focus
-          />
-        </view>
-        <view class="sheet-footer">
-          <button class="sheet-btn secondary" @tap="renameVisible = false">取消</button>
-          <button class="sheet-btn primary" :loading="savingName" :disabled="savingName" @tap="submitRename">
-            保存名字
-          </button>
-        </view>
+        <form @submit="submitRename">
+          <view class="sheet-body-inner">
+            <input
+              v-model="renameDraft"
+              name="nickname"
+              type="nickname"
+              class="form-row-input"
+              maxlength="40"
+              placeholder="点此一键填入微信昵称，或手动输入"
+              focus
+              @blur="onRenameNicknameSync"
+              @change="onRenameNicknameSync"
+            />
+          </view>
+          <view class="sheet-footer">
+            <button class="sheet-btn secondary" @tap="renameVisible = false">取消</button>
+            <button class="sheet-btn primary" form-type="submit" :loading="savingName" :disabled="savingName">
+              保存名字
+            </button>
+          </view>
+        </form>
       </view>
     </view>
   </view>
@@ -576,13 +586,31 @@ const clearUserAvatar = async () => {
 
 defineExpose({ setCardBackground });
 
+const isDefaultWechatName = computed(() => {
+  if (!account.value) return false;
+  const name = (account.value.displayName || "").trim();
+  return !name || name === "微信用户";
+});
+
 const openRenameModal = () => {
-  renameDraft.value = account.value?.displayName || "";
+  const current = (account.value?.displayName || "").trim();
+  renameDraft.value = current === "微信用户" ? "" : current;
   renameVisible.value = true;
 };
 
-const submitRename = async () => {
+const onRenameNicknameSync = (e) => {
+  const value = e?.detail?.value;
+  if (typeof value === "string" && value !== renameDraft.value) {
+    renameDraft.value = value;
+  }
+};
+
+const submitRename = async (e) => {
   if (savingName.value) return;
+  const formValue = e?.detail?.value?.nickname;
+  if (typeof formValue === "string") {
+    renameDraft.value = formValue;
+  }
   const trimmed = renameDraft.value.trim();
   if (!trimmed) {
     uni.showToast({ title: "请填写名字", icon: "none" });
@@ -740,6 +768,16 @@ onShareTimeline(() => ({
   display: inline-flex;
   align-items: center;
   opacity: 0.72;
+}
+.sync-nickname-pill {
+  margin-top: 10rpx;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+  font-size: 22rpx;
+  font-weight: 700;
+  letter-spacing: 0.4rpx;
 }
 .hero-stats {
   margin-top: 8rpx;
