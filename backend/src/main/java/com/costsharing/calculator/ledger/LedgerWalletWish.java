@@ -36,8 +36,16 @@ public class LedgerWalletWish {
     @Column(nullable = false, length = 32)
     private String icon = "sparkles";
 
+    /** 可选：心愿自定义背景图 URL / cloud:// 文件 ID。 */
+    @Column(length = 500)
+    private String background;
+
     @Column(name = "target_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal targetAmount;
+
+    /** 可选：从荷包已有自由余额划拨给该心愿的金额（与存入时指定本心愿的流水金额累加形成独立进度）。 */
+    @Column(name = "allocated_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal allocatedAmount = BigDecimal.ZERO.setScale(2);
 
     @Column(length = 200)
     private String note;

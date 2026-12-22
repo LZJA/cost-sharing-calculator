@@ -115,13 +115,16 @@
         <view class="card-carousel-viewport">
           <view
             class="card-carousel-track"
-            :class="{ 'is-multi': cardSlides(card).length > 1 }"
+            :class="[
+              'slides-' + Math.min(10, Math.max(1, cardSlides(card).length)),
+              { 'is-multi': cardSlides(card).length > 1 },
+            ]"
             :data-uid="card.uid"
             :data-slide-idx="cardSlideIndex(card)"
             :data-slide-count="cardSlides(card).length"
             :data-edit-mode="editMode ? 1 : 0"
-            :slideidx="cardSlideIndex(card)"
-            :change:slideidx="cardCarousel.onIndexChange"
+            :slideprop="cardSlideIndex(card) + ':' + cardSlides(card).length"
+            :change:slideprop="cardCarousel.onPropChange"
             @touchstart="cardCarousel.onTouchStart"
             @touchmove="cardCarousel.onTouchMove"
             @touchend="cardCarousel.onTouchEnd"
@@ -454,25 +457,49 @@
                   </view>
                 </template>
 
-                <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动） -->
+                <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动；大方块卡采用杂志感大号数字+里程碑排版） -->
                 <template v-else-if="card.type === 'countdown'">
-                  <view class="cd-stage" :style="countdownStageStyle(effCardForSlide(card, sl))">
+                  <view
+                    class="cd-stage"
+                    :class="{ 'is-tall': isTallSpan(card.span) }"
+                    :style="countdownStageStyle(effCardForSlide(card, sl))"
+                  >
                     <view
                       class="cd-wrap"
-                      :class="{ 'has-backdrop': hasCountdownBackdrop(effCardForSlide(card, sl)) }"
-                      :style="countdownBoxStyle(effCardForSlide(card, sl))"
+                      :class="{
+                        'has-backdrop': hasCountdownBackdrop(effCardForSlide(card, sl)),
+                        'is-tall': isTallSpan(card.span),
+                      }"
+                      :style="countdownBoxStyle(effCardForSlide(card, sl), card.span)"
                     >
-                      <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
-                      <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
+                      <template v-if="isTallSpan(card.span)">
+                        <text class="cd-kicker">{{ countdownInfo(card, sl).sub }}</text>
+                        <view v-if="countdownDisplayParts(card, sl).isNumericDays" class="cd-hero-row">
+                          <text class="cd-hero-num">{{ countdownDisplayParts(card, sl).num }}</text>
+                          <text class="cd-hero-unit">{{ countdownDisplayParts(card, sl).unit }}</text>
+                        </view>
+                        <text v-else class="cd-headline tall">{{ countdownInfo(card, sl).headline }}</text>
+                        <text v-if="countdownMilestoneHint(card, sl)" class="cd-milestone">
+                          {{ countdownMilestoneHint(card, sl) }}
+                        </text>
+                      </template>
+                      <template v-else>
+                        <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
+                        <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
+                      </template>
                     </view>
                   </view>
                 </template>
 
-                <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，滑到哪个就原地 +存哪个） -->
+                <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，小卡自动紧凑单行防折行） -->
                 <template v-else-if="card.type === 'wallet'">
-                  <view class="card-text-box wal-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                  <view
+                    class="card-text-box wal-box"
+                    :class="{ compact: isNarrowSpan(card.span) }"
+                    :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
+                  >
                     <view class="wal-top">
-                      <text class="card-kicker">{{ cardSlides(card).length > 1 ? walletCardInfo(card, sl).title : (card.cfg?.customTitle || walletCardInfo(card, sl).title) }}</text>
+                      <text class="wal-title">{{ walletCardTitle(card, sl) }}</text>
                       <view
                         v-if="!editMode && walletCardInfo(card, sl).walletId"
                         class="wal-quick-btn"
@@ -480,7 +507,7 @@
                       >
                         <text>+存</text>
                       </view>
-                      <text v-else-if="walletCardInfo(card, sl).sub" class="wal-sub">{{ walletCardInfo(card, sl).sub }}</text>
+                      <text v-else-if="walletCardSub(card, sl)" class="wal-sub">{{ walletCardSub(card, sl) }}</text>
                     </view>
                     <view class="wal-bottom">
                       <text class="wal-amt">
@@ -809,7 +836,7 @@
               </view>
             </view>
 
-            <!-- 辅入口：3 列同色系 Bento 卡片（套系主题下自动展示专属贴纸图标） -->
+            <!-- 辅入口：3 列同色系 Bento 卡片（套系主题下自动展示专属贴纸图标，铺满圆角无底色露边） -->
             <view class="fab-menu-grid">
               <view class="fab-tile" @tap="triggerLedgerAction('text')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.text) }">
@@ -817,7 +844,7 @@
                     v-if="quickMenuIcons?.text"
                     class="fab-tile-img"
                     :src="quickMenuIcons.text"
-                    mode="aspectFit"
+                    mode="aspectFill"
                     webp
                   />
                   <AppIcon v-else name="sparkles" :color="effectiveTheme.accentSolid" :size="30" raw-color />
@@ -832,7 +859,7 @@
                     class="fab-tile-img"
                     :class="{ circle: quickMenuIcons.isCircleManual }"
                     :src="quickMenuIcons.manual"
-                    :mode="quickMenuIcons.isCircleManual ? 'aspectFill' : 'aspectFit'"
+                    mode="aspectFill"
                     webp
                   />
                   <AppIcon v-else name="edit" :color="effectiveTheme.accentSolid" :size="28" raw-color />
@@ -846,7 +873,7 @@
                     v-if="quickMenuIcons?.template"
                     class="fab-tile-img"
                     :src="quickMenuIcons.template"
-                    mode="aspectFit"
+                    mode="aspectFill"
                     webp
                   />
                   <AppIcon v-else name="zap" :color="effectiveTheme.accentSolid" :size="28" raw-color />
@@ -1543,6 +1570,7 @@ onShow(async () => {
 // 样式辅助
 const isNarrowSpan = (span) => span === "span-3" || span === "span-4";
 const isWideSpan = (span) => span === "span-12" || span === "span-12x2";
+const isTallSpan = (span) => span === "span-6x2" || span === "span-12x2";
 
 // 通用多页叠放滑块引擎（单页不滑动，>=2 页渲染水平轮播轨，由 WXS 渲染线程 60fps 跟手滑入滑出）
 const cardSlidesMap = computed(() => {
@@ -1718,17 +1746,20 @@ const countdownStageStyle = (card) => {
   };
 };
 
-const countdownBoxStyle = (card) => {
+const countdownBoxStyle = (card, span = "") => {
   const h = card?.textAlign || "center";
+  const tall = isTallSpan(span || card?.span);
   const style = {
     alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
     textAlign: h,
   };
   if (!hasCountdownBackdrop(card)) return style;
   const rawOpacity = Number(card?.textBgOpacity ?? 78);
-  const refinedOpacity = card.textBgMode === "pill"
-    ? Math.max(22, Math.min(64, Math.round(rawOpacity * 0.78)))
-    : Math.max(22, Math.min(76, rawOpacity));
+  const refinedOpacity = tall
+    ? Math.max(20, Math.min(48, Math.round(rawOpacity * 0.56)))
+    : (card.textBgMode === "pill"
+      ? Math.max(22, Math.min(64, Math.round(rawOpacity * 0.78)))
+      : Math.max(22, Math.min(76, rawOpacity)));
   const base = computeTextBackdropStyle(
     { ...card, textBgOpacity: refinedOpacity },
     effectiveTheme.value?.isDark
@@ -1739,14 +1770,14 @@ const countdownBoxStyle = (card) => {
   return {
     ...base,
     ...style,
-    borderRadius: card.textBgMode === "pill" ? "26rpx" : "20rpx",
-    padding: card.textBgMode === "pill" ? "12rpx 26rpx" : "14rpx 22rpx",
+    borderRadius: tall ? "22rpx" : (card.textBgMode === "pill" ? "26rpx" : "20rpx"),
+    padding: tall ? "18rpx 20rpx 16rpx" : (card.textBgMode === "pill" ? "12rpx 26rpx" : "14rpx 22rpx"),
     border: isDarkBg
       ? "1rpx solid rgba(255, 255, 255, 0.16)"
-      : "1rpx solid rgba(255, 255, 255, 0.56)",
+      : "1rpx solid rgba(255, 255, 255, 0.46)",
     boxShadow: isDarkBg
-      ? "0 6rpx 18rpx rgba(0, 0, 0, 0.22)"
-      : "0 4rpx 16rpx rgba(15, 23, 42, 0.07)",
+      ? "0 6rpx 18rpx rgba(0, 0, 0, 0.2)"
+      : "0 4rpx 14rpx rgba(15, 23, 42, 0.05)",
   };
 };
 
@@ -2011,8 +2042,34 @@ const categoryVisual = (card) => {
 // ⑤ Countdown 卡片（支持 1～5 条叠放滑动）
 const countdownInfo = (card, slide = null) => {
   const sl = slide || activeCardSlide(card);
-  if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days };
-  return computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
+  if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days, mode: sl.mode, targetDate: sl.targetDate };
+  const base = computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
+  return { ...base, mode: card?.cfg?.mode || "ledger_days", targetDate: card?.cfg?.targetDate || "" };
+};
+
+const countdownDisplayParts = (card, slide = null) => {
+  const headline = String(countdownInfo(card, slide).headline || "").trim();
+  const m = headline.match(/^(\d+)\s*(天)$/);
+  if (m) {
+    return { isNumericDays: true, num: m[1], unit: m[2] };
+  }
+  return { isNumericDays: false, num: "", unit: "" };
+};
+
+const countdownMilestoneHint = (card, slide = null) => {
+  const info = countdownInfo(card, slide);
+  const mode = info.mode || card?.cfg?.mode || "ledger_days";
+  if (mode === "ledger_days") {
+    const days = Math.max(0, Number(info.days || 0));
+    if (days <= 0) return "今天开始记第一笔 ✨";
+    const milestones = [7, 14, 21, 30, 50, 60, 100, 180, 365, 500, 1000];
+    const next = milestones.find((m) => m > days);
+    return next ? `距 ${next} 天目标还差 ${next - days} 天` : `已达成 ${days} 天超长坚持 ✨`;
+  }
+  if (info.targetDate) {
+    return `目标日 · ${info.targetDate}`;
+  }
+  return "";
 };
 
 // ⑥ Wallet 卡片（支持单荷包或多荷包滑动）
@@ -2029,6 +2086,26 @@ const walletCardInfo = (card, slide = null) => {
     };
   }
   return { title: "攒钱荷包", sub: "待创建", balance: 0, hasTarget: false, pct: 0, walletId: null };
+};
+
+const walletCardTitle = (card, slide = null) => {
+  const info = walletCardInfo(card, slide);
+  const raw = cardSlides(card).length > 1 ? info.title : (card.cfg?.customTitle || info.title);
+  if (isNarrowSpan(card?.span) && raw === "攒钱荷包") {
+    return "荷包";
+  }
+  return raw;
+};
+
+const walletCardSub = (card, slide = null) => {
+  const raw = String(walletCardInfo(card, slide).sub || "").trim();
+  if (!raw) return "";
+  if (isNarrowSpan(card?.span)) {
+    const countMatch = raw.match(/^(\d+)个荷包$/);
+    if (countMatch) return `${countMatch[1]}个`;
+    if (raw === "待创建") return "新建";
+  }
+  return raw;
 };
 
 // ⑦ Calculator 分账计算器卡片
@@ -3540,22 +3617,36 @@ onShareTimeline(() => ({
   height: 100%;
   min-height: 100%;
   transform: translate3d(0%, 0, 0) translate3d(0px, 0, 0);
-  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
+
+.card-carousel-track.slides-1 { width: 100%; }
+.card-carousel-track.slides-2 { width: 200%; }
+.card-carousel-track.slides-3 { width: 300%; }
+.card-carousel-track.slides-4 { width: 400%; }
+.card-carousel-track.slides-5 { width: 500%; }
+.card-carousel-track.slides-6 { width: 600%; }
+.card-carousel-track.slides-7 { width: 700%; }
+.card-carousel-track.slides-8 { width: 800%; }
+.card-carousel-track.slides-9 { width: 900%; }
+.card-carousel-track.slides-10 { width: 1000%; }
 
 .card-carousel-slide {
   position: relative;
-  flex: 0 0 100%;
-  width: 100%;
-  min-width: 100%;
+  flex: 1 0 0%;
+  width: 0;
+  min-width: 0;
   box-sizing: border-box;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  isolation: isolate;
 }
 
 .card-carousel-slide.has-custom-text .cat-amt.income,
 .card-carousel-slide.has-custom-text .cd-headline,
+.card-carousel-slide.has-custom-text .cd-hero-num,
 .card-carousel-slide.has-custom-text .bud-empty-cta,
 .card-carousel-slide.has-custom-text .period-inc,
 .card-carousel-slide.has-custom-text .period-exp {
@@ -3671,7 +3762,6 @@ onShareTimeline(() => ({
   height: 100%;
   z-index: 0;
   transform-origin: center center;
-  will-change: transform;
 }
 
 .card-bg-mask {
@@ -3738,6 +3828,7 @@ onShareTimeline(() => ({
 .card-inner {
   position: relative;
   z-index: 2;
+  transform: translate3d(0, 0, 0);
   flex: 1;
   width: 100%;
   height: 100%;
@@ -4461,11 +4552,51 @@ onShareTimeline(() => ({
   -webkit-backdrop-filter: blur(10px);
 }
 
+.cd-wrap.is-tall {
+  width: 100%;
+  padding-top: 6rpx;
+}
+
+.cd-kicker {
+  font-size: 21rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  opacity: 0.78;
+}
+
+.cd-hero-row {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4rpx;
+  margin-top: 4rpx;
+}
+
+.cd-hero-num {
+  font-size: 62rpx;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -1rpx;
+  font-variant-numeric: tabular-nums;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+
+.cd-hero-unit {
+  font-size: 24rpx;
+  font-weight: 800;
+  opacity: 0.86;
+}
+
 .cd-headline {
   font-size: 36rpx;
   font-weight: 900;
   line-height: 1.15;
   color: var(--theme-accent-solid, #ff6b9d);
+}
+
+.cd-headline.tall {
+  margin-top: 6rpx;
+  font-size: 46rpx;
 }
 
 .cd-sub {
@@ -4475,18 +4606,39 @@ onShareTimeline(() => ({
   opacity: 0.82;
 }
 
+.cd-milestone {
+  margin-top: 8rpx;
+  font-size: 19rpx;
+  font-weight: 600;
+  opacity: 0.72;
+  letter-spacing: 0.4rpx;
+}
+
 /* ⑥ Wallet */
 .wal-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 6rpx;
+}
+
+.wal-title {
+  font-size: 23rpx;
+  font-weight: 800;
+  opacity: 0.86;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
 }
 
 .wal-sub {
   font-size: 19rpx;
   font-weight: 700;
-  opacity: 0.68;
+  opacity: 0.66;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .wal-bottom {
@@ -4497,6 +4649,34 @@ onShareTimeline(() => ({
   display: block;
   font-size: 30rpx;
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wal-box.compact .wal-top {
+  gap: 4rpx;
+}
+
+.wal-box.compact .wal-title {
+  font-size: 24rpx;
+  opacity: 1;
+}
+
+.wal-box.compact .wal-sub {
+  font-size: 18rpx;
+  opacity: 0.62;
+}
+
+.wal-box.compact .wal-amt {
+  font-size: 24rpx;
+}
+
+.wal-box.compact .wal-quick-btn {
+  padding: 2rpx 10rpx;
+  font-size: 18rpx;
+  flex-shrink: 0;
 }
 
 .wal-bar {
@@ -5099,18 +5279,19 @@ onShareTimeline(() => ({
 }
 
 .fab-tile-ic.has-theme-img {
-  width: 68rpx;
-  height: 68rpx;
-  padding: 6rpx;
+  width: 72rpx;
+  height: 72rpx;
+  padding: 0;
   border-radius: 22rpx;
-  background: var(--theme-badge-bg, #fff0f6);
+  background: transparent;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
 }
 
 .fab-tile-img {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(0 3rpx 6rpx rgba(15, 23, 42, 0.12));
+  border-radius: 22rpx;
 }
 
 .fab-tile-img.circle {

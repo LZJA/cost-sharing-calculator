@@ -253,6 +253,8 @@ CREATE TABLE IF NOT EXISTS ledger_wallet_transactions (
     linked_entry_id BIGINT COMMENT '关联的记账流水ID（ENTRY_EXPENSE时有值且唯一）',
     wallet_category_id BIGINT COMMENT '可选：荷包内子分类ID',
     wallet_category_name VARCHAR(60) COMMENT '可选：荷包内子分类名称快照',
+    wish_id BIGINT COMMENT '可选：存入时指定计入的心愿单ID（仅DEPOSIT生效）',
+    wish_title VARCHAR(60) COMMENT '可选：存入时指定计入的心愿单名称快照',
     title VARCHAR(100) NOT NULL COMMENT '摘要标题',
     note VARCHAR(300) COMMENT '备注',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -260,6 +262,7 @@ CREATE TABLE IF NOT EXISTS ledger_wallet_transactions (
     UNIQUE KEY uk_wallet_tx_entry (linked_entry_id),
     INDEX idx_wtx_wallet_ym (wallet_id, year, month, tx_date),
     INDEX idx_wtx_wallet_cat (wallet_id, wallet_category_id),
+    INDEX idx_wtx_wallet_wish (wallet_id, wish_id),
     INDEX idx_wtx_book_surplus (book_id, account_id, source_type, source_year, source_month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='攒钱荷包资金变动明细';
 
@@ -284,7 +287,9 @@ CREATE TABLE IF NOT EXISTS ledger_wallet_wishes (
     book_id BIGINT NOT NULL COMMENT '所属记账本ID',
     title VARCHAR(60) NOT NULL COMMENT '心愿名称（如海南三亚五日游）',
     icon VARCHAR(32) NOT NULL DEFAULT 'sparkles' COMMENT '图标标识',
+    background VARCHAR(500) COMMENT '可选：心愿自定义背景图 URL / cloud:// 文件 ID',
     target_amount DECIMAL(12, 2) NOT NULL COMMENT '目标攒钱金额',
+    allocated_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '从荷包已有自由余额划拨给该心愿的金额',
     note VARCHAR(200) COMMENT '心愿寄语/备注',
     category_id BIGINT COMMENT '可选：关联的荷包分类ID',
     achieved BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已圆梦（锁定永久点亮高光）',

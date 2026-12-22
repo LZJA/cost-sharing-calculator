@@ -1,7 +1,15 @@
 // 首页多页卡片轮播手势引擎（运行于小程序渲染线程，零 setData 延迟，丝滑跟手 + 惯性滑入滑出）
+// 注意：轨道宽度显式设为 count * 100%，每页 flex: 1 占满视口宽度，位移按 -(idx * 100 / count)% 计算，
+// 彻底避免 iOS WebKit 对超出 width: 100% 轨道盒子的子页内容做离屏裁剪导致左右滑变空白。
 
-function applyTrackTransform(ins, slideIdx, offsetPx, durationMs) {
-  var pct = -slideIdx * 100;
+function applyTrackTransform(ins, slideIdx, slideCount, offsetPx, durationMs) {
+  var count = parseInt(slideCount, 10);
+  if (isNaN(count) || count < 1) count = 1;
+  var idx = parseInt(slideIdx, 10);
+  if (isNaN(idx) || idx < 0) idx = 0;
+  if (idx >= count) idx = count - 1;
+
+  var pct = Math.round((-(idx * 100) / count) * 10000) / 10000;
   var px = Math.round(offsetPx * 10) / 10;
   var transform = "translate3d(" + pct + "%, 0, 0) translate3d(" + px + "px, 0, 0)";
   var transition =
@@ -9,35 +17,55 @@ function applyTrackTransform(ins, slideIdx, offsetPx, durationMs) {
       ? "transform " + durationMs + "ms cubic-bezier(0.22, 1, 0.36, 1)"
       : "none";
   ins.setStyle({
+    width: count * 100 + "%",
     transform: transform,
     transition: transition
   });
 }
 
-function onIndexChange(newVal, oldVal, ownerInstance, ins) {
+function parseSlideProp(raw) {
+  var str = raw === undefined || raw === null ? "0:1" : "" + raw;
+  var parts = str.split(":");
+  var idx = parseInt(parts[0], 10);
+  var count = parseInt(parts.length > 1 ? parts[1] : "1", 10);
+  if (isNaN(count) || count < 1) count = 1;
+  if (isNaN(idx) || idx < 0) idx = 0;
+  if (idx >= count) idx = count - 1;
+  return { idx: idx, count: count };
+}
+
+function onPropChange(newVal, oldVal, ownerInstance, ins) {
   if (!ins) return;
-  var nextIdx = parseInt(newVal, 10);
-  if (isNaN(nextIdx) || nextIdx < 0) nextIdx = 0;
+  var next = parseSlideProp(newVal);
   var state = ins.getState();
   var now = getDate().getTime();
-  state.currentIdx = nextIdx;
+  state.currentIdx = next.idx;
+  state.currentCount = next.count;
 
   // 首次挂载直接就位，避免首屏闪烁
   if (oldVal === undefined || oldVal === null) {
-    applyTrackTransform(ins, nextIdx, 0, 0);
+    applyTrackTransform(ins, next.idx, next.count, 0, 0);
+    return;
+  }
+
+  var prev = parseSlideProp(oldVal);
+  // 子页数量变化（例如接口返回后从 1 页变为多页，或装扮增删子页）立即无动画对齐，避免拉扯
+  if (prev.count !== next.count) {
+    state.justCommittedIdx = -1;
+    applyTrackTransform(ins, next.idx, next.count, 0, 0);
     return;
   }
 
   // 若刚刚由手指松手触发了同一目标页的过渡动画，避免重复重置 transition 引起顿挫
   if (
-    state.justCommittedIdx === nextIdx &&
+    state.justCommittedIdx === next.idx &&
     now - (state.justCommittedAt || 0) < 550
   ) {
     return;
   }
 
   // 点击左右箭头、分页点或装扮栏子页胶囊时，平滑滑入滑出
-  applyTrackTransform(ins, nextIdx, 0, 360);
+  applyTrackTransform(ins, next.idx, next.count, 0, 360);
 }
 
 function onTouchStart(event, ownerInstance) {
@@ -128,7 +156,7 @@ function onTouchMove(event, ownerInstance) {
     visualOffset = sign * ((absDx * 0.42) / (1 + absDx / 120));
   }
 
-  applyTrackTransform(ins, idx, visualOffset, 0);
+  applyTrackTransform(ins, idx, count, visualOffset, 0);
   return false;
 }
 
@@ -183,7 +211,7 @@ function onTouchEnd(event, ownerInstance) {
 
   state.justCommittedIdx = targetIdx;
   state.justCommittedAt = now;
-  applyTrackTransform(ins, targetIdx, 0, dur);
+  applyTrackTransform(ins, targetIdx, count, 0, dur);
 
   if (ownerInstance && uid) {
     ownerInstance.callMethod("onCarouselSlideCommit", {
@@ -200,7 +228,8 @@ function onTouchEnd(event, ownerInstance) {
 }
 
 module.exports = {
-  onIndexChange: onIndexChange,
+  onPropChange: onPropChange,
+  onIndexChange: onPropChange,
   onTouchStart: onTouchStart,
   onTouchMove: onTouchMove,
   onTouchEnd: onTouchEnd

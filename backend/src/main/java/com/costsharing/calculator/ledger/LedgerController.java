@@ -479,6 +479,18 @@ public class LedgerController {
         }
     }
 
+    @PostMapping("/wallets/{id}/wishes/{wishId}/allocate")
+    public ApiResponse<LedgerDtos.WalletWishView> allocateWalletWish(
+            @PathVariable Long id,
+            @PathVariable Long wishId,
+            @Valid @RequestBody LedgerDtos.AllocateWalletWishRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.allocateWalletWish(id, wishId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
     @DeleteMapping("/wallets/{id}/wishes/{wishId}")
     public ApiResponse<Void> deleteWalletWish(
             @PathVariable Long id,
@@ -486,6 +498,17 @@ public class LedgerController {
         try {
             ledgerService.deleteWalletWish(id, wishId);
             return ApiResponse.success();
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/wishes")
+    public ApiResponse<LedgerDtos.BookWishesResponse> listBookWishes(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) Long walletId) {
+        try {
+            return ApiResponse.success(ledgerService.listBookWishes(bookId, walletId));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

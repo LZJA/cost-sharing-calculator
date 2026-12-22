@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 }, indexes = {
         @Index(name = "idx_wtx_wallet_ym", columnList = "wallet_id,year,month,tx_date"),
         @Index(name = "idx_wtx_wallet_cat", columnList = "wallet_id,wallet_category_id"),
+        @Index(name = "idx_wtx_wallet_wish", columnList = "wallet_id,wish_id"),
         @Index(name = "idx_wtx_book_surplus", columnList = "book_id,account_id,source_type,source_year,source_month")
 })
 public class LedgerWalletTransaction {
@@ -87,6 +88,14 @@ public class LedgerWalletTransaction {
     /** 可选：所属荷包内子分类名称快照。 */
     @Column(name = "wallet_category_name", length = 60)
     private String walletCategoryName;
+
+    /** 可选：存入时指定计入的心愿单 ID（仅 DEPOSIT 生效；为空表示不计入任何心愿单）。 */
+    @Column(name = "wish_id")
+    private Long wishId;
+
+    /** 可选：存入时指定计入的心愿单名称快照。 */
+    @Column(name = "wish_title", length = 60)
+    private String wishTitle;
 
     @Column(nullable = false, length = 100)
     private String title;

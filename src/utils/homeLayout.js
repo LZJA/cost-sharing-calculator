@@ -492,12 +492,15 @@ export function computeCardImageStyles(card = {}) {
   const tx = Number((((50 - posX) / 50) * maxShiftPct).toFixed(2));
   const ty = Number((((50 - posY) / 50) * maxShiftPct).toFixed(2));
   const scaleStr = Number(effectiveScale.toFixed(3));
+  const style = {
+    opacity: String(opacity),
+  };
+  if (tx !== 0 || ty !== 0 || scaleStr !== 1) {
+    style.transform = `translate(${tx}%, ${ty}%) scale(${scaleStr})`;
+  }
   return {
     mode: "cover",
-    style: {
-      transform: `translate(${tx}%, ${ty}%) scale(${scaleStr})`,
-      opacity: String(opacity),
-    },
+    style,
     isCircle: false,
   };
 }

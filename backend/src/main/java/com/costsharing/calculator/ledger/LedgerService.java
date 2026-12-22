@@ -277,8 +277,17 @@ public class LedgerService {
         return walletService.updateWalletWish(walletId, wishId, request);
     }
 
+    public LedgerDtos.WalletWishView allocateWalletWish(
+            Long walletId, Long wishId, LedgerDtos.AllocateWalletWishRequest request) {
+        return walletService.allocateWishFromBalance(walletId, wishId, request);
+    }
+
     public void deleteWalletWish(Long walletId, Long wishId) {
         walletService.deleteWalletWish(walletId, wishId);
+    }
+
+    public LedgerDtos.BookWishesResponse listBookWishes(Long bookId, Long walletId) {
+        return walletService.listBookWishes(bookId, walletId);
     }
 
     static List<LedgerDtos.SettlementTransfer> simplifyDebts(List<LedgerDtos.SettlementMemberBalance> balances) {

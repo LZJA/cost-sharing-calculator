@@ -262,14 +262,15 @@ public class LedgerWalletService {
             throw new IllegalArgumentException("该荷包已归档，请先恢复后再存入");
         }
 
+        LedgerWalletCategory walletCategory = resolveWalletCategory(wallet.getId(), req.getWalletCategoryId());
+        LedgerWalletWish targetWish = resolveActiveWishForDeposit(wallet.getId(), req.getWishId());
+
         String defaultTitle = LedgerWalletTransaction.SOURCE_MONTHLY_SURPLUS.equals(sourceType)
                 ? sourceYear + "年" + sourceMonth + "月结余转入"
-                : "存入" + wallet.getName();
+                : (targetWish != null ? "攒入「" + targetWish.getTitle() + "」" : "存入" + wallet.getName());
         String title = (req.getTitle() != null && !req.getTitle().trim().isEmpty())
                 ? LedgerSupport.trimToMax(req.getTitle().trim(), 100)
                 : LedgerSupport.trimToMax(defaultTitle, 100);
-
-        LedgerWalletCategory walletCategory = resolveWalletCategory(wallet.getId(), req.getWalletCategoryId());
 
         LedgerWalletTransaction tx = new LedgerWalletTransaction();
         tx.setWalletId(wallet.getId());
@@ -285,13 +286,18 @@ public class LedgerWalletService {
         tx.setSourceMonth(sourceMonth);
         tx.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
         tx.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
+        tx.setWishId(targetWish != null ? targetWish.getId() : null);
+        tx.setWishTitle(targetWish != null ? targetWish.getTitle() : null);
         tx.setTitle(title);
         tx.setNote(LedgerSupport.trimToMax(req.getNote(), 300));
         txRepository.save(tx);
 
         recomputeWalletBalanceAndSnapshots(wallet);
-        log.info("荷包存入成功: walletId={}, accountId={}, sourceType={}, amount={}, newBalance={}",
-                wallet.getId(), accountId, sourceType, amount, wallet.getBalance());
+        if (targetWish != null) {
+            syncWishAchievementIfReached(wallet.getId(), targetWish);
+        }
+        log.info("荷包存入成功: walletId={}, accountId={}, sourceType={}, amount={}, wishId={}, newBalance={}",
+                wallet.getId(), accountId, sourceType, amount, targetWish != null ? targetWish.getId() : null, wallet.getBalance());
         return getWalletDetail(wallet.getId(), txDate.getYear(), txDate.getMonthValue(), "MONTH", null, null, null);
     }
 
@@ -372,9 +378,14 @@ public class LedgerWalletService {
         }
         int y = tx.getYear();
         int m = tx.getMonth();
+        Long linkedWishId = tx.isInflow() ? tx.getWishId() : null;
         txRepository.delete(tx);
         txRepository.flush();
         recomputeWalletBalanceAndSnapshots(wallet);
+        if (linkedWishId != null) {
+            wishRepository.findByIdAndWalletId(linkedWishId, wallet.getId())
+                    .ifPresent(w -> revertWishAchievementIfBelowTarget(wallet.getId(), w));
+        }
         return getWalletDetail(wallet.getId(), y, m, "MONTH", null, null, null);
     }
 
@@ -547,7 +558,9 @@ public class LedgerWalletService {
                 !LedgerWalletTransaction.TX_ENTRY_EXPENSE.equals(saved.getTxType())
                         && (access.isOwner() || Objects.equals(saved.getAccountId(), accountId)),
                 saved.getWalletCategoryId(),
-                saved.getWalletCategoryName()
+                saved.getWalletCategoryName(),
+                saved.getWishId(),
+                saved.getWishTitle()
         );
     }
 
@@ -584,6 +597,7 @@ public class LedgerWalletService {
         wish.setBookId(wallet.getBookId());
         wish.setTitle(LedgerSupport.trimToMax(title, 60));
         wish.setIcon(normalizeWishIcon(req.getIcon()));
+        wish.setBackground(normalizeBackground(req.getBackground()));
         wish.setTargetAmount(target);
         wish.setNote(LedgerSupport.trimToMax(req.getNote(), 200));
         wish.setCategoryId(linkedCat != null ? linkedCat.getId() : null);
@@ -613,17 +627,34 @@ public class LedgerWalletService {
             if (title.isEmpty()) {
                 throw new IllegalArgumentException("心愿名称不能为空");
             }
-            wish.setTitle(LedgerSupport.trimToMax(title, 60));
+            String nextTitle = LedgerSupport.trimToMax(title, 60);
+            if (!Objects.equals(nextTitle, wish.getTitle())) {
+                wish.setTitle(nextTitle);
+                List<LedgerWalletTransaction> wishTxs = txRepository.findByWalletIdAndWishId(wallet.getId(), wish.getId());
+                if (!wishTxs.isEmpty()) {
+                    for (LedgerWalletTransaction tx : wishTxs) {
+                        tx.setWishTitle(nextTitle);
+                    }
+                    txRepository.saveAll(wishTxs);
+                }
+            }
         }
         if (req.getIcon() != null) {
             wish.setIcon(normalizeWishIcon(req.getIcon()));
         }
+        if (Boolean.TRUE.equals(req.getClearBackground())) {
+            wish.setBackground(null);
+        } else if (req.getBackground() != null) {
+            wish.setBackground(normalizeBackground(req.getBackground()));
+        }
+        boolean targetChanged = false;
         if (req.getTargetAmount() != null) {
             BigDecimal target = LedgerSupport.scale(req.getTargetAmount());
             if (target.signum() <= 0) {
                 throw new IllegalArgumentException("心愿目标金额必须大于 0");
             }
             wish.setTargetAmount(target);
+            targetChanged = true;
         }
         if (req.getNote() != null) {
             String trimmed = req.getNote().trim();
@@ -649,9 +680,56 @@ public class LedgerWalletService {
         }
 
         LedgerWalletWish saved = wishRepository.save(wish);
+        if (targetChanged && !saved.isAchieved() && !Boolean.FALSE.equals(req.getAchieved())) {
+            syncWishAchievementIfReached(wallet.getId(), saved);
+        }
         List<LedgerDtos.WalletWishView> views = computeWishViews(wallet);
         return views.stream()
                 .filter(v -> Objects.equals(v.id(), saved.getId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Transactional
+    public LedgerDtos.WalletWishView allocateWishFromBalance(
+            Long walletId, Long wishId, LedgerDtos.AllocateWalletWishRequest req) {
+        LedgerWallet wallet = walletRepository.findByIdForUpdate(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+        if (wallet.isArchived()) {
+            throw new IllegalArgumentException("该荷包已归档，请先恢复后再操作");
+        }
+        LedgerWalletWish wish = wishRepository.findByIdAndWalletId(wishId, wallet.getId())
+                .orElseThrow(() -> new AccessException(404, "攒钱心愿不存在"));
+        if (wish.isAchieved()) {
+            throw new IllegalArgumentException("该心愿已点亮收藏，无需继续划拨");
+        }
+        BigDecimal amount = LedgerSupport.scale(req.getAmount());
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("划拨金额必须大于 0");
+        }
+
+        List<LedgerWalletTransaction> allTxs = txRepository.findByWalletIdOrderByTxDateDescIdDesc(wallet.getId());
+        List<LedgerWalletWish> allWishes = wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(wallet.getId());
+        Map<Long, BigDecimal> depositSumByWish = aggregateWishDepositAmounts(allTxs);
+        BigDecimal unallocated = computeUnallocatedBalance(wallet, allWishes, depositSumByWish);
+        if (amount.compareTo(unallocated) > 0) {
+            throw new IllegalArgumentException("超出当前荷包可划拨自由余额（可用 ¥" + unallocated.toPlainString() + "）");
+        }
+
+        BigDecimal prevAlloc = wish.getAllocatedAmount() != null ? LedgerSupport.scale(wish.getAllocatedAmount()) : BigDecimal.ZERO;
+        wish.setAllocatedAmount(LedgerSupport.scale(prevAlloc.add(amount)));
+        BigDecimal newSaved = computeWishRawSaved(wish, depositSumByWish);
+        BigDecimal target = LedgerSupport.scale(wish.getTargetAmount());
+        if (target.signum() > 0 && newSaved.compareTo(target) >= 0) {
+            wish.setAchieved(true);
+            wish.setAchievedAt(LocalDateTime.now(LedgerSupport.CHINA_ZONE));
+        }
+        wishRepository.save(wish);
+
+        List<LedgerDtos.WalletWishView> views = computeWishViews(wallet);
+        return views.stream()
+                .filter(v -> Objects.equals(v.id(), wish.getId()))
                 .findFirst()
                 .orElseThrow();
     }
@@ -664,7 +742,99 @@ public class LedgerWalletService {
 
         LedgerWalletWish wish = wishRepository.findByIdAndWalletId(wishId, wallet.getId())
                 .orElseThrow(() -> new AccessException(404, "攒钱心愿不存在"));
+        List<LedgerWalletTransaction> linkedTxs = txRepository.findByWalletIdAndWishId(wallet.getId(), wish.getId());
+        if (!linkedTxs.isEmpty()) {
+            for (LedgerWalletTransaction tx : linkedTxs) {
+                tx.setWishId(null);
+                tx.setWishTitle(null);
+            }
+            txRepository.saveAll(linkedTxs);
+        }
         wishRepository.delete(wish);
+    }
+
+    @Transactional
+    public LedgerDtos.BookWishesResponse listBookWishes(Long bookId, Long walletId) {
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(bookId);
+        LedgerBook book = access.book();
+
+        List<LedgerWallet> allWallets = walletRepository.findByBookIdOrderByArchivedAscSortOrderAscIdAsc(book.getId());
+        if (walletId != null && allWallets.stream().noneMatch(w -> Objects.equals(w.getId(), walletId))) {
+            throw new AccessException(404, "指定荷包不存在或不属于当前账本");
+        }
+
+        Map<Long, BigDecimal[]> totalsByWallet = aggregateTotalsByWallet(allWallets);
+        Map<Long, List<LedgerWalletCategory>> categoriesByWallet = loadCategoriesByWallet(allWallets);
+        Map<Long, List<LedgerWalletWish>> wishesByWallet = loadWishesByWallet(allWallets);
+
+        List<Long> walletIds = allWallets.stream().map(LedgerWallet::getId).toList();
+        Map<Long, List<LedgerWalletTransaction>> txsByWallet = new HashMap<>();
+        if (!walletIds.isEmpty()) {
+            for (LedgerWalletTransaction tx : txRepository.findByWalletIdIn(walletIds)) {
+                txsByWallet.computeIfAbsent(tx.getWalletId(), k -> new ArrayList<>()).add(tx);
+            }
+        }
+
+        List<LedgerDtos.WalletSummary> walletSummaries = new ArrayList<>();
+        List<LedgerDtos.WalletWishView> inProgress = new ArrayList<>();
+        List<Map.Entry<LocalDateTime, LedgerDtos.WalletWishView>> collectedWithTime = new ArrayList<>();
+
+        for (LedgerWallet w : allWallets) {
+            List<LedgerWalletCategory> cats = categoriesByWallet.getOrDefault(w.getId(), List.of());
+            List<LedgerWalletWish> wWishes = wishesByWallet.getOrDefault(w.getId(), List.of());
+            if (!w.isArchived() || !wWishes.isEmpty()) {
+                BigDecimal[] totals = totalsByWallet.getOrDefault(w.getId(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+                walletSummaries.add(toSummary(w, totals[0], totals[1], cats, wWishes));
+            }
+            if (walletId != null && !Objects.equals(w.getId(), walletId)) {
+                continue;
+            }
+            if (wWishes.isEmpty()) continue;
+
+            List<LedgerWalletTransaction> wTxs = txsByWallet.getOrDefault(w.getId(), List.of());
+            Map<Long, LedgerWalletCategory> catMap = cats.stream()
+                    .collect(Collectors.toMap(LedgerWalletCategory::getId, c -> c, (a, b) -> a));
+            Map<Long, BigDecimal> catSpent = new HashMap<>();
+            for (LedgerWalletTransaction tx : wTxs) {
+                if (!tx.isInflow() && tx.getWalletCategoryId() != null) {
+                    catSpent.merge(tx.getWalletCategoryId(), LedgerSupport.scale(tx.getAmount()), BigDecimal::add);
+                }
+            }
+            Map<Long, LocalDateTime> achievedAtMap = new HashMap<>();
+            for (LedgerWalletWish ww : wWishes) {
+                if (ww.getAchievedAt() != null) achievedAtMap.put(ww.getId(), ww.getAchievedAt());
+            }
+
+            List<LedgerDtos.WalletWishView> views = buildWishViews(w, wWishes, catMap, catSpent, wTxs);
+            for (LedgerDtos.WalletWishView view : views) {
+                if (view.achieved()) {
+                    collectedWithTime.add(Map.entry(
+                            achievedAtMap.getOrDefault(view.id(), LocalDateTime.MIN),
+                            view
+                    ));
+                } else {
+                    inProgress.add(view);
+                }
+            }
+        }
+
+        collectedWithTime.sort((a, b) -> {
+            int cmp = b.getKey().compareTo(a.getKey());
+            if (cmp != 0) return cmp;
+            return Long.compare(b.getValue().id(), a.getValue().id());
+        });
+        List<LedgerDtos.WalletWishView> collected = collectedWithTime.stream().map(Map.Entry::getValue).toList();
+
+        return new LedgerDtos.BookWishesResponse(
+                book.getId(),
+                book.getName(),
+                walletSummaries,
+                inProgress,
+                collected,
+                inProgress.size() + collected.size(),
+                inProgress.size(),
+                collected.size()
+        );
     }
 
     @Transactional
@@ -802,9 +972,13 @@ public class LedgerWalletService {
             ));
         }
 
-        List<LedgerDtos.WalletWishView> wishViews = buildWishViews(wallet, walletWishes, categoryById, catSpentMap);
+        List<LedgerDtos.WalletWishView> wishViews = buildWishViews(wallet, walletWishes, categoryById, catSpentMap, allTxs);
         int litWishCount = (int) wishViews.stream().filter(LedgerDtos.WalletWishView::lit).count();
         int achievedWishCount = (int) wishViews.stream().filter(LedgerDtos.WalletWishView::achieved).count();
+        BigDecimal unallocatedBalance = computeUnallocatedBalance(wallet, walletWishes, aggregateWishDepositAmounts(allTxs));
+
+        Map<Long, String> wishTitleById = walletWishes.stream()
+                .collect(Collectors.toMap(LedgerWalletWish::getId, LedgerWalletWish::getTitle, (a, b) -> a));
 
         String normalizedTxType = txType == null ? "" : txType.trim().toUpperCase();
         List<LedgerDtos.WalletTransactionView> txViews = periodTxs.stream()
@@ -820,6 +994,9 @@ public class LedgerWalletService {
                             ? categoryById.get(tx.getWalletCategoryId())
                             : null;
                     String catName = liveCat != null ? liveCat.getName() : tx.getWalletCategoryName();
+                    String wishTitle = tx.getWishId() != null
+                            ? wishTitleById.getOrDefault(tx.getWishId(), tx.getWishTitle())
+                            : tx.getWishTitle();
                     return new LedgerDtos.WalletTransactionView(
                             tx.getId(),
                             tx.getWalletId(),
@@ -838,7 +1015,9 @@ public class LedgerWalletService {
                             !LedgerWalletTransaction.TX_ENTRY_EXPENSE.equals(tx.getTxType())
                                     && (access.isOwner() || Objects.equals(tx.getAccountId(), accountId)),
                             tx.getWalletCategoryId(),
-                            catName
+                            catName,
+                            tx.getWishId(),
+                            wishTitle
                     );
                 })
                 .toList();
@@ -860,7 +1039,8 @@ public class LedgerWalletService {
                 LedgerSupport.scale(uncategorizedSpent),
                 wishViews,
                 litWishCount,
-                achievedWishCount
+                achievedWishCount,
+                unallocatedBalance
         );
     }
 
@@ -1210,11 +1390,9 @@ public class LedgerWalletService {
                 ? List.of()
                 : categories.stream().map(this::toCategoryBrief).toList();
         int totalWishCount = wishes == null ? 0 : wishes.size();
-        int litWishCount = 0;
-        if (wishes != null && !wishes.isEmpty()) {
-            List<LedgerDtos.WalletWishView> wishViews = buildWishViews(w, wishes, Map.of(), Map.of());
-            litWishCount = (int) wishViews.stream().filter(LedgerDtos.WalletWishView::lit).count();
-        }
+        int litWishCount = wishes == null
+                ? 0
+                : (int) wishes.stream().filter(LedgerWalletWish::isAchieved).count();
         return new LedgerDtos.WalletSummary(
                 w.getId(),
                 w.getBookId(),
@@ -1267,33 +1445,116 @@ public class LedgerWalletService {
         return map;
     }
 
+    private LedgerWalletWish resolveActiveWishForDeposit(Long walletId, Long wishId) {
+        if (wishId == null) return null;
+        LedgerWalletWish wish = wishRepository.findByIdAndWalletId(wishId, walletId)
+                .orElseThrow(() -> new IllegalArgumentException("所选心愿单不存在或不属于当前荷包"));
+        if (wish.isAchieved()) {
+            throw new IllegalArgumentException("心愿「" + wish.getTitle() + "」已点亮收藏，请选择其他进行中心愿或不计入心愿单");
+        }
+        return wish;
+    }
+
+    private Map<Long, BigDecimal> aggregateWishDepositAmounts(List<LedgerWalletTransaction> txs) {
+        if (txs == null || txs.isEmpty()) return Map.of();
+        Map<Long, BigDecimal> map = new HashMap<>();
+        for (LedgerWalletTransaction tx : txs) {
+            if (tx.isInflow() && tx.getWishId() != null) {
+                map.merge(tx.getWishId(), LedgerSupport.scale(tx.getAmount()), BigDecimal::add);
+            }
+        }
+        return map;
+    }
+
+    private Map<Long, Integer> aggregateWishDepositCounts(List<LedgerWalletTransaction> txs) {
+        if (txs == null || txs.isEmpty()) return Map.of();
+        Map<Long, Integer> map = new HashMap<>();
+        for (LedgerWalletTransaction tx : txs) {
+            if (tx.isInflow() && tx.getWishId() != null) {
+                map.merge(tx.getWishId(), 1, Integer::sum);
+            }
+        }
+        return map;
+    }
+
+    private BigDecimal computeWishRawSaved(LedgerWalletWish wish, Map<Long, BigDecimal> depositSumByWish) {
+        BigDecimal alloc = wish.getAllocatedAmount() != null
+                ? LedgerSupport.scale(wish.getAllocatedAmount())
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal dep = depositSumByWish.getOrDefault(wish.getId(), BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        return LedgerSupport.scale(alloc.add(dep));
+    }
+
+    private BigDecimal computeUnallocatedBalance(
+            LedgerWallet wallet, List<LedgerWalletWish> wishes, Map<Long, BigDecimal> depositSumByWish) {
+        BigDecimal balance = LedgerSupport.scale(wallet.getBalance());
+        if (balance.signum() <= 0) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal reservedByActiveWishes = BigDecimal.ZERO;
+        if (wishes != null) {
+            for (LedgerWalletWish w : wishes) {
+                if (!w.isAchieved()) {
+                    reservedByActiveWishes = reservedByActiveWishes.add(computeWishRawSaved(w, depositSumByWish));
+                }
+            }
+        }
+        BigDecimal free = balance.subtract(reservedByActiveWishes);
+        return free.signum() > 0 ? LedgerSupport.scale(free) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private void syncWishAchievementIfReached(Long walletId, LedgerWalletWish wish) {
+        if (wish == null || wish.isAchieved()) return;
+        List<LedgerWalletTransaction> wishTxs = txRepository.findByWalletIdAndWishId(walletId, wish.getId());
+        BigDecimal rawSaved = computeWishRawSaved(wish, aggregateWishDepositAmounts(wishTxs));
+        BigDecimal target = LedgerSupport.scale(wish.getTargetAmount());
+        if (target.signum() > 0 && rawSaved.compareTo(target) >= 0) {
+            wish.setAchieved(true);
+            wish.setAchievedAt(LocalDateTime.now(LedgerSupport.CHINA_ZONE));
+            wishRepository.save(wish);
+        }
+    }
+
+    private void revertWishAchievementIfBelowTarget(Long walletId, LedgerWalletWish wish) {
+        if (wish == null || !wish.isAchieved()) return;
+        List<LedgerWalletTransaction> wishTxs = txRepository.findByWalletIdAndWishId(walletId, wish.getId());
+        BigDecimal rawSaved = computeWishRawSaved(wish, aggregateWishDepositAmounts(wishTxs));
+        BigDecimal target = LedgerSupport.scale(wish.getTargetAmount());
+        if (target.signum() > 0 && rawSaved.compareTo(target) < 0) {
+            wish.setAchieved(false);
+            wish.setAchievedAt(null);
+            wishRepository.save(wish);
+        }
+    }
+
     private List<LedgerDtos.WalletWishView> computeWishViews(LedgerWallet wallet) {
         List<LedgerWalletCategory> cats = categoryRepository.findByWalletIdOrderBySortOrderAscIdAsc(wallet.getId());
         Map<Long, LedgerWalletCategory> catMap = cats.stream()
                 .collect(Collectors.toMap(LedgerWalletCategory::getId, c -> c, (a, b) -> a));
+        List<LedgerWalletTransaction> allTxs = txRepository.findByWalletIdOrderByTxDateDescIdDesc(wallet.getId());
         Map<Long, BigDecimal> catSpent = new HashMap<>();
-        for (LedgerWalletTransaction tx : txRepository.findByWalletIdOrderByTxDateDescIdDesc(wallet.getId())) {
+        for (LedgerWalletTransaction tx : allTxs) {
             if (!tx.isInflow() && tx.getWalletCategoryId() != null) {
                 catSpent.merge(tx.getWalletCategoryId(), LedgerSupport.scale(tx.getAmount()), BigDecimal::add);
             }
         }
         List<LedgerWalletWish> wishes = wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(wallet.getId());
-        return buildWishViews(wallet, wishes, catMap, catSpent);
+        return buildWishViews(wallet, wishes, catMap, catSpent, allTxs);
     }
 
     /**
-     * 瀑布式心愿点亮计算：
-     * - 未圆梦心愿按 sortOrder 升序依次消耗当前荷包余额池：攒满即 LIT(100%) 高亮，部分即 IN_PROGRESS(0.1%~99.9%)，0 元即 LOCKED；
-     * - 已圆梦心愿锁定 ACHIEVED(100%) 永久高光，不再占用余额池，让余下余额继续点亮后续心愿。
+     * 独立进度心愿模型：
+     * - 每个心愿的已攒金额 = 存入时指定计入本心愿的流水之和 + 从荷包自由余额手动划拨金额，心愿间完全隔离、互不串台；
+     * - 荷包总余额包含全部存入与支出；日常消费/支取走荷包分类或记账本，不影响心愿进度，也不会熄灭已点亮收藏；
+     * - 专属已攒金额达到目标（100%）即永久点亮收藏（ACHIEVED）。
      */
     private List<LedgerDtos.WalletWishView> buildWishViews(
             LedgerWallet wallet,
             List<LedgerWalletWish> wishes,
             Map<Long, LedgerWalletCategory> categoryById,
-            Map<Long, BigDecimal> categorySpentById) {
+            Map<Long, BigDecimal> categorySpentById,
+            List<LedgerWalletTransaction> walletTxs) {
         if (wishes == null || wishes.isEmpty()) return List.of();
-        BigDecimal pool = LedgerSupport.scale(wallet.getBalance());
-        if (pool.signum() < 0) pool = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        Map<Long, BigDecimal> depositSumByWish = aggregateWishDepositAmounts(walletTxs);
+        Map<Long, Integer> depositCountByWish = aggregateWishDepositCounts(walletTxs);
 
         List<LedgerWalletWish> activeWishes = wishes.stream().filter(w -> !w.isAchieved()).toList();
         List<LedgerWalletWish> achievedWishes = wishes.stream().filter(LedgerWalletWish::isAchieved).toList();
@@ -1301,20 +1562,24 @@ public class LedgerWalletService {
 
         for (LedgerWalletWish w : activeWishes) {
             BigDecimal target = LedgerSupport.scale(w.getTargetAmount());
-            BigDecimal saved = pool.min(target);
-            pool = pool.subtract(saved);
+            BigDecimal alloc = w.getAllocatedAmount() != null
+                    ? LedgerSupport.scale(w.getAllocatedAmount())
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal rawSaved = computeWishRawSaved(w, depositSumByWish);
+            BigDecimal saved = rawSaved.min(target);
             BigDecimal remaining = target.subtract(saved);
             if (remaining.signum() < 0) remaining = BigDecimal.ZERO;
+            int depCount = depositCountByWish.getOrDefault(w.getId(), 0);
 
             double pct;
             String status;
             boolean lit;
-            if (target.signum() > 0 && saved.compareTo(target) >= 0) {
+            if (target.signum() > 0 && rawSaved.compareTo(target) >= 0) {
                 pct = 100.0;
                 status = "LIT";
                 lit = true;
-            } else if (saved.signum() > 0 && target.signum() > 0) {
-                double raw = saved.multiply(BigDecimal.valueOf(100))
+            } else if (rawSaved.signum() > 0 && target.signum() > 0) {
+                double raw = rawSaved.multiply(BigDecimal.valueOf(100))
                         .divide(target, 1, RoundingMode.HALF_UP)
                         .doubleValue();
                 pct = Math.max(0.1, Math.min(99.9, raw));
@@ -1333,11 +1598,15 @@ public class LedgerWalletService {
             result.add(new LedgerDtos.WalletWishView(
                     w.getId(),
                     w.getWalletId(),
+                    wallet.getName(),
                     w.getTitle(),
                     w.getIcon(),
+                    w.getBackground(),
                     target,
                     LedgerSupport.scale(saved),
                     LedgerSupport.scale(remaining),
+                    alloc,
+                    depCount,
                     pct,
                     status,
                     lit,
@@ -1353,6 +1622,12 @@ public class LedgerWalletService {
 
         for (LedgerWalletWish w : achievedWishes) {
             BigDecimal target = LedgerSupport.scale(w.getTargetAmount());
+            BigDecimal alloc = w.getAllocatedAmount() != null
+                    ? LedgerSupport.scale(w.getAllocatedAmount())
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal rawSaved = computeWishRawSaved(w, depositSumByWish);
+            BigDecimal displaySaved = rawSaved.compareTo(target) > 0 ? rawSaved : target;
+            int depCount = depositCountByWish.getOrDefault(w.getId(), 0);
             LedgerWalletCategory linkedCat = w.getCategoryId() != null ? categoryById.get(w.getCategoryId()) : null;
             BigDecimal catSpent = w.getCategoryId() != null
                     ? LedgerSupport.scale(categorySpentById.getOrDefault(w.getCategoryId(), BigDecimal.ZERO))
@@ -1361,11 +1636,15 @@ public class LedgerWalletService {
             result.add(new LedgerDtos.WalletWishView(
                     w.getId(),
                     w.getWalletId(),
+                    wallet.getName(),
                     w.getTitle(),
                     w.getIcon(),
+                    w.getBackground(),
                     target,
-                    target,
+                    LedgerSupport.scale(displaySaved),
                     LedgerSupport.scale(BigDecimal.ZERO),
+                    alloc,
+                    depCount,
                     100.0,
                     "ACHIEVED",
                     true,

@@ -12,6 +12,8 @@ public interface LedgerWalletWishRepository extends JpaRepository<LedgerWalletWi
 
     List<LedgerWalletWish> findByWalletIdInOrderByAchievedAscSortOrderAscIdAsc(Collection<Long> walletIds);
 
+    List<LedgerWalletWish> findByBookIdOrderByAchievedAscSortOrderAscIdAsc(Long bookId);
+
     Optional<LedgerWalletWish> findByIdAndWalletId(Long id, Long walletId);
 
     List<LedgerWalletWish> findByWalletIdAndCategoryId(Long walletId, Long categoryId);

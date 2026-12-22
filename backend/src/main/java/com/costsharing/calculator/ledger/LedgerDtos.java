@@ -826,6 +826,9 @@ public final class LedgerDtos {
         /** 可选：归属荷包内子分类 ID。 */
         private Long walletCategoryId;
 
+        /** 可选：计入指定心愿单 ID（null 表示不计入任何心愿单，仅增加荷包自由余额）。 */
+        private Long wishId;
+
         @Size(max = 100, message = "标题不能超过 100 个字")
         private String title;
 
@@ -843,6 +846,9 @@ public final class LedgerDtos {
 
         /** 可选：归属荷包内子分类 ID。 */
         private Long walletCategoryId;
+
+        /** 可选：计入指定心愿单 ID（null 表示不计入任何心愿单，仅增加荷包自由余额）。 */
+        private Long wishId;
 
         @Size(max = 100, message = "标题不能超过 100 个字")
         private String title;
@@ -879,6 +885,9 @@ public final class LedgerDtos {
         @Size(max = 32, message = "图标标识过长")
         private String icon;
 
+        @Size(max = 500, message = "背景图地址过长")
+        private String background;
+
         @NotNull(message = "心愿目标金额不能为空")
         @DecimalMin(value = "0.01", message = "目标金额必须大于 0")
         private BigDecimal targetAmount;
@@ -898,6 +907,11 @@ public final class LedgerDtos {
         @Size(max = 32, message = "图标标识过长")
         private String icon;
 
+        @Size(max = 500, message = "背景图地址过长")
+        private String background;
+
+        private Boolean clearBackground;
+
         @DecimalMin(value = "0.01", message = "目标金额必须大于 0")
         private BigDecimal targetAmount;
 
@@ -908,6 +922,13 @@ public final class LedgerDtos {
         private Boolean clearCategory;
         private Boolean achieved;
         private Boolean pinTop;
+    }
+
+    @Data
+    public static class AllocateWalletWishRequest {
+        @NotNull(message = "划拨金额不能为空")
+        @DecimalMin(value = "0.01", message = "划拨金额必须大于 0")
+        private BigDecimal amount;
     }
 
     public record WalletCategoryBrief(
@@ -932,11 +953,15 @@ public final class LedgerDtos {
     public record WalletWishView(
             Long id,
             Long walletId,
+            String walletName,
             String title,
             String icon,
+            String background,
             BigDecimal targetAmount,
             BigDecimal savedAmount,
             BigDecimal remainingAmount,
+            BigDecimal allocatedAmount,
+            int depositCount,
             double progressPercent,
             String status,
             boolean lit,
@@ -947,6 +972,17 @@ public final class LedgerDtos {
             String categoryName,
             BigDecimal categorySpent,
             int sortOrder
+    ) {}
+
+    public record BookWishesResponse(
+            Long bookId,
+            String bookName,
+            List<WalletSummary> wallets,
+            List<WalletWishView> inProgressWishes,
+            List<WalletWishView> collectedWishes,
+            int totalCount,
+            int inProgressCount,
+            int collectedCount
     ) {}
 
     public record WalletSummary(
@@ -1026,7 +1062,9 @@ public final class LedgerDtos {
             String note,
             boolean canDelete,
             Long walletCategoryId,
-            String walletCategoryName
+            String walletCategoryName,
+            Long wishId,
+            String wishTitle
     ) {}
 
     public record WalletDetailResponse(
@@ -1046,7 +1084,8 @@ public final class LedgerDtos {
             BigDecimal uncategorizedSpent,
             List<WalletWishView> wishes,
             int litWishCount,
-            int achievedWishCount
+            int achievedWishCount,
+            BigDecimal unallocatedBalance
     ) {}
 
     public record PeriodTotals(

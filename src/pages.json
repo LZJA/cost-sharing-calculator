@@ -136,6 +136,13 @@
           }
         },
         {
+          "path": "wallet/wishes",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "心愿单"
+          }
+        },
+        {
           "path": "imageCrop/index",
           "style": {
             "navigationStyle": "custom",

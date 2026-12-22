@@ -328,7 +328,9 @@ export default {
     deleteWalletCategory: (walletId, categoryId) => request(`/ledger/wallets/${walletId}/categories/${categoryId}`, 'DELETE'),
     createWalletWish: (walletId, data) => request(`/ledger/wallets/${walletId}/wishes`, 'POST', data),
     updateWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'PUT', data),
-    deleteWalletWish: (walletId, wishId) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'DELETE')
+    allocateWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}/allocate`, 'POST', data),
+    deleteWalletWish: (walletId, wishId) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'DELETE'),
+    walletWishes: (params = {}) => request('/ledger/wishes', 'GET', params)
   },
   ai: {
     asr: (filePath) => uploadRequest('/ai/asr', filePath, {}, '正在转写语音…'),

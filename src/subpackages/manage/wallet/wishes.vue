@@ -1,0 +1,1768 @@
+<template>
+  <view class="container" :class="themeClass" :style="themeStyle">
+    <CustomHeader title="心愿单" />
+
+    <!-- 顶部心愿统计概览卡 -->
+    <view class="summary-card">
+      <view class="summary-main">
+        <view class="summary-stat">
+          <text class="summary-num gold">{{ data?.collectedCount || 0 }}</text>
+          <text class="summary-label">已点亮收藏</text>
+        </view>
+        <view class="summary-divider"></view>
+        <view class="summary-stat">
+          <text class="summary-num">{{ data?.inProgressCount || 0 }}</text>
+          <text class="summary-label">进行中</text>
+        </view>
+        <view class="summary-divider"></view>
+        <view class="summary-stat wide">
+          <text class="summary-num amt">{{ formatMaskedMoney(collectedTotalTarget, walletPrivacyHidden) }}</text>
+          <text class="summary-label">累计圆梦目标</text>
+        </view>
+      </view>
+      <view class="summary-foot">
+        <text class="summary-tip">每次存入荷包可选计入心愿，攒满 100% 即永久点亮收藏</text>
+        <view v-if="activeWallets.length" class="create-btn" @tap="openCreateWish">
+          <text>+ 许心愿</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 荷包筛选条（多个荷包时显示，点击自动居中） -->
+    <scroll-view
+      v-if="wallets.length > 1"
+      class="wish-wallet-scroll"
+      scroll-x
+      scroll-with-animation
+      :scroll-left="walletScrollLeft"
+      :show-scrollbar="false"
+      @scroll="onWalletScroll"
+    >
+      <view class="wish-wallet-row">
+        <view
+          id="wish-wallet-all"
+          class="ww-pill"
+          :class="{ active: selectedWalletId == null }"
+          @tap="selectWalletFilter(null)"
+        >
+          <text>全部荷包</text>
+        </view>
+        <view
+          v-for="w in wallets"
+          :key="w.id"
+          :id="'wish-wallet-' + w.id"
+          class="ww-pill"
+          :class="{ active: String(selectedWalletId) === String(w.id) }"
+          @tap="selectWalletFilter(w.id)"
+        >
+          <text>{{ w.name }}</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <!-- 双 Tab 切换：进行中 / 已点亮收藏 -->
+    <view class="tab-seg">
+      <view
+        class="tab-item"
+        :class="{ active: activeTab === 'progress' }"
+        @tap="activeTab = 'progress'"
+      >
+        <text>进行中</text>
+        <text class="tab-count">{{ inProgressList.length }}</text>
+      </view>
+      <view
+        class="tab-item"
+        :class="{ active: activeTab === 'collected' }"
+        @tap="activeTab = 'collected'"
+      >
+        <text>已点亮收藏</text>
+        <text class="tab-count gold">{{ collectedList.length }}</text>
+      </view>
+    </view>
+
+    <!-- 加载态 -->
+    <view v-if="loading && !data" class="empty-card">
+      <text class="empty-sub">正在加载心愿单…</text>
+    </view>
+
+    <!-- ==================== Tab 1：进行中心愿（左清右雾） ==================== -->
+    <template v-else-if="activeTab === 'progress'">
+      <view v-if="!inProgressList.length" class="empty-card">
+        <text class="empty-title">{{ collectedList.length ? "当前没有进行中的心愿" : "还没有许下心愿" }}</text>
+        <text class="empty-sub">
+          {{ collectedList.length ? "已有心愿都已点亮收藏，再许一个新目标开启下一段期待吧" : "把想去的旅行、想买的好物放进心愿单，每一笔存入都会让封面逐渐清晰" }}
+        </text>
+        <view v-if="activeWallets.length" class="empty-cta" @tap="openCreateWish">+ 许下一个心愿</view>
+      </view>
+
+      <view v-else class="wish-list">
+        <view
+          v-for="(w, idx) in inProgressList"
+          :key="w.id"
+          class="wish-stage"
+          :class="['state-' + String(w.status || 'LOCKED').toLowerCase()]"
+          @tap="openEditWish(w)"
+        >
+          <image
+            v-if="wishBgUrl(w)"
+            class="wish-bg-img"
+            mode="aspectFill"
+            :src="wishBgUrl(w)"
+          />
+          <view v-else class="wish-bg-fallback" :class="'grad-' + (idx % 4)">
+            <view class="wish-orb orb-a"></view>
+            <view class="wish-orb orb-b"></view>
+          </view>
+
+          <!-- 左清右雾毛玻璃层 -->
+          <view
+            v-if="wishProgressPct(w) < 100"
+            class="wish-frost-veil"
+            :style="{ left: wishProgressPct(w) + '%' }"
+          ></view>
+          <view class="wish-read-scrim"></view>
+          <view
+            v-if="wishProgressPct(w) > 0 && wishProgressPct(w) < 100"
+            class="wish-light-seam"
+            :style="{ left: wishProgressPct(w) + '%' }"
+          ></view>
+
+          <view class="wish-stage-content">
+            <view class="wish-stage-top">
+              <view class="wish-title-col">
+                <view class="wish-title-row">
+                  <text class="wish-stage-title">{{ w.title }}</text>
+                  <text v-if="selectedWalletId == null && w.walletName" class="wish-wallet-tag">{{ w.walletName }}</text>
+                </view>
+                <text v-if="w.note" class="wish-stage-note">{{ w.note }}</text>
+              </view>
+              <view class="wish-pct-badge">
+                <text v-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
+                <text v-else>0% 待存入</text>
+              </view>
+            </view>
+
+            <view class="wish-stage-bottom">
+              <view class="wish-money-col">
+                <view class="wish-money-row">
+                  <text class="wish-stage-saved">{{ formatMaskedMoney(w.savedAmount, walletPrivacyHidden) }}</text>
+                  <text class="wish-stage-target">/ {{ formatMaskedMoney(w.targetAmount, walletPrivacyHidden) }}</text>
+                </view>
+                <text class="wish-meta-line">
+                  差 {{ formatMaskedMoney(w.remainingAmount, walletPrivacyHidden) }} 点亮{{ w.depositCount > 0 ? ` · 已攒 ${w.depositCount} 笔` : "" }}
+                </text>
+              </view>
+              <view class="wish-card-actions">
+                <text class="wish-save-pill" @tap.stop="openQuickDeposit(w)">+ 攒一笔</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="wish-hairline">
+            <view class="wish-hairline-fill" :style="{ width: wishProgressPct(w) + '%' }"></view>
+          </view>
+        </view>
+      </view>
+    </template>
+
+    <!-- ==================== Tab 2：已点亮收藏（全清晰高光收藏墙） ==================== -->
+    <template v-else>
+      <view v-if="!collectedList.length" class="empty-card">
+        <text class="empty-title">还没有点亮的心愿收藏</text>
+        <text class="empty-sub">当你为心愿攒满 100% 目标金额，它就会永久清晰点亮并陈列在这里</text>
+        <view v-if="inProgressList.length" class="empty-cta" @tap="activeTab = 'progress'">去看进行中心愿</view>
+      </view>
+
+      <view v-else class="wish-list">
+        <view
+          v-for="(w, idx) in collectedList"
+          :key="w.id"
+          class="wish-stage collected"
+          @tap="openEditWish(w)"
+        >
+          <image
+            v-if="wishBgUrl(w)"
+            class="wish-bg-img"
+            mode="aspectFill"
+            :src="wishBgUrl(w)"
+          />
+          <view v-else class="wish-bg-fallback" :class="'grad-' + (idx % 4)">
+            <view class="wish-orb orb-a"></view>
+            <view class="wish-orb orb-b"></view>
+          </view>
+
+          <!-- 100% 全清晰无模糊，仅保留底部柔和文字底衬 -->
+          <view class="wish-read-scrim collected"></view>
+
+          <view class="wish-stage-content">
+            <view class="wish-stage-top">
+              <view class="wish-title-col">
+                <view class="wish-title-row">
+                  <text class="wish-stage-title">{{ w.title }}</text>
+                  <text v-if="selectedWalletId == null && w.walletName" class="wish-wallet-tag">{{ w.walletName }}</text>
+                </view>
+                <text v-if="w.note" class="wish-stage-note">{{ w.note }}</text>
+              </view>
+              <view class="wish-pct-badge achieved">
+                <text>已点亮</text>
+              </view>
+            </view>
+
+            <view class="wish-stage-bottom">
+              <view class="wish-money-col">
+                <view class="wish-money-row">
+                  <text class="wish-stage-saved">{{ formatMaskedMoney(w.targetAmount, walletPrivacyHidden) }}</text>
+                  <text class="wish-stage-target">已达成</text>
+                </view>
+                <text v-if="w.categoryName" class="wish-meta-line gold">
+                  {{ w.categoryName }}实际花费 {{ formatMaskedMoney(w.categorySpent || 0, walletPrivacyHidden) }}
+                </text>
+                <text v-else-if="w.depositCount > 0" class="wish-meta-line gold">
+                  历经 {{ w.depositCount }} 笔专属攒钱点亮
+                </text>
+              </view>
+              <text class="wish-collected-date">
+                {{ w.achievedDate ? `${w.achievedDate} 收藏` : "已永久收藏" }}
+              </text>
+            </view>
+          </view>
+
+          <view class="wish-hairline">
+            <view class="wish-hairline-fill achieved" style="width: 100%"></view>
+          </view>
+        </view>
+      </view>
+    </template>
+
+    <!-- ==================== 弹窗 1：快捷存入到此心愿 ==================== -->
+    <view v-if="depositVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="depositVisible = false"></view>
+      <view class="modal-sheet tall">
+        <view class="sheet-header">
+          <text class="sheet-title">为「{{ depositTargetWish?.title }}」攒一笔</text>
+          <text class="sheet-close" @tap="depositVisible = false">✕</text>
+        </view>
+        <scroll-view class="sheet-scroll" scroll-y>
+          <view class="sheet-body">
+            <view class="wish-deposit-summary">
+              <text class="wds-wallet">所属荷包：{{ depositTargetWish?.walletName || "攒钱荷包" }}</text>
+              <text class="wds-remain">距点亮还差 ¥{{ formatMoney(depositTargetWish?.remainingAmount || 0) }}</text>
+            </view>
+
+            <view class="source-tabs">
+              <view
+                class="source-tab"
+                :class="{ active: depositForm.sourceType === 'MONTHLY_SURPLUS' }"
+                @tap="switchDepositSource('MONTHLY_SURPLUS')"
+              >从某月结余转入</view>
+              <view
+                class="source-tab"
+                :class="{ active: depositForm.sourceType === 'DIRECT' }"
+                @tap="switchDepositSource('DIRECT')"
+              >直接存入</view>
+            </view>
+
+            <view v-if="depositForm.sourceType === 'MONTHLY_SURPLUS'" class="surplus-box">
+              <view class="surplus-head">
+                <text class="surplus-title">{{ depositForm.sourceYear }}年{{ depositForm.sourceMonth }}月剩余可转结余</text>
+                <text
+                  v-if="Number(surplusInfo?.availableSurplus || 0) > 0"
+                  class="quick-fill-pill"
+                  @tap="fillSurplusAmount"
+                >一键填入</text>
+              </view>
+              <text v-if="surplusLoading" class="surplus-sub">正在计算本人可转结余…</text>
+              <text v-else class="surplus-val">¥{{ formatMoney(surplusInfo?.availableSurplus || 0) }}</text>
+            </view>
+
+            <view class="field-group">
+              <view class="field-label-row">
+                <text class="field-label">存入金额（元）</text>
+                <text
+                  v-if="Number(depositTargetWish?.remainingAmount || 0) > 0"
+                  class="quick-fill-pill"
+                  @tap="fillRemainingAmount"
+                >补满点亮</text>
+              </view>
+              <view class="amt-input-box">
+                <text class="amt-prefix">¥</text>
+                <input v-model="depositForm.amount" type="digit" class="amt-input" placeholder="0.00" />
+              </view>
+              <text v-if="depositOverLimitText" class="field-error">{{ depositOverLimitText }}</text>
+            </view>
+
+            <view class="field-group">
+              <text class="field-label">存入日期</text>
+              <picker mode="date" :value="depositForm.txDate" @change="(e) => (depositForm.txDate = e.detail.value)">
+                <view class="field-picker">{{ depositForm.txDate }}</view>
+              </picker>
+            </view>
+
+            <view class="field-group">
+              <text class="field-label">备注（可选）</text>
+              <input v-model="depositForm.note" class="field-input" placeholder="记录这一笔小确幸" />
+            </view>
+          </view>
+        </scroll-view>
+        <view class="sheet-footer">
+          <view class="btn-cancel" @tap="depositVisible = false">取消</view>
+          <view
+            class="btn-confirm"
+            :class="{ disabled: depositing || Boolean(depositOverLimitText) }"
+            @tap="submitQuickDeposit"
+          >{{ depositing ? "存入中…" : "确认存入" }}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ==================== 弹窗 2：新建 / 编辑心愿 ==================== -->
+    <view v-if="wishModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="closeWishModal"></view>
+      <view class="modal-sheet tall">
+        <view class="sheet-header">
+          <text class="sheet-title">{{ wishForm.id ? "管理心愿" : "许下一个心愿" }}</text>
+          <text class="sheet-close" @tap="closeWishModal">✕</text>
+        </view>
+        <scroll-view class="sheet-scroll" scroll-y>
+          <view class="sheet-body">
+            <view v-if="!wishForm.id && activeWallets.length > 1" class="field-group">
+              <text class="field-label">所属荷包</text>
+              <view class="inline-chips">
+                <view
+                  v-for="w in activeWallets"
+                  :key="w.id"
+                  class="inline-chip"
+                  :class="{ active: String(wishForm.walletId) === String(w.id) }"
+                  @tap="wishForm.walletId = w.id"
+                >{{ w.name }}</view>
+              </view>
+            </view>
+
+            <view class="field-group">
+              <text class="field-label">心愿名称</text>
+              <input
+                v-model="wishForm.title"
+                class="field-input"
+                maxlength="60"
+                placeholder="例如：云南旅行、换一台新相机"
+              />
+            </view>
+
+            <view class="field-group">
+              <text class="field-label">心愿目标金额（元）</text>
+              <view class="amt-input-box">
+                <text class="amt-prefix">¥</text>
+                <input v-model="wishForm.targetAmount" type="digit" class="amt-input" placeholder="如 5000" />
+              </view>
+            </view>
+
+            <view class="field-group">
+              <text class="field-label">心愿背景图（可选，随进度从左到右逐渐清晰）</text>
+              <view v-if="wishFormBgPreview" class="wish-cover-preview">
+                <image class="cover-preview-img" mode="aspectFill" :src="wishFormBgPreview" />
+                <view v-if="!wishForm.achieved" class="wish-cover-demo-frost"></view>
+                <view v-if="!wishForm.achieved" class="wish-cover-demo-seam"></view>
+                <view class="cover-preview-mask"></view>
+                <view class="cover-preview-bar">
+                  <text class="cover-preview-status">{{ wishForm.achieved ? "已点亮全清晰效果" : "左清右雾点亮预览" }}</text>
+                  <view class="cover-preview-btns">
+                    <text class="cover-mini-btn" @tap="pickWishCover">更换</text>
+                    <text class="cover-mini-btn danger" @tap="removeWishCover">移除</text>
+                  </view>
+                </view>
+              </view>
+              <view v-else class="cover-upload-box" @tap="pickWishCover">
+                <AppIcon name="image" color="#5a7c9a" :size="30" />
+                <text class="cover-upload-title">上传心愿封面图（支持裁剪）</text>
+              </view>
+            </view>
+
+            <view v-if="editingWalletCategories.length" class="field-group">
+              <text class="field-label">关联荷包分类（可选，收藏后自动记录实际花费）</text>
+              <view class="inline-chips">
+                <view
+                  class="inline-chip"
+                  :class="{ active: wishForm.categoryId == null }"
+                  @tap="wishForm.categoryId = null"
+                >暂不关联</view>
+                <view
+                  v-for="c in editingWalletCategories"
+                  :key="c.id"
+                  class="inline-chip"
+                  :class="{ active: String(wishForm.categoryId) === String(c.id) }"
+                  @tap="wishForm.categoryId = c.id"
+                >{{ c.name }}</view>
+              </view>
+            </view>
+
+            <view class="field-group">
+              <text class="field-label">心愿寄语（可选）</text>
+              <input v-model="wishForm.note" class="field-input" maxlength="200" placeholder="写一句给自己的期待" />
+            </view>
+
+            <!-- 从所属荷包已有自由余额划拨 -->
+            <view
+              v-if="wishForm.id && !wishForm.achieved && editingWalletUnallocated > 0"
+              class="alloc-box"
+            >
+              <view class="alloc-head">
+                <text class="alloc-title">从荷包已有自由余额划拨</text>
+                <text class="alloc-avail">可划拨 ¥{{ formatMoney(editingWalletUnallocated) }}</text>
+              </view>
+              <text class="alloc-sub">不改变荷包总余额，直接将未分配的余额计入此心愿进度</text>
+              <view class="alloc-row">
+                <input v-model="allocateAmount" type="digit" class="alloc-input" placeholder="输入划拨金额" />
+                <text class="alloc-quick-btn" @tap="fillAllocateSuggested">补满差额</text>
+                <view class="alloc-submit-btn" :class="{ disabled: allocating }" @tap="submitAllocate">
+                  {{ allocating ? "划拨中" : "划拨" }}
+                </view>
+              </view>
+            </view>
+
+            <view v-if="wishForm.id" class="wish-edit-actions">
+              <view class="wish-act-btn gold" @tap="toggleAchievedFromModal">
+                <text>{{ wishForm.achieved ? "移回进行中" : "手动标记点亮收藏" }}</text>
+              </view>
+            </view>
+
+            <view v-if="wishForm.id" class="danger-zone">
+              <view class="danger-btn red" @tap="confirmDeleteWish">删除心愿</view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="sheet-footer">
+          <view class="btn-cancel" @tap="closeWishModal">取消</view>
+          <view class="btn-confirm" :class="{ disabled: savingWish }" @tap="submitWishForm">
+            {{ savingWish ? "保存中…" : (wishForm.id ? "保存修改" : "放进心愿单") }}
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ==================== 弹窗 3：点亮收藏庆祝弹层 ==================== -->
+    <view v-if="celebrationWish" class="celebrate-mask" @tap="celebrationWish = null">
+      <view class="celebrate-card" @tap.stop>
+        <view v-if="wishBgUrl(celebrationWish)" class="celebrate-photo-wrap">
+          <image class="celebrate-photo" mode="aspectFill" :src="wishBgUrl(celebrationWish)" />
+        </view>
+        <view v-else class="celebrate-halo">
+          <AppIcon name="sparkles" color="#ffffff" :size="48" />
+        </view>
+        <text class="celebrate-badge">心愿已 100% 点亮并收入收藏</text>
+        <text class="celebrate-title">「{{ celebrationWish.title }}」达成啦</text>
+        <text class="celebrate-sub">
+          目标 {{ formatMaskedMoney(celebrationWish.targetAmount, walletPrivacyHidden) }} 已永久收藏进心愿墙，随时回来重温这份成就感～
+        </text>
+        <view class="celebrate-btn" @tap="viewCollectedAfterCelebrate">查看已点亮收藏</view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+import { computed, ref } from "vue";
+import { onLoad, onShow } from "@dcloudio/uni-app";
+import dayjs from "dayjs";
+import api from "@/api/costSharingApi.js";
+import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
+import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import { useAppTheme } from "@/utils/theme.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
+import {
+  formatMaskedMoney,
+  formatMoney,
+  isWalletPrivacyHidden,
+} from "@/utils/ledger.js";
+import {
+  chooseCardBackground,
+  deleteFromCloud,
+  resolveCloudImageUrl,
+  uploadImageWithCompress,
+} from "@/utils/uploadImage.js";
+
+const { themeClass, themeStyle, syncChrome } = useAppTheme();
+const {
+  scrollLeft: walletScrollLeft,
+  onScroll: onWalletScroll,
+  centerById: centerWalletChip,
+} = useScrollCenter(".wish-wallet-scroll");
+
+const todayISO = dayjs().format("YYYY-MM-DD");
+
+const bookId = ref(null);
+const selectedWalletId = ref(null);
+const activeTab = ref("progress");
+const loading = ref(false);
+const data = ref(null);
+const wishBgUrls = ref({});
+const walletPrivacyHidden = ref(isWalletPrivacyHidden());
+
+// 快捷存入弹窗
+const depositVisible = ref(false);
+const depositTargetWish = ref(null);
+const depositing = ref(false);
+const surplusLoading = ref(false);
+const surplusInfo = ref(null);
+const depositForm = ref({
+  sourceType: "DIRECT",
+  sourceYear: dayjs().year(),
+  sourceMonth: dayjs().month() + 1,
+  amount: "",
+  txDate: todayISO,
+  note: "",
+});
+
+// 新建/编辑心愿弹窗
+const wishModalVisible = ref(false);
+const savingWish = ref(false);
+const wishForm = ref({
+  id: null,
+  walletId: null,
+  title: "",
+  icon: "sparkles",
+  background: "",
+  targetAmount: "",
+  note: "",
+  categoryId: null,
+  achieved: false,
+});
+const wishFormBgPreview = ref("");
+const wishFormOriginalBg = ref("");
+const editingWalletUnallocated = ref(0);
+const editingWishRemaining = ref(0);
+const allocateAmount = ref("");
+const allocating = ref(false);
+const celebrationWish = ref(null);
+
+const wallets = computed(() => data.value?.wallets || []);
+const activeWallets = computed(() => wallets.value.filter((w) => !w.archived));
+const inProgressList = computed(() => data.value?.inProgressWishes || []);
+const collectedList = computed(() => data.value?.collectedWishes || []);
+
+const collectedTotalTarget = computed(() =>
+  collectedList.value.reduce((acc, w) => acc + Number(w.targetAmount || 0), 0)
+);
+
+const editingWalletCategories = computed(() => {
+  const w = wallets.value.find((item) => String(item.id) === String(wishForm.value.walletId));
+  return w?.categories || [];
+});
+
+const depositOverLimitText = computed(() => {
+  if (depositForm.value.sourceType !== "MONTHLY_SURPLUS" || !surplusInfo.value) return "";
+  const amt = Number(depositForm.value.amount || 0);
+  if (!Number.isFinite(amt) || amt <= 0) return "";
+  const avail = Number(surplusInfo.value.availableSurplus || 0);
+  if (amt > avail + 0.0001) {
+    return `超出本人当月剩余可转结余（最高 ¥${formatMoney(avail)}）`;
+  }
+  return "";
+});
+
+const wishBgUrl = (w) => {
+  if (!w?.background) return "";
+  return wishBgUrls.value[String(w.background)] || (String(w.background).startsWith("http") ? w.background : "");
+};
+
+const wishProgressPct = (w) => {
+  if (!w) return 0;
+  if (w.achieved || w.lit) return 100;
+  const raw = Number(w.progressPercent || 0);
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(100, raw));
+};
+
+const resolveAllWishBgs = async (res) => {
+  const all = [...(res?.inProgressWishes || []), ...(res?.collectedWishes || [])];
+  const rawList = Array.from(new Set(all.map((w) => String(w?.background || "").trim()).filter(Boolean)));
+  if (!rawList.length) {
+    wishBgUrls.value = {};
+    return;
+  }
+  const entries = await Promise.all(
+    rawList.map(async (raw) => {
+      try {
+        const resolved = await resolveCloudImageUrl(raw, { slot: "wallet-cover" });
+        return [raw, resolved || raw];
+      } catch (_) {
+        return [raw, raw];
+      }
+    })
+  );
+  wishBgUrls.value = Object.fromEntries(entries);
+};
+
+const loadWishes = async () => {
+  loading.value = true;
+  try {
+    const params = {};
+    if (bookId.value != null) params.bookId = bookId.value;
+    if (selectedWalletId.value != null) params.walletId = selectedWalletId.value;
+    const res = await api.ledger.walletWishes(params);
+    data.value = res;
+    if (res?.bookId != null) bookId.value = res.bookId;
+    await resolveAllWishBgs(res);
+  } catch (_) {
+  } finally {
+    loading.value = false;
+  }
+};
+
+const selectWalletFilter = (wId) => {
+  selectedWalletId.value = wId;
+  centerWalletChip(wId == null ? "wish-wallet-all" : `wish-wallet-${wId}`);
+  loadWishes();
+};
+
+// ==================== 快捷存入 ====================
+const fetchSurplus = async () => {
+  if (bookId.value == null) return;
+  surplusLoading.value = true;
+  try {
+    surplusInfo.value = await api.ledger.walletSurplus({
+      bookId: bookId.value,
+      year: depositForm.value.sourceYear,
+      month: depositForm.value.sourceMonth,
+    });
+  } catch (_) {
+    surplusInfo.value = null;
+  } finally {
+    surplusLoading.value = false;
+  }
+};
+
+const openQuickDeposit = async (w) => {
+  if (!w?.id || !w?.walletId) return;
+  depositTargetWish.value = w;
+  depositForm.value = {
+    sourceType: "DIRECT",
+    sourceYear: dayjs().year(),
+    sourceMonth: dayjs().month() + 1,
+    amount: "",
+    txDate: todayISO,
+    note: "",
+  };
+  depositVisible.value = true;
+};
+
+const switchDepositSource = async (src) => {
+  depositForm.value.sourceType = src;
+  if (src === "MONTHLY_SURPLUS") {
+    await fetchSurplus();
+  }
+};
+
+const fillSurplusAmount = () => {
+  const avail = Number(surplusInfo.value?.availableSurplus || 0);
+  const rem = Number(depositTargetWish.value?.remainingAmount || 0);
+  const val = rem > 0 ? Math.min(avail, rem) : avail;
+  if (val > 0) depositForm.value.amount = val.toFixed(2);
+};
+
+const fillRemainingAmount = () => {
+  const rem = Number(depositTargetWish.value?.remainingAmount || 0);
+  if (rem > 0) depositForm.value.amount = rem.toFixed(2);
+};
+
+const submitQuickDeposit = async () => {
+  if (depositing.value || depositOverLimitText.value || !depositTargetWish.value) return;
+  const amt = Number(depositForm.value.amount);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    uni.showToast({ title: "请输入大于 0 的存入金额", icon: "none" });
+    return;
+  }
+  const targetWish = depositTargetWish.value;
+  depositing.value = true;
+  try {
+    const payload = {
+      amount: Number(amt.toFixed(2)),
+      sourceType: depositForm.value.sourceType,
+      txDate: depositForm.value.txDate || todayISO,
+      note: (depositForm.value.note || "").trim(),
+      wishId: targetWish.id,
+    };
+    if (depositForm.value.sourceType === "MONTHLY_SURPLUS") {
+      payload.sourceYear = depositForm.value.sourceYear;
+      payload.sourceMonth = depositForm.value.sourceMonth;
+    }
+    await api.ledger.depositWallet(targetWish.walletId, payload);
+    depositVisible.value = false;
+    await loadWishes();
+    const hitCollected = collectedList.value.find((w) => String(w.id) === String(targetWish.id));
+    if (hitCollected) {
+      try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+      celebrationWish.value = hitCollected;
+    } else {
+      uni.showToast({ title: "已存入并推进心愿进度", icon: "success" });
+    }
+  } catch (_) {
+  } finally {
+    depositing.value = false;
+  }
+};
+
+const viewCollectedAfterCelebrate = () => {
+  celebrationWish.value = null;
+  activeTab.value = "collected";
+};
+
+// ==================== 新建 / 编辑 / 划拨 / 删除心愿 ====================
+const openCreateWish = () => {
+  const defaultWalletId =
+    selectedWalletId.value != null && activeWallets.value.some((w) => String(w.id) === String(selectedWalletId.value))
+      ? selectedWalletId.value
+      : activeWallets.value[0]?.id ?? null;
+  if (!defaultWalletId) {
+    uni.showToast({ title: "请先创建一个启用中的荷包", icon: "none" });
+    return;
+  }
+  wishFormOriginalBg.value = "";
+  wishFormBgPreview.value = "";
+  editingWalletUnallocated.value = 0;
+  editingWishRemaining.value = 0;
+  allocateAmount.value = "";
+  wishForm.value = {
+    id: null,
+    walletId: defaultWalletId,
+    title: "",
+    icon: "sparkles",
+    background: "",
+    targetAmount: "",
+    note: "",
+    categoryId: null,
+    achieved: false,
+  };
+  wishModalVisible.value = true;
+};
+
+const openEditWish = async (w) => {
+  if (!w?.id) return;
+  wishFormOriginalBg.value = w.background || "";
+  wishFormBgPreview.value = w.background
+    ? (wishBgUrl(w) || (await resolveCloudImageUrl(w.background, { slot: "wallet-cover" })))
+    : "";
+  allocateAmount.value = "";
+  editingWishRemaining.value = Number(w.remainingAmount || 0);
+  editingWalletUnallocated.value = 0;
+  wishForm.value = {
+    id: w.id,
+    walletId: w.walletId,
+    title: w.title || "",
+    icon: w.icon || "sparkles",
+    background: w.background || "",
+    targetAmount: w.targetAmount != null ? String(w.targetAmount) : "",
+    note: w.note || "",
+    categoryId: w.categoryId ?? null,
+    achieved: Boolean(w.achieved),
+  };
+  wishModalVisible.value = true;
+  if (!w.achieved && w.walletId) {
+    try {
+      const wd = await api.ledger.walletDetail(w.walletId, { scope: "MONTH" });
+      editingWalletUnallocated.value = Number(wd?.unallocatedBalance || 0);
+    } catch (_) {}
+  }
+};
+
+const closeWishModal = () => {
+  const unsavedBg = wishForm.value.background;
+  if (unsavedBg && unsavedBg !== wishFormOriginalBg.value) {
+    deleteFromCloud(unsavedBg).catch(() => {});
+  }
+  wishModalVisible.value = false;
+};
+
+const pickWishCover = () => {
+  chooseCardBackground({
+    cardType: "wallet-wish-wall",
+    cropWidth: 680,
+    cropHeight: 340,
+    onDirectSelected: setCardBackground,
+  });
+};
+
+const removeWishCover = () => {
+  const cur = wishForm.value.background;
+  if (cur && cur !== wishFormOriginalBg.value) {
+    deleteFromCloud(cur).catch(() => {});
+  }
+  wishForm.value.background = "";
+  wishFormBgPreview.value = "";
+};
+
+const setCardBackground = async (tempFilePath) => {
+  if (!tempFilePath) return;
+  try {
+    uni.showLoading({ title: "上传中..." });
+    const { fileID } = await uploadImageWithCompress(tempFilePath, {
+      folder: "wallet-backgrounds",
+      slot: "wallet-cover",
+      quality: 80,
+      needCompress: true,
+    });
+    const previewUrl = await resolveCloudImageUrl(fileID, { slot: "wallet-cover" });
+    const prevTemp = wishForm.value.background;
+    if (prevTemp && prevTemp !== wishFormOriginalBg.value && prevTemp !== fileID) {
+      deleteFromCloud(prevTemp).catch(() => {});
+    }
+    wishForm.value.background = fileID;
+    wishFormBgPreview.value = previewUrl || tempFilePath;
+    uni.showToast({ title: "封面已上传，保存后生效", icon: "none" });
+  } catch (_) {
+    uni.showToast({ title: "上传失败，请重试", icon: "none" });
+  } finally {
+    uni.hideLoading();
+  }
+};
+
+const fillAllocateSuggested = () => {
+  const avail = Number(editingWalletUnallocated.value || 0);
+  const rem = Number(editingWishRemaining.value || 0);
+  const val = rem > 0 ? Math.min(avail, rem) : avail;
+  if (val > 0) allocateAmount.value = val.toFixed(2);
+};
+
+const submitAllocate = async () => {
+  if (allocating.value || !wishForm.value.id || !wishForm.value.walletId) return;
+  const amt = Number(allocateAmount.value);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    uni.showToast({ title: "请输入大于 0 的划拨金额", icon: "none" });
+    return;
+  }
+  allocating.value = true;
+  try {
+    const updated = await api.ledger.allocateWalletWish(wishForm.value.walletId, wishForm.value.id, {
+      amount: Number(amt.toFixed(2)),
+    });
+    allocateAmount.value = "";
+    wishModalVisible.value = false;
+    await loadWishes();
+    if (updated?.achieved) {
+      try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+      celebrationWish.value = updated;
+    } else {
+      uni.showToast({ title: "已划拨至心愿单", icon: "success" });
+    }
+  } catch (_) {
+  } finally {
+    allocating.value = false;
+  }
+};
+
+const submitWishForm = async () => {
+  if (savingWish.value) return;
+  const title = (wishForm.value.title || "").trim();
+  if (!title) {
+    uni.showToast({ title: "请填写心愿名称", icon: "none" });
+    return;
+  }
+  const targetNum = Number(wishForm.value.targetAmount);
+  if (!Number.isFinite(targetNum) || targetNum <= 0) {
+    uni.showToast({ title: "请输入大于 0 的目标金额", icon: "none" });
+    return;
+  }
+  if (!wishForm.value.walletId) {
+    uni.showToast({ title: "请选择所属荷包", icon: "none" });
+    return;
+  }
+  savingWish.value = true;
+  try {
+    const oldBg = wishFormOriginalBg.value;
+    const nextBg = (wishForm.value.background || "").trim();
+    if (wishForm.value.id) {
+      await api.ledger.updateWalletWish(wishForm.value.walletId, wishForm.value.id, {
+        title,
+        icon: wishForm.value.icon || "sparkles",
+        background: nextBg || null,
+        clearBackground: !nextBg,
+        targetAmount: Number(targetNum.toFixed(2)),
+        note: (wishForm.value.note || "").trim(),
+        categoryId: wishForm.value.categoryId ?? null,
+        clearCategory: wishForm.value.categoryId == null,
+      });
+      if (oldBg && oldBg !== nextBg) {
+        deleteFromCloud(oldBg).catch(() => {});
+      }
+      wishFormOriginalBg.value = nextBg;
+      uni.showToast({ title: "心愿已更新", icon: "success" });
+    } else {
+      await api.ledger.createWalletWish(wishForm.value.walletId, {
+        title,
+        icon: wishForm.value.icon || "sparkles",
+        background: nextBg || null,
+        targetAmount: Number(targetNum.toFixed(2)),
+        note: (wishForm.value.note || "").trim(),
+        categoryId: wishForm.value.categoryId ?? null,
+      });
+      wishFormOriginalBg.value = nextBg;
+      activeTab.value = "progress";
+      uni.showToast({ title: "已放进心愿单", icon: "success" });
+    }
+    wishModalVisible.value = false;
+    await loadWishes();
+  } catch (_) {
+  } finally {
+    savingWish.value = false;
+  }
+};
+
+const toggleAchievedFromModal = async () => {
+  if (!wishForm.value.id || !wishForm.value.walletId) return;
+  const nextVal = !wishForm.value.achieved;
+  try {
+    await api.ledger.updateWalletWish(wishForm.value.walletId, wishForm.value.id, { achieved: nextVal });
+    wishModalVisible.value = false;
+    activeTab.value = nextVal ? "collected" : "progress";
+    uni.showToast({ title: nextVal ? "已点亮并收入收藏" : "已移回进行中", icon: "none" });
+    await loadWishes();
+  } catch (_) {}
+};
+
+const confirmDeleteWish = () => {
+  if (!wishForm.value.id || !wishForm.value.walletId) return;
+  const bgToDelete = wishFormOriginalBg.value || wishForm.value.background;
+  uni.showModal({
+    title: "删除心愿",
+    content: `确定删除心愿「${wishForm.value.title}」吗？历史存入资金和荷包余额会完整保留。`,
+    confirmColor: "#e11d48",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.deleteWalletWish(wishForm.value.walletId, wishForm.value.id);
+        if (bgToDelete) {
+          deleteFromCloud(bgToDelete).catch(() => {});
+        }
+        wishFormOriginalBg.value = "";
+        wishForm.value.background = "";
+        wishModalVisible.value = false;
+        uni.showToast({ title: "已删除心愿", icon: "success" });
+        await loadWishes();
+      } catch (_) {}
+    },
+  });
+};
+
+onLoad(async (options) => {
+  walletPrivacyHidden.value = isWalletPrivacyHidden();
+  if (options?.bookId && Number(options.bookId)) bookId.value = Number(options.bookId);
+  if (options?.walletId && Number(options.walletId)) selectedWalletId.value = Number(options.walletId);
+  if (options?.tab === "collected" || options?.tab === "progress") {
+    activeTab.value = options.tab;
+  }
+  await loadWishes();
+  if (selectedWalletId.value != null) {
+    setTimeout(() => centerWalletChip(`wish-wallet-${selectedWalletId.value}`), 80);
+  }
+});
+
+onShow(() => {
+  syncChrome(false);
+  walletPrivacyHidden.value = isWalletPrivacyHidden();
+});
+
+defineExpose({
+  setCardBackground,
+});
+</script>
+
+<style lang="scss" scoped>
+.container {
+  min-height: 100vh;
+  padding: 0 24rpx calc(60rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  background: var(--theme-bg);
+}
+
+/* 顶部概览卡 */
+.summary-card {
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1rpx solid var(--theme-card-border, transparent);
+  border-radius: 26rpx;
+  padding: 24rpx 26rpx 20rpx;
+  box-shadow: var(--theme-card-shadow, 0 8rpx 24rpx rgba(90, 124, 154, 0.08));
+  margin-bottom: 18rpx;
+}
+.summary-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.summary-stat {
+  flex: 0.9;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.summary-stat.wide {
+  flex: 1.4;
+  align-items: flex-end;
+}
+.summary-num {
+  font-size: 38rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.summary-num.gold {
+  color: #d97706;
+}
+.summary-num.amt {
+  font-size: 32rpx;
+}
+.summary-label {
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.summary-divider {
+  width: 1rpx;
+  height: 46rpx;
+  background: var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+.summary-foot {
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.1));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+.summary-tip {
+  flex: 1;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.45;
+}
+.create-btn {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* 荷包自动居中筛选条 */
+.wish-wallet-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin-bottom: 16rpx;
+}
+.wish-wallet-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 4rpx;
+}
+.ww-pill {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.84));
+  border: 1rpx solid var(--theme-card-border, rgba(90, 124, 154, 0.12));
+  color: var(--theme-text-sub, #4b6884);
+  font-size: 23rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.ww-pill.active {
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+  box-shadow: var(--theme-card-shadow, 0 6rpx 16rpx rgba(214, 90, 98, 0.24));
+}
+
+/* 双 Tab 分段切换 */
+.tab-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8rpx;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.78));
+  border: 1rpx solid var(--theme-card-border, rgba(90, 124, 154, 0.12));
+  margin-bottom: 20rpx;
+}
+.tab-item {
+  height: 70rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.tab-item.active {
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-text-main, #2f4860);
+  box-shadow: var(--theme-card-shadow, 0 4rpx 12rpx rgba(15, 23, 42, 0.08));
+}
+.tab-count {
+  font-size: 21rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.16));
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.tab-count.gold {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+/* 空态卡片 */
+.empty-card {
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.88));
+  border: 1rpx solid var(--theme-card-border, transparent);
+  border-radius: 26rpx;
+  padding: 56rpx 36rpx;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14rpx;
+}
+.empty-title {
+  font-size: 29rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.empty-sub {
+  font-size: 23rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.55;
+}
+.empty-cta {
+  margin-top: 8rpx;
+  padding: 16rpx 38rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 25rpx;
+  font-weight: 700;
+}
+
+/* 心愿列表 */
+.wish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.wish-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26rpx;
+  height: 244rpx;
+  background: #1e293b;
+  box-shadow: 0 12rpx 28rpx rgba(15, 23, 42, 0.14);
+  isolation: isolate;
+}
+.wish-stage.collected {
+  height: 256rpx;
+  box-shadow: 0 0 0 2.5rpx rgba(251, 191, 36, 0.9), 0 14rpx 34rpx rgba(245, 158, 11, 0.24);
+}
+.wish-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+.wish-bg-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+.wish-bg-fallback.grad-0 { background: linear-gradient(125deg, #2b264d 0%, #6d3d64 52%, #d87a68 100%); }
+.wish-bg-fallback.grad-1 { background: linear-gradient(125deg, #16324f 0%, #2a6277 54%, #6db3a8 100%); }
+.wish-bg-fallback.grad-2 { background: linear-gradient(125deg, #4b252c 0%, #9b4b4c 52%, #e6a16c 100%); }
+.wish-bg-fallback.grad-3 { background: linear-gradient(125deg, #242947 0%, #4a4e7d 50%, #b57ba6 100%); }
+.wish-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.wish-orb.orb-a {
+  width: 260rpx;
+  height: 260rpx;
+  left: -40rpx;
+  top: -80rpx;
+  background: radial-gradient(circle, rgba(254, 240, 199, 0.56) 0%, rgba(254, 240, 199, 0) 70%);
+}
+.wish-orb.orb-b {
+  width: 300rpx;
+  height: 300rpx;
+  right: -30rpx;
+  bottom: -90rpx;
+  background: radial-gradient(circle, rgba(251, 146, 168, 0.42) 0%, rgba(251, 146, 168, 0) 72%);
+}
+.wish-frost-veil {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  pointer-events: none;
+  backdrop-filter: blur(12px) saturate(0.68) brightness(0.86);
+  -webkit-backdrop-filter: blur(12px) saturate(0.68) brightness(0.86);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.14) 100%);
+  transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wish-read-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0.08) 42%, rgba(15, 23, 42, 0.68) 100%);
+}
+.wish-read-scrim.collected {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.06) 45%, rgba(15, 23, 42, 0.64) 100%);
+}
+.wish-light-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3rpx;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.94) 48%, rgba(254, 243, 199, 0.96) 56%, rgba(255, 255, 255, 0.14) 100%);
+  box-shadow: 0 0 18rpx 4rpx rgba(255, 245, 220, 0.52), -10rpx 0 22rpx rgba(255, 255, 255, 0.22);
+}
+.wish-stage-content {
+  position: relative;
+  z-index: 4;
+  height: 100%;
+  padding: 24rpx 28rpx 24rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.wish-stage-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.wish-title-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.wish-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.wish-stage-title {
+  font-size: 33rpx;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.42);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wish-wallet-tag {
+  font-size: 19rpx;
+  font-weight: 700;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+.wish-stage-note {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.36);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wish-pct-badge {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1rpx solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 21rpx;
+  font-weight: 800;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+.wish-pct-badge.achieved {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.94), rgba(245, 158, 11, 0.94));
+  border-color: rgba(254, 243, 199, 0.82);
+  color: #451a03;
+  box-shadow: 0 4rpx 14rpx rgba(245, 158, 11, 0.42);
+}
+.wish-stage-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+.wish-money-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+.wish-money-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+}
+.wish-stage-saved {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.42);
+}
+.wish-stage-target {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+.wish-meta-line {
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.86);
+}
+.wish-meta-line.gold {
+  color: #fde68a;
+  font-weight: 600;
+}
+.wish-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.wish-save-pill {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.24);
+  border: 1rpx solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.wish-collected-date {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #fde68a;
+  flex-shrink: 0;
+}
+.wish-hairline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5rpx;
+  background: rgba(255, 255, 255, 0.22);
+  z-index: 5;
+}
+.wish-hairline-fill {
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.82) 0%, #fde68a 100%);
+}
+.wish-hairline-fill.achieved {
+  background: linear-gradient(90deg, #fcd34d 0%, #fef08a 50%, #f59e0b 100%);
+}
+
+/* 弹窗基础样式 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.56);
+}
+.modal-sheet {
+  position: relative;
+  z-index: 1;
+  background: var(--theme-card-solid, #ffffff);
+  border-top: 1rpx solid var(--theme-card-border, transparent);
+  border-radius: 32rpx 32rpx 0 0;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.modal-sheet.tall {
+  height: 82vh;
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 30rpx 18rpx;
+  border-bottom: 1rpx solid var(--theme-divider, #eef2f6);
+}
+.sheet-title { font-size: 31rpx; font-weight: 800; color: var(--theme-text-main, #334e68); }
+.sheet-close { font-size: 32rpx; color: var(--theme-text-muted, #829ab1); padding: 6rpx 10rpx; }
+.sheet-scroll { flex: 1; min-height: 0; }
+.sheet-body { padding: 22rpx 28rpx 24rpx; display: flex; flex-direction: column; gap: 18rpx; }
+
+.wish-deposit-summary {
+  padding: 16rpx 20rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f8fafc);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 22rpx;
+}
+.wds-wallet { color: var(--theme-text-sub, #4b6884); font-weight: 700; }
+.wds-remain { color: var(--theme-accent-solid, #d64580); font-weight: 800; }
+
+.source-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8rpx;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f1f5f9);
+}
+.source-tab {
+  padding: 14rpx 0;
+  border-radius: 999rpx;
+  text-align: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.source-tab.active {
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+}
+
+.surplus-box {
+  padding: 16rpx 20rpx;
+  border-radius: 18rpx;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1rpx solid rgba(16, 185, 129, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.surplus-head { display: flex; align-items: center; justify-content: space-between; }
+.surplus-title { font-size: 22rpx; font-weight: 700; color: var(--theme-inc-color, #16a34a); }
+.surplus-val { font-size: 34rpx; font-weight: 800; color: var(--theme-inc-color, #16a34a); }
+.surplus-sub { font-size: 22rpx; color: var(--theme-text-muted, #7a93aa); }
+
+.field-group { display: flex; flex-direction: column; gap: 10rpx; }
+.field-label-row { display: flex; align-items: center; justify-content: space-between; }
+.field-label { font-size: 23rpx; font-weight: 700; color: var(--theme-text-sub, #4b6884); }
+.quick-fill-pill {
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  color: var(--theme-badge-text, #d64580);
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.amt-input-box {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 0 22rpx;
+  height: 88rpx;
+  border-radius: 20rpx;
+  background: var(--theme-input-bg, #f5f9fc);
+  border: 2rpx solid var(--theme-input-border, #e2ebf2);
+}
+.amt-prefix { font-size: 34rpx; font-weight: 800; color: var(--theme-accent-solid, #d64580); }
+.amt-input { flex: 1; font-size: 38rpx; font-weight: 800; color: var(--theme-text-main, #2f4860); height: 88rpx; }
+.field-input, .field-picker {
+  height: 76rpx;
+  line-height: 76rpx;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  background: var(--theme-input-bg, #f5f9fc);
+  border: 1rpx solid var(--theme-input-border, #e2ebf2);
+  font-size: 26rpx;
+  color: var(--theme-text-main, #334e68);
+}
+.field-error { font-size: 22rpx; color: #ef4444; font-weight: 600; }
+
+.inline-chips { display: flex; flex-wrap: wrap; gap: 10rpx; }
+.inline-chip {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.18));
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #4b6884);
+}
+.inline-chip.active {
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+}
+
+.cover-upload-box {
+  height: 120rpx;
+  border-radius: 18rpx;
+  background: var(--theme-input-bg, #f5f9fc);
+  border: 2rpx dashed var(--theme-input-border, #cbd9e6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+}
+.cover-upload-title { font-size: 24rpx; font-weight: 700; color: var(--theme-text-sub, #5a7c9a); }
+.wish-cover-preview {
+  position: relative;
+  height: 184rpx;
+  border-radius: 22rpx;
+  overflow: hidden;
+  background: #1e293b;
+}
+.cover-preview-img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wish-cover-demo-frost {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 55%;
+  z-index: 1;
+  backdrop-filter: blur(10px) saturate(0.72) brightness(0.88);
+  -webkit-backdrop-filter: blur(10px) saturate(0.72) brightness(0.88);
+  background: rgba(255, 255, 255, 0.18);
+}
+.wish-cover-demo-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 55%;
+  width: 2rpx;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.2));
+}
+.cover-preview-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.14) 0%, rgba(15, 23, 42, 0.68) 100%);
+}
+.cover-preview-bar {
+  position: absolute;
+  left: 16rpx;
+  right: 16rpx;
+  bottom: 14rpx;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cover-preview-status { font-size: 22rpx; font-weight: 700; color: #ffffff; }
+.cover-preview-btns { display: inline-flex; gap: 10rpx; }
+.cover-mini-btn {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.24);
+  border: 1rpx solid rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.cover-mini-btn.danger { background: rgba(225, 29, 72, 0.72); border-color: rgba(255, 255, 255, 0.28); }
+
+.alloc-box {
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1rpx solid rgba(16, 185, 129, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.alloc-head { display: flex; align-items: center; justify-content: space-between; }
+.alloc-title { font-size: 23rpx; font-weight: 800; color: var(--theme-text-main, #2f4860); }
+.alloc-avail { font-size: 21rpx; font-weight: 700; color: var(--theme-inc-color, #16a34a); }
+.alloc-sub { font-size: 20rpx; color: var(--theme-text-muted, #64748b); }
+.alloc-row { display: flex; align-items: center; gap: 10rpx; }
+.alloc-input {
+  flex: 1;
+  min-width: 0;
+  height: 68rpx;
+  padding: 0 18rpx;
+  border-radius: 14rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-input-border, #d8e4ee);
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.alloc-quick-btn {
+  padding: 0 16rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  border-radius: 14rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  color: var(--theme-badge-text, #d64580);
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.alloc-submit-btn {
+  padding: 0 24rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  border-radius: 14rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 22rpx;
+  font-weight: 800;
+}
+.alloc-submit-btn.disabled { opacity: 0.5; }
+
+.wish-edit-actions { display: flex; flex-direction: column; gap: 12rpx; }
+.wish-act-btn {
+  height: 76rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  background: var(--theme-surface-soft, #f1f6fa);
+  color: var(--theme-text-main, #3c5873);
+}
+.wish-act-btn.gold {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1rpx solid rgba(245, 158, 11, 0.4);
+  color: #b45309;
+}
+.danger-zone {
+  padding-top: 16rpx;
+  border-top: 1rpx dashed var(--theme-divider, #e2e8f0);
+}
+.danger-btn {
+  height: 74rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+.danger-btn.red { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+
+.sheet-footer {
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 28rpx 24rpx;
+  border-top: 1rpx solid var(--theme-divider, #eef2f6);
+}
+.btn-cancel {
+  flex: 0.7;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-sub, #4b6884);
+  font-size: 26rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-confirm {
+  flex: 1.3;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 26rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-confirm.disabled { opacity: 0.45; }
+
+/* 庆祝弹层 */
+.celebrate-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(15, 23, 42, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx;
+}
+.celebrate-card {
+  width: 100%;
+  max-width: 580rpx;
+  border-radius: 32rpx;
+  padding: 40rpx 34rpx 34rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx solid rgba(251, 191, 36, 0.62);
+  box-shadow: 0 24rpx 64rpx rgba(245, 158, 11, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16rpx;
+}
+.celebrate-photo-wrap {
+  width: 100%;
+  height: 240rpx;
+  border-radius: 22rpx;
+  overflow: hidden;
+}
+.celebrate-photo { width: 100%; height: 100%; display: block; }
+.celebrate-halo {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 32rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #fbbf24 100%));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.celebrate-badge {
+  font-size: 22rpx;
+  font-weight: 800;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+}
+.celebrate-title { font-size: 33rpx; font-weight: 800; color: var(--theme-text-main, #2f4860); }
+.celebrate-sub { font-size: 24rpx; color: var(--theme-text-muted, #64748b); line-height: 1.55; }
+.celebrate-btn {
+  margin-top: 8rpx;
+  width: 100%;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 26rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+</style>

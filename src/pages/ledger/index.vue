@@ -4889,7 +4889,7 @@ defineExpose({
   justify-content: space-between;
   gap: 12rpx;
   padding: 12rpx 18rpx;
-  margin-bottom: 14rpx;
+  margin-bottom: -10rpx;
   border-radius: 18rpx;
   background: var(--theme-surface-soft, rgba(255, 255, 255, 0.72));
   border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
