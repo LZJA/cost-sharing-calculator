@@ -585,7 +585,7 @@
                     <text>{{ tx.walletCategoryName }}</text>
                   </view>
                   <view
-                    v-else-if="detail.categories?.length"
+                    v-else-if="tx.txType !== 'DEPOSIT' && detail.categories?.length"
                     class="tx-tag cat-assign"
                     @tap.stop="openTxCategorySheet(tx)"
                   >
@@ -728,26 +728,6 @@
             <text class="field-sub-tip">金额会全额加入荷包总余额；选中某心愿后将同步推进该心愿进度，攒满自动点亮收藏</text>
           </view>
 
-          <view v-if="detail?.categories?.length" class="field-group">
-            <text class="field-label">归属荷包分类（可选）</text>
-            <view class="inline-cat-chips">
-              <view
-                class="inline-cat-chip"
-                :class="{ active: depositForm.walletCategoryId == null }"
-                @tap="depositForm.walletCategoryId = null"
-              >不归类</view>
-              <view
-                v-for="c in detail.categories"
-                :key="c.id"
-                class="inline-cat-chip"
-                :class="{ active: String(depositForm.walletCategoryId) === String(c.id) }"
-                @tap="depositForm.walletCategoryId = c.id"
-              >
-                <text>{{ c.name }}</text>
-              </view>
-            </view>
-          </view>
-
           <view class="field-group">
             <text class="field-label">备注（可选）</text>
             <input v-model="depositForm.note" class="field-input" placeholder="记录存入说明" />
@@ -816,11 +796,6 @@
                 :class="{ active: String(withdrawForm.walletCategoryId) === String(c.id) }"
                 @tap="withdrawForm.walletCategoryId = c.id"
               >
-                <AppIcon
-                  :name="c.icon || 'tag'"
-                  :color="String(withdrawForm.walletCategoryId) === String(c.id) ? theme.accentText : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color)"
-                  :size="20"
-                />
                 <text>{{ c.name }}</text>
               </view>
             </view>
@@ -1280,7 +1255,6 @@ const depositForm = ref({
   txDate: todayISO,
   title: "",
   note: "",
-  walletCategoryId: null,
   wishId: null,
 });
 
@@ -1944,7 +1918,6 @@ const openDepositSheet = async (presetWishId = null) => {
     txDate: todayISO,
     title: "",
     note: "",
-    walletCategoryId: selectedCategoryId.value && selectedCategoryId.value > 0 ? selectedCategoryId.value : null,
     wishId: validWishId,
   };
   depositVisible.value = true;
@@ -1997,7 +1970,6 @@ const submitDeposit = async () => {
       txDate: depositForm.value.txDate || todayISO,
       title: (depositForm.value.title || "").trim(),
       note: (depositForm.value.note || "").trim(),
-      walletCategoryId: depositForm.value.walletCategoryId ?? null,
       wishId: depositForm.value.wishId ?? null,
     };
     if (depositForm.value.sourceType === "MONTHLY_SURPLUS") {
