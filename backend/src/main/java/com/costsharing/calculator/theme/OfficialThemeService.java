@@ -24,6 +24,7 @@ public class OfficialThemeService implements ApplicationRunner {
     public static final String CONFIG_MAINTENANCE = "store_maintenance";
     public static final String CONFIG_MAINTENANCE_MSG = "store_maintenance_message";
     public static final String CONFIG_UNLOCK_MODES_INIT = "unlock_modes_initialized_v1";
+    public static final String CONFIG_SEED_PACK_PREFIX = "seed:";
     public static final String DEFAULT_MAINTENANCE_MSG = "主题商店正在装修升级中，敬请期待 ✨";
 
     private static final Set<String> DEFAULT_FREE_PACK_KEYS = Set.of(
@@ -92,32 +93,29 @@ public class OfficialThemeService implements ApplicationRunner {
     }
 
     /**
-     * 首次空库自动灌入初始类目与 13 套官方主题种子数据；
-     * 若表里已有数据则不覆盖，避免重启把运营在数据库中修改/下架的配置冲掉。
+     * 启动时增量补齐官方类目与主题种子数据：
+     * 1. 空库时灌入全量类目与主题；
+     * 2. 已有数据的线上库仅增量插入「从未导入过且库中不存在」的新种子主题，
+     *    并通过 official_theme_configs 写入 seed:<key> 标记，绝不覆盖或复活运营在后台修改/下架/删除的旧主题。
      */
     @Transactional
     public void ensureSeeded() {
-        boolean needCategories = categoryRepo.count() == 0;
-        boolean needPacks = packRepo.count() == 0;
         boolean needConfig = !configRepo.existsById(CONFIG_MAINTENANCE);
-        if (!needCategories && !needPacks && !needConfig) {
-            return;
-        }
         if (needConfig) {
             saveConfigValue(CONFIG_MAINTENANCE, "false");
             if (!configRepo.existsById(CONFIG_MAINTENANCE_MSG)) {
                 saveConfigValue(CONFIG_MAINTENANCE_MSG, DEFAULT_MAINTENANCE_MSG);
             }
         }
-        if (!needCategories && !needPacks) {
-            evictCache();
-            return;
-        }
         ClassPathResource seedResource = new ClassPathResource("official-themes-seed.json");
         if (!seedResource.exists()) {
             log.warn("official-themes-seed.json not found on classpath, skip auto-seeding.");
+            if (needConfig) evictCache();
             return;
         }
+        boolean wasEmptyPacks = packRepo.count() == 0;
+        boolean needCategories = categoryRepo.count() == 0;
+        boolean anyChanged = needConfig;
         try (InputStream is = seedResource.getInputStream()) {
             JsonNode root = objectMapper.readTree(is);
             if (needCategories && root.has("categories") && root.get("categories").isArray()) {
@@ -134,14 +132,30 @@ public class OfficialThemeService implements ApplicationRunner {
                     categoryRepo.save(entity);
                     idx++;
                 }
-                log.info("Seeded {} official theme categories", idx);
+                if (idx > 0) {
+                    log.info("Seeded {} official theme categories", idx);
+                    anyChanged = true;
+                }
             }
-            if (needPacks && root.has("packs") && root.get("packs").isArray()) {
+            if (root.has("packs") && root.get("packs").isArray()) {
                 int idx = 0;
+                int inserted = 0;
                 for (JsonNode p : root.get("packs")) {
+                    idx++;
                     String key = normalizeKey(p.path("key").asText(""));
                     String slug = normalizeKey(p.path("slug").asText(""));
-                    if (key.isEmpty() || slug.isEmpty() || packRepo.findByThemeKey(key).isPresent()) continue;
+                    if (key.isEmpty() || slug.isEmpty()) continue;
+                    String seedMarkerKey = seedMarkerKey(key);
+                    if (packRepo.findByThemeKey(key).isPresent()) {
+                        if (!configRepo.existsById(seedMarkerKey)) {
+                            saveConfigValue(seedMarkerKey, "1");
+                        }
+                        continue;
+                    }
+                    if (configRepo.existsById(seedMarkerKey)) {
+                        // 运营曾在后台删除过该种子主题，不再复活
+                        continue;
+                    }
                     OfficialThemePack entity = new OfficialThemePack();
                     entity.setThemeKey(key);
                     entity.setSlug(slug);
@@ -168,7 +182,7 @@ public class OfficialThemeService implements ApplicationRunner {
                             p.has("quickMenuIcons") ? p.get("quickMenuIcons") : Map.of()));
                     entity.setCardsJson(objectMapper.writeValueAsString(
                             p.has("cards") ? p.get("cards") : List.of()));
-                    entity.setSortOrder(p.has("sortOrder") ? p.get("sortOrder").asInt((idx + 1) * 10) : (idx + 1) * 10);
+                    entity.setSortOrder(p.has("sortOrder") ? p.get("sortOrder").asInt(idx * 10) : idx * 10);
                     String seedUnlock = p.path("unlockMode").asText("");
                     if (seedUnlock.isBlank()) {
                         seedUnlock = DEFAULT_FREE_PACK_KEYS.contains(key) ? "FREE" : "TICKET";
@@ -180,15 +194,29 @@ public class OfficialThemeService implements ApplicationRunner {
                     entity.setPriceCents(seedPrice);
                     entity.setEnabled(p.path("enabled").asBoolean(true));
                     packRepo.save(entity);
-                    idx++;
+                    saveConfigValue(seedMarkerKey, "1");
+                    inserted++;
                 }
-                log.info("Seeded {} official theme packs", idx);
-                saveConfigValue(CONFIG_UNLOCK_MODES_INIT, "true");
+                if (inserted > 0) {
+                    log.info("Seeded {} official theme packs", inserted);
+                    anyChanged = true;
+                }
+                if (wasEmptyPacks && inserted > 0) {
+                    saveConfigValue(CONFIG_UNLOCK_MODES_INIT, "true");
+                }
             }
-            evictCache();
+            if (anyChanged) {
+                evictCache();
+            }
         } catch (Exception ex) {
             log.error("Failed to seed official themes from JSON", ex);
         }
+    }
+
+    private String seedMarkerKey(String packKey) {
+        int maxLen = 64 - CONFIG_SEED_PACK_PREFIX.length();
+        String trimmed = packKey.length() > maxLen ? packKey.substring(0, maxLen) : packKey;
+        return CONFIG_SEED_PACK_PREFIX + trimmed;
     }
 
     /**
