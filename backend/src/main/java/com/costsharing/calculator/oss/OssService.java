@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -19,6 +21,10 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 /**
  * 阿里云 OSS 直传签名与文件清理服务（纯 JDK 实现，零第三方 SDK 内存开销）。
@@ -84,6 +90,13 @@ public class OssService {
             String signature,
             String successActionStatus,
             long expireAt
+    ) {}
+
+    public record OssObjectInfo(
+            String key,
+            long size,
+            Instant lastModified,
+            String publicUrl
     ) {}
 
     public PostPolicyResponse generatePostPolicy(Long accountId, String folder, String fileName, String contentType) {
@@ -194,6 +207,183 @@ public class OssService {
         if (!String.valueOf(accountId).equals(parts[1])) return null;
         if (!parts[2].matches("^[0-9]+-[a-fA-F0-9]{8,36}\\.(jpg|jpeg|png|webp|gif)$")) return null;
         return key;
+    }
+
+    /**
+     * 管理员列出 cost-sharing/ 前缀下的 OSS 对象（基于阿里云 OSS ListObjectsV2，零第三方 SDK）。
+     */
+    public List<OssObjectInfo> listObjects(String subPrefix, int maxObjects) {
+        validateConfig();
+        String basePrefix = normalizedPrefix();
+        String cleanSub = sanitizeSubPrefix(subPrefix);
+        String fullPrefix = basePrefix + cleanSub;
+        int cap = Math.max(1, Math.min(10000, maxObjects));
+
+        List<OssObjectInfo> result = new ArrayList<>();
+        String continuationToken = null;
+        int pageGuard = 0;
+
+        while (result.size() < cap && pageGuard++ < 30) {
+            try {
+                String gmtDate = RFC_1123_GMT.format(Instant.now());
+                String canonicalResource = "/" + bucketName.trim() + "/";
+                String stringToSign = "GET\n\n\n" + gmtDate + "\n" + canonicalResource;
+                String signature = signHmacSha1Base64(stringToSign, accessKeySecret.trim());
+
+                StringBuilder query = new StringBuilder();
+                query.append("list-type=2");
+                query.append("&max-keys=").append(Math.min(1000, cap - result.size()));
+                query.append("&prefix=").append(urlEncodeQuery(fullPrefix));
+                if (continuationToken != null && !continuationToken.isBlank()) {
+                    query.append("&continuation-token=").append(urlEncodeQuery(continuationToken));
+                }
+
+                String url = resolveUploadHost() + "/?" + query;
+                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                        .timeout(Duration.ofSeconds(15))
+                        .header("Date", gmtDate)
+                        .header("Authorization", "OSS " + accessKeyId.trim() + ":" + signature)
+                        .GET()
+                        .build();
+
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                    log.warn("列出 OSS 对象失败: status={}, prefix={}", resp.statusCode(), fullPrefix);
+                    throw new AccessException(502, "列出阿里云 OSS 文件失败（HTTP " + resp.statusCode() + "）");
+                }
+
+                ListPage page = parseListObjectsXml(resp.body(), basePrefix);
+                result.addAll(page.items());
+                if (!page.truncated() || page.nextToken() == null || page.nextToken().isBlank()) {
+                    break;
+                }
+                continuationToken = page.nextToken();
+            } catch (AccessException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("列出 OSS 对象异常: prefix={}", fullPrefix, e);
+                throw new AccessException(502, "连接阿里云 OSS 列举文件失败: " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 管理员安全删除指定 objectKey（强制锁定在 cost-sharing/ 前缀且仅允许图片后缀）。
+     */
+    public boolean deleteObjectByAdmin(String objectKey) {
+        if (!isConfigured() || !isManagedImageObjectKey(objectKey)) {
+            return false;
+        }
+        String cleanKey = objectKey.trim();
+        try {
+            String gmtDate = RFC_1123_GMT.format(Instant.now());
+            String canonicalResource = "/" + bucketName.trim() + "/" + cleanKey;
+            String stringToSign = "DELETE\n\n\n" + gmtDate + "\n" + canonicalResource;
+            String signature = signHmacSha1Base64(stringToSign, accessKeySecret.trim());
+            String encodedPath = encodeObjectKeyPath(cleanKey);
+            String targetUrl = resolveUploadHost() + "/" + encodedPath;
+
+            HttpRequest req = HttpRequest.newBuilder(URI.create(targetUrl))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Date", gmtDate)
+                    .header("Authorization", "OSS " + accessKeyId.trim() + ":" + signature)
+                    .DELETE()
+                    .build();
+
+            HttpResponse<Void> resp = httpClient.send(req, HttpResponse.BodyHandlers.discarding());
+            int code = resp.statusCode();
+            if (code == 204 || code == 200 || code == 404) {
+                return true;
+            }
+            log.warn("管理员删除 OSS 图片返回非预期状态码: status={}, key={}", code, cleanKey);
+            return false;
+        } catch (Exception e) {
+            log.warn("管理员删除 OSS 图片失败: key={}, err={}", cleanKey, e.getMessage());
+            return false;
+        }
+    }
+
+    public boolean isManagedImageObjectKey(String objectKey) {
+        if (isBlank(objectKey)) return false;
+        String clean = objectKey.trim();
+        if (clean.contains("..") || clean.contains("\\") || clean.endsWith("/")) return false;
+        String basePrefix = normalizedPrefix();
+        if (!clean.startsWith(basePrefix)) return false;
+        int dot = clean.lastIndexOf('.');
+        if (dot < 0 || dot >= clean.length() - 1) return false;
+        String ext = clean.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return ALLOWED_EXTENSIONS.contains(ext);
+    }
+
+    public String getNormalizedPrefix() {
+        return normalizedPrefix();
+    }
+
+    private record ListPage(List<OssObjectInfo> items, boolean truncated, String nextToken) {}
+
+    ListPage parseListObjectsXml(String xml, String requiredPrefix) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+
+        Document doc = factory.newDocumentBuilder()
+                .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+
+        boolean truncated = "true".equalsIgnoreCase(firstTagText(doc.getDocumentElement(), "IsTruncated"));
+        String nextToken = firstTagText(doc.getDocumentElement(), "NextContinuationToken");
+
+        List<OssObjectInfo> items = new ArrayList<>();
+        NodeList nodes = doc.getElementsByTagName("Contents");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            if (!(nodes.item(i) instanceof Element el)) continue;
+            String key = firstTagText(el, "Key");
+            if (isBlank(key) || !key.startsWith(requiredPrefix) || key.endsWith("/")) continue;
+            long size = 0L;
+            String sizeStr = firstTagText(el, "Size");
+            if (!isBlank(sizeStr)) {
+                try { size = Long.parseLong(sizeStr.trim()); } catch (NumberFormatException ignored) {}
+            }
+            Instant lastModified = Instant.EPOCH;
+            String lmStr = firstTagText(el, "LastModified");
+            if (!isBlank(lmStr)) {
+                try { lastModified = Instant.parse(lmStr.trim()); } catch (Exception ignored) {}
+            }
+            items.add(new OssObjectInfo(key, size, lastModified, resolvePublicUrl(key)));
+        }
+        return new ListPage(items, truncated, nextToken);
+    }
+
+    private static String firstTagText(Element parent, String tagName) {
+        NodeList list = parent.getElementsByTagName(tagName);
+        if (list.getLength() == 0 || list.item(0) == null) return "";
+        String txt = list.item(0).getTextContent();
+        return txt == null ? "" : txt.trim();
+    }
+
+    private static String sanitizeSubPrefix(String subPrefix) {
+        if (isBlank(subPrefix)) return "";
+        String s = subPrefix.trim();
+        while (s.startsWith("/")) s = s.substring(1);
+        if (s.contains("..")) return "";
+        return s;
+    }
+
+    private static String urlEncodeQuery(String raw) {
+        return URLEncoder.encode(raw, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static String encodeObjectKeyPath(String key) {
+        String[] parts = key.split("/");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) sb.append('/');
+            sb.append(URLEncoder.encode(parts[i], StandardCharsets.UTF_8).replace("+", "%20"));
+        }
+        return sb.toString();
     }
 
     public boolean isConfigured() {

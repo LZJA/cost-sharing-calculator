@@ -2,6 +2,7 @@ package com.costsharing.calculator.theme;
 
 import com.costsharing.calculator.auth.AccessException;
 import com.costsharing.calculator.dto.ApiResponse;
+import com.costsharing.calculator.oss.OssCleanupService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +22,7 @@ public class InternalAdminOfficialThemeController {
 
     private final OfficialThemeService officialThemeService;
     private final ThemeEntitlementService entitlementService;
+    private final OssCleanupService ossCleanupService;
 
     @Value("${analytics.internal-admin-key:}")
     private String internalAdminKey;
@@ -114,6 +116,23 @@ public class InternalAdminOfficialThemeController {
             @RequestBody ThemeEntitlementService.AdminUpdateEntitlementRequest request) {
         requireInternalKey(providedKey);
         return ApiResponse.success(entitlementService.updateAdminAccountEntitlement(accountId, request));
+    }
+
+    @GetMapping("/oss/orphans")
+    public ApiResponse<OssCleanupService.OrphanScanResponse> scanOssOrphans(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @RequestParam(defaultValue = "official-themes") String scope,
+            @RequestParam(defaultValue = "24") Integer minAgeHours) {
+        requireInternalKey(providedKey);
+        return ApiResponse.success(ossCleanupService.scanOrphans(scope, minAgeHours));
+    }
+
+    @PostMapping("/oss/orphans/delete")
+    public ApiResponse<OssCleanupService.OrphanDeleteResponse> deleteOssOrphans(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @RequestBody OssCleanupService.OrphanDeleteRequest request) {
+        requireInternalKey(providedKey);
+        return ApiResponse.success(ossCleanupService.deleteOrphans(request != null ? request.keys() : null));
     }
 
     private void requireInternalKey(String providedKey) {
