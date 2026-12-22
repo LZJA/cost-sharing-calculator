@@ -28,6 +28,7 @@ import {
   resolveBudgetSlideMetrics,
   resolveEffectiveSlideCard,
   setPendingLedgerAction,
+  shouldBleedPillFabImage,
   stripHomeLayoutBackgrounds,
 } from "../src/utils/homeLayout.js";
 import {
@@ -1253,4 +1254,37 @@ test("我的页面快捷切换精品主题必须校验解锁状态并弹出解�
   assert.match(mineSrc, /🔒 1券/);
   assert.match(mineSrc, /<ThemeHomePreview/);
   assert.match(mineSrc, /api\.themeEntitlements\.unlock\(target\.key\)/);
+});
+
+test("双键药丸背景图铺满容器不露白底且官方圆形挂件自动出血裁边", () => {
+  assert.equal(shouldBleedPillFabImage("", "sticker"), false);
+  assert.equal(
+    shouldBleedPillFabImage("https://image.higheq.top/cost-sharing/official-themes/ink-jiangnan/fab.png", "sticker"),
+    true
+  );
+  assert.equal(
+    shouldBleedPillFabImage("https://image.higheq.top/cost-sharing/official-themes/ink-jiangnan/fab.png?x-oss-process=image/resize,m_lfit,w_680", "circle"),
+    true
+  );
+  assert.equal(
+    shouldBleedPillFabImage("https://image.higheq.top/cost-sharing/official-themes/xmas-snow-cabin/fab_snow.gif?v=2", "circle"),
+    true
+  );
+  assert.equal(
+    shouldBleedPillFabImage("https://image.higheq.top/cost-sharing/home-card-backgrounds/1/custom_pill.jpg", "sticker"),
+    true
+  );
+  assert.equal(
+    shouldBleedPillFabImage("https://image.higheq.top/cost-sharing/home-card-backgrounds/1/custom_pill.jpg", "circle"),
+    false
+  );
+
+  const sheetSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeAddCardSheet.vue"), "utf8");
+  assert.match(sheetSrc, /\.fcc-preview\.pill\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;/s);
+  assert.match(sheetSrc, /\.fcc-img\.pill\.is-sticker-bleed\s*\{[^}]*width:\s*130%;[^}]*height:\s*130%;/s);
+
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  assert.match(overviewSrc, /\.fab-pill\.has-bg\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;/s);
+  assert.match(overviewSrc, /\.fab-pill-bg\.is-sticker-bleed\s*\{[^}]*width:\s*130%;[^}]*height:\s*130%;/s);
+  assert.match(overviewSrc, /:webp="!isGifImageUrl\(resolvedFabImage\)"/);
 });

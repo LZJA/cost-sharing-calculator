@@ -82,8 +82,14 @@
                 <image
                   v-if="fabImage"
                   class="fcc-img"
+                  :class="{
+                    pill: fabStyle === 'pill',
+                    circle: fabStyle === 'circle' && fabImageFit !== 'sticker',
+                    'is-sticker-bleed': isPillStickerBleed,
+                  }"
                   :src="fabImage"
                   :mode="fabStyle === 'circle' && fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+                  :webp="!isGifImageUrl(fabImage)"
                 />
                 <AppIcon v-else name="image" :color="accentColor" :size="34" />
               </view>
@@ -135,10 +141,12 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import { CARD_TYPE_CATALOG } from "@/utils/homeLayout.js";
+import { CARD_TYPE_CATALOG, shouldBleedPillFabImage } from "@/utils/homeLayout.js";
+import { isGifImageUrl } from "@/utils/imageOptimize.js";
 
-defineProps({
+const props = defineProps({
   visible: { type: Boolean, default: false },
   accentColor: { type: String, default: "#ff6b9d" },
   fabStyle: { type: String, default: "circle" },
@@ -146,6 +154,10 @@ defineProps({
   fabImage: { type: String, default: "" },
   fabImageFit: { type: String, default: "circle" },
 });
+
+const isPillStickerBleed = computed(
+  () => props.fabStyle === "pill" && shouldBleedPillFabImage(props.fabImage, props.fabImageFit)
+);
 
 defineEmits([
   "close",
@@ -346,6 +358,7 @@ const FAB_ICONS = [
   gap: 16rpx;
 }
 .fcc-preview {
+  position: relative;
   width: 88rpx;
   height: 88rpx;
   flex-shrink: 0;
@@ -353,6 +366,9 @@ const FAB_ICONS = [
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  box-sizing: border-box;
+  line-height: 0;
+  font-size: 0;
 }
 .fcc-preview.empty {
   border-radius: 50%;
@@ -361,8 +377,8 @@ const FAB_ICONS = [
 }
 .fcc-preview.circle {
   border-radius: 50%;
-  background: #ffffff;
-  border: 3rpx solid #ffffff;
+  background: transparent;
+  border: none;
   box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
 }
 .fcc-preview.sticker {
@@ -376,8 +392,8 @@ const FAB_ICONS = [
   border-radius: 999rpx;
 }
 .fcc-preview.pill {
-  background: #ffffff;
-  border: 3rpx solid #ffffff;
+  background: transparent;
+  border: none;
   box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
 }
 .fcc-preview.pill-empty {
@@ -385,8 +401,31 @@ const FAB_ICONS = [
   border: 2rpx dashed var(--theme-accent-solid, #ff6b9d);
 }
 .fcc-img {
+  display: block;
   width: 100%;
   height: 100%;
+}
+.fcc-img.circle {
+  border-radius: 50%;
+}
+.fcc-img.pill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 999rpx;
+}
+.fcc-img.pill.is-sticker-bleed {
+  top: -15%;
+  right: auto;
+  bottom: auto;
+  left: -15%;
+  width: 130%;
+  height: 130%;
+  border-radius: 0;
 }
 .fcc-copy {
   flex: 1;

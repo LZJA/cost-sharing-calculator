@@ -924,18 +924,19 @@
         <image
           v-if="resolvedFabImage"
           class="fab-pill-bg"
+          :class="{ 'is-sticker-bleed': isPillStickerBleed }"
           :src="resolvedFabImage"
           mode="aspectFill"
-          webp
+          :webp="!isGifImageUrl(resolvedFabImage)"
         />
         <view v-if="resolvedFabImage" class="fab-pill-scrim"></view>
         <view class="fab-pill-half" @tap="triggerLedgerAction('voice')">
-          <AppIcon name="mic" :color="resolvedFabImage ? '#ffffff' : theme.accentText" :size="28" raw-color />
+          <AppIcon name="mic" :color="resolvedFabImage ? '#ffffff' : effectiveTheme.accentText" :size="28" raw-color />
           <text class="fab-pill-txt">语音</text>
         </view>
         <view class="fab-pill-div"></view>
         <view class="fab-pill-half" @tap="triggerLedgerAction('manual')">
-          <AppIcon name="edit" :color="resolvedFabImage ? '#ffffff' : theme.accentText" :size="28" raw-color />
+          <AppIcon name="edit" :color="resolvedFabImage ? '#ffffff' : effectiveTheme.accentText" :size="28" raw-color />
           <text class="fab-pill-txt">记一笔</text>
         </view>
       </view>
@@ -1286,6 +1287,7 @@ import {
   resolveEffectiveSlideCard,
   setPendingLedgerAction,
   setStoredHomeLayout,
+  shouldBleedPillFabImage,
 } from "@/utils/homeLayout.js";
 import {
   buildOfficialThemeBundle,
@@ -1436,12 +1438,18 @@ const resolvedFabImage = computed(() => {
   if (!raw) return "";
   const url = raw.startsWith("cloud://") ? (cardImageUrlMap.value[raw] || "") : raw;
   if (!url) return "";
-  const slot =
-    layout.value?.fabStyle === "pill"
-      ? "home-span-6"
-      : (layout.value?.fabImageFit === "sticker" ? "home-sticker" : "avatar");
+  if (layout.value?.fabStyle === "pill") {
+    return buildOptimizedImageUrl(url, { width: 680, height: 680, mode: "lfit", quality: 82 });
+  }
+  const slot = layout.value?.fabImageFit === "sticker" ? "home-sticker" : "avatar";
   return buildOptimizedImageUrl(url, { slot });
 });
+
+const isPillStickerBleed = computed(
+  () =>
+    layout.value?.fabStyle === "pill" &&
+    shouldBleedPillFabImage(layout.value?.fabImage || resolvedFabImage.value, layout.value?.fabImageFit)
+);
 
 const quickMenuIcons = computed(() =>
   resolveQuickMenuIcons(
@@ -3334,7 +3342,7 @@ const setCardBackground = async (tempFilePath, cardToken) => {
         fabStyle: isPill ? "pill" : "circle",
         fabImage: fileID,
         fabImageFit: isPill
-          ? (layout.value.fabImageFit || "circle")
+          ? "circle"
           : (layout.value.fabImage ? layout.value.fabImageFit : (isPngLike ? "sticker" : "circle")),
       };
       persistHomeLayout(nextLayout);
@@ -5273,22 +5281,43 @@ onShareTimeline(() => ({
 }
 
 .fab-pill.has-bg {
-  border: 2rpx solid rgba(255, 255, 255, 0.72);
+  background: transparent;
+  border: none;
 }
 
 .fab-pill-bg {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
+  display: block;
+  border-radius: 999rpx;
   z-index: 0;
+}
+
+.fab-pill-bg.is-sticker-bleed {
+  top: -15%;
+  right: auto;
+  bottom: auto;
+  left: -15%;
+  width: 130%;
+  height: 130%;
+  border-radius: 0;
 }
 
 .fab-pill-scrim {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999rpx;
   z-index: 1;
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.22) 0%, rgba(15, 23, 42, 0.42) 100%);
+  box-shadow: inset 0 0 0 1.5rpx rgba(255, 255, 255, 0.45);
   pointer-events: none;
 }
 

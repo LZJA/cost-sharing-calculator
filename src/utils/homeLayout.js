@@ -2023,6 +2023,19 @@ export function buildDefaultHomeLayout() {
   };
 }
 
+/**
+ * 判断双键药丸背景图是否需要出血放大（130%）以裁掉圆形挂件自带的透明留白与白色描边环。
+ * - 官方主题的 fab.png / fab_anim.gif 均为四周带 ~10% 透明边距与圆形描边的挂件图；
+ * - 用户在「极简圆钮」下上传的透明贴纸（fabImageFit === 'sticker'）切到药丸模式时同理；
+ * - 用户在「双键药丸」下新上传的横幅照片（fabImageFit === 'circle' 且非官方 fab 挂件）保持 100% 铺满。
+ */
+export function shouldBleedPillFabImage(fabImage = "", fabImageFit = "") {
+  const raw = String(fabImage || "").trim();
+  if (!raw) return false;
+  if (fabImageFit === "sticker") return true;
+  return /\/official-themes\/[^/]+\/fab[^/?#]*\.(png|gif|webp)(?:[?#]|$)/i.test(raw);
+}
+
 export function normalizeHomeLayout(raw) {
   let obj = raw;
   if (typeof raw === "string") {
