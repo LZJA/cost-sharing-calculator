@@ -220,7 +220,7 @@ class ThemeEntitlementControllerTest {
                 .andExpect(jsonPath("$.data.gateEnabled").value(true))
                 .andExpect(jsonPath("$.data.maxSlots").value(3));
 
-        // 7. 服务端防绕过校验：未解锁 TICKET 主题直接调 PUT /auth/me/custom-theme 应被 403 拦截
+        // 7. 服务端防绕过校验：未解锁 TICKET 主题直接调 PUT /auth/me/custom-theme 与 PUT /auth/me/home-layout 均应被 403 拦截并返回清晰提示语
         String lockedThemeJson = json.writeValueAsString(Map.of(
                 "bgColor", "#101828",
                 "bgMode", "soft-gradient",
@@ -228,13 +228,29 @@ class ThemeEntitlementControllerTest {
                 "activeSavedId", "official-xmas-ginger-bear",
                 "activeSavedName", "圣诞姜饼小熊"
         ));
+        String lockedLayoutJson = json.writeValueAsString(Map.of(
+                "version", 1,
+                "fabImage", "https://image.higheq.top/cost-sharing/official-themes/xmas-ginger-bear/fab.png",
+                "cards", java.util.List.of(Map.of(
+                        "uid", "c1",
+                        "type", "poster",
+                        "bgImage", "https://image.higheq.top/cost-sharing/official-themes/xmas-ginger-bear/poster.jpg"
+                ))
+        ));
         mvc.perform(put("/auth/me/custom-theme")
                         .header("Authorization", "Bearer " + tokenB)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of("customThemeJson", lockedThemeJson, "activate", true))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(ThemeEntitlementService.LOCKED_PACK_ERROR_MESSAGE));
+        mvc.perform(put("/auth/me/home-layout")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("homeLayoutJson", lockedLayoutJson))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(ThemeEntitlementService.LOCKED_PACK_ERROR_MESSAGE));
 
-        // 免费官方主题允许直接启用
+        // 免费官方主题允许直接启用与保存布局
         String freeThemeJson = json.writeValueAsString(Map.of(
                 "bgColor", "#f4f7f5",
                 "bgMode", "soft-gradient",
@@ -242,20 +258,35 @@ class ThemeEntitlementControllerTest {
                 "activeSavedId", "official-ink-jiangnan",
                 "activeSavedName", "江南山水"
         ));
+        String freeLayoutJson = json.writeValueAsString(Map.of(
+                "version", 1,
+                "fabImage", "https://image.higheq.top/cost-sharing/official-themes/ink-jiangnan/fab.png",
+                "cards", java.util.List.of()
+        ));
         mvc.perform(put("/auth/me/custom-theme")
                         .header("Authorization", "Bearer " + tokenB)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of("customThemeJson", freeThemeJson, "activate", true))))
                 .andExpect(status().isOk());
+        mvc.perform(put("/auth/me/home-layout")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("homeLayoutJson", freeLayoutJson))))
+                .andExpect(status().isOk());
 
-        // 白名单用户 A 无需解锁也可直接启用 TICKET 主题
+        // 白名单用户 A 无需解锁也可直接启用 TICKET 主题及布局
         mvc.perform(put("/auth/me/custom-theme")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of("customThemeJson", lockedThemeJson, "activate", true))))
                 .andExpect(status().isOk());
+        mvc.perform(put("/auth/me/home-layout")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("homeLayoutJson", lockedLayoutJson))))
+                .andExpect(status().isOk());
 
-        // 用户 C 用自己的 1 张券解锁后即可正常启用
+        // 用户 C 用自己的 1 张券解锁后即可正常启用主题及布局
         mvc.perform(post("/themes/official/official-xmas-ginger-bear/unlock")
                         .header("Authorization", "Bearer " + tokenC))
                 .andExpect(status().isOk());
@@ -263,6 +294,11 @@ class ThemeEntitlementControllerTest {
                         .header("Authorization", "Bearer " + tokenC)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of("customThemeJson", lockedThemeJson, "activate", true))))
+                .andExpect(status().isOk());
+        mvc.perform(put("/auth/me/home-layout")
+                        .header("Authorization", "Bearer " + tokenC)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("homeLayoutJson", lockedLayoutJson))))
                 .andExpect(status().isOk());
     }
 }

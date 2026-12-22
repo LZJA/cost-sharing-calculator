@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 主题装扮权益、自定义槽位配额、拉新兑换券与白名单管理服务。
@@ -31,6 +33,9 @@ public class ThemeEntitlementService {
     public static final int INVITEE_TICKET_REWARD = 1;
 
     public static final String CONFIG_GATE_ENABLED = "referral_gate_enabled";
+    public static final String LOCKED_PACK_ERROR_MESSAGE = "该精品主题需 1 张装扮券解锁，请前往「外观主题」解锁后再使用";
+    private static final Pattern OFFICIAL_THEME_SLUG_PATTERN =
+            Pattern.compile("/official-themes/([a-zA-Z0-9_-]+)/");
 
     private final AccountRepository accountRepo;
     private final OfficialThemePackRepository packRepo;
@@ -134,7 +139,46 @@ public class ThemeEntitlementService {
         if (unlockRepo.existsByAccountIdAndThemeKey(account.getId(), themeKey)) {
             return;
         }
-        throw new AccessException(403, "该精品主题需使用 1 张装扮券解锁后再使用");
+        throw new AccessException(403, LOCKED_PACK_ERROR_MESSAGE);
+    }
+
+    /**
+     * 服务端兜底校验：当用户保存首页卡片布局（PUT /auth/me/home-layout）时，
+     * 拦截所有引用未解锁官方精品主题（/official-themes/<slug>/）素材的写入，
+     * 避免旧版小程序或直接调接口绕过前端锁把未解锁精品主题布局落库。
+     */
+    @Transactional(readOnly = true)
+    public void assertHomeLayoutOfficialAssetsUsable(Account account, String homeLayoutJson) {
+        if (homeLayoutJson == null || homeLayoutJson.isBlank()) {
+            return;
+        }
+        if (account == null || isUnlimited(account) || !isGateEnabled()) {
+            return;
+        }
+        Matcher matcher = OFFICIAL_THEME_SLUG_PATTERN.matcher(homeLayoutJson);
+        Set<String> slugs = new LinkedHashSet<>();
+        while (matcher.find()) {
+            String slug = matcher.group(1);
+            if (slug != null && !slug.isBlank()) {
+                slugs.add(slug.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (slugs.isEmpty()) {
+            return;
+        }
+        for (String slug : slugs) {
+            Optional<OfficialThemePack> packOpt = packRepo.findBySlug(slug);
+            if (packOpt.isEmpty()) {
+                continue;
+            }
+            OfficialThemePack pack = packOpt.get();
+            if (!"TICKET".equalsIgnoreCase(pack.getUnlockMode())) {
+                continue;
+            }
+            if (!unlockRepo.existsByAccountIdAndThemeKey(account.getId(), pack.getThemeKey())) {
+                throw new AccessException(403, LOCKED_PACK_ERROR_MESSAGE);
+            }
+        }
     }
 
     public int effectiveMaxSlots(Account account) {

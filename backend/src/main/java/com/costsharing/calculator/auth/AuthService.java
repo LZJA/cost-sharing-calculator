@@ -147,6 +147,9 @@ public class AuthService {
     public AccountProfile updateHomeLayout(String homeLayoutJson) {
         String normalized = validateJsonPayload(homeLayoutJson, 32000, "首页卡片配置");
         var account = accounts.findById(CurrentAccount.id()).orElseThrow();
+        if (normalized != null) {
+            entitlementService.assertHomeLayoutOfficialAssetsUsable(account, normalized);
+        }
         account.setHomeLayoutJson(normalized);
         return profile(accounts.save(account));
     }
