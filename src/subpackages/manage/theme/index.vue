@@ -296,7 +296,7 @@
           :pack-key="pendingUnlockPack.key"
           :category-label="pendingUnlockPack.category"
           lock-badge="🔒 1张券永久解锁"
-          :height="460"
+          :height="520"
         />
         <text class="um-name">{{ pendingUnlockPack.name }}</text>
         <text class="um-tagline">{{ pendingUnlockPack.tagline }} · 含专属首页卡片排布与灵动贴图</text>

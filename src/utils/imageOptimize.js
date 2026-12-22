@@ -11,7 +11,7 @@ export const IMAGE_SLOT_PRESETS = {
   "home-span-6": { width: 680, height: 380, quality: 80, mode: "fill" },
   "home-span-6x2": { width: 680, height: 740, quality: 82, mode: "fill" },
   "home-span-12": { width: 1080, height: 420, quality: 82, mode: "fill" },
-  "home-span-12x2": { width: 1080, height: 780, quality: 82, mode: "fill" },
+  "home-span-12x2": { width: 1080, height: 570, quality: 82, mode: "fill" },
   "home-sticker": { width: 520, height: 520, quality: 80, mode: "lfit" },
 
   // 全站其他场景 2x 规格

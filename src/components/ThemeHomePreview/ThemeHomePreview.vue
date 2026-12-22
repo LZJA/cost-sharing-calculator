@@ -6,7 +6,7 @@
         <text class="thp-time" :style="{ color: previewTheme.textMain }">9:41</text>
         <view class="thp-island"></view>
         <view class="thp-top-pills">
-          <text v-if="hasAnimatedAsset" class="thp-gif-tag">✨ 动图</text>
+          <text v-if="hasAnimatedAsset" class="thp-gif-tag">动图</text>
           <text v-if="categoryLabel" class="thp-cat-tag">{{ categoryLabel }}</text>
         </view>
       </view>
@@ -21,7 +21,7 @@
         </view>
       </view>
 
-      <!-- 可滚动的 12 列真实首页装扮网格 -->
+      <!-- 按真实手机 0.55x 严格等比缩放的 12 列首页装扮网格 -->
       <scroll-view
         class="thp-scroll"
         scroll-y
@@ -36,9 +36,9 @@
             :class="[card.span, { 'is-dark-card': card.isDarkCard }]"
             :style="card.boxStyle"
           >
-            <!-- 整卡背景图（保留 GIF 动图特效） -->
+            <!-- 整卡背景图（保留 GIF 动图与 bgPosX/bgPosY/bgScale 焦点，不二次裁剪） -->
             <image
-              v-if="card.bgSrc && card.bgFit !== 'sticker'"
+              v-if="card.bgSrc && card.imageMode === 'cover'"
               class="thp-bg-cover"
               :src="card.bgSrc"
               mode="aspectFill"
@@ -46,54 +46,75 @@
               :style="card.imgStyle"
             />
             <view
-              v-if="card.bgSrc && card.bgFit !== 'sticker' && card.maskRgba"
+              v-if="card.bgSrc && card.imageMode === 'cover' && card.maskRgba"
               class="thp-bg-mask"
               :style="{ background: card.maskRgba }"
             ></view>
 
-            <!-- 贴纸模式背景 -->
-            <image
-              v-if="card.bgSrc && card.bgFit === 'sticker'"
-              class="thp-bg-sticker"
-              :src="card.bgSrc"
-              mode="aspectFit"
-              :webp="!card.isGif"
-              :style="card.imgStyle"
-            />
+            <!-- 自由贴纸模式背景（同步 0.55x 等比缩放位置与尺寸） -->
+            <view v-if="card.bgSrc && card.imageMode === 'sticker'" class="thp-sticker-stage">
+              <image
+                class="thp-bg-sticker"
+                :src="card.bgSrc"
+                :mode="card.isStickerCircle ? 'aspectFill' : 'aspectFit'"
+                :webp="!card.isGif"
+                :style="card.imgStyle"
+              />
+            </view>
 
-            <!-- 卡片内容（高度还原首页各类卡片排布与配色） -->
-            <view class="thp-inner" :class="[card.alignClass, card.vAlignClass]">
+            <!-- 卡片内容（高度还原首页各类卡片排布、比例与配色） -->
+            <view
+              class="thp-inner"
+              :class="[
+                card.type === 'poster' ? card.alignClass : '',
+                card.type === 'poster' ? card.vAlignClass : '',
+                'type-' + card.type,
+              ]"
+            >
               <!-- 收支核心卡 -->
               <template v-if="card.type === 'summary'">
                 <view class="thp-sum-top">
-                  <text class="thp-label">本月支出</text>
+                  <text class="thp-label">12月 · 支出</text>
                   <text class="thp-mini-chip" :style="card.chipStyle">全部账本</text>
                 </view>
-                <text class="thp-sum-val">¥2,680.50</text>
+                <text class="thp-sum-val">2680.50</text>
                 <view class="thp-sum-sub">
-                  <text>收入 ¥8,500</text>
-                  <text>·</text>
-                  <text>结余 ¥5,819</text>
+                  <text>收入 8500.00</text>
+                  <text>结余 5819.50</text>
                 </view>
               </template>
 
-              <!-- 预算卡 -->
+              <!-- 预算卡（还原真实首页圆环 + 左右数据 + 底部日均透明提示，不遮挡右下插画） -->
               <template v-else-if="card.type === 'budget'">
                 <view class="thp-row-between">
                   <text class="thp-label">本月预算</text>
-                  <text class="thp-mini-chip" :style="card.chipStyle">剩余 46%</text>
+                  <text class="thp-mini-chip" :style="card.chipStyle">¥5,000</text>
                 </view>
-                <view class="thp-bud-mid">
+                <view class="thp-bud-mid" :class="{ compact: card.isCompact }">
                   <view class="thp-bud-ring" :style="{ borderColor: previewTheme.accentSolid }">
                     <text class="thp-bud-pct">54%</text>
                   </view>
-                  <view class="thp-bud-nums">
-                    <text class="thp-bud-main">¥2,319.50</text>
-                    <text class="thp-muted">剩余可用 · 预算 ¥5,000</text>
+                  <view class="thp-bud-stats">
+                    <view class="thp-bud-col">
+                      <text class="thp-bud-num">2680.50</text>
+                      <text class="thp-muted">已消费</text>
+                    </view>
+                    <view class="thp-bud-div"></view>
+                    <view class="thp-bud-col">
+                      <text class="thp-bud-num">2319.50</text>
+                      <text class="thp-muted">剩余额度</text>
+                    </view>
                   </view>
                 </view>
-                <view class="thp-bar-track">
-                  <view class="thp-bar-fill" :style="{ width: '54%', background: previewTheme.accentSolid }"></view>
+                <view v-if="card.span === 'span-12x2'" class="thp-bud-daily" :style="card.softPanelStyle">
+                  <view class="thp-bud-drow">
+                    <text class="thp-muted">本月日均消费</text>
+                    <text class="thp-bud-dval">121.84</text>
+                  </view>
+                  <view class="thp-bud-drow">
+                    <text class="thp-muted">剩余每日可消费</text>
+                    <text class="thp-bud-dval">257.72</text>
+                  </view>
                 </view>
               </template>
 
@@ -101,34 +122,38 @@
               <template v-else-if="card.type === 'recent'">
                 <view class="thp-row-between">
                   <text class="thp-label">近期账单</text>
-                  <text class="thp-muted">最近 3 笔</text>
+                  <text class="thp-muted">全部 ›</text>
                 </view>
                 <view class="thp-rec-list">
-                  <view class="thp-rec-row">
-                    <text class="thp-rec-name">☕ 拿铁咖啡</text>
-                    <text class="thp-rec-amt">-¥28.00</text>
+                  <view class="thp-rec-row" :style="card.softPanelStyle">
+                    <text class="thp-rec-name">拿铁咖啡</text>
+                    <text class="thp-rec-amt">-28.00</text>
                   </view>
-                  <view class="thp-rec-row">
-                    <text class="thp-rec-name">🍜 晚餐面馆</text>
-                    <text class="thp-rec-amt">-¥56.00</text>
+                  <view class="thp-rec-row" :style="card.softPanelStyle">
+                    <text class="thp-rec-name">晚餐面馆</text>
+                    <text class="thp-rec-amt">-56.00</text>
                   </view>
-                  <view class="thp-rec-row">
-                    <text class="thp-rec-name">🛒 超市采购</text>
-                    <text class="thp-rec-amt">-¥89.50</text>
+                  <view class="thp-rec-row" :style="card.softPanelStyle">
+                    <text class="thp-rec-name">超市采购</text>
+                    <text class="thp-rec-amt">-89.50</text>
                   </view>
                 </view>
               </template>
 
               <!-- 画报 / 贴纸卡 -->
               <template v-else-if="card.type === 'poster'">
-                <text v-if="card.slogan" class="thp-poster-slogan" :class="{ 'has-bg': card.textBgMode && card.textBgMode !== 'none' }">
+                <text
+                  v-if="card.slogan"
+                  class="thp-poster-slogan"
+                  :class="{ 'has-bg': card.textBgMode && card.textBgMode !== 'none' }"
+                >
                   {{ card.slogan }}
                 </text>
               </template>
 
               <!-- 攒钱荷包卡 -->
               <template v-else-if="card.type === 'wallet'">
-                <text class="thp-label">攒钱荷包</text>
+                <text class="thp-label">荷包</text>
                 <text class="thp-mid-val">¥3,200</text>
                 <view class="thp-bar-track compact">
                   <view class="thp-bar-fill" :style="{ width: '64%', background: previewTheme.accentSolid }"></view>
@@ -149,9 +174,11 @@
 
               <!-- 分类 / 周期小卡 -->
               <template v-else>
-                <text class="thp-label">{{ card.cardTitle }}</text>
+                <view class="thp-cat-top">
+                  <text class="thp-label">{{ card.cardTitle }}</text>
+                  <text class="thp-micro-sub">({{ card.cardSubShort }})</text>
+                </view>
                 <text class="thp-mid-val">{{ card.sampleAmount }}</text>
-                <text class="thp-micro-sub">{{ card.cardSub }}</text>
               </template>
             </view>
           </view>
@@ -162,9 +189,9 @@
       <view v-if="fabSrc" class="thp-fab-float">
         <image
           class="thp-fab-img"
-          :class="{ 'is-cover': fabFit === 'cover' }"
+          :class="{ 'is-cover': fabFit === 'cover' || fabFit === 'circle' }"
           :src="fabSrc"
-          :mode="fabFit === 'cover' ? 'aspectFill' : 'aspectFit'"
+          :mode="fabFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
           :webp="!fabIsGif"
         />
       </view>
@@ -174,7 +201,7 @@
 
       <!-- 底部滑动提示 + 迷你 TabBar -->
       <view class="thp-scroll-hint">
-        <text>上下滑动预览整套首页 ↕</text>
+        <text>上下滑动预览 ↕</text>
       </view>
       <view class="thp-tabbar" :style="tabbarStyle">
         <view class="thp-tab active" :style="{ color: previewTheme.accentSolid }">
@@ -183,7 +210,7 @@
         </view>
         <view class="thp-tab">
           <view class="thp-tab-dot"></view>
-          <text>账本</text>
+          <text>记账簿</text>
         </view>
         <view class="thp-tab">
           <view class="thp-tab-dot"></view>
@@ -200,18 +227,21 @@
 
 <script setup>
 import { computed } from "vue";
+import { computeCardImageStyles } from "@/utils/homeLayout.js";
 import { buildOptimizedImageUrl, isGifImageUrl } from "@/utils/imageOptimize.js";
 import { buildOfficialThemeBundle } from "@/utils/officialThemes.js";
 import { buildCustomThemeDefinition } from "@/utils/theme.js";
+
+const PREVIEW_SCALE = 0.55;
 
 const props = defineProps({
   packKey: { type: String, default: "" },
   categoryLabel: { type: String, default: "" },
   lockBadge: { type: String, default: "" },
-  height: { type: Number, default: 460 },
+  height: { type: Number, default: 520 },
 });
 
-const SAMPLE_AMOUNTS = ["¥628", "¥412", "¥540", "¥286", "¥195", "¥320"];
+const SAMPLE_AMOUNTS = ["628.40", "412.00", "540.20", "286.00", "195.50", "320.00"];
 
 const bundle = computed(() => (props.packKey ? buildOfficialThemeBundle(props.packKey) : null));
 
@@ -252,7 +282,7 @@ const navPillStyle = computed(() => ({
 }));
 
 const tabbarStyle = computed(() => ({
-  background: previewTheme.value.isDark ? "rgba(15, 23, 42, 0.82)" : "rgba(255, 255, 255, 0.88)",
+  background: previewTheme.value.isDark ? "rgba(15, 23, 42, 0.84)" : "rgba(255, 255, 255, 0.9)",
   color: previewTheme.value.textMuted,
   borderTopColor: previewTheme.value.isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(15, 23, 42, 0.06)",
 }));
@@ -268,10 +298,24 @@ const fabIsGif = computed(() => isGifImageUrl(bundle.value?.homeLayout?.fabImage
 const fabFit = computed(() => bundle.value?.homeLayout?.fabImageFit || "sticker");
 
 const periodLabel = (p) => {
-  if (p === "day") return "今日支出";
-  if (p === "week") return "本周支出";
-  if (p === "year") return "今年支出";
-  return "本月支出";
+  if (p === "day") return "今日";
+  if (p === "week") return "本周";
+  if (p === "year") return "今年";
+  return "本月";
+};
+
+const scaleStickerStyle = (style = {}) => {
+  const next = { ...style };
+  for (const key of ["width", "height", "borderRadius"]) {
+    const val = next[key];
+    if (typeof val === "string" && val.endsWith("rpx")) {
+      const n = parseFloat(val);
+      if (Number.isFinite(n) && n < 500) {
+        next[key] = `${Math.max(12, Math.round(n * PREVIEW_SCALE))}rpx`;
+      }
+    }
+  }
+  return next;
 };
 
 const previewCards = computed(() => {
@@ -281,16 +325,15 @@ const previewCards = computed(() => {
     const rawBg = card.bgImage || "";
     const gif = isGifImageUrl(rawBg);
     const isWide = card.span === "span-12" || card.span === "span-12x2";
-    const isTall = card.span === "span-6x2" || card.span === "span-12x2";
+    // 使用 lfit 等比缩放（零服务器端裁剪），确保预算卡/画报卡角落插画完整呈现
     const bgSrc = !rawBg
       ? ""
       : gif
         ? rawBg
         : buildOptimizedImageUrl(rawBg, {
-            width: isWide ? 560 : 300,
-            height: isTall ? 360 : 220,
-            mode: card.bgFit === "sticker" ? "lfit" : "fill",
-            quality: 80,
+            width: isWide ? 720 : 400,
+            mode: "lfit",
+            quality: 82,
           });
     const bgColor = card.bgColor || t.cardSolid || "#FFFFFF";
     const textColor = card.textColor || t.textMain || "#1E293B";
@@ -298,7 +341,8 @@ const previewCards = computed(() => {
     const maskRgba = maskVal > 0
       ? (hexToRgba(bgColor, maskVal / 100) || (t.isDark ? `rgba(15,23,42,${maskVal / 100})` : `rgba(255,255,255,${maskVal / 100})`))
       : "";
-    const opacityVal = Math.max(20, Math.min(100, Number(card.bgImageOpacity ?? 100))) / 100;
+    const imgMeta = computeCardImageStyles(card);
+    const imgStyle = imgMeta.mode === "sticker" ? scaleStickerStyle(imgMeta.style) : imgMeta.style;
     const isDarkCard = isDarkHex(bgColor) || t.isDark;
     const alignClass = card.textAlign === "center"
       ? "align-center"
@@ -312,13 +356,13 @@ const previewCards = computed(() => {
         : "valign-center";
 
     let cardTitle = "饮食";
-    let cardSub = "本月";
+    let cardSubShort = "月";
     if (card.type === "category") {
       cardTitle = card.cfg?.categoryName || "饮食";
-      cardSub = card.cfg?.period === "year" ? "本年" : card.cfg?.period === "all" ? "累计" : "本月";
+      cardSubShort = card.cfg?.period === "year" ? "年" : card.cfg?.period === "all" ? "累" : "月";
     } else if (card.type === "period") {
       cardTitle = periodLabel(card.cfg?.period);
-      cardSub = "共 12 笔";
+      cardSubShort = "收支";
     }
 
     const slogan = card.cfg?.slogan
@@ -329,7 +373,9 @@ const previewCards = computed(() => {
       uid: card.uid,
       type: card.type,
       span: card.span || "span-6",
-      bgFit: card.bgFit || "cover",
+      isCompact: card.span === "span-3" || card.span === "span-4" || card.span === "span-6",
+      imageMode: imgMeta.mode,
+      isStickerCircle: imgMeta.isCircle,
       bgSrc,
       isGif: gif,
       maskRgba,
@@ -339,20 +385,21 @@ const previewCards = computed(() => {
       textBgMode: card.textBgMode || "none",
       slogan,
       cardTitle,
-      cardSub,
-      countdownTitle: card.cfg?.title || "纪念日",
+      cardSubShort,
+      countdownTitle: card.cfg?.label || card.cfg?.title || "坚持记账",
       sampleAmount: SAMPLE_AMOUNTS[idx % SAMPLE_AMOUNTS.length],
       boxStyle: {
         backgroundColor: bgColor,
         color: textColor,
         borderColor: isDarkCard ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.06)",
       },
-      imgStyle: {
-        opacity: opacityVal,
-      },
+      imgStyle,
       chipStyle: {
         background: isDarkCard ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.72)",
         color: textColor,
+      },
+      softPanelStyle: {
+        background: isDarkCard ? "rgba(255,255,255,0.10)" : "rgba(15,23,42,0.04)",
       },
     };
   });
@@ -366,59 +413,64 @@ const hasAnimatedAsset = computed(
 <style scoped lang="scss">
 .thp-wrap {
   width: 100%;
-  margin-bottom: 18rpx;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16rpx;
 }
 
+/* 严格按真实手机 0.55x 比例居中的纤细手机预览框（416rpx 宽，真实 9:16+ 竖屏比例） */
 .thp-phone {
   position: relative;
-  width: 100%;
-  border-radius: 30rpx;
+  width: 416rpx;
+  max-width: 100%;
+  border-radius: 34rpx;
   border: 2rpx solid rgba(15, 23, 42, 0.09);
   overflow: hidden;
-  box-shadow: 0 14rpx 34rpx rgba(15, 23, 42, 0.14);
+  box-shadow: 0 16rpx 36rpx rgba(15, 23, 42, 0.16);
+  box-sizing: border-box;
 }
 
 .thp-statusbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12rpx 18rpx 6rpx;
+  padding: 10rpx 14rpx 4rpx;
 }
 
 .thp-time {
-  font-size: 20rpx;
+  font-size: 16rpx;
   font-weight: 800;
-  letter-spacing: 0.4rpx;
+  letter-spacing: 0.3rpx;
 }
 
 .thp-island {
-  width: 108rpx;
-  height: 22rpx;
+  width: 78rpx;
+  height: 18rpx;
   border-radius: 999rpx;
-  background: rgba(15, 23, 42, 0.82);
+  background: rgba(15, 23, 42, 0.84);
 }
 
 .thp-top-pills {
   display: inline-flex;
   align-items: center;
-  gap: 6rpx;
+  gap: 4rpx;
 }
 
 .thp-gif-tag {
-  padding: 2rpx 10rpx;
+  padding: 1rpx 7rpx;
   border-radius: 999rpx;
-  background: rgba(255, 107, 157, 0.9);
+  background: rgba(255, 107, 157, 0.92);
   color: #ffffff;
-  font-size: 16rpx;
+  font-size: 13rpx;
   font-weight: 800;
 }
 
 .thp-cat-tag {
-  padding: 2rpx 10rpx;
+  padding: 1rpx 7rpx;
   border-radius: 999rpx;
   background: rgba(15, 23, 42, 0.42);
   color: #ffffff;
-  font-size: 16rpx;
+  font-size: 13rpx;
   font-weight: 700;
 }
 
@@ -426,23 +478,23 @@ const hasAnimatedAsset = computed(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10rpx;
-  padding: 4rpx 16rpx 10rpx;
+  gap: 6rpx;
+  padding: 4rpx 13rpx 8rpx;
 }
 
 .thp-month-pill {
-  padding: 5rpx 14rpx;
+  padding: 4rpx 10rpx;
   border-radius: 999rpx;
-  font-size: 19rpx;
+  font-size: 15rpx;
   font-weight: 800;
 }
 
 .thp-lock-pill {
-  padding: 5rpx 14rpx;
+  padding: 4rpx 10rpx;
   border-radius: 999rpx;
-  background: rgba(15, 23, 42, 0.56);
+  background: rgba(15, 23, 42, 0.58);
   color: #fef08a;
-  font-size: 18rpx;
+  font-size: 14rpx;
   font-weight: 700;
 }
 
@@ -451,23 +503,24 @@ const hasAnimatedAsset = computed(
   box-sizing: border-box;
 }
 
+/* 真实首页 702rpx 宽 / 176rpx 行高 / 18rpx 间距 -> 严格 0.55x = 386rpx 宽 / 97rpx 行高 / 10rpx 间距 */
 .thp-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: 108rpx;
+  grid-auto-rows: 97rpx;
   grid-auto-flow: dense;
   gap: 10rpx;
-  padding: 4rpx 14rpx 92rpx;
+  padding: 4rpx 13rpx 74rpx;
   box-sizing: border-box;
 }
 
 .thp-card {
   position: relative;
-  border-radius: 18rpx;
+  border-radius: 16rpx;
   border: 1rpx solid rgba(15, 23, 42, 0.06);
   overflow: hidden;
   box-sizing: border-box;
-  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.06);
 }
 
 .thp-card.span-3 {
@@ -497,22 +550,41 @@ const hasAnimatedAsset = computed(
 
 .thp-bg-cover {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
   height: 100%;
+  display: block;
+  z-index: 0;
+  transform-origin: center center;
 }
 
 .thp-bg-mask {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.thp-sticker-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
 }
 
 .thp-bg-sticker {
   position: absolute;
-  right: 4rpx;
-  bottom: 4rpx;
-  width: 66%;
-  height: 66%;
+  display: block;
   pointer-events: none;
 }
 
@@ -525,9 +597,12 @@ const hasAnimatedAsset = computed(
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
 }
 
+.thp-inner.type-poster {
+  justify-content: center;
+}
 .thp-inner.align-center {
   align-items: center;
   text-align: center;
@@ -544,72 +619,76 @@ const hasAnimatedAsset = computed(
 }
 
 .thp-sum-top,
-.thp-row-between {
+.thp-row-between,
+.thp-cat-top {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8rpx;
+  gap: 6rpx;
 }
 
 .thp-label {
-  font-size: 17rpx;
+  font-size: 14rpx;
   font-weight: 700;
-  opacity: 0.9;
+  opacity: 0.92;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .thp-mini-chip {
-  padding: 2rpx 8rpx;
+  padding: 2rpx 7rpx;
   border-radius: 999rpx;
-  font-size: 15rpx;
+  font-size: 12rpx;
   font-weight: 700;
   flex-shrink: 0;
 }
 
 .thp-sum-val {
-  margin-top: 2rpx;
-  font-size: 28rpx;
+  font-size: 24rpx;
   font-weight: 900;
-  line-height: 1.15;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .thp-sum-sub {
-  margin-top: 2rpx;
   display: inline-flex;
   align-items: center;
-  gap: 6rpx;
-  font-size: 15rpx;
+  gap: 10rpx;
+  font-size: 12rpx;
   font-weight: 600;
-  opacity: 0.82;
+  opacity: 0.84;
+  font-variant-numeric: tabular-nums;
 }
 
 .thp-mid-val {
-  margin-top: 4rpx;
-  font-size: 22rpx;
-  font-weight: 800;
-  line-height: 1.15;
+  font-size: 18rpx;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .thp-micro-sub,
 .thp-muted {
-  font-size: 15rpx;
+  font-size: 12rpx;
   opacity: 0.72;
 }
 
 .thp-bud-mid {
-  margin: 12rpx 0 10rpx;
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 14rpx;
+  gap: 12rpx;
+}
+
+.thp-bud-mid.compact {
+  gap: 8rpx;
 }
 
 .thp-bud-ring {
-  width: 58rpx;
-  height: 58rpx;
+  width: 56rpx;
+  height: 56rpx;
   border-radius: 50%;
   border: 6rpx solid #ff5c93;
   display: flex;
@@ -619,35 +698,79 @@ const hasAnimatedAsset = computed(
   box-sizing: border-box;
 }
 
-.thp-bud-pct {
-  font-size: 16rpx;
-  font-weight: 800;
+.thp-bud-mid.compact .thp-bud-ring {
+  width: 42rpx;
+  height: 42rpx;
+  border-width: 5rpx;
 }
 
-.thp-bud-nums {
+.thp-bud-pct {
+  font-size: 14rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.thp-bud-stats {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2rpx;
+  align-items: center;
+  gap: 10rpx;
 }
 
-.thp-bud-main {
-  font-size: 24rpx;
+.thp-bud-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  min-width: 0;
+}
+
+.thp-bud-div {
+  width: 1rpx;
+  height: 28rpx;
+  background: currentColor;
+  opacity: 0.16;
+}
+
+.thp-bud-num {
+  font-size: 17rpx;
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.thp-bud-daily {
+  width: 68%;
+  padding: 6rpx 10rpx;
+  border-radius: 10rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 3rpx;
+  box-sizing: border-box;
+}
+
+.thp-bud-drow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6rpx;
+}
+
+.thp-bud-dval {
+  font-size: 13rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .thp-bar-track {
   width: 100%;
-  height: 8rpx;
+  height: 6rpx;
   border-radius: 999rpx;
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.26);
   overflow: hidden;
 }
 
 .thp-bar-track.compact {
-  margin-top: 8rpx;
-  height: 6rpx;
+  height: 5rpx;
 }
 
 .thp-bar-fill {
@@ -656,21 +779,19 @@ const hasAnimatedAsset = computed(
 }
 
 .thp-rec-list {
-  margin-top: 8rpx;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 6rpx;
 }
 
 .thp-rec-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6rpx 10rpx;
-  border-radius: 10rpx;
-  background: rgba(255, 255, 255, 0.16);
-  font-size: 17rpx;
+  padding: 5rpx 8rpx;
+  border-radius: 8rpx;
+  font-size: 13rpx;
   font-weight: 700;
 }
 
@@ -683,17 +804,18 @@ const hasAnimatedAsset = computed(
 .thp-rec-amt {
   flex-shrink: 0;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .thp-poster-slogan {
-  font-size: 21rpx;
+  font-size: 17rpx;
   font-weight: 800;
-  letter-spacing: 0.6rpx;
-  text-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.25);
+  letter-spacing: 0.4rpx;
+  text-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.25);
 }
 
 .thp-poster-slogan.has-bg {
-  padding: 4rpx 12rpx;
+  padding: 3rpx 10rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.72);
   text-shadow: none;
@@ -701,20 +823,21 @@ const hasAnimatedAsset = computed(
 
 .thp-fab-float {
   position: absolute;
-  right: 16rpx;
-  bottom: 62rpx;
+  right: 14rpx;
+  bottom: 52rpx;
   z-index: 6;
-  width: 74rpx;
-  height: 74rpx;
+  width: 60rpx;
+  height: 60rpx;
   border-radius: 50%;
   overflow: hidden;
-  filter: drop-shadow(0 6rpx 12rpx rgba(15, 23, 42, 0.26));
+  filter: drop-shadow(0 5rpx 10rpx rgba(15, 23, 42, 0.26));
   pointer-events: none;
 }
 
 .thp-fab-img {
   width: 100%;
   height: 100%;
+  display: block;
 }
 
 .thp-fab-img.is-cover {
@@ -723,32 +846,32 @@ const hasAnimatedAsset = computed(
 
 .thp-fab-circle {
   position: absolute;
-  right: 18rpx;
-  bottom: 64rpx;
+  right: 14rpx;
+  bottom: 54rpx;
   z-index: 6;
-  width: 62rpx;
-  height: 62rpx;
+  width: 52rpx;
+  height: 52rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32rpx;
+  font-size: 28rpx;
   font-weight: 800;
-  box-shadow: 0 6rpx 14rpx rgba(15, 23, 42, 0.2);
+  box-shadow: 0 5rpx 12rpx rgba(15, 23, 42, 0.2);
   pointer-events: none;
 }
 
 .thp-scroll-hint {
   position: absolute;
   left: 50%;
-  bottom: 58rpx;
+  bottom: 48rpx;
   transform: translateX(-50%);
   z-index: 5;
-  padding: 4rpx 14rpx;
+  padding: 3rpx 12rpx;
   border-radius: 999rpx;
   background: rgba(15, 23, 42, 0.48);
   color: rgba(255, 255, 255, 0.92);
-  font-size: 16rpx;
+  font-size: 13rpx;
   font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
@@ -757,7 +880,7 @@ const hasAnimatedAsset = computed(
 .thp-tabbar {
   position: relative;
   z-index: 7;
-  height: 48rpx;
+  height: 42rpx;
   border-top: 1rpx solid rgba(15, 23, 42, 0.06);
   display: flex;
   align-items: center;
@@ -769,13 +892,13 @@ const hasAnimatedAsset = computed(
   flex-direction: column;
   align-items: center;
   gap: 2rpx;
-  font-size: 15rpx;
+  font-size: 12rpx;
   font-weight: 700;
 }
 
 .thp-tab-dot {
-  width: 10rpx;
-  height: 10rpx;
+  width: 8rpx;
+  height: 8rpx;
   border-radius: 50%;
   background: currentColor;
   opacity: 0.45;

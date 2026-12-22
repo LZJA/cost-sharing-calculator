@@ -1163,7 +1163,7 @@
           :pack-key="pendingUnlockPack.key"
           :category-label="pendingUnlockPack.category"
           lock-badge="🔒 1张券永久解锁"
-          :height="440"
+          :height="500"
         />
         <text class="ov-unlock-title">{{ pendingUnlockPack.name }}</text>
         <text class="ov-unlock-sub">{{ pendingUnlockPack.tagline }} · 含整套首页卡片布局与贴图</text>
@@ -1201,7 +1201,7 @@
           :pack-key="welcomeSharedPack.key"
           category-label="🎁 好友赠礼"
           lock-badge="免费领 1 张装扮券"
-          :height="420"
+          :height="480"
         />
         <text class="ov-unlock-title">
           {{ referralWelcomeModal.inviterName || "好友" }} 送你 {{ referralWelcomeModal.ticketsGranted || 1 }} 张精品装扮券 🎁
