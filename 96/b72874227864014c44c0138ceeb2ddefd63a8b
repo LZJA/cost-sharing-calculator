@@ -1,0 +1,197 @@
+tests/homeLayout.test.mjs
+  s_b0415fb29cae74::t_e47af8f91ec6fd 926-927,933,982-986,1022
+  s_b0415fb29cae74::t_007d74ca77b5a3 964-968
+  s_e982a31016bb88::t_76f9ac86f5714a 930,938,950,953,957-960,962-963,987-989
+  s_e982a31016bb88::t_25da40f17abf79 995
+  s_b0415fb29cae74::t_dd9067bf8033b9 969-976,993,996
+  s_b0415fb29cae74::t_e2fbb3274fb03c 977-981
+  s_e982a31016bb88::t_9a08f6696e0364 35-36,40,42-43,1015-1021,1023-1110
+  s_6e1ded1c661951::t_f5a44ea2be4343 19,29,1111-1154
+  s_b0415fb29cae74::t_56f4ba73285e54 33-34,37,39,44,925,932,934-937,939-941,946-949,951-952,1006-1014
+  s_686f67b5b72fe9::t_fd6e10d7465d6c 32,41,341-342,345-346,928-929,931,942-945,955,1001-1005
+  s_686f67b5b72fe9::t_863274c780890a 38,954,956,961,990-992,994,997-1000
+  s_686f67b5b72fe9::t_95d7b6cae158c3 31
+tests/ledger-ai.test.mjs
+  s_b1dfc41d6c5ffc::t_ad2952da7a5534 55,70-94
+  s_b1dfc41d6c5ffc::t_8791e2408528b8 95
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeService.java
+  s_e982a31016bb88::t_e711ba836fd0a1 3,179,182,186,202,205,213,217,220,224,228,232,238,273
+  s_e982a31016bb88::t_21e52c1910bcb0 1-2,4-178,180-181,183-185,187-201,203-204,206-212,214-216,218-219,221-223,225-227,229-231,233-237,239-272,274-410
+src/utils/officialThemes.js
+  s_e982a31016bb88::t_ebf8d7fe573208 1,2283-2285,2287-2464,2466,2470,2480,2492-2513,2518,2522,2526,2537,2558-2568,2613,2627-2632,2648
+  s_686f67b5b72fe9::t_22cb46f84192f4 10-13,15-16,18-19,780,782-783,806-811,835,838-840,853,860,868,871-873,955,957-958,979,1016,1106-1116,1119-1123,1127,1138,1142-1143,1148-1155,1164-1173,1175-1186,1188,1196-1200,1202,1210-1214,1216,1224-1228,1230,1238-1242,1244,1252-1260,1264,1266-1274,1278,1280-1284,2471-2479,2481-2490,2645,2660
+  s_e982a31016bb88::t_0a4f0fbaec56e7 2,4-9,20,779,781,786-792,794,802-805,812-819,828-834,836-837,841-852,854-859,861-867,869-870,874-882,891-897,905-911,919-925,933-938,948-954,956,959,961-965,968,984-989,991,999-1007,1009-1015,1017-1023,1031-1037,1045-1051,1059-1065,1073-1079,1092-1098,1294-1298,2281-2282,2286,2465,2467-2469,2609-2611,2614-2626,2633-2636,2638-2644,2646-2647,2649-2659,2661-2670
+  s_e982a31016bb88::t_3d236f414177d1 14,17,21,376-388,390-400,402-522,524-531,533-605
+  s_b0415fb29cae74::t_93e6e62fe84254 389,401,523,532,966-967,970-976,978,980-983,990,1008,1024-1030,1038-1044,1057,1066,1069,1071-1072,1080,1083,1085-1091,1104
+  s_e982a31016bb88::t_528ee10f257882 618-619,622-628,632-635
+  s_e982a31016bb88::t_9ed91c80506dcf 1299,1562-2280
+  s_b0415fb29cae74::t_858a25f972fbcc 1300-1430
+  s_b0415fb29cae74::t_4cf4ae4168f5f5 1431-1561
+  s_e982a31016bb88::t_b42b89d65cbf70 22-375
+  s_b0415fb29cae74::t_05fc9e51c60f0f 1124-1126,1129-1136,1139-1141,1144-1147,1156,1174,1187,1189,1192,1194-1195,1201,1203,1206,1208-1209,1215,1217,1220,1222-1223,1229,1231,1234,1236-1237,1250-1251,1261-1263,1265,1275-1277,1279,1292-1293
+  s_b0415fb29cae74::t_c2399289e28c75 2514-2517
+  s_e982a31016bb88::t_ca55950e79a727 606-617,620-621,629-631,636-778
+  s_686f67b5b72fe9::t_74bad495a0d240 3,784-785,793,795-801,820-827,883-890,898-904,912-918,926-932,939-947,960,969,977,992-998,1052-1056,1058,1067-1068,1070,1081-1082,1084,1099-1103,1105,1117-1118,1128,1137,1157-1163,1190-1191,1193,1204-1205,1207,1218-1219,1221,1232-1233,1235,1243,1245-1249,1285-1291,2491,2519-2521,2523-2525,2527-2536,2538-2557,2569-2608,2612,2637
+src/pages/overview/index.vue
+  s_b1dfc41d6c5ffc::t_a3211bd1fe49c8 269,320-334,351,1118,1860-1863,1866-1877,1880-1891,4136-4138,4145-4148,4151-4161,4163,4166,4169-4172,4176-4204,4234,4239,4266-4267,4271-4272
+  s_6e1ded1c661951::t_ad142ac1a390e9 1017,1077-1080,1086,1089-1093,1160,1320-1322,2177-2183,3408-3422
+  s_6e1ded1c661951::t_8e6995f89d5ae2 3063
+  s_686f67b5b72fe9::t_5a9a5bd9fe2869 751-764,766-776,778-782,792-801,803-804,814-818,829-833,843-847,857,875-876,3423,3452,3454,4629-4639,4736,4740-4747,4752-4753,4755-4802,4805-4871,4874,4878-4882,4885-4894,4898,4915-4916,4923-4928,4931-4992,5014-5018,5020-5028
+  s_6e1ded1c661951::t_f12ccd7ccbae45 114-139,141-147,149-164,166-167,169-218,220-223,225-231,233-235,237,239-268,270-319,335-350,352-403,406-419,421-428,430-452,455,457-461,463,465-477,479-481,483-491,493-507,509-531,533-535,538-540,543-544,546,548-553,555-583,586-615,617-618,621-627,630-632,634-639,641,644,1101-1103,1323,1349,1537-1553,1583-1589,1598-1615,1626-1629,1632-1640,1790-1791,1798-1799,1815,1817,1827,1834-1836,1840-1842,1845-1849,1853-1855,1858-1859,1902-1903,1908-1909,1965-1966,1972-1973,2015,2017-2018,2060-2061,3460-3482,3484-3486,3488-3490,3493-3497,3677-3678,3711,3750-3768,4073
+  s_686f67b5b72fe9::t_f56b5690b15f99 777,783-791,802,805-813,819-828,834-842,1155,1300-1306,3457-3458,4899-4906,4909-4912,4919-4920,4993-5013
+  s_6f96874d2acf9a::t_ed81877554d062 728-748,1117,1339-1348,2318,2434-2455,2647-2649
+  s_686f67b5b72fe9::t_ce9366bfee12f5 140,148,165,236,238,545,547,697,765,870,1158,1753-1758,2286-2317,4436-4443
+  s_6e1ded1c661951::t_ee3e47450a014c 3885-3895,4311,4320-4323,4371,4513-4516,4518
+  s_b0415fb29cae74::t_30182adcdb4f5c 690,696,1153-1154,1157,1272-1276,2273-2285
+  s_e982a31016bb88::t_01dd8809e459b1 1156,1515
+  s_6e1ded1c661951::t_9c916e8b5bc870 1104
+  s_6e1ded1c661951::t_05e1b3b0cce644 1324
+  s_6e1ded1c661951::t_ae40eca2fb13a7 1350
+  s_6f96874d2acf9a::t_a2df884ebc8165 2319
+  s_686f67b5b72fe9::t_ab39bd74470b46 3424
+  s_686f67b5b72fe9::t_3ad1bb29c0b360 3451
+  s_686f67b5b72fe9::t_6d0b563de5cc07 3453
+  s_686f67b5b72fe9::t_950031753e734c 3455-3456
+src/pages/overview/components/HomeDressDock.vue
+  s_686f67b5b72fe9::t_4f3e187b57d43c 134,145-195,204,216,218-229,654,669-692,1018,1185,1188-1318
+  s_b0415fb29cae74::t_671920518fdda8 8-9,11-37,39,582-590,592,633,644,653,966-1017
+  s_e982a31016bb88::t_26e01b7e45b0b1 632,634
+  s_686f67b5b72fe9::t_e6058cdf72e26d 7,10,591
+  s_686f67b5b72fe9::t_8f7bcfc37e799b 693
+backend/src/main/java/com/costsharing/calculator/auth/AuthInterceptor.java
+  s_e982a31016bb88::t_6bb7836b499578 13
+src/utils/icons.js
+  s_b1dfc41d6c5ffc::t_1d16d7bd2e9195 470-606
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryService.java
+  s_6f96874d2acf9a::t_e4f21be8bcc003 805-812,825-827
+src/pages/overview/cardCarousel.wxs
+  s_6e1ded1c661951::t_95201cba7078e7 60-62,65
+  s_6e1ded1c661951::t_121d82a388e458 1-12,14-18,20-46,49-59,64,66-192,194-205,207
+  s_686f67b5b72fe9::t_7cccfcb26f4568 13,19,47-48,63,193,206
+backend/src/test/java/com/costsharing/calculator/theme/OfficialThemeControllerTest.java
+  s_e982a31016bb88::t_3e940e2ff5f968 1-176
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeCategoryRepository.java
+  s_e982a31016bb88::t_f8dca2db94c8c4 1-17
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_6f96874d2acf9a::t_483cc493f8ca3e 201,212
+src/pages/mine/index.vue
+  s_b0415fb29cae74::t_072b668c682f27 839-854
+  s_e982a31016bb88::t_59365fb3fa5a42 287,319,358,383,388,390,668
+  s_b0415fb29cae74::t_4054b32f6141d0 66,70-81,284-286,288,314,357,360-361,395-397,466-478
+  s_686f67b5b72fe9::t_aa12c952e7a1cd 49,359
+  s_e982a31016bb88::t_171c8219e6afa5 320
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemePackRepository.java
+  s_e982a31016bb88::t_830ea9e76aea04 1-19
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeCategory.java
+  s_e982a31016bb88::t_b7bc2781034258 1-59
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemePack.java
+  s_e982a31016bb88::t_cea0633bc282e0 1-117
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeConfig.java
+  s_e982a31016bb88::t_82fb29e279792a 1-31
+src/pages/overview/components/HomeCategoryDrilldownSheet.vue
+  s_6f96874d2acf9a::t_2242c4ed81ad91 1-498
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeDtos.java
+  s_e982a31016bb88::t_e9b610fb8b7311 1-85
+src/api/costSharingApi.js
+  s_e982a31016bb88::t_5654823ecdb44f 118-125,369-371
+src/utils/uploadImage.js
+  s_b0415fb29cae74::t_6b25b91abdc7d4 271-272
+backend/src/main/java/com/costsharing/calculator/theme/InternalAdminOfficialThemeController.java
+  s_e982a31016bb88::t_e96801298ee364 1-99
+src/utils/homeLayout.js
+  s_6e1ded1c661951::t_54ed91232e2e92 1956-2011
+  s_686f67b5b72fe9::t_0cc8fa1ae97ca5 450-458,469-471,477-478
+src/subpackages/manage/theme/index.vue
+  s_b0415fb29cae74::t_ba334b52754219 9-15,23,26-28,137,140-171,288-289,291,309,322,331-332,334,344-346,514-516,549-559,561-564,635-638,646-659,953-997
+  s_686f67b5b72fe9::t_705701ec1ef92d 337,436,503,547-548,560,565
+  s_6e1ded1c661951::t_5ddfd45087deba 44,46,55,60-82,84,94,98-99,106-119,124,238-270,281-287,294,396-400,407-408,411-435,437-440,443-495,500-502,504-509,523-545,585-591,594,596-604,632,792-850,998,1133-1231
+  s_e982a31016bb88::t_2fb46b80869ac7 54,56-59,275,290,315-321,333,404-406,409-410,615-631
+  s_b0415fb29cae74::t_ec9800b42ec737 335
+  s_b0415fb29cae74::t_a83bc91ce2123a 347
+  s_6e1ded1c661951::t_7c051d1f1e158e 633
+  s_6e1ded1c661951::t_aadc91ddfaa76d 851
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeConfigRepository.java
+  s_e982a31016bb88::t_4941b22f8a72b5 1-6
+src/pages/overview/components/HomeBudgetModal.vue
+  s_b1dfc41d6c5ffc::t_d03c13fa072e57 78,178-182
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeController.java
+  s_e982a31016bb88::t_fa2f8c71e85c71 1-23
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_6f96874d2acf9a::t_f47a242dc5ccc7 2435-2495
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_6f96874d2acf9a::t_0542184f3c4bc6 167-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "96b72874227864014c44c0138ceeb2ddefd63a8b",
+  "prompts": {},
+  "sessions": {
+    "s_686f67b5b72fe9": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "7bb83bae-745d-4fd7-a95d-f19c264f2262",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_6f96874d2acf9a": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "d1d1f638-55de-4913-8426-80ef473f1d56",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_b0415fb29cae74": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f7a76c1d-b350-4a8c-8c51-94adda8295b1",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_b1dfc41d6c5ffc": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "231123b3-5127-4596-a286-a1099ac87092",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_e982a31016bb88": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "9b9d0e12-4e96-4241-81e0-87773f23ce9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
