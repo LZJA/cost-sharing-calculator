@@ -1,0 +1,23 @@
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeService.java
+  s_6e1ded1c661951::t_8441b850fb1811 27,96-99,113,116-118,135-138,140,142,144,147-158,185,197-205,208-210,216-219
+  s_6e1ded1c661951::t_373b4f17007778 220-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "693d9edbf88b6a0cc933d58a9239c5a04089848b",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
