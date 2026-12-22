@@ -219,5 +219,50 @@ class ThemeEntitlementControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.gateEnabled").value(true))
                 .andExpect(jsonPath("$.data.maxSlots").value(3));
+
+        // 7. 服务端防绕过校验：未解锁 TICKET 主题直接调 PUT /auth/me/custom-theme 应被 403 拦截
+        String lockedThemeJson = json.writeValueAsString(Map.of(
+                "bgColor", "#101828",
+                "bgMode", "soft-gradient",
+                "accentColor", "#38bdf8",
+                "activeSavedId", "official-xmas-ginger-bear",
+                "activeSavedName", "圣诞姜饼小熊"
+        ));
+        mvc.perform(put("/auth/me/custom-theme")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("customThemeJson", lockedThemeJson, "activate", true))))
+                .andExpect(status().isForbidden());
+
+        // 免费官方主题允许直接启用
+        String freeThemeJson = json.writeValueAsString(Map.of(
+                "bgColor", "#f4f7f5",
+                "bgMode", "soft-gradient",
+                "accentColor", "#2f7a68",
+                "activeSavedId", "official-ink-jiangnan",
+                "activeSavedName", "江南山水"
+        ));
+        mvc.perform(put("/auth/me/custom-theme")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("customThemeJson", freeThemeJson, "activate", true))))
+                .andExpect(status().isOk());
+
+        // 白名单用户 A 无需解锁也可直接启用 TICKET 主题
+        mvc.perform(put("/auth/me/custom-theme")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("customThemeJson", lockedThemeJson, "activate", true))))
+                .andExpect(status().isOk());
+
+        // 用户 C 用自己的 1 张券解锁后即可正常启用
+        mvc.perform(post("/themes/official/official-xmas-ginger-bear/unlock")
+                        .header("Authorization", "Bearer " + tokenC))
+                .andExpect(status().isOk());
+        mvc.perform(put("/auth/me/custom-theme")
+                        .header("Authorization", "Bearer " + tokenC)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("customThemeJson", lockedThemeJson, "activate", true))))
+                .andExpect(status().isOk());
     }
 }

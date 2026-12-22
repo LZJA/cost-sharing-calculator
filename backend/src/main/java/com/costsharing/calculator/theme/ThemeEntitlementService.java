@@ -110,6 +110,33 @@ public class ThemeEntitlementService {
         return account != null && Boolean.TRUE.equals(account.getThemeUnlimited());
     }
 
+    /**
+     * 服务端兜底校验：当用户尝试启用官方精品主题（official-*）时，
+     * 若活动总闸开启、非白名单且该主题为 TICKET 模式但尚未解锁，则拒绝启用。
+     */
+    @Transactional(readOnly = true)
+    public void assertOfficialPackUsable(Account account, String rawThemeKey) {
+        String themeKey = sanitizePackKey(rawThemeKey);
+        if (themeKey == null || !themeKey.startsWith("official-")) {
+            return;
+        }
+        if (account == null || isUnlimited(account) || !isGateEnabled()) {
+            return;
+        }
+        Optional<OfficialThemePack> packOpt = packRepo.findByThemeKey(themeKey);
+        if (packOpt.isEmpty()) {
+            return;
+        }
+        OfficialThemePack pack = packOpt.get();
+        if (!"TICKET".equalsIgnoreCase(pack.getUnlockMode())) {
+            return;
+        }
+        if (unlockRepo.existsByAccountIdAndThemeKey(account.getId(), themeKey)) {
+            return;
+        }
+        throw new AccessException(403, "该精品主题需使用 1 张装扮券解锁后再使用");
+    }
+
     public int effectiveMaxSlots(Account account) {
         if (account == null) return FREE_CUSTOM_THEME_SLOTS;
         if (isUnlimited(account) || !isGateEnabled()) {

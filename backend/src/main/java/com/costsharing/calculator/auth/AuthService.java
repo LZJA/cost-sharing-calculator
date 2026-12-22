@@ -120,11 +120,27 @@ public class AuthService {
     public AccountProfile updateCustomTheme(String customThemeJson, Boolean activate) {
         String normalized = validateJsonPayload(customThemeJson, 8000, "自定义主题配置");
         var account = accounts.findById(CurrentAccount.id()).orElseThrow();
+        if (Boolean.TRUE.equals(activate) && normalized != null) {
+            String activeSavedId = extractActiveSavedId(normalized);
+            if (activeSavedId != null && activeSavedId.startsWith("official-")) {
+                entitlementService.assertOfficialPackUsable(account, activeSavedId);
+            }
+        }
         account.setCustomThemeJson(normalized);
         if (Boolean.TRUE.equals(activate) && normalized != null) {
             account.setThemeKey("custom");
         }
         return profile(accounts.save(account));
+    }
+
+    private String extractActiveSavedId(String normalizedJson) {
+        try {
+            JsonNode node = objectMapper.readTree(normalizedJson);
+            if (node != null && node.has("activeSavedId") && node.get("activeSavedId").isTextual()) {
+                return node.get("activeSavedId").asText("").trim().toLowerCase();
+            }
+        } catch (Exception ignore) {}
+        return null;
     }
 
     @Transactional

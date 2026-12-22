@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
 import {
   HOME_STYLE_SUITES,
@@ -1241,4 +1243,14 @@ test("拉新邀请归因、同款分享链接拼装、白名单免限与精品�
     resetThemeEntitlementsState();
     globalThis.uni = prevUni;
   }
+});
+
+test("我的页面快捷切换精品主题必须校验解锁状态并弹出解锁预览窗", () => {
+  const mineSrc = fs.readFileSync(path.resolve("src/pages/mine/index.vue"), "utf8");
+  assert.match(mineSrc, /useThemeEntitlements/);
+  assert.match(mineSrc, /syncThemeEntitlements\(\(\) => api\.themeEntitlements\.getSilent\(\), \{ force: true \}\)/);
+  assert.match(mineSrc, /if \(item\.isOfficialPack\)\s*\{\s*if \(!checkPackUnlocked\(item\)\)\s*\{\s*pendingUnlockPack\.value = item;\s*return;\s*\}/s);
+  assert.match(mineSrc, /🔒 1券/);
+  assert.match(mineSrc, /<ThemeHomePreview/);
+  assert.match(mineSrc, /api\.themeEntitlements\.unlock\(target\.key\)/);
 });

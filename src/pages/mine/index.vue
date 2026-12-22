@@ -67,7 +67,11 @@
             :key="item.key"
             :id="'th-sw-' + idx"
             class="th-swatch"
-            :class="{ active: isQuickThemeActive(item), official: item.isOfficialPack }"
+            :class="{
+              active: isQuickThemeActive(item),
+              official: item.isOfficialPack,
+              locked: item.isOfficialPack && !checkPackUnlocked(item),
+            }"
             :style="{ background: item.bg }"
             @tap.stop="handleQuickSelectTheme(item, idx)"
           >
@@ -79,8 +83,12 @@
               lazy-load
               webp
             />
-            <view v-if="item.isOfficialPack" class="th-swatch-badge">
-              <text>精品</text>
+            <view
+              v-if="item.isOfficialPack"
+              class="th-swatch-badge"
+              :class="{ locked: !checkPackUnlocked(item) }"
+            >
+              <text>{{ checkPackUnlocked(item) ? "精品" : "🔒 1券" }}</text>
             </view>
             <view v-else class="th-swatch-bar" :style="{ background: item.cardBg }"></view>
             <view
@@ -278,6 +286,43 @@
         </form>
       </view>
     </view>
+
+    <!-- 点击未解锁精品主题时的实景小窗预览与用券解锁/送同款引导 -->
+    <view v-if="pendingUnlockPack" class="modal-mask">
+      <view
+        class="modal-backdrop"
+        @tap.stop="pendingUnlockPack = null"
+        @touchmove.stop.prevent
+      ></view>
+      <view class="modal-sheet mine-unlock-sheet" @tap.stop>
+        <ThemeHomePreview
+          :pack-key="pendingUnlockPack.key"
+          :category-label="pendingUnlockPack.category"
+          lock-badge="🔒 1张券永久解锁"
+          :height="500"
+        />
+        <text class="mine-unlock-title">{{ pendingUnlockPack.name }}</text>
+        <text class="mine-unlock-sub">{{ pendingUnlockPack.tagline }} · 含整套首页卡片布局与贴图</text>
+        <view class="mine-unlock-actions">
+          <button
+            v-if="entitlements.tickets > 0"
+            class="sheet-btn primary mine-unlock-btn"
+            :loading="unlockingPack"
+            :disabled="unlockingPack"
+            @tap="confirmUnlockMinePack"
+          >使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）</button>
+          <button
+            class="sheet-btn mine-unlock-btn"
+            :class="entitlements.tickets > 0 ? 'secondary' : 'primary'"
+            open-type="share"
+            :data-pack-key="pendingUnlockPack.key"
+          >送好友同款装扮 · 双方各得 1 张券</button>
+          <view class="mine-unlock-cancel" @tap="pendingUnlockPack = null">
+            <text>先看看别的</text>
+          </view>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -288,8 +333,9 @@ import api from "@/api/costSharingApi.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
+import ThemeHomePreview from "@/components/ThemeHomePreview/ThemeHomePreview.vue";
 import { navigationLayout } from "@/utils/navigation.js";
-import { buildInviteSharePath } from "@/utils/referral.js";
+import { buildInviteSharePath, useThemeEntitlements } from "@/utils/referral.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import { setStoredHomeLayout } from "@/utils/homeLayout.js";
 import {
@@ -328,6 +374,15 @@ const {
 } = useAppTheme();
 
 const { previews: officialThemes, syncOfficialThemeCatalog } = useOfficialThemeCatalog();
+const {
+  entitlements,
+  checkPackUnlocked,
+  syncThemeEntitlements,
+  hydrateThemeEntitlements,
+} = useThemeEntitlements();
+
+const pendingUnlockPack = ref(null);
+const unlockingPack = ref(false);
 
 const {
   scrollLeft: themeScrollLeft,
@@ -471,20 +526,43 @@ const refreshData = async () => {
   } catch (_) {}
 };
 
+const applyOfficialPackBundle = async (item) => {
+  const bundle = buildOfficialThemeBundle(item.key);
+  if (!bundle) return;
+  await saveCustomTheme(
+    bundle.customTheme,
+    (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
+    { includeTabBar: true, activate: true }
+  );
+  const normalizedLayout = setStoredHomeLayout(bundle.homeLayout);
+  api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {});
+  uni.showToast({ title: `已换上整套「${item.name}」✨`, icon: "none" });
+};
+
+const confirmUnlockMinePack = async () => {
+  const target = pendingUnlockPack.value;
+  if (!target || unlockingPack.value) return;
+  unlockingPack.value = true;
+  try {
+    const nextEnt = await api.themeEntitlements.unlock(target.key);
+    hydrateThemeEntitlements(nextEnt, { persist: true });
+    pendingUnlockPack.value = null;
+    await applyOfficialPackBundle(target);
+  } catch (_) {
+  } finally {
+    unlockingPack.value = false;
+  }
+};
+
 const handleQuickSelectTheme = async (item, idx) => {
   if (!item) return;
   if (typeof idx === "number") centerThemeSwatchById(`th-sw-${idx}`);
   if (item.isOfficialPack) {
-    const bundle = buildOfficialThemeBundle(item.key);
-    if (!bundle) return;
-    await saveCustomTheme(
-      bundle.customTheme,
-      (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
-      { includeTabBar: true, activate: true }
-    );
-    const normalizedLayout = setStoredHomeLayout(bundle.homeLayout);
-    api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {});
-    uni.showToast({ title: `已换上整套「${item.name}」✨`, icon: "none" });
+    if (!checkPackUnlocked(item)) {
+      pendingUnlockPack.value = item;
+      return;
+    }
+    await applyOfficialPackBundle(item);
     return;
   }
   if (item.isCustomSaved && item.savedId) {
@@ -695,12 +773,25 @@ onShow(() => {
   centerActiveThemeSwatch();
   refreshData();
   syncOfficialThemeCatalog(() => api.officialThemes.catalog());
+  syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true });
 });
 
-onShareAppMessage(() => ({
-  title: "小脑瓜共享记账分账 · 送你 1 张精品装扮券 ✨",
-  path: buildInviteSharePath("/pages/overview/index", { scene: "share" }),
-}));
+onShareAppMessage((event) => {
+  const ds = event?.target?.dataset || {};
+  const packKey = ds.packKey || pendingUnlockPack.value?.key || "";
+  const matchedPack = packKey ? officialThemes.value.find((p) => p.key === packKey) : null;
+  if (matchedPack) {
+    return {
+      title: `送你一套「${matchedPack.name}」记账首页，点开领同款 ✨`,
+      path: buildInviteSharePath("/pages/overview/index", { scene: "theme", packKey: matchedPack.key }),
+      imageUrl: matchedPack.posterThumb || "",
+    };
+  }
+  return {
+    title: "小脑瓜共享记账分账 · 送你 1 张精品装扮券 ✨",
+    path: buildInviteSharePath("/pages/overview/index", { scene: "share" }),
+  };
+});
 
 onShareTimeline(() => ({
   title: "小脑瓜共享记账分账 · 语音记账与多人分账",
@@ -891,6 +982,10 @@ onShareTimeline(() => ({
   font-size: 17rpx;
   font-weight: 800;
 }
+.th-swatch-badge.locked {
+  background: rgba(15, 23, 42, 0.78);
+  color: #fde68a;
+}
 .th-swatch-bar {
   width: 64%;
   height: 12rpx;
@@ -1079,5 +1174,41 @@ onShareTimeline(() => ({
   &::after {
     border: none;
   }
+}
+
+.mine-unlock-sheet {
+  padding: 28rpx 28rpx calc(32rpx + env(safe-area-inset-bottom));
+}
+.mine-unlock-title {
+  display: block;
+  margin-top: 18rpx;
+  font-size: 32rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #1e293b);
+}
+.mine-unlock-sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  line-height: 1.5;
+  color: var(--theme-text-muted, #64748b);
+}
+.mine-unlock-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  margin-top: 22rpx;
+}
+.mine-unlock-btn {
+  width: 100%;
+  flex: none !important;
+  margin: 0;
+}
+.mine-unlock-cancel {
+  padding: 12rpx 0 4rpx;
+  text-align: center;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #64748b);
 }
 </style>
