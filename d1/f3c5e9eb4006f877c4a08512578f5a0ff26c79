@@ -1,0 +1,96 @@
+backend/src/main/java/com/costsharing/calculator/theme/ThemeEntitlementService.java
+  s_6e1ded1c661951::t_663047da40ac33 1-368
+src/pages/home/home.vue
+  s_6e1ded1c661951::t_f8574d6ff94f3c 177,473
+tests/homeLayout.test.mjs
+  s_6e1ded1c661951::t_87bd1617c01811 77-89,1173-1241
+  s_6e1ded1c661951::t_420f52b8684811 1242
+tests/sharing.test.mjs
+  s_6e1ded1c661951::t_754d83b083743d 19
+src/subpackages/manage/theme/index.vue
+  s_6e1ded1c661951::t_21536c346d55d7 31-54,68,70-76,107-117,162,197-200,205,207-212,287-378,416,432-436,467-478,601-603,608-611,707-760,765-769,810,813-822,824-845,1374-1618
+  s_6e1ded1c661951::t_68c3a369ae059a 1619
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeService.java
+  s_6e1ded1c661951::t_5c91c45f00c167 26,29-35,57-91,172-180,186,315-322,423-424,470-475
+  s_6e1ded1c661951::t_851dd8aac60d72 476
+src/subpackages/manage/companions/index.vue
+  s_6e1ded1c661951::t_a8a996bc497b75 40,57,101-102,104,119
+backend/src/main/java/com/costsharing/calculator/theme/UserCustomThemeService.java
+  s_6e1ded1c661951::t_60d98832734480 26,90-94
+src/pages/overview/components/HomeDressDock.vue
+  s_6e1ded1c661951::t_cdf71dd9090825 30-32,636,639,1009-1017
+  s_6e1ded1c661951::t_80b2cdef5ffa85 1018-1019
+backend/src/test/java/com/costsharing/calculator/theme/ThemeEntitlementControllerTest.java
+  s_6e1ded1c661951::t_ecb9bbb6b104fb 1-223
+backend/src/main/java/com/costsharing/calculator/theme/ReferralRecordRepository.java
+  s_6e1ded1c661951::t_e9934f8aad5f61 1-17
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeDtos.java
+  s_6e1ded1c661951::t_75f6957497b4bf 39-40,80-81
+src/utils/officialThemes.js
+  s_6e1ded1c661951::t_b74ccc483e6fa0 5,2610-2613,2940-2941
+src/api/costSharingApi.js
+  s_6e1ded1c661951::t_673debd78c1c07 3-28,167,176-196
+  s_6e1ded1c661951::t_45c7783409d41e 168-174,435-440
+backend/src/test/java/com/costsharing/calculator/theme/OfficialThemeControllerTest.java
+  s_6e1ded1c661951::t_ccd576634465be 47,52-53,118-119,131,160-161
+backend/src/main/java/com/costsharing/calculator/auth/Account.java
+  s_6e1ded1c661951::t_3608ad593414fb 17-27
+src/pages/overview/index.vue
+  s_6e1ded1c661951::t_82715fc9ea17c2 1054-1060,1121-1133,1146,1153-1227,1284,1288,1290-1295,1458-1475,1478-1479,1673,1675-1689,2438,2440-2442,2536-2537,2551-2594,3389-3404,3761-3851
+  s_6e1ded1c661951::t_6fe56c5bfaca96 3852
+src/subpackages/manage/ledgerMembers/index.vue
+  s_6e1ded1c661951::t_2fdb34fe9ff0a0 151,192,412-414,417-420,781-785
+  s_6e1ded1c661951::t_358de10272a18f 786
+backend/src/main/java/com/costsharing/calculator/auth/AccountRegistration.java
+  s_6e1ded1c661951::t_c5e1d9bc19790f 10-24,27
+backend/src/main/java/com/costsharing/calculator/theme/UserThemeUnlockRepository.java
+  s_6e1ded1c661951::t_04a8cb10762198 1-12
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemePack.java
+  s_6e1ded1c661951::t_4f4bdd9828af01 91-96,116-117
+backend/src/main/java/com/costsharing/calculator/auth/AuthController.java
+  s_6e1ded1c661951::t_36ea138f4240ea 13-18,25
+src/App.vue
+  s_6e1ded1c661951::t_7fbb7ea124a011 4,7-8,28
+backend/src/main/java/com/costsharing/calculator/theme/InternalAdminOfficialThemeController.java
+  s_6e1ded1c661951::t_5fb0c7eb83451c 23,85-117
+  s_6e1ded1c661951::t_ffbc4c6166d889 118
+backend/src/main/java/com/costsharing/calculator/theme/UserThemeUnlock.java
+  s_6e1ded1c661951::t_9795453a7ac3b1 1-45
+src/utils/referral.js
+  s_6e1ded1c661951::t_d1278356b37a59 1-314
+src/pages/statistics/index.vue
+  s_6e1ded1c661951::t_14cd780181038b 591,1234
+backend/src/main/java/com/costsharing/calculator/theme/ThemeEntitlementController.java
+  s_6e1ded1c661951::t_1ed3815aef48d1 1-35
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_6e1ded1c661951::t_4662283d068adb 4,20,22-28,61-65,68-80,87
+tests/ledger-ai.test.mjs
+  s_6e1ded1c661951::t_b69f45481f8e9d 432
+src/pages/mine/index.vue
+  s_6e1ded1c661951::t_775f7850299415 282,673-674
+backend/src/main/java/com/costsharing/calculator/auth/AccountRepository.java
+  s_6e1ded1c661951::t_8a0ae60cbc9830 9,18-21
+backend/src/main/java/com/costsharing/calculator/theme/ReferralRecord.java
+  s_6e1ded1c661951::t_0811520975bcf6 1-60
+src/pages/ledger/index.vue
+  s_6e1ded1c661951::t_abb2d2753fc9f4 1142,3295,3300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "d1f3c5e9eb4006f877c4a08512578f5a0ff26c79",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
