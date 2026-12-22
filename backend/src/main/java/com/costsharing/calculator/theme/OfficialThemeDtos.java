@@ -36,6 +36,8 @@ public final class OfficialThemeDtos {
             Map<String, String> quickMenuIcons,
             List<Map<String, Object>> cards,
             int sortOrder,
+            String unlockMode,
+            int priceCents,
             boolean enabled
     ) {}
 
@@ -75,6 +77,8 @@ public final class OfficialThemeDtos {
             Map<String, String> quickMenuIcons,
             List<Map<String, Object>> cards,
             Integer sortOrder,
+            String unlockMode,
+            Integer priceCents,
             Boolean enabled
     ) {}
 

@@ -1,5 +1,31 @@
 /** 微信登录与统一请求。账号身份只由服务端使用登录凭证确认。 */
 const API_BASE_URL = 'https://cost.higheq.top/api'
+const PENDING_REFERRAL_KEY = 'cost_sharing_pending_referral_v1'
+const REFERRAL_WELCOME_KEY = 'cost_sharing_referral_welcome_v1'
+const CACHED_ACCOUNT_ID_KEY = 'cost_sharing_account_id_v1'
+const PENDING_REFERRAL_TTL_MS = 15 * 60 * 1000
+
+function readPendingReferral() {
+  try {
+    const raw = uni.getStorageSync(PENDING_REFERRAL_KEY)
+    if (!raw) return null
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    const inviterId = Number(parsed?.inviterId)
+    const ts = Number(parsed?.ts || 0)
+    if (!Number.isFinite(inviterId) || inviterId <= 0) return null
+    if (ts > 0 && Date.now() - ts > PENDING_REFERRAL_TTL_MS) {
+      uni.removeStorageSync?.(PENDING_REFERRAL_KEY)
+      return null
+    }
+    return {
+      inviterId: Math.floor(inviterId),
+      scene: String(parsed.scene || 'share'),
+      packKey: String(parsed.packKey || ''),
+    }
+  } catch (_) {
+    return null
+  }
+}
 const TOKEN_KEY = 'cost-sharing-session-v1'
 let loginPromise = null
 let loadingCount = 0
@@ -138,8 +164,36 @@ export function ensureLogin() {
         fail: () => reject(new Error('微信登录失败，请重试'))
       })
     })
-    const result = await transport('/auth/login', 'POST', { code })
+    const pendingRef = readPendingReferral()
+    const loginPayload = { code }
+    if (pendingRef?.inviterId) {
+      loginPayload.inviterId = pendingRef.inviterId
+      loginPayload.inviteScene = pendingRef.scene || 'share'
+      if (pendingRef.packKey) loginPayload.invitePackKey = pendingRef.packKey
+    }
+    const result = await transport('/auth/login', 'POST', loginPayload)
     uni.setStorageSync(TOKEN_KEY, result.token)
+    try {
+      if (result?.account?.id != null) {
+        uni.setStorageSync(CACHED_ACCOUNT_ID_KEY, String(result.account.id))
+      }
+      if (pendingRef) {
+        uni.removeStorageSync?.(PENDING_REFERRAL_KEY)
+      }
+      if (result?.referralRewarded) {
+        uni.setStorageSync(
+          REFERRAL_WELCOME_KEY,
+          JSON.stringify({
+            rewarded: true,
+            inviterName: result.inviterName || '好友',
+            ticketsGranted: result.referralTicketsGranted || 1,
+            packKey: pendingRef?.packKey || '',
+            scene: pendingRef?.scene || 'share',
+            ts: Date.now(),
+          })
+        )
+      }
+    } catch (_) {}
     return result.token
   })().finally(() => {
     loginPromise = null
@@ -378,5 +432,11 @@ export default {
   },
   officialThemes: {
     catalog: () => silentPublicGet('/themes/official')
+  },
+  themeEntitlements: {
+    get: () => request('/themes/entitlements'),
+    getSilent: () => authedSilentPostGet('/themes/entitlements'),
+    unlock: (themeKey) => request(`/themes/official/${encodeURIComponent(themeKey)}/unlock`, 'POST'),
+    referrals: () => request('/themes/referrals')
   }
 }

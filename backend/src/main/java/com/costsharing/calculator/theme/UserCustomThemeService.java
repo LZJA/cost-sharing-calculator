@@ -23,6 +23,7 @@ public class UserCustomThemeService {
     private final UserCustomThemeRepository repository;
     private final AccountRepository accounts;
     private final AuthService authService;
+    private final ThemeEntitlementService entitlementService;
     private final ObjectMapper objectMapper;
 
     public record ThemeDto(
@@ -86,7 +87,11 @@ public class UserCustomThemeService {
             entity = existingOpt.get();
         } else {
             long currentCount = repository.countByAccountId(accountId);
-            if (currentCount >= MAX_THEMES_PER_ACCOUNT) {
+            int maxAllowed = entitlementService.effectiveMaxSlots(account);
+            if (currentCount >= maxAllowed) {
+                if (maxAllowed < MAX_THEMES_PER_ACCOUNT) {
+                    throw new AccessException(400, "当前可用主题槽位已满（" + currentCount + "/" + maxAllowed + "），邀请好友可免费扩容 +2 槽位");
+                }
                 throw new AccessException(400, "最多保存 " + MAX_THEMES_PER_ACCOUNT + " 套个性化主题，请先删除旧主题");
             }
             entity = new UserCustomTheme();

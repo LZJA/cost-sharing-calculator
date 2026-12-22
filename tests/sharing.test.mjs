@@ -16,6 +16,7 @@ function page(file, api, exposed, uni = {}) {
     onLoad: fn => { load=fn; },
     onShow() {},
     onShareAppMessage: fn => { share=fn; },
+    buildInviteSharePath: (p) => p,
     useAppTheme: () => ({
       theme: ref({ key: 'mint-sakura', isDark: false }),
       themeClass: ref('theme-root theme-light'),

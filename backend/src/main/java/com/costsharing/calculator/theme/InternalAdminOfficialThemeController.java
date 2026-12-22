@@ -20,6 +20,7 @@ public class InternalAdminOfficialThemeController {
     public static final String ADMIN_KEY_HEADER = "X-Internal-Admin-Key";
 
     private final OfficialThemeService officialThemeService;
+    private final ThemeEntitlementService entitlementService;
 
     @Value("${analytics.internal-admin-key:}")
     private String internalAdminKey;
@@ -79,6 +80,40 @@ public class InternalAdminOfficialThemeController {
         requireInternalKey(providedKey);
         officialThemeService.evictCache();
         return ApiResponse.success();
+    }
+
+    @GetMapping("/gate")
+    public ApiResponse<java.util.Map<String, Boolean>> getReferralGate(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey) {
+        requireInternalKey(providedKey);
+        return ApiResponse.success(java.util.Map.of("referralGateEnabled", entitlementService.isGateEnabled()));
+    }
+
+    @PutMapping("/gate")
+    public ApiResponse<java.util.Map<String, Boolean>> updateReferralGate(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @RequestBody ThemeEntitlementService.AdminGateRequest request) {
+        requireInternalKey(providedKey);
+        boolean enabled = request == null || !Boolean.FALSE.equals(request.referralGateEnabled());
+        entitlementService.setGateEnabled(enabled);
+        return ApiResponse.success(java.util.Map.of("referralGateEnabled", enabled));
+    }
+
+    @GetMapping("/accounts")
+    public ApiResponse<java.util.List<ThemeEntitlementService.AdminAccountEntitlementDto>> listAccounts(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @RequestParam(required = false) String keyword) {
+        requireInternalKey(providedKey);
+        return ApiResponse.success(entitlementService.listAdminAccounts(keyword));
+    }
+
+    @PutMapping("/accounts/{accountId}/entitlement")
+    public ApiResponse<ThemeEntitlementService.AdminAccountEntitlementDto> updateAccountEntitlement(
+            @RequestHeader(value = ADMIN_KEY_HEADER, required = false) String providedKey,
+            @PathVariable Long accountId,
+            @RequestBody ThemeEntitlementService.AdminUpdateEntitlementRequest request) {
+        requireInternalKey(providedKey);
+        return ApiResponse.success(entitlementService.updateAdminAccountEntitlement(accountId, request));
     }
 
     private void requireInternalKey(String providedKey) {

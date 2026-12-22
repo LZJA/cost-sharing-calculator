@@ -588,6 +588,7 @@ import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import { trackEvent } from "@/utils/analytics.js";
+import { buildInviteSharePath } from "@/utils/referral.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
@@ -1230,7 +1231,7 @@ onShow(async () => {
 
 onShareAppMessage(() => ({
   title: "小脑瓜共享记账分账 · 收支统计与消费洞察",
-  path: "/pages/statistics/index",
+  path: buildInviteSharePath("/pages/statistics/index", { scene: "share" }),
 }));
 
 onShareTimeline(() => ({

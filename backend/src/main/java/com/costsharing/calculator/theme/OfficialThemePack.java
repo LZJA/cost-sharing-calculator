@@ -88,6 +88,12 @@ public class OfficialThemePack {
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 0;
 
+    @Column(name = "unlock_mode", length = 16)
+    private String unlockMode = "FREE";
+
+    @Column(name = "price_cents")
+    private Integer priceCents = 0;
+
     @Column(name = "enabled", nullable = false)
     private Boolean enabled = true;
 
@@ -107,6 +113,8 @@ public class OfficialThemePack {
         if (fabImageFit == null || fabImageFit.isBlank()) fabImageFit = "sticker";
         if (swatchesJson == null || swatchesJson.isBlank()) swatchesJson = "[]";
         if (sortOrder == null) sortOrder = 0;
+        if (unlockMode == null || unlockMode.isBlank()) unlockMode = "FREE";
+        if (priceCents == null || priceCents < 0) priceCents = 0;
         if (enabled == null) enabled = true;
     }
 

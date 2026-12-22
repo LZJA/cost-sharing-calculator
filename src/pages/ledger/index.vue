@@ -1139,6 +1139,7 @@ import {
 import { generateAaSettlementPoster, generateMonthlyReportPoster } from "@/utils/ledgerPoster.js";
 import { VOICE_MAX_SECONDS, VOICE_WARNING_SECONDS, createVoiceRecorder } from "@/utils/voiceRecorder.js";
 import { trackEvent } from "@/utils/analytics.js";
+import { buildInviteSharePath } from "@/utils/referral.js";
 import {
   DEFAULT_DAILY_TEMPLATE_ID,
   DEFAULT_PARTNER_TEMPLATE_ID,
@@ -3291,12 +3292,12 @@ onShareAppMessage((event) => {
     trackEvent("invite_action", { page: "ledger", bookId: invite.bookId, props: { step: "share", target: "book" } });
     return {
       title: `邀请你加入「${invite.bookName || currentBook.value?.name || "共享账本"}」一起记账`,
-      path: `/pages/ledgerInvite/index?token=${encodeURIComponent(invite.token)}`,
+      path: buildInviteSharePath(`/pages/ledgerInvite/index?token=${encodeURIComponent(invite.token)}`, { scene: "book" }),
     };
   }
   return {
     title: "小脑瓜共享记账分账 · 语音记账与多人分账",
-    path: "/pages/ledger/index",
+    path: buildInviteSharePath("/pages/ledger/index", { scene: "share" }),
   };
 });
 

@@ -1,6 +1,7 @@
 package com.costsharing.calculator.auth;
 
 import com.costsharing.calculator.ledger.LedgerEntryRepository;
+import com.costsharing.calculator.theme.ThemeEntitlementService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -16,8 +17,15 @@ public class AuthService {
     private final LoginSessionRepository sessions;
     private final AccountRegistration registration;
     private final LedgerEntryRepository ledgerEntries;
+    private final ThemeEntitlementService entitlementService;
     private final ObjectMapper objectMapper;
-    public record LoginResult(String token, Account account) {}
+    public record LoginResult(
+            String token,
+            Account account,
+            boolean referralRewarded,
+            String inviterName,
+            int referralTicketsGranted
+    ) {}
     public record AccountProfile(
             Long id,
             String displayName,
@@ -50,18 +58,33 @@ public class AuthService {
 
     @Transactional
     public LoginResult login(String code) {
+        return login(code, null, null, null);
+    }
+
+    @Transactional
+    public LoginResult login(String code, Long inviterId, String inviteScene, String invitePackKey) {
         String openid = identity.exchange(code);
         Account account;
-        try { account=registration.findOrCreate(openid); }
-        catch (org.springframework.dao.DataIntegrityViolationException race) {
-            account=accounts.findByOpenidHash(Tokens.hash(openid)).orElseThrow(() -> race);
+        boolean newlyCreated = false;
+        try {
+            var reg = registration.findOrCreateWithStatus(openid);
+            account = reg.account();
+            newlyCreated = reg.newlyCreated();
+        } catch (org.springframework.dao.DataIntegrityViolationException race) {
+            account = accounts.findByOpenidHash(Tokens.hash(openid)).orElseThrow(() -> race);
+        }
+        ThemeEntitlementService.ReferralGrantResult grant = newlyCreated
+                ? entitlementService.handleNewAccountReferral(account, inviterId, inviteScene, invitePackKey)
+                : new ThemeEntitlementService.ReferralGrantResult(false, null, 0);
+        if (grant.rewarded()) {
+            account = accounts.findById(account.getId()).orElse(account);
         }
         sessions.deleteByExpiresAtBefore(Instant.now());
         String token = Tokens.create();
         var session = new LoginSession(); session.setTokenHash(Tokens.hash(token));
         session.setAccountId(account.getId()); session.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
         sessions.save(session);
-        return new LoginResult(token, account);
+        return new LoginResult(token, account, grant.rewarded(), grant.inviterName(), grant.ticketsGranted());
     }
     public Account authenticate(String token) {
         if (token == null || token.length() != 43) throw new AccessException(401, "请重新登录");

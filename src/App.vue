@@ -1,9 +1,11 @@
 <script>
 import { startAccountSession } from "@/api/costSharingApi.js";
 import { flushAnalytics, trackAppOpen } from "@/utils/analytics.js";
+import { captureReferralFromQuery } from "@/utils/referral.js";
 import { getStoredThemeKey, syncThemeSystemChrome } from "@/utils/theme.js";
 export default {
-  onLaunch: async function () {
+  onLaunch: async function (options) {
+    captureReferralFromQuery(options?.query);
     startAccountSession();
     syncThemeSystemChrome(getStoredThemeKey(), { includeTabBar: true });
     await new Promise((resolve, reject) => {
@@ -23,6 +25,7 @@ export default {
   },
   onShow: function (options) {
     console.log("App Show");
+    captureReferralFromQuery(options?.query);
     trackAppOpen(options?.scene);
   },
   onHide: function () {

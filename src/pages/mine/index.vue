@@ -279,6 +279,7 @@ import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { navigationLayout } from "@/utils/navigation.js";
+import { buildInviteSharePath } from "@/utils/referral.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import { setStoredHomeLayout } from "@/utils/homeLayout.js";
 import {
@@ -669,8 +670,8 @@ onShow(() => {
 });
 
 onShareAppMessage(() => ({
-  title: "小脑瓜共享记账分账 · 语音记账与多人分账",
-  path: "/pages/overview/index",
+  title: "小脑瓜共享记账分账 · 送你 1 张精品装扮券 ✨",
+  path: buildInviteSharePath("/pages/overview/index", { scene: "share" }),
 }));
 
 onShareTimeline(() => ({

@@ -148,6 +148,7 @@
       </button>
       <view v-if="link" class="ready-invite">
         <text>加入链接已生成，可发送给对应成员</text>
+        <text class="invite-gift-hint">✨ 对方若是新用户，双方还将额外获赠 1 张精品装扮兑换券</text>
         <button class="sharing-primary share-btn" open-type="share" data-invite="true">
           转发加入卡片
         </button>
@@ -188,6 +189,7 @@ import { computed, ref } from "vue";
 import { onLoad, onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import { useAppTheme } from "@/utils/theme.js";
+import { buildInviteSharePath } from "@/utils/referral.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
@@ -407,10 +409,15 @@ onShareAppMessage((event) => {
   if (event.from === "button" && link.value && Date.parse(link.value.expiresAt) > Date.now()) {
     return {
       title: `邀请你加入「${book.value?.name || "共享账本"}」一起记账`,
-      path: `/pages/ledgerInvite/index?token=${encodeURIComponent(link.value.token)}`,
+      path: buildInviteSharePath(`/pages/ledgerInvite/index?token=${encodeURIComponent(link.value.token)}`, {
+        scene: "book",
+      }),
     };
   }
-  return { title: "小脑瓜共享记账分账 · 一起轻松记账", path: "/pages/ledger/index" };
+  return {
+    title: "小脑瓜共享记账分账 · 一起轻松记账",
+    path: buildInviteSharePath("/pages/ledger/index", { scene: "book" }),
+  };
 });
 
 const openBookCoverActions = () => {
@@ -770,6 +777,12 @@ defineExpose({
   border-radius: 20rpx;
   color: var(--theme-inc-color, #4d8278);
   font-size: 25rpx;
+}
+.invite-gift-hint {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .share-btn { background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)); color: var(--theme-accent-text, #ffffff); }
 .danger-outline-btn {

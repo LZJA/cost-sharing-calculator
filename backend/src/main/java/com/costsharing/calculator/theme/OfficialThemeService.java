@@ -23,7 +23,15 @@ public class OfficialThemeService implements ApplicationRunner {
 
     public static final String CONFIG_MAINTENANCE = "store_maintenance";
     public static final String CONFIG_MAINTENANCE_MSG = "store_maintenance_message";
+    public static final String CONFIG_UNLOCK_MODES_INIT = "unlock_modes_initialized_v1";
     public static final String DEFAULT_MAINTENANCE_MSG = "主题商店正在装修升级中，敬请期待 ✨";
+
+    private static final Set<String> DEFAULT_FREE_PACK_KEYS = Set.of(
+            "official-ink-jiangnan",
+            "official-strawberry-bunny",
+            "official-cream-cloud-sheep",
+            "official-obsidian-cyber-cat"
+    );
 
     private static final long PUBLIC_CACHE_TTL_MS = 30_000L;
     private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_-]{1,62}$");
@@ -46,6 +54,41 @@ public class OfficialThemeService implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         ensureSeeded();
+        ensureInitialUnlockModesBackfilled();
+    }
+
+    /**
+     * 针对已灌入旧版主题数据的线上库，仅执行一次默认解锁模式初始化（4 套代表作 FREE，其余 TICKET）；
+     * 初始化后写入标记键，后续重启绝不覆盖运营在后台手动调整的 unlockMode。
+     */
+    @Transactional
+    public void ensureInitialUnlockModesBackfilled() {
+        if (configRepo.existsById(CONFIG_UNLOCK_MODES_INIT)) {
+            return;
+        }
+        List<OfficialThemePack> all = packRepo.findAll();
+        if (all.isEmpty()) {
+            return;
+        }
+        boolean anyChanged = false;
+        for (OfficialThemePack p : all) {
+            boolean isFree = DEFAULT_FREE_PACK_KEYS.contains(p.getThemeKey());
+            String desiredMode = isFree ? "FREE" : "TICKET";
+            int desiredPrice = isFree ? 0 : ("festival".equalsIgnoreCase(p.getCategoryKey()) ? 390 : 290);
+            if (!desiredMode.equalsIgnoreCase(p.getUnlockMode())) {
+                p.setUnlockMode(desiredMode);
+                anyChanged = true;
+            }
+            if (p.getPriceCents() == null || p.getPriceCents() == 0 && desiredPrice > 0) {
+                p.setPriceCents(desiredPrice);
+                anyChanged = true;
+            }
+        }
+        if (anyChanged) {
+            packRepo.saveAll(all);
+            evictCache();
+        }
+        saveConfigValue(CONFIG_UNLOCK_MODES_INIT, "true");
     }
 
     /**
@@ -126,11 +169,21 @@ public class OfficialThemeService implements ApplicationRunner {
                     entity.setCardsJson(objectMapper.writeValueAsString(
                             p.has("cards") ? p.get("cards") : List.of()));
                     entity.setSortOrder(p.has("sortOrder") ? p.get("sortOrder").asInt((idx + 1) * 10) : (idx + 1) * 10);
+                    String seedUnlock = p.path("unlockMode").asText("");
+                    if (seedUnlock.isBlank()) {
+                        seedUnlock = DEFAULT_FREE_PACK_KEYS.contains(key) ? "FREE" : "TICKET";
+                    }
+                    entity.setUnlockMode(normalizeUnlockMode(seedUnlock));
+                    int seedPrice = p.has("priceCents")
+                            ? Math.max(0, p.get("priceCents").asInt(0))
+                            : ("FREE".equals(entity.getUnlockMode()) ? 0 : ("festival".equals(entity.getCategoryKey()) ? 390 : 290));
+                    entity.setPriceCents(seedPrice);
                     entity.setEnabled(p.path("enabled").asBoolean(true));
                     packRepo.save(entity);
                     idx++;
                 }
                 log.info("Seeded {} official theme packs", idx);
+                saveConfigValue(CONFIG_UNLOCK_MODES_INIT, "true");
             }
             evictCache();
         } catch (Exception ex) {
@@ -259,6 +312,14 @@ public class OfficialThemeService implements ApplicationRunner {
         entity.setQuickMenuIconsJson(writeJson(req.quickMenuIcons() == null ? Map.of() : req.quickMenuIcons(), "{}"));
         entity.setCardsJson(writeJson(req.cards() == null ? List.of() : req.cards(), "[]"));
         if (req.sortOrder() != null) entity.setSortOrder(req.sortOrder());
+        if (req.unlockMode() != null && !req.unlockMode().isBlank()) {
+            entity.setUnlockMode(normalizeUnlockMode(req.unlockMode()));
+        } else if (entity.getUnlockMode() == null || entity.getUnlockMode().isBlank()) {
+            entity.setUnlockMode("FREE");
+        }
+        if (req.priceCents() != null) {
+            entity.setPriceCents(Math.max(0, req.priceCents()));
+        }
         if (req.enabled() != null) entity.setEnabled(req.enabled());
 
         OfficialThemePack saved = packRepo.save(entity);
@@ -359,6 +420,8 @@ public class OfficialThemeService implements ApplicationRunner {
                 readJson(p.getQuickMenuIconsJson(), STRING_MAP_TYPE, Map.of()),
                 readJson(p.getCardsJson(), CARD_LIST_TYPE, List.of()),
                 p.getSortOrder() == null ? 0 : p.getSortOrder(),
+                normalizeUnlockMode(p.getUnlockMode()),
+                p.getPriceCents() == null ? 0 : Math.max(0, p.getPriceCents()),
                 !Boolean.FALSE.equals(p.getEnabled())
         );
     }
@@ -402,6 +465,13 @@ public class OfficialThemeService implements ApplicationRunner {
     private static String normalizeHex(String raw, String fallback) {
         String s = raw == null ? "" : raw.trim();
         return HEX_PATTERN.matcher(s).matches() ? s.toUpperCase(Locale.ROOT) : fallback;
+    }
+
+    private static String normalizeUnlockMode(String raw) {
+        if (raw != null && "TICKET".equalsIgnoreCase(raw.trim())) {
+            return "TICKET";
+        }
+        return "FREE";
     }
 
     private static String truncate(String s, int max) {

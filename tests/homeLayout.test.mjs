@@ -74,6 +74,19 @@ import {
   resolveNearestTabIconSlug,
   useAppTheme,
 } from "../src/utils/theme.js";
+import {
+  buildInviteSharePath,
+  captureReferralFromQuery,
+  clearPendingReferral,
+  consumeNewInviteArrivalDelta,
+  consumeReferralWelcome,
+  getPendingReferral,
+  hydrateThemeEntitlements,
+  isOfficialPackUnlocked,
+  resetThemeEntitlementsState,
+  saveReferralWelcome,
+  setCachedAccountId,
+} from "../src/utils/referral.js";
 
 test("DIY 首页 12 列布局引擎：模板、多实例创建、拖拽重排与容错规范化", () => {
   const def = buildDefaultHomeLayout();
@@ -1156,4 +1169,74 @@ test("精品装扮切回纯净皮肤：准确检测背景图，并在清除背�
   // 非背景色/图的子页排版属性（如 fontScale）保留
   assert.equal(stripped.cards[0].slideStyles.current.fontScale, "lg");
   assert.equal(stripped.cards[0].slideStyles.current.bgImage, undefined);
+});
+
+test("拉新邀请归因、同款分享链接拼装、白名单免限与精品装扮解锁判定", () => {
+  const store = new Map();
+  const prevUni = globalThis.uni;
+  globalThis.uni = {
+    getStorageSync: (k) => (store.has(k) ? store.get(k) : ""),
+    setStorageSync: (k, v) => store.set(k, v),
+    removeStorageSync: (k) => store.delete(k),
+  };
+  try {
+    resetThemeEntitlementsState();
+    setCachedAccountId(88);
+
+    // 1. 分享链接自动携带 inviter / scene / pack（白名单与普通用户均可正常送同款）
+    const p1 = buildInviteSharePath("/pages/overview/index", { scene: "theme", packKey: "official-forest-pond-pups" });
+    assert.equal(p1, "/pages/overview/index?inviter=88&scene=theme&pack=official-forest-pond-pups");
+    const p2 = buildInviteSharePath("/pages/ledgerInvite/index?token=abc", { scene: "book" });
+    assert.equal(p2, "/pages/ledgerInvite/index?token=abc&inviter=88&scene=book");
+
+    // 2. 启动参数捕获与读取
+    const captured = captureReferralFromQuery({ inviter: "88", scene: "theme", pack: "official-forest-pond-pups" });
+    assert.equal(captured.inviterId, 88);
+    assert.equal(captured.scene, "theme");
+    assert.equal(captured.packKey, "official-forest-pond-pups");
+    assert.equal(getPendingReferral().inviterId, 88);
+    clearPendingReferral();
+    assert.equal(getPendingReferral(), null);
+
+    // 3. 新用户欢迎赠礼弹层一次性消费
+    saveReferralWelcome({ rewarded: true, inviterName: "李子", ticketsGranted: 1, packKey: "official-forest-pond-pups" });
+    const w1 = consumeReferralWelcome();
+    assert.equal(w1.inviterName, "李子");
+    assert.equal(w1.packKey, "official-forest-pond-pups");
+    assert.equal(consumeReferralWelcome(), null);
+
+    // 4. 普通用户：FREE 免费、TICKET 锁定、已解锁列表放行
+    const normalEnt = hydrateThemeEntitlements({
+      unlimited: false,
+      gateEnabled: true,
+      freeSlots: 3,
+      extraSlots: 0,
+      maxSlots: 3,
+      capSlots: 30,
+      tickets: 0,
+      invitedCount: 0,
+      unlockedPackKeys: ["official-xmas-ginger-bear"],
+    });
+    assert.equal(isOfficialPackUnlocked({ key: "official-ink-jiangnan", unlockMode: "FREE" }, normalEnt), true);
+    assert.equal(isOfficialPackUnlocked({ key: "official-forest-pond-pups", unlockMode: "TICKET" }, normalEnt), false);
+    assert.equal(isOfficialPackUnlocked({ key: "official-xmas-ginger-bear", unlockMode: "TICKET" }, normalEnt), true);
+
+    // 5. 白名单用户：全站主题免限 + 30 槽位
+    const vipEnt = hydrateThemeEntitlements({
+      unlimited: true,
+      gateEnabled: true,
+      maxSlots: 30,
+      invitedCount: 1,
+      unlockedPackKeys: [],
+    });
+    assert.equal(isOfficialPackUnlocked({ key: "official-forest-pond-pups", unlockMode: "TICKET" }, vipEnt), true);
+
+    // 6. 邀请到账增量提示
+    assert.equal(consumeNewInviteArrivalDelta({ invitedCount: 1 }), 0); // 首次写入基线不误报
+    assert.equal(consumeNewInviteArrivalDelta({ invitedCount: 3 }), 2); // 新增 2 位好友
+    assert.equal(consumeNewInviteArrivalDelta({ invitedCount: 3 }), 0); // 消费后归零
+  } finally {
+    resetThemeEntitlementsState();
+    globalThis.uni = prevUni;
+  }
 });

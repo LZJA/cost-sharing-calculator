@@ -10,14 +10,19 @@ import org.springframework.web.bind.annotation.*;
 @RestController @RequestMapping("/auth") @RequiredArgsConstructor
 public class AuthController {
     private final AuthService auth;
-    public record LoginRequest(@NotBlank @Size(max=256) String code) {}
+    public record LoginRequest(
+            @NotBlank @Size(max=256) String code,
+            Long inviterId,
+            @Size(max=24) String inviteScene,
+            @Size(max=64) String invitePackKey
+    ) {}
     public record ProfileRequest(@NotBlank @Size(max=40) String displayName) {}
     public record ThemeRequest(@NotBlank @Size(max=40) String themeKey) {}
     public record AvatarRequest(@Size(max=500) String avatar) {}
     public record CustomThemeRequest(@Size(max=8000) String customThemeJson, Boolean activate) {}
     public record HomeLayoutRequest(@Size(max=32000) String homeLayoutJson) {}
     @PostMapping("/login") public ApiResponse<AuthService.LoginResult> login(@Valid @RequestBody LoginRequest request) {
-        return ApiResponse.success(auth.login(request.code()));
+        return ApiResponse.success(auth.login(request.code(), request.inviterId(), request.inviteScene(), request.invitePackKey()));
     }
     @GetMapping("/me") public ApiResponse<AuthService.AccountProfile> me() {
         return ApiResponse.success(auth.profile(CurrentAccount.account()));

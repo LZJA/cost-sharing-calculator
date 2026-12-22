@@ -37,7 +37,7 @@
         <text class="sharing-title">添加使用人</text>
         <text class="sharing-note">每个链接限一人加入，7 天内有效。对方打开卡片并确认后，即可查看该分账方案与水电账单明细。</text>
         <button class="sharing-primary" :loading="busy" :disabled="busy" @tap="createInvite">生成加入链接</button>
-        <view v-if="link" class="ready-invite"><text>加入链接已生成，可发送给对应人员</text><button class="sharing-primary" open-type="share" data-invite="true">转发加入卡片</button></view>
+        <view v-if="link" class="ready-invite"><text>加入链接已生成，可发送给对应人员</text><text class="invite-gift-hint">✨ 对方若是新用户，双方还将额外获赠 1 张精品装扮兑换券</text><button class="sharing-primary" open-type="share" data-invite="true">转发加入卡片</button></view>
         <view v-for="invite in group.invitations" :key="invite.id" class="person-row">
           <view><text class="person-name">待确认链接 #{{ invite.id }}</text><text class="person-role">{{ expiry(invite.expiresAt) }} 到期</text></view>
           <button class="text-button" @tap="revoke(invite.id)">撤销</button>
@@ -54,6 +54,7 @@ import AppAvatar from '@/components/AppAvatar/AppAvatar.vue';
 import CustomHeader from '@/components/CustomHeader/CustomHeader.vue';
 import api from '@/api/costSharingApi.js';
 import { useAppTheme } from '@/utils/theme.js';
+import { buildInviteSharePath } from '@/utils/referral.js';
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
 onShow(() => { syncChrome(false); });
@@ -97,9 +98,10 @@ const remove = (person) => uni.showModal({ title: '移除同伴', content: `移�
 onLoad((options) => { calculatorId.value = options.id || ''; if (calculatorId.value) refresh(); });
 onShareAppMessage((event) => {
   if (event.from === 'button' && link.value && Date.parse(link.value.expiresAt) > Date.now()) return {
-    title: '邀请你一起分账记账', path: `/pages/invitation/index?token=${encodeURIComponent(link.value.token)}`
+    title: '邀请你一起分账记账',
+    path: buildInviteSharePath(`/pages/invitation/index?token=${encodeURIComponent(link.value.token)}`, { scene: 'calculator' })
   };
-  return { title: '小脑瓜共享记账分账', path: '/pages/home/home' };
+  return { title: '小脑瓜共享记账分账', path: buildInviteSharePath('/pages/home/home', { scene: 'calculator' }) };
 });
 </script>
 <style scoped lang="scss">
@@ -114,4 +116,5 @@ onShareAppMessage((event) => {
 .text-button::after { border: none; }
 .danger { color: #ef4444; }
 .ready-invite { margin-top: 24rpx; background: rgba(16, 185, 129, 0.12); border: 1rpx solid rgba(16, 185, 129, 0.28); padding: 24rpx; border-radius: 20rpx; color: var(--theme-inc-color, #4d8278); font-size: 25rpx; }
+.invite-gift-hint { display: block; margin-top: 8rpx; font-size: 21rpx; color: var(--theme-text-sub, #5a7c9a); }
 </style>

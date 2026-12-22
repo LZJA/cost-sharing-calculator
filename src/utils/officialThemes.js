@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { createCardInstance, normalizeHomeLayout } from "./homeLayout.js";
 import { buildOptimizedImageUrl, isGifImageUrl } from "./imageOptimize.js";
 import { buildCustomThemeDefinition } from "./theme.js";
+import { DEFAULT_FREE_OFFICIAL_PACK_KEYS } from "./referral.js";
 
 export const OFFICIAL_THEME_OSS_BASE = "https://image.higheq.top/cost-sharing/official-themes";
 
@@ -2606,6 +2607,10 @@ function normalizeRemotePack(raw, catLabelMap) {
     quickMenuIcons: raw.quickMenuIcons && typeof raw.quickMenuIcons === "object" ? { ...raw.quickMenuIcons } : {},
     cards: Array.isArray(raw.cards) ? raw.cards : [],
     sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : 0,
+    unlockMode: String(raw.unlockMode || (DEFAULT_FREE_OFFICIAL_PACK_KEYS.has(key) ? "FREE" : "TICKET")).trim().toUpperCase() === "TICKET"
+      ? "TICKET"
+      : "FREE",
+    priceCents: Number.isFinite(Number(raw.priceCents)) ? Math.max(0, Number(raw.priceCents)) : 0,
     enabled: raw.enabled !== false,
   };
 }
@@ -2932,6 +2937,8 @@ export function listOfficialThemePreviews() {
       badge: pack.badge,
       tagline: pack.tagline,
       swatches: pack.swatches,
+      unlockMode: pack.unlockMode || (DEFAULT_FREE_OFFICIAL_PACK_KEYS.has(pack.key) ? "FREE" : "TICKET"),
+      priceCents: Number(pack.priceCents || 0),
       isOfficialPack: true,
       posterThumb: buildOptimizedImageUrl(pack.posterUrl, { width: 640, height: 480, mode: "fill", quality: 82 }),
       fabThumb: buildOptimizedImageUrl(pack.fabUrl, { width: 160, height: 160, mode: "lfit", quality: 85 }),

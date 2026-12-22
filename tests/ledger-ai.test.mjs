@@ -429,6 +429,7 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
     onLoad: (fn) => { loadFn = fn; },
     onShow() {},
     onShareAppMessage: (fn) => { shareFn = fn; },
+    buildInviteSharePath: (p) => p,
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
     useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     getBookVisual,

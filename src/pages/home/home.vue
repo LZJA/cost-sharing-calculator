@@ -174,6 +174,7 @@ import { computed, ref, onMounted, getCurrentInstance } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import { trackEvent } from "@/utils/analytics.js";
+import { buildInviteSharePath } from "@/utils/referral.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import {
   uploadImageWithCompress,
@@ -469,7 +470,7 @@ const onShareAppMessage = () => {
   return {
     title: "小脑瓜共享记账分账 · 轻松分摊共同开支",
     desc: "自定义费用、人员和分摊规则，轻松记录每一笔共同开支！",
-    path: "/pages/home/home",
+    path: buildInviteSharePath("/pages/home/home", { scene: "share" }),
     imageUrl: "",
     success: function (res) {
       console.log("分享成功", res);

@@ -27,6 +27,9 @@
                 <view class="dk-official-cat">
                   <text>{{ pack.category }}</text>
                 </view>
+                <view v-if="!checkPackUnlocked(pack)" class="dk-official-lock">
+                  <text>🔒 1券</text>
+                </view>
               </view>
               <text class="dk-suite-name">{{ pack.name }}</text>
               <text class="dk-suite-tag">{{ pack.badge }}</text>
@@ -630,8 +633,10 @@ import {
   getSpanMeta,
 } from "@/utils/homeLayout.js";
 import { listOfficialImageAssets, useOfficialThemeCatalog } from "@/utils/officialThemes.js";
+import { useThemeEntitlements } from "@/utils/referral.js";
 
 const { previews: officialPacks } = useOfficialThemeCatalog();
+const { checkPackUnlocked } = useThemeEntitlements();
 
 const instance = getCurrentInstance();
 
@@ -999,6 +1004,17 @@ const currentSpanShort = computed(() => {
   background: rgba(15, 23, 42, 0.52);
   color: #ffffff;
   font-size: 17rpx;
+  font-weight: 800;
+}
+.dk-official-lock {
+  position: absolute;
+  right: 8rpx;
+  top: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 16rpx;
   font-weight: 800;
 }
 .dk-official-fab {
