@@ -153,6 +153,235 @@
         </view>
       </view>
 
+      <!-- ==================== 攒钱心愿单 · 进度点亮墙 ==================== -->
+      <view class="wish-section-card">
+        <view class="section-head-row">
+          <view class="section-head-left">
+            <view class="section-title-ic wish">
+              <AppIcon name="sparkles" :color="currentVisual.color" :size="24" />
+            </view>
+            <text class="section-head-title">攒钱心愿单</text>
+            <text v-if="detail.wishes?.length" class="wish-lit-counter" :class="{ full: detail.litWishCount === detail.wishes.length }">
+              已点亮 {{ detail.litWishCount }}/{{ detail.wishes.length }}
+            </text>
+          </view>
+          <view v-if="!detail.wallet.archived" class="section-add-pill" @tap="openCreateWishSheet">
+            <AppIcon name="plus" :color="currentVisual.color" :size="20" />
+            <text>许心愿</text>
+          </view>
+        </view>
+
+        <view v-if="!detail.wishes?.length" class="wish-empty-box" @tap="!detail.wallet.archived && openCreateWishSheet()">
+          <view class="wish-empty-glow">
+            <AppIcon name="sparkles" :color="currentVisual.color" :size="30" />
+          </view>
+          <view class="wish-empty-copy">
+            <text class="wish-empty-title">把想做的事放进心愿单</text>
+            <text class="wish-empty-sub">随着余额增长，心愿卡片会按进度慢慢点亮，攒满即高光解锁 ✨</text>
+          </view>
+          <text v-if="!detail.wallet.archived" class="wish-empty-cta">去许愿 ›</text>
+        </view>
+
+        <view v-else class="wish-grid">
+          <view
+            v-for="w in detail.wishes"
+            :key="w.id"
+            class="wish-card"
+            :class="[
+              'state-' + String(w.status || 'LOCKED').toLowerCase(),
+              'tone-' + (detail.wallet.color || 'pink'),
+            ]"
+            @tap="openEditWishSheet(w)"
+          >
+            <!-- 进度点亮上升光幕（0%→100% 自底向上充能点亮） -->
+            <view
+              v-if="w.status === 'IN_PROGRESS'"
+              class="wish-rise-fill"
+              :style="{ height: Math.max(8, Math.min(100, Number(w.progressPercent || 0))) + '%' }"
+            ></view>
+            <!-- 攒满/圆梦顶部星芒装饰 -->
+            <view v-if="w.lit" class="wish-sparkle-orb"></view>
+
+            <view class="wish-card-inner">
+              <view class="wish-card-top">
+                <view class="wish-ic-wrap" :class="{ lit: w.lit, achieved: w.achieved }">
+                  <AppIcon
+                    :name="w.achieved ? 'trophy' : (w.icon || 'sparkles')"
+                    :color="w.achieved ? '#d97706' : (w.lit ? '#ffffff' : (w.status === 'IN_PROGRESS' ? currentVisual.color : '#829ab1'))"
+                    :size="26"
+                  />
+                </view>
+                <view class="wish-status-pill" :class="String(w.status || 'LOCKED').toLowerCase()">
+                  <text v-if="w.achieved">🏆 已圆梦</text>
+                  <text v-else-if="w.lit">✨ 已点亮</text>
+                  <text v-else-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
+                  <text v-else>待点亮</text>
+                </view>
+              </view>
+
+              <text class="wish-title">{{ w.title }}</text>
+              <text v-if="w.note" class="wish-note">{{ w.note }}</text>
+
+              <view class="wish-amt-row">
+                <text class="wish-saved">
+                  {{ formatMaskedMoney(w.achieved ? w.targetAmount : w.savedAmount, walletPrivacyHidden) }}
+                </text>
+                <text class="wish-target">
+                  / {{ formatMaskedMoney(w.targetAmount, walletPrivacyHidden) }}
+                </text>
+              </view>
+
+              <view class="wish-bar-track">
+                <view
+                  class="wish-bar-fill"
+                  :class="{ lit: w.lit, achieved: w.achieved }"
+                  :style="{ width: Math.min(100, Number(w.progressPercent || 0)) + '%' }"
+                ></view>
+              </view>
+
+              <view class="wish-foot-row">
+                <template v-if="w.achieved">
+                  <text v-if="w.categoryName" class="wish-foot-txt achieved">
+                    {{ w.categoryName }}实花 {{ formatMaskedMoney(w.categorySpent || 0, walletPrivacyHidden) }}
+                  </text>
+                  <text v-else class="wish-foot-txt achieved">
+                    {{ w.achievedDate ? `${w.achievedDate.slice(5)} 圆梦留念` : "圆梦高光已永久点亮" }}
+                  </text>
+                </template>
+                <template v-else-if="w.lit">
+                  <text class="wish-foot-txt lit">攒满啦，随时出发圆梦！</text>
+                  <text class="wish-achieve-btn" @tap.stop="quickAchieveWish(w)">标记圆梦</text>
+                </template>
+                <template v-else-if="w.status === 'IN_PROGRESS'">
+                  <text class="wish-foot-txt">
+                    再攒 {{ formatMaskedMoney(w.remainingAmount, walletPrivacyHidden) }} 点亮
+                  </text>
+                </template>
+                <template v-else>
+                  <text class="wish-foot-txt muted">等待前面心愿点亮后开启</text>
+                </template>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- ==================== 荷包自定义分类 · 专项花费统计 ==================== -->
+      <view class="cat-section-card">
+        <view class="section-head-row">
+          <view class="section-head-left">
+            <view class="section-title-ic cat">
+              <AppIcon name="tag" :color="currentVisual.color" :size="24" />
+            </view>
+            <text class="section-head-title">荷包分类</text>
+            <text class="section-head-sub">按行程 / 专项看总花费</text>
+          </view>
+          <view class="section-add-pill" @tap="openCreateCategorySheet">
+            <AppIcon name="plus" :color="currentVisual.color" :size="20" />
+            <text>新建分类</text>
+          </view>
+        </view>
+
+        <view v-if="!detail.categories?.length" class="cat-empty-box">
+          <text class="cat-empty-tip">为「{{ detail.wallet.name }}」建几个小分类，方便回看每次行程或专项花了多少钱：</text>
+          <view class="cat-suggest-row">
+            <view
+              v-for="s in suggestedCategoryPresets"
+              :key="s.name"
+              class="cat-suggest-chip"
+              @tap="openCreateCategoryWithPreset(s)"
+            >
+              <AppIcon :name="s.icon" :color="WALLET_COLOR_THEMES[s.color]?.color || currentVisual.color" :size="22" />
+              <text>+ {{ s.name }}</text>
+            </view>
+          </view>
+        </view>
+
+        <scroll-view v-else class="cat-stat-scroll" scroll-x :show-scrollbar="false">
+          <view class="cat-stat-row">
+            <!-- 全部 -->
+            <view
+              class="cat-stat-card"
+              :class="{ active: selectedCategoryId === null }"
+              @tap="selectWalletCategory(null)"
+            >
+              <view class="csc-top">
+                <view class="csc-ic-dot all">
+                  <AppIcon name="grid" :color="selectedCategoryId === null ? theme.accentText : '#5a7c9a'" :size="22" />
+                </view>
+                <text class="csc-name">全部分类</text>
+              </view>
+              <text class="csc-amt">{{ formatMaskedMoney(detail.wallet.totalWithdrawn, walletPrivacyHidden) }}</text>
+              <text class="csc-meta">累计支出 · {{ detail.categories.length }}个分类</text>
+            </view>
+
+            <!-- 各自定义分类 -->
+            <view
+              v-for="c in detail.categories"
+              :key="c.id"
+              class="cat-stat-card"
+              :class="{ active: String(selectedCategoryId) === String(c.id) }"
+              @tap="selectWalletCategory(c.id, c)"
+            >
+              <view class="csc-top">
+                <view
+                  class="csc-ic-dot"
+                  :style="{
+                    background: String(selectedCategoryId) === String(c.id)
+                      ? 'rgba(255,255,255,0.22)'
+                      : (WALLET_COLOR_THEMES[c.color]?.bg || currentVisual.bg),
+                  }"
+                >
+                  <AppIcon
+                    :name="c.icon || 'tag'"
+                    :color="String(selectedCategoryId) === String(c.id) ? theme.accentText : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color)"
+                    :size="22"
+                  />
+                </view>
+                <text class="csc-name">{{ c.name }}</text>
+                <view class="csc-edit-btn" @tap.stop="openEditCategorySheet(c)">
+                  <AppIcon
+                    name="edit"
+                    :color="String(selectedCategoryId) === String(c.id) ? theme.accentText : '#829ab1'"
+                    :size="18"
+                  />
+                </view>
+              </view>
+              <text class="csc-amt">{{ formatMaskedMoney(c.spentAmount, walletPrivacyHidden) }}</text>
+              <view class="csc-bar-track">
+                <view
+                  class="csc-bar-fill"
+                  :style="{
+                    width: Math.min(100, Number(c.spentPercent || 0)) + '%',
+                    background: String(selectedCategoryId) === String(c.id)
+                      ? theme.accentText
+                      : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color),
+                  }"
+                ></view>
+              </view>
+              <text class="csc-meta">{{ c.txCount }}笔 · 占{{ c.spentPercent }}%</text>
+            </view>
+
+            <!-- 未分类（有未分类支出时显示） -->
+            <view
+              v-if="Number(detail.uncategorizedSpent || 0) > 0"
+              class="cat-stat-card"
+              :class="{ active: selectedCategoryId === 0 }"
+              @tap="selectWalletCategory(0)"
+            >
+              <view class="csc-top">
+                <view class="csc-ic-dot all">
+                  <AppIcon name="list" :color="selectedCategoryId === 0 ? theme.accentText : '#829ab1'" :size="22" />
+                </view>
+                <text class="csc-name">未分类</text>
+              </view>
+              <text class="csc-amt">{{ formatMaskedMoney(detail.uncategorizedSpent, walletPrivacyHidden) }}</text>
+              <text class="csc-meta">点明细可一键归类</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
       <!-- 按月筛选 + 成员存入统计卡 -->
       <view class="period-card">
         <view class="period-head">
@@ -251,14 +480,19 @@
       <!-- 变动明细列表 -->
       <view class="tx-list-card">
         <view class="tx-list-head">
-          <text class="tx-list-title">
-            {{ scope === "MONTH" ? `${year}年${month}月明细` : "全部资金明细" }}
-          </text>
+          <view class="tx-list-head-left">
+            <text class="tx-list-title">
+              {{ scope === "MONTH" ? `${year}年${month}月明细` : "全部资金明细" }}
+            </text>
+            <view v-if="activeCategoryFilterLabel" class="tx-filter-badge" @tap="selectWalletCategory(null)">
+              <text>{{ activeCategoryFilterLabel }} ✕</text>
+            </view>
+          </view>
           <text class="tx-list-count">共 {{ detail.transactions.length }} 笔</text>
         </view>
 
         <view v-if="!detail.transactions.length" class="tx-empty">
-          <text>{{ scope === "MONTH" ? `${year}年${month}月暂无存取记录` : "暂无存取记录，点击上方「存入一笔」开始攒钱吧" }}</text>
+          <text>{{ activeCategoryFilterLabel ? `当前筛选下暂无「${activeCategoryFilterLabel}」记录` : (scope === "MONTH" ? `${year}年${month}月暂无存取记录` : "暂无存取记录，点击上方「存入一笔」开始攒钱吧") }}</text>
         </view>
 
         <view v-else class="tx-items">
@@ -272,6 +506,21 @@
                 <view class="tx-tags">
                   <text class="tx-tag">{{ formatShortDate(tx.txDate) }}</text>
                   <text class="tx-tag" :class="txSourceTagClass(tx)">{{ formatTxSourceTag(tx) }}</text>
+                  <view
+                    v-if="tx.walletCategoryName"
+                    class="tx-tag cat-pill"
+                    @tap.stop="openTxCategorySheet(tx)"
+                  >
+                    <AppIcon name="tag" :color="currentVisual.color" :size="16" />
+                    <text>{{ tx.walletCategoryName }}</text>
+                  </view>
+                  <view
+                    v-else-if="detail.categories?.length"
+                    class="tx-tag cat-assign"
+                    @tap.stop="openTxCategorySheet(tx)"
+                  >
+                    <text>+ 归类</text>
+                  </view>
                   <text v-if="!detail.personal && tx.operatorName" class="tx-tag">
                     {{ tx.txType === "DEPOSIT" ? `${tx.operatorName}存入` : `${tx.operatorName}操作` }}
                   </text>
@@ -387,6 +636,31 @@
             </view>
           </view>
 
+          <view v-if="detail?.categories?.length" class="field-group">
+            <text class="field-label">归属荷包分类（可选）</text>
+            <view class="inline-cat-chips">
+              <view
+                class="inline-cat-chip"
+                :class="{ active: depositForm.walletCategoryId == null }"
+                @tap="depositForm.walletCategoryId = null"
+              >不归类</view>
+              <view
+                v-for="c in detail.categories"
+                :key="c.id"
+                class="inline-cat-chip"
+                :class="{ active: String(depositForm.walletCategoryId) === String(c.id) }"
+                @tap="depositForm.walletCategoryId = c.id"
+              >
+                <AppIcon
+                  :name="c.icon || 'tag'"
+                  :color="String(depositForm.walletCategoryId) === String(c.id) ? theme.accentText : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color)"
+                  :size="20"
+                />
+                <text>{{ c.name }}</text>
+              </view>
+            </view>
+          </view>
+
           <view class="field-group">
             <text class="field-label">备注（可选）</text>
             <input v-model="depositForm.note" class="field-input" placeholder="记录存入说明" />
@@ -437,6 +711,30 @@
             <view class="field-group half">
               <text class="field-label">标题（可选）</text>
               <input v-model="withdrawForm.title" class="field-input" placeholder="如：临时取回" />
+            </view>
+          </view>
+          <view v-if="detail?.categories?.length" class="field-group">
+            <text class="field-label">归属荷包分类（可选）</text>
+            <view class="inline-cat-chips">
+              <view
+                class="inline-cat-chip"
+                :class="{ active: withdrawForm.walletCategoryId == null }"
+                @tap="withdrawForm.walletCategoryId = null"
+              >不归类</view>
+              <view
+                v-for="c in detail.categories"
+                :key="c.id"
+                class="inline-cat-chip"
+                :class="{ active: String(withdrawForm.walletCategoryId) === String(c.id) }"
+                @tap="withdrawForm.walletCategoryId = c.id"
+              >
+                <AppIcon
+                  :name="c.icon || 'tag'"
+                  :color="String(withdrawForm.walletCategoryId) === String(c.id) ? theme.accentText : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color)"
+                  :size="20"
+                />
+                <text>{{ c.name }}</text>
+              </view>
             </view>
           </view>
           <view class="field-group">
@@ -590,6 +888,224 @@
         </view>
       </view>
     </view>
+
+    <!-- ==================== 弹窗 4：新建 / 编辑荷包分类 ==================== -->
+    <view v-if="catModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="catModalVisible = false"></view>
+      <view class="modal-sheet">
+        <view class="sheet-header">
+          <text class="sheet-title">{{ catForm.id ? "编辑荷包分类" : "新建荷包分类" }}</text>
+          <text class="sheet-close" @tap="catModalVisible = false">✕</text>
+        </view>
+        <scroll-view class="sheet-scroll" scroll-y>
+          <view class="sheet-body">
+            <view class="field-group">
+              <text class="field-label">分类名称</text>
+              <input
+                v-model="catForm.name"
+                class="field-input"
+                maxlength="40"
+                placeholder="例如：海南旅行、深圳旅行、年度大件"
+              />
+            </view>
+            <view class="field-group">
+              <text class="field-label">选择图标</text>
+              <view class="icon-pick-grid">
+                <view
+                  v-for="ic in WALLET_SUBCAT_ICON_OPTIONS"
+                  :key="ic.name"
+                  class="icon-pick-item"
+                  :class="{ active: catForm.icon === ic.name }"
+                  @tap="catForm.icon = ic.name"
+                >
+                  <AppIcon
+                    :name="ic.name"
+                    :color="catForm.icon === ic.name ? (WALLET_COLOR_THEMES[catForm.color]?.color || currentVisual.color) : '#5a7c9a'"
+                    :size="28"
+                  />
+                  <text class="icon-pick-label">{{ ic.label }}</text>
+                </view>
+              </view>
+            </view>
+            <view class="field-group">
+              <text class="field-label">标签颜色</text>
+              <view class="color-row">
+                <view
+                  v-for="th in colorThemeList"
+                  :key="th.key"
+                  class="color-chip"
+                  :class="{ active: catForm.color === th.key }"
+                  :style="{ borderColor: catForm.color === th.key ? th.color : 'transparent', background: th.softBg }"
+                  @tap="catForm.color = th.key"
+                >
+                  <view class="color-dot" :style="{ background: th.color }"></view>
+                  <text :style="{ color: th.color }">{{ th.label }}</text>
+                </view>
+              </view>
+            </view>
+            <view v-if="catForm.id" class="danger-zone">
+              <view class="danger-btn red" @tap="confirmDeleteCategory">删除此分类（保留流水记录）</view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="sheet-footer">
+          <view class="btn-cancel" @tap="catModalVisible = false">取消</view>
+          <view class="btn-confirm" :class="{ disabled: savingCat }" @tap="submitCategoryForm">
+            {{ savingCat ? "保存中…" : (catForm.id ? "保存修改" : "确认新建") }}
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ==================== 弹窗 5：新建 / 编辑攒钱心愿 ==================== -->
+    <view v-if="wishModalVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="wishModalVisible = false"></view>
+      <view class="modal-sheet tall">
+        <view class="sheet-header">
+          <text class="sheet-title">{{ wishForm.id ? "管理攒钱心愿" : "许下一个攒钱心愿" }}</text>
+          <text class="sheet-close" @tap="wishModalVisible = false">✕</text>
+        </view>
+        <scroll-view class="sheet-scroll" scroll-y>
+          <view class="sheet-body">
+            <view class="field-group">
+              <text class="field-label">心愿名称</text>
+              <input
+                v-model="wishForm.title"
+                class="field-input"
+                maxlength="60"
+                placeholder="例如：海南三亚五日游、换一台新相机"
+              />
+            </view>
+            <view class="field-group">
+              <text class="field-label">心愿目标金额（元）</text>
+              <view class="amt-input-box">
+                <text class="amt-prefix">¥</text>
+                <input v-model="wishForm.targetAmount" type="digit" class="amt-input" placeholder="如 3000" />
+              </view>
+            </view>
+            <view class="field-group">
+              <text class="field-label">心愿图标</text>
+              <view class="icon-pick-grid">
+                <view
+                  v-for="ic in WALLET_WISH_ICON_OPTIONS"
+                  :key="ic.name"
+                  class="icon-pick-item"
+                  :class="{ active: wishForm.icon === ic.name }"
+                  @tap="wishForm.icon = ic.name"
+                >
+                  <AppIcon
+                    :name="ic.name"
+                    :color="wishForm.icon === ic.name ? currentVisual.color : '#5a7c9a'"
+                    :size="28"
+                  />
+                  <text class="icon-pick-label">{{ ic.label }}</text>
+                </view>
+              </view>
+            </view>
+            <view v-if="detail?.categories?.length" class="field-group">
+              <text class="field-label">关联荷包分类（可选，圆梦后自动统计实际花费）</text>
+              <view class="inline-cat-chips">
+                <view
+                  class="inline-cat-chip"
+                  :class="{ active: wishForm.categoryId == null }"
+                  @tap="wishForm.categoryId = null"
+                >暂不关联</view>
+                <view
+                  v-for="c in detail.categories"
+                  :key="c.id"
+                  class="inline-cat-chip"
+                  :class="{ active: String(wishForm.categoryId) === String(c.id) }"
+                  @tap="wishForm.categoryId = c.id"
+                >
+                  <AppIcon
+                    :name="c.icon || 'tag'"
+                    :color="String(wishForm.categoryId) === String(c.id) ? theme.accentText : (WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color)"
+                    :size="20"
+                  />
+                  <text>{{ c.name }}</text>
+                </view>
+              </view>
+            </view>
+            <view class="field-group">
+              <text class="field-label">心愿寄语（可选）</text>
+              <input v-model="wishForm.note" class="field-input" maxlength="200" placeholder="写一句给自己的小期待 ✨" />
+            </view>
+
+            <view v-if="wishForm.id" class="wish-edit-actions">
+              <view v-if="!wishForm.achieved" class="wish-act-btn" @tap="pinWishTop">
+                <AppIcon name="trending-up" :color="currentVisual.color" :size="22" />
+                <text>置顶优先点亮</text>
+              </view>
+              <view class="wish-act-btn gold" @tap="toggleWishAchievedFromModal">
+                <AppIcon name="trophy" color="#d97706" :size="22" />
+                <text>{{ wishForm.achieved ? "取消圆梦状态" : "标记已圆梦（永久点亮）" }}</text>
+              </view>
+            </view>
+            <view v-if="wishForm.id" class="danger-zone">
+              <view class="danger-btn red" @tap="confirmDeleteWish">删除心愿</view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="sheet-footer">
+          <view class="btn-cancel" @tap="wishModalVisible = false">取消</view>
+          <view class="btn-confirm" :class="{ disabled: savingWish }" @tap="submitWishForm">
+            {{ savingWish ? "保存中…" : (wishForm.id ? "保存修改" : "放进心愿单 ✨") }}
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ==================== 弹窗 6：单条流水快速归类 ==================== -->
+    <view v-if="txCatVisible" class="modal-mask">
+      <view class="modal-backdrop" @tap="txCatVisible = false"></view>
+      <view class="modal-sheet">
+        <view class="sheet-header">
+          <text class="sheet-title">设置归属分类</text>
+          <text class="sheet-close" @tap="txCatVisible = false">✕</text>
+        </view>
+        <view class="sheet-body">
+          <text class="tx-cat-target-name">「{{ txCatTarget?.title }}」（¥{{ formatMoney(txCatTarget?.amount || 0) }}）</text>
+          <view class="tx-cat-opt-list">
+            <view
+              class="tx-cat-opt-row"
+              :class="{ active: txCatTarget?.walletCategoryId == null }"
+              @tap="assignTxCategory(null)"
+            >
+              <text class="tx-cat-opt-title">不归类（未分类）</text>
+              <text v-if="txCatTarget?.walletCategoryId == null" class="tx-cat-opt-check">✓</text>
+            </view>
+            <view
+              v-for="c in detail?.categories || []"
+              :key="c.id"
+              class="tx-cat-opt-row"
+              :class="{ active: String(txCatTarget?.walletCategoryId) === String(c.id) }"
+              @tap="assignTxCategory(c.id)"
+            >
+              <view class="tx-cat-opt-left">
+                <AppIcon :name="c.icon || 'tag'" :color="WALLET_COLOR_THEMES[c.color]?.color || currentVisual.color" :size="24" />
+                <text class="tx-cat-opt-title">{{ c.name }}</text>
+              </view>
+              <text v-if="String(txCatTarget?.walletCategoryId) === String(c.id)" class="tx-cat-opt-check">✓</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ==================== 弹窗 7：心愿点亮高光庆祝弹层 ==================== -->
+    <view v-if="celebrationWish" class="celebrate-mask" @tap="celebrationWish = null">
+      <view class="celebrate-card" @tap.stop>
+        <view class="celebrate-halo">
+          <AppIcon :name="celebrationWish.icon || 'sparkles'" color="#ffffff" :size="48" />
+        </view>
+        <text class="celebrate-badge">✨ 心愿点亮成功 ✨</text>
+        <text class="celebrate-title">「{{ celebrationWish.title }}」攒满啦！</text>
+        <text class="celebrate-sub">
+          目标 {{ formatMaskedMoney(celebrationWish.targetAmount, walletPrivacyHidden) }} 已 100% 点亮，随时可以出发圆梦～
+        </text>
+        <view class="celebrate-btn" @tap="celebrationWish = null">太棒了，收下这份成就感 🎉</view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -639,6 +1155,7 @@ const month = ref(dayjs().month() + 1);
 const scope = ref("MONTH");
 const selectedMemberId = ref(null);
 const selectedTxType = ref("");
+const selectedCategoryId = ref(null);
 
 const loading = ref(false);
 const bookWallets = ref([]);
@@ -662,6 +1179,7 @@ const depositForm = ref({
   txDate: todayISO,
   title: "",
   note: "",
+  walletCategoryId: null,
 });
 
 const withdrawVisible = ref(false);
@@ -671,7 +1189,62 @@ const withdrawForm = ref({
   txDate: todayISO,
   title: "",
   note: "",
+  walletCategoryId: null,
 });
+
+// 荷包分类弹窗状态
+const catModalVisible = ref(false);
+const savingCat = ref(false);
+const catForm = ref({
+  id: null,
+  name: "",
+  icon: "tag",
+  color: "pink",
+});
+
+// 流水快速归类弹窗
+const txCatVisible = ref(false);
+const txCatTarget = ref(null);
+
+// 心愿单弹窗与点亮庆祝弹层
+const wishModalVisible = ref(false);
+const savingWish = ref(false);
+const wishForm = ref({
+  id: null,
+  title: "",
+  icon: "sparkles",
+  targetAmount: "",
+  note: "",
+  categoryId: null,
+  achieved: false,
+});
+const celebrationWish = ref(null);
+
+const WALLET_SUBCAT_ICON_OPTIONS = [
+  { name: "travel", label: "旅行" },
+  { name: "compass", label: "行程" },
+  { name: "train", label: "交通" },
+  { name: "bed", label: "酒店" },
+  { name: "dining", label: "美食" },
+  { name: "camera", label: "玩乐" },
+  { name: "shopping-bag", label: "购物" },
+  { name: "gift", label: "礼物" },
+  { name: "home", label: "家居" },
+  { name: "tag", label: "专项" },
+];
+
+const WALLET_WISH_ICON_OPTIONS = [
+  { name: "sparkles", label: "心愿" },
+  { name: "travel", label: "去旅行" },
+  { name: "camera", label: "摄影" },
+  { name: "digital", label: "数码" },
+  { name: "gift", label: "礼物" },
+  { name: "heart", label: "纪念日" },
+  { name: "car", label: "座驾" },
+  { name: "home", label: "小家" },
+  { name: "shopping-bag", label: "买买买" },
+  { name: "crown", label: "大梦想" },
+];
 
 const formVisible = ref(false);
 const isEditMode = ref(false);
@@ -711,6 +1284,31 @@ const currentVisual = computed(() => getWalletVisual(detail.value?.wallet?.icon,
 const activeTheme = computed(() => WALLET_COLOR_THEMES[walletForm.value.color] || WALLET_COLOR_THEMES.pink);
 const pickerMonthValue = computed(() => `${year.value}-${pad2(month.value)}`);
 const surplusPickerValue = computed(() => `${depositForm.value.sourceYear}-${pad2(depositForm.value.sourceMonth)}`);
+
+const suggestedCategoryPresets = computed(() => {
+  const name = String(detail.value?.wallet?.name || "");
+  if (/旅|游|出行|度假|游玩/.test(name)) {
+    return [
+      { name: "海南旅行", icon: "travel", color: "teal" },
+      { name: "深圳旅行", icon: "train", color: "blue" },
+      { name: "周末短途", icon: "compass", color: "amber" },
+    ];
+  }
+  return [
+    { name: "专项计划", icon: "tag", color: detail.value?.wallet?.color || "pink" },
+    { name: "大件心愿", icon: "gift", color: "purple" },
+    { name: "临时支出", icon: "shopping-bag", color: "blue" },
+  ];
+});
+
+const activeCategoryFilterLabel = computed(() => {
+  if (selectedCategoryId.value === null) return "";
+  if (selectedCategoryId.value === 0) return "未分类";
+  const hit = (detail.value?.categories || []).find(
+    (c) => String(c.id) === String(selectedCategoryId.value)
+  );
+  return hit ? hit.name : "";
+});
 
 const depositOverLimitText = computed(() => {
   if (depositForm.value.sourceType !== "MONTHLY_SURPLUS" || !surplusInfo.value) return "";
@@ -775,6 +1373,7 @@ const loadDetail = async () => {
     };
     if (selectedMemberId.value != null) params.memberId = selectedMemberId.value;
     if (selectedTxType.value) params.txType = selectedTxType.value;
+    if (selectedCategoryId.value != null) params.walletCategoryId = selectedCategoryId.value;
     const res = await api.ledger.walletDetail(walletId.value, params);
     detail.value = res;
     heroBgDisplayUrl.value = res?.wallet?.background
@@ -795,6 +1394,7 @@ const switchWallet = async (w, idx) => {
   walletId.value = w.id;
   selectedMemberId.value = null;
   selectedTxType.value = "";
+  selectedCategoryId.value = null;
   centerSwitcherPill(idx);
   await loadDetail();
 };
@@ -832,6 +1432,256 @@ const selectTxType = (t) => {
   loadDetail();
 };
 
+const selectWalletCategory = (catId, catStat = null) => {
+  const nextId = selectedCategoryId.value === catId ? null : catId;
+  selectedCategoryId.value = nextId;
+  // 点击某个行程/专项分类时，若当前月份下该分类无花费但累计有记录，自动切到「全部」以直接看全行程明细
+  if (
+    nextId != null &&
+    nextId !== 0 &&
+    scope.value === "MONTH" &&
+    catStat &&
+    Number(catStat.periodSpentAmount || 0) <= 0 &&
+    Number(catStat.txCount || 0) > 0
+  ) {
+    scope.value = "ALL";
+  }
+  loadDetail();
+};
+
+// ==================== 荷包分类管理 ====================
+const openCreateCategorySheet = () => {
+  catForm.value = {
+    id: null,
+    name: "",
+    icon: /旅|游|出行|度假/.test(detail.value?.wallet?.name || "") ? "travel" : "tag",
+    color: detail.value?.wallet?.color || "pink",
+  };
+  catModalVisible.value = true;
+};
+
+const openCreateCategoryWithPreset = (preset) => {
+  catForm.value = {
+    id: null,
+    name: preset.name || "",
+    icon: preset.icon || "tag",
+    color: preset.color || detail.value?.wallet?.color || "pink",
+  };
+  catModalVisible.value = true;
+};
+
+const openEditCategorySheet = (cat) => {
+  if (!cat?.id) return;
+  catForm.value = {
+    id: cat.id,
+    name: cat.name || "",
+    icon: cat.icon || "tag",
+    color: cat.color || "pink",
+  };
+  catModalVisible.value = true;
+};
+
+const submitCategoryForm = async () => {
+  if (savingCat.value) return;
+  const name = (catForm.value.name || "").trim();
+  if (!name) {
+    uni.showToast({ title: "请填写分类名称", icon: "none" });
+    return;
+  }
+  savingCat.value = true;
+  try {
+    const payload = {
+      name,
+      icon: catForm.value.icon || "tag",
+      color: catForm.value.color || "pink",
+    };
+    if (catForm.value.id) {
+      await api.ledger.updateWalletCategory(walletId.value, catForm.value.id, payload);
+      uni.showToast({ title: "分类已更新", icon: "success" });
+    } else {
+      await api.ledger.createWalletCategory(walletId.value, payload);
+      uni.showToast({ title: "分类已创建", icon: "success" });
+    }
+    catModalVisible.value = false;
+    await loadDetail();
+  } catch (_) {
+  } finally {
+    savingCat.value = false;
+  }
+};
+
+const confirmDeleteCategory = () => {
+  if (!catForm.value.id) return;
+  uni.showModal({
+    title: "确认删除分类",
+    content: `确定删除「${catForm.value.name}」吗？历史存取流水和余额都会完整保留，仅变为未分类。`,
+    confirmColor: "#e11d48",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        const deletedId = catForm.value.id;
+        await api.ledger.deleteWalletCategory(walletId.value, deletedId);
+        if (String(selectedCategoryId.value) === String(deletedId)) {
+          selectedCategoryId.value = null;
+        }
+        catModalVisible.value = false;
+        uni.showToast({ title: "已删除分类", icon: "success" });
+        await loadDetail();
+      } catch (_) {}
+    },
+  });
+};
+
+const openTxCategorySheet = (tx) => {
+  txCatTarget.value = tx;
+  txCatVisible.value = true;
+};
+
+const assignTxCategory = async (catId) => {
+  if (!txCatTarget.value?.id) return;
+  try {
+    await api.ledger.updateWalletTxCategory(walletId.value, txCatTarget.value.id, {
+      walletCategoryId: catId ?? null,
+    });
+    txCatVisible.value = false;
+    txCatTarget.value = null;
+    uni.showToast({ title: catId != null ? "已归类" : "已清除分类", icon: "success" });
+    await loadDetail();
+  } catch (_) {}
+};
+
+// ==================== 攒钱心愿单（进度点亮墙） ====================
+const openCreateWishSheet = () => {
+  wishForm.value = {
+    id: null,
+    title: "",
+    icon: /旅|游|出行|度假/.test(detail.value?.wallet?.name || "") ? "travel" : "sparkles",
+    targetAmount: "",
+    note: "",
+    categoryId: null,
+    achieved: false,
+  };
+  wishModalVisible.value = true;
+};
+
+const openEditWishSheet = (w) => {
+  if (!w?.id) return;
+  wishForm.value = {
+    id: w.id,
+    title: w.title || "",
+    icon: w.icon || "sparkles",
+    targetAmount: w.targetAmount != null ? String(w.targetAmount) : "",
+    note: w.note || "",
+    categoryId: w.categoryId ?? null,
+    achieved: Boolean(w.achieved),
+  };
+  wishModalVisible.value = true;
+};
+
+const submitWishForm = async () => {
+  if (savingWish.value) return;
+  const title = (wishForm.value.title || "").trim();
+  if (!title) {
+    uni.showToast({ title: "请填写心愿名称", icon: "none" });
+    return;
+  }
+  const targetNum = Number(wishForm.value.targetAmount);
+  if (!Number.isFinite(targetNum) || targetNum <= 0) {
+    uni.showToast({ title: "请输入大于 0 的目标金额", icon: "none" });
+    return;
+  }
+  savingWish.value = true;
+  try {
+    if (wishForm.value.id) {
+      await api.ledger.updateWalletWish(walletId.value, wishForm.value.id, {
+        title,
+        icon: wishForm.value.icon || "sparkles",
+        targetAmount: Number(targetNum.toFixed(2)),
+        note: (wishForm.value.note || "").trim(),
+        categoryId: wishForm.value.categoryId ?? null,
+        clearCategory: wishForm.value.categoryId == null,
+      });
+      uni.showToast({ title: "心愿已更新", icon: "success" });
+    } else {
+      const created = await api.ledger.createWalletWish(walletId.value, {
+        title,
+        icon: wishForm.value.icon || "sparkles",
+        targetAmount: Number(targetNum.toFixed(2)),
+        note: (wishForm.value.note || "").trim(),
+        categoryId: wishForm.value.categoryId ?? null,
+      });
+      if (created?.lit && !created?.achieved) {
+        celebrationWish.value = created;
+      } else {
+        uni.showToast({ title: "已放进心愿单 ✨", icon: "success" });
+      }
+    }
+    wishModalVisible.value = false;
+    await loadDetail();
+  } catch (_) {
+  } finally {
+    savingWish.value = false;
+  }
+};
+
+const quickAchieveWish = (w) => {
+  if (!w?.id || w.achieved) return;
+  uni.showModal({
+    title: "确认标记已圆梦？",
+    content: `「${w.title}」将永久锁定为圆梦高光卡片 🏆，即使后续花掉这笔钱也不会熄灭，并释放余下余额继续点亮下一个心愿！`,
+    confirmText: "圆梦打卡",
+    confirmColor: "#d97706",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.updateWalletWish(walletId.value, w.id, { achieved: true });
+        try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+        uni.showToast({ title: "🏆 恭喜圆梦成功！", icon: "none" });
+        await loadDetail();
+      } catch (_) {}
+    },
+  });
+};
+
+const pinWishTop = async () => {
+  if (!wishForm.value.id) return;
+  try {
+    await api.ledger.updateWalletWish(walletId.value, wishForm.value.id, { pinTop: true });
+    wishModalVisible.value = false;
+    uni.showToast({ title: "已置顶优先点亮", icon: "success" });
+    await loadDetail();
+  } catch (_) {}
+};
+
+const toggleWishAchievedFromModal = async () => {
+  if (!wishForm.value.id) return;
+  const nextVal = !wishForm.value.achieved;
+  try {
+    await api.ledger.updateWalletWish(walletId.value, wishForm.value.id, { achieved: nextVal });
+    wishModalVisible.value = false;
+    uni.showToast({ title: nextVal ? "🏆 恭喜圆梦成功！" : "已恢复攒钱中", icon: "none" });
+    await loadDetail();
+  } catch (_) {}
+};
+
+const confirmDeleteWish = () => {
+  if (!wishForm.value.id) return;
+  uni.showModal({
+    title: "删除攒钱心愿",
+    content: `确定删除心愿「${wishForm.value.title}」吗？`,
+    confirmColor: "#e11d48",
+    success: async (res) => {
+      if (!res.confirm) return;
+      try {
+        await api.ledger.deleteWalletWish(walletId.value, wishForm.value.id);
+        wishModalVisible.value = false;
+        uni.showToast({ title: "已删除心愿", icon: "success" });
+        await loadDetail();
+      } catch (_) {}
+    },
+  });
+};
+
 // ==================== 存入逻辑 ====================
 const fetchSurplus = async () => {
   const bId = detail.value?.wallet?.bookId ?? bookId.value;
@@ -859,6 +1709,7 @@ const openDepositSheet = async () => {
     txDate: todayISO,
     title: "",
     note: "",
+    walletCategoryId: selectedCategoryId.value && selectedCategoryId.value > 0 ? selectedCategoryId.value : null,
   };
   depositVisible.value = true;
   await fetchSurplus();
@@ -899,6 +1750,9 @@ const submitDeposit = async () => {
     uni.showToast({ title: "请输入大于 0 的存入金额", icon: "none" });
     return;
   }
+  const prevLitIds = new Set(
+    (detail.value?.wishes || []).filter((w) => w.lit).map((w) => String(w.id))
+  );
   depositing.value = true;
   try {
     const payload = {
@@ -907,6 +1761,7 @@ const submitDeposit = async () => {
       txDate: depositForm.value.txDate || todayISO,
       title: (depositForm.value.title || "").trim(),
       note: (depositForm.value.note || "").trim(),
+      walletCategoryId: depositForm.value.walletCategoryId ?? null,
     };
     if (depositForm.value.sourceType === "MONTHLY_SURPLUS") {
       payload.sourceYear = depositForm.value.sourceYear;
@@ -914,8 +1769,16 @@ const submitDeposit = async () => {
     }
     await api.ledger.depositWallet(walletId.value, payload);
     depositVisible.value = false;
-    uni.showToast({ title: "已存入荷包", icon: "success" });
     await loadDetail();
+    const newlyLit = (detail.value?.wishes || []).find(
+      (w) => w.lit && !w.achieved && !prevLitIds.has(String(w.id))
+    );
+    if (newlyLit) {
+      try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+      celebrationWish.value = newlyLit;
+    } else {
+      uni.showToast({ title: "已存入荷包", icon: "success" });
+    }
   } catch (_) {
   } finally {
     depositing.value = false;
@@ -929,6 +1792,7 @@ const openWithdrawSheet = () => {
     txDate: todayISO,
     title: "",
     note: "",
+    walletCategoryId: selectedCategoryId.value && selectedCategoryId.value > 0 ? selectedCategoryId.value : null,
   };
   withdrawVisible.value = true;
 };
@@ -957,6 +1821,7 @@ const submitWithdraw = async () => {
       txDate: withdrawForm.value.txDate || todayISO,
       title: (withdrawForm.value.title || "").trim(),
       note: (withdrawForm.value.note || "").trim(),
+      walletCategoryId: withdrawForm.value.walletCategoryId ?? null,
     });
     withdrawVisible.value = false;
     uni.showToast({ title: "已转出", icon: "success" });
@@ -1330,8 +2195,9 @@ onLoad(async (options) => {
   if (options?.month && Number(options.month)) month.value = Number(options.month);
   if (options?.bookId && Number(options.bookId)) bookId.value = Number(options.bookId);
 
-  if (options?.id && Number(options.id)) {
-    walletId.value = Number(options.id);
+  const resolvedWalletId = Number(options?.id || options?.walletId || 0);
+  if (resolvedWalletId > 0) {
+    walletId.value = resolvedWalletId;
     await loadDetail();
     if (options?.action === "deposit" && detail.value && !detail.value.wallet.archived) {
       await openDepositSheet();
@@ -2209,5 +3075,659 @@ defineExpose({
 .btn-confirm.disabled {
   opacity: 0.45;
   box-shadow: none;
+}
+
+/* ==================== 攒钱心愿单 · 进度点亮墙 ==================== */
+.wish-section-card,
+.cat-section-card {
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.9));
+  border: 1rpx solid var(--theme-card-border, transparent);
+  border-radius: 26rpx;
+  padding: 22rpx 24rpx;
+  box-shadow: var(--theme-card-shadow, 0 8rpx 24rpx rgba(90, 124, 154, 0.08));
+  margin-bottom: 18rpx;
+}
+.section-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.section-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.section-title-ic {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 14rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.section-head-title {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.section-head-sub {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.wish-lit-counter {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  color: var(--theme-badge-text, #d64580);
+}
+.wish-lit-counter.full {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+}
+.section-add-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.16));
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #3c5873);
+  flex-shrink: 0;
+}
+
+.wish-empty-box {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 20rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, rgba(255, 107, 157, 0.06));
+  border: 1rpx dashed var(--theme-input-border, rgba(255, 107, 157, 0.34));
+}
+.wish-empty-glow {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 20rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wish-empty-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.wish-empty-title {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #334e68);
+}
+.wish-empty-sub {
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.45;
+}
+.wish-empty-cta {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #d64580);
+  flex-shrink: 0;
+}
+
+.wish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx;
+}
+.wish-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22rpx;
+  padding: 18rpx 18rpx 16rpx;
+  background: var(--theme-surface-soft, rgba(148, 163, 184, 0.1));
+  border: 1.5rpx solid var(--theme-input-border, rgba(148, 163, 184, 0.22));
+  transition: transform 0.2s ease, box-shadow 0.25s ease;
+}
+.wish-card.state-locked {
+  border-style: dashed;
+  opacity: 0.78;
+}
+.wish-card.state-in_progress {
+  border-color: rgba(255, 107, 157, 0.34);
+}
+.wish-card.state-in_progress.tone-teal { border-color: rgba(47, 125, 118, 0.36); }
+.wish-card.state-in_progress.tone-amber { border-color: rgba(217, 119, 6, 0.36); }
+.wish-card.state-in_progress.tone-blue { border-color: rgba(37, 99, 235, 0.34); }
+.wish-card.state-in_progress.tone-purple { border-color: rgba(124, 58, 237, 0.34); }
+
+/* 进度自底向上点亮充能光幕 */
+.wish-rise-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 126, 179, 0.08) 0%, rgba(255, 107, 157, 0.24) 100%);
+  transition: height 0.35s ease;
+}
+.wish-card.tone-teal .wish-rise-fill {
+  background: linear-gradient(180deg, rgba(45, 212, 191, 0.08) 0%, rgba(47, 125, 118, 0.24) 100%);
+}
+.wish-card.tone-amber .wish-rise-fill {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.1) 0%, rgba(217, 119, 6, 0.25) 100%);
+}
+.wish-card.tone-blue .wish-rise-fill {
+  background: linear-gradient(180deg, rgba(96, 165, 250, 0.1) 0%, rgba(37, 99, 235, 0.24) 100%);
+}
+.wish-card.tone-purple .wish-rise-fill {
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.1) 0%, rgba(124, 58, 237, 0.24) 100%);
+}
+
+/* 攒满 100% 高亮状态 */
+.wish-card.state-lit {
+  background: linear-gradient(145deg, rgba(255, 126, 179, 0.26) 0%, rgba(255, 184, 108, 0.22) 100%);
+  border: 2rpx solid rgba(255, 107, 157, 0.68);
+  box-shadow: 0 10rpx 26rpx rgba(255, 107, 157, 0.24), inset 0 0 22rpx rgba(255, 255, 255, 0.22);
+}
+.wish-card.state-lit.tone-teal {
+  background: linear-gradient(145deg, rgba(20, 184, 166, 0.26) 0%, rgba(56, 189, 248, 0.2) 100%);
+  border-color: rgba(20, 184, 166, 0.68);
+  box-shadow: 0 10rpx 26rpx rgba(20, 184, 166, 0.22), inset 0 0 22rpx rgba(255, 255, 255, 0.18);
+}
+.wish-card.state-lit.tone-amber {
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.28) 0%, rgba(251, 146, 60, 0.22) 100%);
+  border-color: rgba(245, 158, 11, 0.72);
+  box-shadow: 0 10rpx 26rpx rgba(245, 158, 11, 0.24), inset 0 0 22rpx rgba(255, 255, 255, 0.2);
+}
+.wish-card.state-lit.tone-blue {
+  background: linear-gradient(145deg, rgba(59, 130, 246, 0.26) 0%, rgba(56, 189, 248, 0.2) 100%);
+  border-color: rgba(59, 130, 246, 0.68);
+  box-shadow: 0 10rpx 26rpx rgba(59, 130, 246, 0.22), inset 0 0 22rpx rgba(255, 255, 255, 0.18);
+}
+.wish-card.state-lit.tone-purple {
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.26) 0%, rgba(236, 72, 153, 0.2) 100%);
+  border-color: rgba(139, 92, 246, 0.68);
+  box-shadow: 0 10rpx 26rpx rgba(139, 92, 246, 0.22), inset 0 0 22rpx rgba(255, 255, 255, 0.18);
+}
+
+/* 已圆梦永久金光状态 */
+.wish-card.state-achieved {
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.24) 0%, rgba(245, 158, 11, 0.12) 100%);
+  border: 2rpx solid rgba(245, 158, 11, 0.62);
+  box-shadow: 0 8rpx 22rpx rgba(245, 158, 11, 0.18);
+}
+
+.wish-sparkle-orb {
+  position: absolute;
+  top: -28rpx;
+  right: -28rpx;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+.wish-card-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.wish-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+.wish-ic-wrap {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 15rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.68));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wish-ic-wrap.lit {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  box-shadow: 0 4rpx 12rpx rgba(255, 107, 157, 0.35);
+}
+.wish-ic-wrap.achieved {
+  background: rgba(251, 191, 36, 0.24);
+  box-shadow: none;
+}
+.wish-status-pill {
+  font-size: 19rpx;
+  font-weight: 800;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.72));
+  color: var(--theme-text-muted, #64748b);
+}
+.wish-status-pill.in_progress {
+  color: var(--theme-accent-solid, #d64580);
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.16));
+}
+.wish-status-pill.lit {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #ffffff);
+  box-shadow: 0 4rpx 10rpx rgba(255, 107, 157, 0.28);
+}
+.wish-status-pill.achieved {
+  background: rgba(245, 158, 11, 0.22);
+  color: #b45309;
+}
+.wish-title {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wish-note {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wish-amt-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4rpx;
+  flex-wrap: wrap;
+  margin-top: 2rpx;
+}
+.wish-saved {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  font-variant-numeric: tabular-nums;
+}
+.wish-target {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  font-variant-numeric: tabular-nums;
+}
+.wish-bar-track {
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.wish-bar-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: var(--theme-accent, linear-gradient(90deg, #ff7eb3 0%, #ff9a9e 100%));
+  transition: width 0.3s ease;
+}
+.wish-bar-fill.achieved {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
+}
+.wish-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-top: 4rpx;
+  min-height: 36rpx;
+}
+.wish-foot-txt {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #4b6884);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wish-foot-txt.lit {
+  color: var(--theme-accent-solid, #d64580);
+  font-weight: 700;
+}
+.wish-foot-txt.achieved {
+  color: #b45309;
+  font-weight: 700;
+}
+.wish-foot-txt.muted {
+  color: var(--theme-text-muted, #829ab1);
+}
+.wish-achieve-btn {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(245, 158, 11, 0.2);
+  color: #b45309;
+  font-size: 19rpx;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* ==================== 荷包分类统计条 ==================== */
+.cat-empty-box {
+  padding: 16rpx 18rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.cat-empty-tip {
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #7a93aa);
+  line-height: 1.5;
+}
+.cat-suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.cat-suggest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.88));
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.2));
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #3c5873);
+}
+.cat-stat-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.cat-stat-row {
+  display: inline-flex;
+  gap: 12rpx;
+  padding: 2rpx 2rpx 4rpx;
+}
+.cat-stat-card {
+  width: 228rpx;
+  flex-shrink: 0;
+  padding: 16rpx 18rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f4f8fb);
+  border: 1.5rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.14));
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  box-sizing: border-box;
+}
+.cat-stat-card.active {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  border-color: transparent;
+  box-shadow: var(--theme-card-shadow, 0 8rpx 18rpx rgba(255, 107, 157, 0.25));
+}
+.csc-top {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.csc-ic-dot {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 12rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.csc-ic-dot.all {
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.72));
+}
+.cat-stat-card.active .csc-ic-dot.all {
+  background: rgba(255, 255, 255, 0.22);
+}
+.csc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat-stat-card.active .csc-name {
+  color: var(--theme-accent-text, #ffffff);
+}
+.csc-edit-btn {
+  padding: 4rpx 6rpx;
+  flex-shrink: 0;
+}
+.csc-amt {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  font-variant-numeric: tabular-nums;
+}
+.cat-stat-card.active .csc-amt {
+  color: var(--theme-accent-text, #ffffff);
+}
+.csc-bar-track {
+  height: 6rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.cat-stat-card.active .csc-bar-track {
+  background: rgba(255, 255, 255, 0.26);
+}
+.csc-bar-fill {
+  height: 100%;
+  border-radius: 999rpx;
+}
+.csc-meta {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.cat-stat-card.active .csc-meta {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* 明细头部分类筛选胶囊 & 行内分类标签 */
+.tx-list-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+.tx-filter-badge {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  color: var(--theme-badge-text, #d64580);
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.tx-tag.cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
+  color: var(--theme-badge-text, #d64580);
+  font-weight: 700;
+}
+.tx-tag.cat-assign {
+  border: 1rpx dashed var(--theme-input-border, rgba(90, 124, 154, 0.34));
+  background: transparent;
+  color: var(--theme-text-muted, #7a93aa);
+  font-weight: 600;
+}
+
+/* 弹窗内分类选择胶囊 & 心愿快捷操作 */
+.inline-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.inline-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.18));
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #4b6884);
+}
+.inline-cat-chip.active {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+}
+.wish-edit-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+.wish-act-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 76rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f1f6fa);
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.18));
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #3c5873);
+}
+.wish-act-btn.gold {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #b45309;
+}
+
+/* 流水快速归类弹窗 */
+.tx-cat-target-name {
+  font-size: 24rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.tx-cat-opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.tx-cat-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 22rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f6f9fc);
+  border: 1.5rpx solid transparent;
+}
+.tx-cat-opt-row.active {
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
+  border-color: var(--theme-accent-solid, #ff6b9d);
+}
+.tx-cat-opt-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.tx-cat-opt-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.tx-cat-opt-check {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #d64580);
+}
+
+/* 心愿点亮高光庆祝弹层 */
+.celebrate-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(15, 23, 42, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx;
+}
+.celebrate-card {
+  width: 100%;
+  max-width: 580rpx;
+  border-radius: 32rpx;
+  padding: 44rpx 34rpx 34rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx solid rgba(251, 191, 36, 0.58);
+  box-shadow: 0 24rpx 64rpx rgba(255, 107, 157, 0.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16rpx;
+}
+.celebrate-halo {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 32rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #fbbf24 100%));
+  box-shadow: 0 12rpx 32rpx rgba(255, 107, 157, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.celebrate-badge {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.16);
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+}
+.celebrate-title {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.celebrate-sub {
+  font-size: 24rpx;
+  color: var(--theme-text-muted, #64748b);
+  line-height: 1.55;
+}
+.celebrate-btn {
+  margin-top: 10rpx;
+  width: 100%;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 27rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

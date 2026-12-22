@@ -179,6 +179,30 @@
                   <text class="wallet-opt-bal">{{ walletPrivacyHidden ? "****" : `¥${formatMoney(w.balance)}` }}</text>
                 </view>
               </view>
+              <view v-if="selectedWallet?.categories?.length" class="wallet-subcat-box">
+                <text class="wallet-subcat-label">荷包分类（可选）</text>
+                <view class="pay-chips">
+                  <view
+                    class="wallet-subcat-chip"
+                    :class="{ active: !form.walletCategoryId }"
+                    @tap="!editingReadOnly && (form.walletCategoryId = null)"
+                  >不归类</view>
+                  <view
+                    v-for="cat in selectedWallet.categories"
+                    :key="cat.id"
+                    class="wallet-subcat-chip"
+                    :class="{ active: String(form.walletCategoryId) === String(cat.id) }"
+                    @tap="!editingReadOnly && (form.walletCategoryId = cat.id)"
+                  >
+                    <AppIcon
+                      :name="cat.icon || 'tag'"
+                      :color="String(form.walletCategoryId) === String(cat.id) ? '#ffffff' : '#d64580'"
+                      :size="20"
+                    />
+                    <text>{{ cat.name }}</text>
+                  </view>
+                </view>
+              </view>
               <text v-if="walletInsufficientText" class="wallet-warn-text">{{ walletInsufficientText }}</text>
             </view>
             <view class="form-row">
@@ -340,6 +364,7 @@ function createEmptyForm(dateStr) {
     paymentMethod: "微信支付",
     sourceType: "MANUAL",
     walletId: null,
+    walletCategoryId: null,
     excludeFromBudget: false,
     excludeFromSummary: false,
   };
@@ -404,6 +429,7 @@ watch(
         paymentMethod: props.entry.paymentMethod || "微信支付",
         sourceType: props.entry.sourceType || "MANUAL",
         walletId: props.entry.walletId ?? null,
+        walletCategoryId: props.entry.walletCategoryId ?? null,
         excludeFromBudget: Boolean(props.entry.excludeFromBudget || props.entry.excludeFromSummary),
         excludeFromSummary: Boolean(props.entry.excludeFromSummary),
       };
@@ -483,6 +509,7 @@ const pickTargetBook = async (bookId) => {
   targetBookId.value = bookId;
   bookPickerOpen.value = false;
   form.value.walletId = null;
+  form.value.walletCategoryId = null;
   if (String(bookId) === String(props.activeBookId)) {
     localWallets.value = [...(props.wallets || [])];
     return;
@@ -496,7 +523,11 @@ const pickTargetBook = async (bookId) => {
 };
 
 const selectWallet = (w) => {
-  form.value.walletId = w ? w.id : null;
+  const nextId = w ? w.id : null;
+  if (String(form.value.walletId) !== String(nextId)) {
+    form.value.walletCategoryId = null;
+  }
+  form.value.walletId = nextId;
 };
 
 const switchType = (nextType) => {
@@ -504,6 +535,7 @@ const switchType = (nextType) => {
   form.value.type = nextType;
   if (nextType === "INCOME") {
     form.value.walletId = null;
+    form.value.walletCategoryId = null;
     form.value.excludeFromBudget = false;
   } else if (form.value.excludeFromSummary) {
     form.value.excludeFromBudget = true;
@@ -564,6 +596,10 @@ const saveEntry = async () => {
     paymentMethod: form.value.paymentMethod || "微信支付",
     sourceType: form.value.sourceType || "MANUAL",
     walletId: form.value.type === "EXPENSE" ? (form.value.walletId ?? null) : null,
+    walletCategoryId:
+      form.value.type === "EXPENSE" && form.value.walletId != null
+        ? (form.value.walletCategoryId ?? null)
+        : null,
     excludeFromSummary: Boolean(form.value.excludeFromSummary),
     excludeFromBudget:
       form.value.type === "EXPENSE"
@@ -968,5 +1004,36 @@ const deleteEntry = () => {
   font-size: 22rpx;
   color: #e11d48;
   font-weight: 600;
+}
+.wallet-subcat-box {
+  margin-top: 12rpx;
+  padding: 12rpx 14rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f6f9fc);
+}
+.wallet-subcat-label {
+  display: block;
+  font-size: 21rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
+  margin-bottom: 10rpx;
+}
+.wallet-subcat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.88));
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.2));
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #4b6884);
+}
+.wallet-subcat-chip.active {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+  font-weight: 700;
 }
 </style>

@@ -108,6 +108,12 @@ public class LedgerEntry {
     @Column(name = "wallet_name", length = 60)
     private String walletName;
 
+    @Column(name = "wallet_category_id")
+    private Long walletCategoryId;
+
+    @Column(name = "wallet_category_name", length = 60)
+    private String walletCategoryName;
+
     @Column(name = "exclude_from_budget")
     private Boolean excludeFromBudget = false;
 

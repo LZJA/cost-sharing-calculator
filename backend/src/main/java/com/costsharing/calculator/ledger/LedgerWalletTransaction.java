@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
         @UniqueConstraint(name = "uk_wallet_tx_entry", columnNames = {"linked_entry_id"})
 }, indexes = {
         @Index(name = "idx_wtx_wallet_ym", columnList = "wallet_id,year,month,tx_date"),
+        @Index(name = "idx_wtx_wallet_cat", columnList = "wallet_id,wallet_category_id"),
         @Index(name = "idx_wtx_book_surplus", columnList = "book_id,account_id,source_type,source_year,source_month")
 })
 public class LedgerWalletTransaction {
@@ -78,6 +79,14 @@ public class LedgerWalletTransaction {
     /** 当 txType = ENTRY_EXPENSE 时关联 ledger_entries.id，全局唯一防止重复扣款。 */
     @Column(name = "linked_entry_id")
     private Long linkedEntryId;
+
+    /** 可选：所属荷包内子分类 ID（如旅游荷包下的「海南旅行」）。 */
+    @Column(name = "wallet_category_id")
+    private Long walletCategoryId;
+
+    /** 可选：所属荷包内子分类名称快照。 */
+    @Column(name = "wallet_category_name", length = 60)
+    private String walletCategoryName;
 
     @Column(nullable = false, length = 100)
     private String title;

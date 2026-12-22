@@ -40,6 +40,8 @@ public final class LedgerDtos {
         private String rawInput;
         /** 可选：从当前账本的指定攒钱荷包支取（仅支出有效）。 */
         private Long walletId;
+        /** 可选：所属荷包内子分类 ID（需归属所选荷包，仅支出有效）。 */
+        private Long walletCategoryId;
         /** 可选：不计入月度预算（仅支出有效）。 */
         private Boolean excludeFromBudget;
         /** 可选：不计入总收支与图表统计（支出勾此项时自动不计入预算）。 */
@@ -821,6 +823,9 @@ public final class LedgerDtos {
         private Integer sourceMonth;
         private LocalDate txDate;
 
+        /** 可选：归属荷包内子分类 ID。 */
+        private Long walletCategoryId;
+
         @Size(max = 100, message = "标题不能超过 100 个字")
         private String title;
 
@@ -836,12 +841,113 @@ public final class LedgerDtos {
 
         private LocalDate txDate;
 
+        /** 可选：归属荷包内子分类 ID。 */
+        private Long walletCategoryId;
+
         @Size(max = 100, message = "标题不能超过 100 个字")
         private String title;
 
         @Size(max = 300, message = "备注不能超过 300 个字")
         private String note;
     }
+
+    @Data
+    public static class WalletCategoryRequest {
+        @NotBlank(message = "请填写分类名称")
+        @Size(max = 40, message = "分类名称不能超过 40 个字")
+        private String name;
+
+        @Size(max = 32, message = "图标标识过长")
+        private String icon;
+
+        @Size(max = 24, message = "主题色过长")
+        private String color;
+    }
+
+    @Data
+    public static class UpdateWalletTxCategoryRequest {
+        /** 传 null 表示清除分类归属（变为未分类）。 */
+        private Long walletCategoryId;
+    }
+
+    @Data
+    public static class CreateWalletWishRequest {
+        @NotBlank(message = "请填写心愿名称")
+        @Size(max = 60, message = "心愿名称不能超过 60 个字")
+        private String title;
+
+        @Size(max = 32, message = "图标标识过长")
+        private String icon;
+
+        @NotNull(message = "心愿目标金额不能为空")
+        @DecimalMin(value = "0.01", message = "目标金额必须大于 0")
+        private BigDecimal targetAmount;
+
+        @Size(max = 200, message = "心愿备注不能超过 200 个字")
+        private String note;
+
+        /** 可选：关联该荷包下的一个分类（圆梦后可查看实际花费）。 */
+        private Long categoryId;
+    }
+
+    @Data
+    public static class UpdateWalletWishRequest {
+        @Size(max = 60, message = "心愿名称不能超过 60 个字")
+        private String title;
+
+        @Size(max = 32, message = "图标标识过长")
+        private String icon;
+
+        @DecimalMin(value = "0.01", message = "目标金额必须大于 0")
+        private BigDecimal targetAmount;
+
+        @Size(max = 200, message = "心愿备注不能超过 200 个字")
+        private String note;
+
+        private Long categoryId;
+        private Boolean clearCategory;
+        private Boolean achieved;
+        private Boolean pinTop;
+    }
+
+    public record WalletCategoryBrief(
+            Long id,
+            String name,
+            String icon,
+            String color
+    ) {}
+
+    public record WalletCategoryStat(
+            Long id,
+            String name,
+            String icon,
+            String color,
+            BigDecimal spentAmount,
+            BigDecimal periodSpentAmount,
+            BigDecimal depositedAmount,
+            int txCount,
+            double spentPercent
+    ) {}
+
+    public record WalletWishView(
+            Long id,
+            Long walletId,
+            String title,
+            String icon,
+            BigDecimal targetAmount,
+            BigDecimal savedAmount,
+            BigDecimal remainingAmount,
+            double progressPercent,
+            String status,
+            boolean lit,
+            boolean achieved,
+            String achievedDate,
+            String note,
+            Long categoryId,
+            String categoryName,
+            BigDecimal categorySpent,
+            int sortOrder
+    ) {}
 
     public record WalletSummary(
             Long id,
@@ -858,8 +964,22 @@ public final class LedgerDtos {
             boolean archived,
             BigDecimal totalDeposited,
             BigDecimal totalWithdrawn,
-            double progressPercent
-    ) {}
+            double progressPercent,
+            List<WalletCategoryBrief> categories,
+            int litWishCount,
+            int totalWishCount
+    ) {
+        public WalletSummary(
+                Long id, Long bookId, String name, String icon, String color,
+                String background, boolean enableBackground, BigDecimal balance,
+                BigDecimal targetAmount, BigDecimal monthlyPlanAmount,
+                boolean excludeFromBudget, boolean archived,
+                BigDecimal totalDeposited, BigDecimal totalWithdrawn, double progressPercent) {
+            this(id, bookId, name, icon, color, background, enableBackground, balance,
+                    targetAmount, monthlyPlanAmount, excludeFromBudget, archived,
+                    totalDeposited, totalWithdrawn, progressPercent, List.of(), 0, 0);
+        }
+    }
 
     public record WalletListResponse(
             Long bookId,
@@ -904,7 +1024,9 @@ public final class LedgerDtos {
             Long linkedEntryId,
             String title,
             String note,
-            boolean canDelete
+            boolean canDelete,
+            Long walletCategoryId,
+            String walletCategoryName
     ) {}
 
     public record WalletDetailResponse(
@@ -919,7 +1041,12 @@ public final class LedgerDtos {
             BigDecimal periodWithdrawn,
             BigDecimal periodNetChange,
             List<WalletMemberDepositStat> memberDeposits,
-            List<WalletTransactionView> transactions
+            List<WalletTransactionView> transactions,
+            List<WalletCategoryStat> categories,
+            BigDecimal uncategorizedSpent,
+            List<WalletWishView> wishes,
+            int litWishCount,
+            int achievedWishCount
     ) {}
 
     public record PeriodTotals(

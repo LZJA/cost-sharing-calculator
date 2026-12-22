@@ -608,7 +608,7 @@
                           @tap.stop="openWalletDetail(entry.walletId)"
                         >
                           <AppIcon name="piggy-bank" color="#d64580" :size="18" />
-                          <text>{{ entry.walletName }}支付 ›</text>
+                          <text>{{ entry.walletName }}{{ entry.walletCategoryName ? ` · ${entry.walletCategoryName}` : "" }}支付 ›</text>
                         </view>
                         <text class="tag-cat">{{ entry.categoryName }}</text>
                         <text class="tag-pay">{{ entry.paymentMethod }}</text>
@@ -2534,6 +2534,7 @@ const applyExcludeMode = async (mode) => {
       sourceType: entry.sourceType || "MANUAL",
       rawInput: entry.rawInput || "",
       walletId: isIncome ? null : (entry.walletId ?? null),
+      walletCategoryId: isIncome ? null : (entry.walletCategoryId ?? null),
       excludeFromSummary: nextExclSummary,
       excludeFromBudget: nextExclBudget,
     });
@@ -2583,6 +2584,7 @@ const undoLastDelete = async () => {
       sourceType: snapshot.sourceType || "MANUAL",
       rawInput: snapshot.rawInput || "",
       walletId: snapshot.type === "INCOME" ? null : (snapshot.walletId ?? null),
+      walletCategoryId: snapshot.type === "INCOME" ? null : (snapshot.walletCategoryId ?? null),
       excludeFromSummary: Boolean(snapshot.excludeFromSummary),
       excludeFromBudget: snapshot.type === "INCOME" ? false : Boolean(snapshot.excludeFromBudget || snapshot.excludeFromSummary),
     }], snapshot.bookId);

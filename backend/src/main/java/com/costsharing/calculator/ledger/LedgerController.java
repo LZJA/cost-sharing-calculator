@@ -346,9 +346,10 @@ public class LedgerController {
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) String scope,
             @RequestParam(required = false) Long memberId,
-            @RequestParam(required = false) String txType) {
+            @RequestParam(required = false) String txType,
+            @RequestParam(required = false) Long walletCategoryId) {
         try {
-            return ApiResponse.success(ledgerService.getWalletDetail(id, year, month, scope, memberId, txType));
+            return ApiResponse.success(ledgerService.getWalletDetail(id, year, month, scope, memberId, txType, walletCategoryId));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }
@@ -403,6 +404,88 @@ public class LedgerController {
             @PathVariable Long txId) {
         try {
             return ApiResponse.success(ledgerService.deleteWalletTransaction(id, txId));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/wallets/{id}/transactions/{txId}/category")
+    public ApiResponse<LedgerDtos.WalletTransactionView> updateWalletTransactionCategory(
+            @PathVariable Long id,
+            @PathVariable Long txId,
+            @RequestBody(required = false) LedgerDtos.UpdateWalletTxCategoryRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.updateWalletTransactionCategory(id, txId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/wallets/{id}/categories")
+    public ApiResponse<LedgerDtos.WalletCategoryBrief> createWalletCategory(
+            @PathVariable Long id,
+            @Valid @RequestBody LedgerDtos.WalletCategoryRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.createWalletCategory(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/wallets/{id}/categories/{categoryId}")
+    public ApiResponse<LedgerDtos.WalletCategoryBrief> updateWalletCategory(
+            @PathVariable Long id,
+            @PathVariable Long categoryId,
+            @Valid @RequestBody LedgerDtos.WalletCategoryRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.updateWalletCategory(id, categoryId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/wallets/{id}/categories/{categoryId}")
+    public ApiResponse<Void> deleteWalletCategory(
+            @PathVariable Long id,
+            @PathVariable Long categoryId) {
+        try {
+            ledgerService.deleteWalletCategory(id, categoryId);
+            return ApiResponse.success();
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/wallets/{id}/wishes")
+    public ApiResponse<LedgerDtos.WalletWishView> createWalletWish(
+            @PathVariable Long id,
+            @Valid @RequestBody LedgerDtos.CreateWalletWishRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.createWalletWish(id, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/wallets/{id}/wishes/{wishId}")
+    public ApiResponse<LedgerDtos.WalletWishView> updateWalletWish(
+            @PathVariable Long id,
+            @PathVariable Long wishId,
+            @Valid @RequestBody LedgerDtos.UpdateWalletWishRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.updateWalletWish(id, wishId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/wallets/{id}/wishes/{wishId}")
+    public ApiResponse<Void> deleteWalletWish(
+            @PathVariable Long id,
+            @PathVariable Long wishId) {
+        try {
+            ledgerService.deleteWalletWish(id, wishId);
+            return ApiResponse.success();
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

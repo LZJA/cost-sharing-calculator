@@ -199,6 +199,8 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     origin_entry_id BIGINT COMMENT '跨账本流转根源流水ID（血缘去重）',
     wallet_id BIGINT COMMENT '可选：支取来源攒钱荷包ID',
     wallet_name VARCHAR(60) COMMENT '可选：支取来源攒钱荷包名称快照',
+    wallet_category_id BIGINT COMMENT '可选：荷包内子分类ID',
+    wallet_category_name VARCHAR(60) COMMENT '可选：荷包内子分类名称快照',
     exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否不计入月度预算（仅支出有效）',
     exclude_from_summary BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否不计入总收支与图表统计（为真时自动不计入预算）',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -249,14 +251,50 @@ CREATE TABLE IF NOT EXISTS ledger_wallet_transactions (
     source_year INT COMMENT '结余来源年份（MONTHLY_SURPLUS时有值）',
     source_month INT COMMENT '结余来源月份（MONTHLY_SURPLUS时有值）',
     linked_entry_id BIGINT COMMENT '关联的记账流水ID（ENTRY_EXPENSE时有值且唯一）',
+    wallet_category_id BIGINT COMMENT '可选：荷包内子分类ID',
+    wallet_category_name VARCHAR(60) COMMENT '可选：荷包内子分类名称快照',
     title VARCHAR(100) NOT NULL COMMENT '摘要标题',
     note VARCHAR(300) COMMENT '备注',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     UNIQUE KEY uk_wallet_tx_entry (linked_entry_id),
     INDEX idx_wtx_wallet_ym (wallet_id, year, month, tx_date),
+    INDEX idx_wtx_wallet_cat (wallet_id, wallet_category_id),
     INDEX idx_wtx_book_surplus (book_id, account_id, source_type, source_year, source_month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='攒钱荷包资金变动明细';
+
+CREATE TABLE IF NOT EXISTS ledger_wallet_categories (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    wallet_id BIGINT NOT NULL COMMENT '所属荷包ID',
+    book_id BIGINT NOT NULL COMMENT '所属记账本ID',
+    name VARCHAR(40) NOT NULL COMMENT '分类名称（如海南旅行/深圳旅行）',
+    icon VARCHAR(32) NOT NULL DEFAULT 'tag' COMMENT '图标标识',
+    color VARCHAR(24) NOT NULL DEFAULT 'pink' COMMENT '主题色：pink/teal/amber/blue/purple',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '排序值',
+    created_by BIGINT NOT NULL COMMENT '创建人账号ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uk_wallet_cat_name (wallet_id, name),
+    INDEX idx_wallet_cat_wallet (wallet_id, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='攒钱荷包自定义分类';
+
+CREATE TABLE IF NOT EXISTS ledger_wallet_wishes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    wallet_id BIGINT NOT NULL COMMENT '所属荷包ID',
+    book_id BIGINT NOT NULL COMMENT '所属记账本ID',
+    title VARCHAR(60) NOT NULL COMMENT '心愿名称（如海南三亚五日游）',
+    icon VARCHAR(32) NOT NULL DEFAULT 'sparkles' COMMENT '图标标识',
+    target_amount DECIMAL(12, 2) NOT NULL COMMENT '目标攒钱金额',
+    note VARCHAR(200) COMMENT '心愿寄语/备注',
+    category_id BIGINT COMMENT '可选：关联的荷包分类ID',
+    achieved BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否已圆梦（锁定永久点亮高光）',
+    achieved_at TIMESTAMP NULL COMMENT '圆梦时间',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '优先点亮排序值',
+    created_by BIGINT NOT NULL COMMENT '创建人账号ID',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_wallet_wish_wallet (wallet_id, achieved, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='攒钱荷包心愿单';
 
 -- ============================================
 -- 月度预算与分类预算（按账本维度）

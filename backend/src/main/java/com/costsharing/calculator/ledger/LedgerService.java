@@ -234,8 +234,8 @@ public class LedgerService {
     }
 
     public LedgerDtos.WalletDetailResponse getWalletDetail(
-            Long walletId, Integer year, Integer month, String scope, Long memberId, String txType) {
-        return walletService.getWalletDetail(walletId, year, month, scope, memberId, txType);
+            Long walletId, Integer year, Integer month, String scope, Long memberId, String txType, Long walletCategoryId) {
+        return walletService.getWalletDetail(walletId, year, month, scope, memberId, txType, walletCategoryId);
     }
 
     public LedgerDtos.WalletDetailResponse depositWallet(Long walletId, LedgerDtos.WalletDepositRequest request) {
@@ -248,6 +248,37 @@ public class LedgerService {
 
     public LedgerDtos.WalletDetailResponse deleteWalletTransaction(Long walletId, Long txId) {
         return walletService.deleteTransaction(walletId, txId);
+    }
+
+    public LedgerDtos.WalletCategoryBrief createWalletCategory(Long walletId, LedgerDtos.WalletCategoryRequest request) {
+        return walletService.createWalletCategory(walletId, request);
+    }
+
+    public LedgerDtos.WalletCategoryBrief updateWalletCategory(
+            Long walletId, Long categoryId, LedgerDtos.WalletCategoryRequest request) {
+        return walletService.updateWalletCategory(walletId, categoryId, request);
+    }
+
+    public void deleteWalletCategory(Long walletId, Long categoryId) {
+        walletService.deleteWalletCategory(walletId, categoryId);
+    }
+
+    public LedgerDtos.WalletTransactionView updateWalletTransactionCategory(
+            Long walletId, Long txId, LedgerDtos.UpdateWalletTxCategoryRequest request) {
+        return walletService.updateTransactionCategory(walletId, txId, request);
+    }
+
+    public LedgerDtos.WalletWishView createWalletWish(Long walletId, LedgerDtos.CreateWalletWishRequest request) {
+        return walletService.createWalletWish(walletId, request);
+    }
+
+    public LedgerDtos.WalletWishView updateWalletWish(
+            Long walletId, Long wishId, LedgerDtos.UpdateWalletWishRequest request) {
+        return walletService.updateWalletWish(walletId, wishId, request);
+    }
+
+    public void deleteWalletWish(Long walletId, Long wishId) {
+        walletService.deleteWalletWish(walletId, wishId);
     }
 
     static List<LedgerDtos.SettlementTransfer> simplifyDebts(List<LedgerDtos.SettlementMemberBalance> balances) {

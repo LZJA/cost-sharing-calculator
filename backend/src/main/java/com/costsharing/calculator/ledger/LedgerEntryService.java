@@ -112,7 +112,7 @@ public class LedgerEntryService {
             LedgerEntry entry = saved.get(i);
             LedgerDtos.EntryRequest req = requests.get(i);
             if (req.getWalletId() != null && !LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType())) {
-                walletService.syncWalletForNewEntry(entry, req.getWalletId(), accountId);
+                walletService.syncWalletForNewEntry(entry, req.getWalletId(), req.getWalletCategoryId(), accountId);
                 anyWalletLinked = true;
             }
         }
@@ -142,7 +142,7 @@ public class LedgerEntryService {
                 && entry.getAmount() != null && oldAmount.compareTo(entry.getAmount()) != 0) {
             rescaleEntrySplitShares(entry, oldAmount, entry.getAmount());
         }
-        walletService.syncWalletForUpdatedEntry(entry, oldWalletId, request.getWalletId(), accountId);
+        walletService.syncWalletForUpdatedEntry(entry, oldWalletId, request.getWalletId(), request.getWalletCategoryId(), accountId);
         LedgerEntry saved = repository.save(entry);
         support.enrichEntries(List.of(saved), access, accountId, customs);
         return saved;

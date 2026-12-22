@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -22,10 +23,14 @@ import java.util.stream.Collectors;
 public class LedgerWalletService {
 
     private static final int MAX_ACTIVE_WALLETS_PER_BOOK = 20;
+    private static final int MAX_CATEGORIES_PER_WALLET = 30;
+    private static final int MAX_WISHES_PER_WALLET = 20;
     private static final Set<String> ALLOWED_COLORS = Set.of("pink", "teal", "amber", "blue", "purple");
 
     private final LedgerWalletRepository walletRepository;
     private final LedgerWalletTransactionRepository txRepository;
+    private final LedgerWalletCategoryRepository categoryRepository;
+    private final LedgerWalletWishRepository wishRepository;
     private final LedgerEntryRepository entryRepository;
     private final LedgerBookService bookService;
 
@@ -44,6 +49,8 @@ public class LedgerWalletService {
                 : walletRepository.findByBookIdAndArchivedFalseOrderBySortOrderAscIdAsc(book.getId());
 
         Map<Long, BigDecimal[]> totalsByWallet = aggregateTotalsByWallet(wallets);
+        Map<Long, List<LedgerWalletCategory>> categoriesByWallet = loadCategoriesByWallet(wallets);
+        Map<Long, List<LedgerWalletWish>> wishesByWallet = loadWishesByWallet(wallets);
         BigDecimal totalBalance = BigDecimal.ZERO;
         int activeCount = 0;
         List<LedgerDtos.WalletSummary> views = new ArrayList<>();
@@ -53,7 +60,9 @@ public class LedgerWalletService {
                 activeCount++;
             }
             BigDecimal[] totals = totalsByWallet.getOrDefault(w.getId(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
-            views.add(toSummary(w, totals[0], totals[1]));
+            List<LedgerWalletCategory> cats = categoriesByWallet.getOrDefault(w.getId(), List.of());
+            List<LedgerWalletWish> wishes = wishesByWallet.getOrDefault(w.getId(), List.of());
+            views.add(toSummary(w, totals[0], totals[1], cats, wishes));
         }
 
         return new LedgerDtos.WalletListResponse(
@@ -185,7 +194,13 @@ public class LedgerWalletService {
         LedgerWallet saved = walletRepository.save(wallet);
         BigDecimal[] totals = aggregateTotalsByWallet(List.of(saved))
                 .getOrDefault(saved.getId(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
-        return toSummary(saved, totals[0], totals[1]);
+        return toSummary(
+                saved,
+                totals[0],
+                totals[1],
+                categoryRepository.findByWalletIdOrderBySortOrderAscIdAsc(saved.getId()),
+                wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(saved.getId())
+        );
     }
 
     @Transactional
@@ -204,6 +219,8 @@ public class LedgerWalletService {
             throw new IllegalArgumentException("该荷包已有关联的记账支取记录，为保留历史对账请使用「归档」功能");
         }
         txRepository.deleteByWalletId(wallet.getId());
+        wishRepository.deleteByWalletId(wallet.getId());
+        categoryRepository.deleteByWalletId(wallet.getId());
         walletRepository.delete(wallet);
     }
 
@@ -252,6 +269,8 @@ public class LedgerWalletService {
                 ? LedgerSupport.trimToMax(req.getTitle().trim(), 100)
                 : LedgerSupport.trimToMax(defaultTitle, 100);
 
+        LedgerWalletCategory walletCategory = resolveWalletCategory(wallet.getId(), req.getWalletCategoryId());
+
         LedgerWalletTransaction tx = new LedgerWalletTransaction();
         tx.setWalletId(wallet.getId());
         tx.setBookId(book.getId());
@@ -264,6 +283,8 @@ public class LedgerWalletService {
         tx.setMonth(txDate.getMonthValue());
         tx.setSourceYear(sourceYear);
         tx.setSourceMonth(sourceMonth);
+        tx.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
+        tx.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
         tx.setTitle(title);
         tx.setNote(LedgerSupport.trimToMax(req.getNote(), 300));
         txRepository.save(tx);
@@ -271,7 +292,7 @@ public class LedgerWalletService {
         recomputeWalletBalanceAndSnapshots(wallet);
         log.info("荷包存入成功: walletId={}, accountId={}, sourceType={}, amount={}, newBalance={}",
                 wallet.getId(), accountId, sourceType, amount, wallet.getBalance());
-        return getWalletDetail(wallet.getId(), txDate.getYear(), txDate.getMonthValue(), "MONTH", null, null);
+        return getWalletDetail(wallet.getId(), txDate.getYear(), txDate.getMonthValue(), "MONTH", null, null, null);
     }
 
     @Transactional
@@ -297,6 +318,8 @@ public class LedgerWalletService {
                 ? LedgerSupport.trimToMax(req.getTitle().trim(), 100)
                 : LedgerSupport.trimToMax("从" + wallet.getName() + "转出", 100);
 
+        LedgerWalletCategory walletCategory = resolveWalletCategory(wallet.getId(), req.getWalletCategoryId());
+
         LedgerWalletTransaction tx = new LedgerWalletTransaction();
         tx.setWalletId(wallet.getId());
         tx.setBookId(wallet.getBookId());
@@ -307,12 +330,14 @@ public class LedgerWalletService {
         tx.setTxDate(txDate);
         tx.setYear(txDate.getYear());
         tx.setMonth(txDate.getMonthValue());
+        tx.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
+        tx.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
         tx.setTitle(title);
         tx.setNote(LedgerSupport.trimToMax(req.getNote(), 300));
         txRepository.save(tx);
 
         recomputeWalletBalanceAndSnapshots(wallet);
-        return getWalletDetail(wallet.getId(), txDate.getYear(), txDate.getMonthValue(), "MONTH", null, null);
+        return getWalletDetail(wallet.getId(), txDate.getYear(), txDate.getMonthValue(), "MONTH", null, null, null);
     }
 
     @Transactional
@@ -350,12 +375,307 @@ public class LedgerWalletService {
         txRepository.delete(tx);
         txRepository.flush();
         recomputeWalletBalanceAndSnapshots(wallet);
-        return getWalletDetail(wallet.getId(), y, m, "MONTH", null, null);
+        return getWalletDetail(wallet.getId(), y, m, "MONTH", null, null, null);
+    }
+
+    // ==================== 荷包自定义分类 CRUD 与流水归类 ====================
+
+    @Transactional
+    public LedgerDtos.WalletCategoryBrief createWalletCategory(Long walletId, LedgerDtos.WalletCategoryRequest req) {
+        Long accountId = CurrentAccount.id();
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+
+        List<LedgerWalletCategory> existing = categoryRepository.findByWalletIdOrderBySortOrderAscIdAsc(wallet.getId());
+        if (existing.size() >= MAX_CATEGORIES_PER_WALLET) {
+            throw new IllegalArgumentException("单个荷包最多创建 " + MAX_CATEGORIES_PER_WALLET + " 个分类");
+        }
+        String name = req.getName() == null ? "" : req.getName().trim();
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("请填写分类名称");
+        }
+        String finalName = LedgerSupport.trimToMax(name, 40);
+        boolean dup = existing.stream().anyMatch(c -> c.getName().equalsIgnoreCase(finalName));
+        if (dup) {
+            throw new IllegalArgumentException("当前荷包已存在同名分类「" + finalName + "」");
+        }
+
+        LedgerWalletCategory cat = new LedgerWalletCategory();
+        cat.setWalletId(wallet.getId());
+        cat.setBookId(wallet.getBookId());
+        cat.setName(finalName);
+        cat.setIcon(normalizeCategoryIcon(req.getIcon()));
+        cat.setColor(normalizeColor(req.getColor() != null ? req.getColor() : wallet.getColor()));
+        cat.setSortOrder(existing.size());
+        cat.setCreatedBy(accountId);
+
+        LedgerWalletCategory saved = categoryRepository.save(cat);
+        return toCategoryBrief(saved);
+    }
+
+    @Transactional
+    public LedgerDtos.WalletCategoryBrief updateWalletCategory(
+            Long walletId, Long categoryId, LedgerDtos.WalletCategoryRequest req) {
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+
+        LedgerWalletCategory cat = categoryRepository.findByIdAndWalletId(categoryId, wallet.getId())
+                .orElseThrow(() -> new AccessException(404, "荷包分类不存在"));
+
+        String name = req.getName() == null ? "" : req.getName().trim();
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("分类名称不能为空");
+        }
+        String finalName = LedgerSupport.trimToMax(name, 40);
+        boolean dup = categoryRepository.findByWalletIdOrderBySortOrderAscIdAsc(wallet.getId()).stream()
+                .anyMatch(c -> !Objects.equals(c.getId(), cat.getId()) && c.getName().equalsIgnoreCase(finalName));
+        if (dup) {
+            throw new IllegalArgumentException("当前荷包已存在同名分类「" + finalName + "」");
+        }
+
+        boolean nameChanged = !Objects.equals(cat.getName(), finalName);
+        cat.setName(finalName);
+        if (req.getIcon() != null) {
+            cat.setIcon(normalizeCategoryIcon(req.getIcon()));
+        }
+        if (req.getColor() != null) {
+            cat.setColor(normalizeColor(req.getColor()));
+        }
+        LedgerWalletCategory saved = categoryRepository.save(cat);
+
+        if (nameChanged) {
+            List<LedgerWalletTransaction> affectedTxs = txRepository.findByWalletIdAndWalletCategoryId(wallet.getId(), saved.getId());
+            if (!affectedTxs.isEmpty()) {
+                for (LedgerWalletTransaction tx : affectedTxs) {
+                    tx.setWalletCategoryName(saved.getName());
+                }
+                txRepository.saveAll(affectedTxs);
+            }
+            List<LedgerEntry> affectedEntries = entryRepository.findByWalletIdAndWalletCategoryId(wallet.getId(), saved.getId());
+            if (!affectedEntries.isEmpty()) {
+                for (LedgerEntry entry : affectedEntries) {
+                    entry.setWalletCategoryName(saved.getName());
+                }
+                entryRepository.saveAll(affectedEntries);
+            }
+        }
+        return toCategoryBrief(saved);
+    }
+
+    @Transactional
+    public void deleteWalletCategory(Long walletId, Long categoryId) {
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+
+        LedgerWalletCategory cat = categoryRepository.findByIdAndWalletId(categoryId, wallet.getId())
+                .orElseThrow(() -> new AccessException(404, "荷包分类不存在"));
+
+        List<LedgerWalletTransaction> affectedTxs = txRepository.findByWalletIdAndWalletCategoryId(wallet.getId(), cat.getId());
+        if (!affectedTxs.isEmpty()) {
+            for (LedgerWalletTransaction tx : affectedTxs) {
+                tx.setWalletCategoryId(null);
+                tx.setWalletCategoryName(null);
+            }
+            txRepository.saveAll(affectedTxs);
+        }
+        List<LedgerEntry> affectedEntries = entryRepository.findByWalletIdAndWalletCategoryId(wallet.getId(), cat.getId());
+        if (!affectedEntries.isEmpty()) {
+            for (LedgerEntry entry : affectedEntries) {
+                entry.setWalletCategoryId(null);
+                entry.setWalletCategoryName(null);
+            }
+            entryRepository.saveAll(affectedEntries);
+        }
+        List<LedgerWalletWish> linkedWishes = wishRepository.findByWalletIdAndCategoryId(wallet.getId(), cat.getId());
+        if (!linkedWishes.isEmpty()) {
+            for (LedgerWalletWish w : linkedWishes) {
+                w.setCategoryId(null);
+            }
+            wishRepository.saveAll(linkedWishes);
+        }
+        categoryRepository.delete(cat);
+    }
+
+    @Transactional
+    public LedgerDtos.WalletTransactionView updateTransactionCategory(
+            Long walletId, Long txId, LedgerDtos.UpdateWalletTxCategoryRequest req) {
+        Long accountId = CurrentAccount.id();
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        LedgerBookService.AccessibleBook access = bookService.resolveAccessibleBook(wallet.getBookId());
+
+        LedgerWalletTransaction tx = txRepository.findById(txId)
+                .orElseThrow(() -> new AccessException(404, "荷包明细记录不存在"));
+        if (!Objects.equals(tx.getWalletId(), walletId)) {
+            throw new AccessException(404, "荷包明细记录不存在");
+        }
+
+        LedgerWalletCategory cat = resolveWalletCategory(wallet.getId(), req != null ? req.getWalletCategoryId() : null);
+        tx.setWalletCategoryId(cat != null ? cat.getId() : null);
+        tx.setWalletCategoryName(cat != null ? cat.getName() : null);
+        LedgerWalletTransaction saved = txRepository.save(tx);
+
+        if (saved.getLinkedEntryId() != null) {
+            entryRepository.findById(saved.getLinkedEntryId()).ifPresent(entry -> {
+                if (Objects.equals(entry.getWalletId(), wallet.getId())) {
+                    entry.setWalletCategoryId(saved.getWalletCategoryId());
+                    entry.setWalletCategoryName(saved.getWalletCategoryName());
+                    entryRepository.save(entry);
+                }
+            });
+        }
+
+        Map<Long, String> names = bookService.resolveAccountNames(Set.of(saved.getAccountId()));
+        return new LedgerDtos.WalletTransactionView(
+                saved.getId(),
+                saved.getWalletId(),
+                saved.getAccountId(),
+                names.getOrDefault(saved.getAccountId(), "微信用户"),
+                saved.getTxType(),
+                saved.getSourceType(),
+                LedgerSupport.scale(saved.getAmount()),
+                LedgerSupport.scale(saved.getBalanceAfter()),
+                saved.getTxDate(),
+                saved.getSourceYear(),
+                saved.getSourceMonth(),
+                saved.getLinkedEntryId(),
+                saved.getTitle(),
+                saved.getNote(),
+                !LedgerWalletTransaction.TX_ENTRY_EXPENSE.equals(saved.getTxType())
+                        && (access.isOwner() || Objects.equals(saved.getAccountId(), accountId)),
+                saved.getWalletCategoryId(),
+                saved.getWalletCategoryName()
+        );
+    }
+
+    // ==================== 荷包攒钱心愿单（进度点亮墙） CRUD ====================
+
+    @Transactional
+    public LedgerDtos.WalletWishView createWalletWish(Long walletId, LedgerDtos.CreateWalletWishRequest req) {
+        Long accountId = CurrentAccount.id();
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+
+        List<LedgerWalletWish> existing = wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(wallet.getId());
+        if (existing.size() >= MAX_WISHES_PER_WALLET) {
+            throw new IllegalArgumentException("单个荷包最多设置 " + MAX_WISHES_PER_WALLET + " 个攒钱心愿");
+        }
+        String title = req.getTitle() == null ? "" : req.getTitle().trim();
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("请填写心愿名称");
+        }
+        BigDecimal target = LedgerSupport.scale(req.getTargetAmount());
+        if (target.signum() <= 0) {
+            throw new IllegalArgumentException("心愿目标金额必须大于 0");
+        }
+        LedgerWalletCategory linkedCat = resolveWalletCategory(wallet.getId(), req.getCategoryId());
+        int nextSortOrder = existing.stream()
+                .filter(w -> !w.isAchieved())
+                .mapToInt(LedgerWalletWish::getSortOrder)
+                .max()
+                .orElse(-1) + 1;
+
+        LedgerWalletWish wish = new LedgerWalletWish();
+        wish.setWalletId(wallet.getId());
+        wish.setBookId(wallet.getBookId());
+        wish.setTitle(LedgerSupport.trimToMax(title, 60));
+        wish.setIcon(normalizeWishIcon(req.getIcon()));
+        wish.setTargetAmount(target);
+        wish.setNote(LedgerSupport.trimToMax(req.getNote(), 200));
+        wish.setCategoryId(linkedCat != null ? linkedCat.getId() : null);
+        wish.setAchieved(false);
+        wish.setSortOrder(nextSortOrder);
+        wish.setCreatedBy(accountId);
+
+        LedgerWalletWish saved = wishRepository.save(wish);
+        List<LedgerDtos.WalletWishView> views = computeWishViews(wallet);
+        return views.stream()
+                .filter(v -> Objects.equals(v.id(), saved.getId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Transactional
+    public LedgerDtos.WalletWishView updateWalletWish(Long walletId, Long wishId, LedgerDtos.UpdateWalletWishRequest req) {
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+
+        LedgerWalletWish wish = wishRepository.findByIdAndWalletId(wishId, wallet.getId())
+                .orElseThrow(() -> new AccessException(404, "攒钱心愿不存在"));
+
+        if (req.getTitle() != null) {
+            String title = req.getTitle().trim();
+            if (title.isEmpty()) {
+                throw new IllegalArgumentException("心愿名称不能为空");
+            }
+            wish.setTitle(LedgerSupport.trimToMax(title, 60));
+        }
+        if (req.getIcon() != null) {
+            wish.setIcon(normalizeWishIcon(req.getIcon()));
+        }
+        if (req.getTargetAmount() != null) {
+            BigDecimal target = LedgerSupport.scale(req.getTargetAmount());
+            if (target.signum() <= 0) {
+                throw new IllegalArgumentException("心愿目标金额必须大于 0");
+            }
+            wish.setTargetAmount(target);
+        }
+        if (req.getNote() != null) {
+            String trimmed = req.getNote().trim();
+            wish.setNote(trimmed.isEmpty() ? null : LedgerSupport.trimToMax(trimmed, 200));
+        }
+        if (Boolean.TRUE.equals(req.getClearCategory())) {
+            wish.setCategoryId(null);
+        } else if (req.getCategoryId() != null) {
+            LedgerWalletCategory linkedCat = resolveWalletCategory(wallet.getId(), req.getCategoryId());
+            wish.setCategoryId(linkedCat != null ? linkedCat.getId() : null);
+        }
+        if (req.getAchieved() != null && req.getAchieved() != wish.isAchieved()) {
+            wish.setAchieved(req.getAchieved());
+            wish.setAchievedAt(req.getAchieved() ? LocalDateTime.now(LedgerSupport.CHINA_ZONE) : null);
+        }
+        if (Boolean.TRUE.equals(req.getPinTop())) {
+            int minSort = wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(wallet.getId()).stream()
+                    .filter(w -> !w.isAchieved() && !Objects.equals(w.getId(), wish.getId()))
+                    .mapToInt(LedgerWalletWish::getSortOrder)
+                    .min()
+                    .orElse(0);
+            wish.setSortOrder(minSort - 1);
+        }
+
+        LedgerWalletWish saved = wishRepository.save(wish);
+        List<LedgerDtos.WalletWishView> views = computeWishViews(wallet);
+        return views.stream()
+                .filter(v -> Objects.equals(v.id(), saved.getId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Transactional
+    public void deleteWalletWish(Long walletId, Long wishId) {
+        LedgerWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
+        bookService.resolveAccessibleBook(wallet.getBookId());
+
+        LedgerWalletWish wish = wishRepository.findByIdAndWalletId(wishId, wallet.getId())
+                .orElseThrow(() -> new AccessException(404, "攒钱心愿不存在"));
+        wishRepository.delete(wish);
     }
 
     @Transactional
     public LedgerDtos.WalletDetailResponse getWalletDetail(
             Long walletId, Integer year, Integer month, String scope, Long memberId, String txType) {
+        return getWalletDetail(walletId, year, month, scope, memberId, txType, null);
+    }
+
+    @Transactional
+    public LedgerDtos.WalletDetailResponse getWalletDetail(
+            Long walletId, Integer year, Integer month, String scope, Long memberId, String txType, Long walletCategoryId) {
         Long accountId = CurrentAccount.id();
         LedgerWallet wallet = walletRepository.findById(walletId)
                 .orElseThrow(() -> new AccessException(404, "攒钱荷包不存在或无权访问"));
@@ -369,14 +689,39 @@ public class LedgerWalletService {
         String normalizedScope = "ALL".equalsIgnoreCase(scope) ? "ALL" : "MONTH";
 
         List<LedgerWalletTransaction> allTxs = txRepository.findByWalletIdOrderByTxDateDescIdDesc(wallet.getId());
+        List<LedgerWalletCategory> walletCategories = categoryRepository.findByWalletIdOrderBySortOrderAscIdAsc(wallet.getId());
+        List<LedgerWalletWish> walletWishes = wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(wallet.getId());
+
+        Map<Long, LedgerWalletCategory> categoryById = walletCategories.stream()
+                .collect(Collectors.toMap(LedgerWalletCategory::getId, c -> c, (a, b) -> a, LinkedHashMap::new));
+
         BigDecimal totalDeposited = BigDecimal.ZERO;
         BigDecimal totalWithdrawn = BigDecimal.ZERO;
+        // 分类累计维度统计（跨所有月份，方便直接看「海南旅行」「深圳旅行」整次花了多少钱）
+        Map<Long, BigDecimal[]> catAllTimeBuckets = new LinkedHashMap<>();
+        for (LedgerWalletCategory c : walletCategories) {
+            catAllTimeBuckets.put(c.getId(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+        }
+        BigDecimal uncategorizedSpent = BigDecimal.ZERO;
+
         for (LedgerWalletTransaction tx : allTxs) {
             BigDecimal amt = LedgerSupport.scale(tx.getAmount());
             if (tx.isInflow()) {
                 totalDeposited = totalDeposited.add(amt);
+                if (tx.getWalletCategoryId() != null && catAllTimeBuckets.containsKey(tx.getWalletCategoryId())) {
+                    BigDecimal[] cb = catAllTimeBuckets.get(tx.getWalletCategoryId());
+                    cb[1] = cb[1].add(amt);
+                    cb[2] = cb[2].add(BigDecimal.ONE);
+                }
             } else {
                 totalWithdrawn = totalWithdrawn.add(amt);
+                if (tx.getWalletCategoryId() != null && catAllTimeBuckets.containsKey(tx.getWalletCategoryId())) {
+                    BigDecimal[] cb = catAllTimeBuckets.get(tx.getWalletCategoryId());
+                    cb[0] = cb[0].add(amt);
+                    cb[2] = cb[2].add(BigDecimal.ONE);
+                } else {
+                    uncategorizedSpent = uncategorizedSpent.add(amt);
+                }
             }
         }
 
@@ -388,6 +733,7 @@ public class LedgerWalletService {
 
         BigDecimal periodDeposited = BigDecimal.ZERO;
         BigDecimal periodWithdrawn = BigDecimal.ZERO;
+        Map<Long, BigDecimal> catPeriodSpent = new HashMap<>();
 
         // 统计周期内成员存入/支取情况（共享账本优先展示所有成员，方便看清当月谁存了多少钱）
         Map<Long, BigDecimal[]> memberBuckets = new LinkedHashMap<>();
@@ -410,6 +756,9 @@ public class LedgerWalletService {
             } else {
                 periodWithdrawn = periodWithdrawn.add(amt);
                 b[2] = b[2].add(amt);
+                if (tx.getWalletCategoryId() != null) {
+                    catPeriodSpent.merge(tx.getWalletCategoryId(), amt, BigDecimal::add);
+                }
             }
         }
 
@@ -427,32 +776,75 @@ public class LedgerWalletService {
                         .thenComparing(LedgerDtos.WalletMemberDepositStat::withdrawnAmount, Comparator.reverseOrder()))
                 .toList();
 
+        BigDecimal totalSpentDenom = LedgerSupport.scale(totalWithdrawn);
+        Map<Long, BigDecimal> catSpentMap = new HashMap<>();
+        List<LedgerDtos.WalletCategoryStat> categoryStats = new ArrayList<>();
+        for (LedgerWalletCategory c : walletCategories) {
+            BigDecimal[] cb = catAllTimeBuckets.getOrDefault(c.getId(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            BigDecimal spent = LedgerSupport.scale(cb[0]);
+            BigDecimal periodSpent = LedgerSupport.scale(catPeriodSpent.getOrDefault(c.getId(), BigDecimal.ZERO));
+            BigDecimal deposited = LedgerSupport.scale(cb[1]);
+            int txCount = cb[2].intValue();
+            double pct = totalSpentDenom.signum() > 0
+                    ? spent.multiply(BigDecimal.valueOf(100)).divide(totalSpentDenom, 1, RoundingMode.HALF_UP).doubleValue()
+                    : 0.0;
+            catSpentMap.put(c.getId(), spent);
+            categoryStats.add(new LedgerDtos.WalletCategoryStat(
+                    c.getId(),
+                    c.getName(),
+                    c.getIcon(),
+                    c.getColor(),
+                    spent,
+                    periodSpent,
+                    deposited,
+                    txCount,
+                    pct
+            ));
+        }
+
+        List<LedgerDtos.WalletWishView> wishViews = buildWishViews(wallet, walletWishes, categoryById, catSpentMap);
+        int litWishCount = (int) wishViews.stream().filter(LedgerDtos.WalletWishView::lit).count();
+        int achievedWishCount = (int) wishViews.stream().filter(LedgerDtos.WalletWishView::achieved).count();
+
         String normalizedTxType = txType == null ? "" : txType.trim().toUpperCase();
         List<LedgerDtos.WalletTransactionView> txViews = periodTxs.stream()
                 .filter(tx -> memberId == null || Objects.equals(tx.getAccountId(), memberId))
                 .filter(tx -> normalizedTxType.isEmpty() || normalizedTxType.equals(tx.getTxType()))
-                .map(tx -> new LedgerDtos.WalletTransactionView(
-                        tx.getId(),
-                        tx.getWalletId(),
-                        tx.getAccountId(),
-                        names.getOrDefault(tx.getAccountId(), "微信用户"),
-                        tx.getTxType(),
-                        tx.getSourceType(),
-                        LedgerSupport.scale(tx.getAmount()),
-                        LedgerSupport.scale(tx.getBalanceAfter()),
-                        tx.getTxDate(),
-                        tx.getSourceYear(),
-                        tx.getSourceMonth(),
-                        tx.getLinkedEntryId(),
-                        tx.getTitle(),
-                        tx.getNote(),
-                        !LedgerWalletTransaction.TX_ENTRY_EXPENSE.equals(tx.getTxType())
-                                && (access.isOwner() || Objects.equals(tx.getAccountId(), accountId))
-                ))
+                .filter(tx -> {
+                    if (walletCategoryId == null) return true;
+                    if (walletCategoryId == 0L) return tx.getWalletCategoryId() == null;
+                    return Objects.equals(tx.getWalletCategoryId(), walletCategoryId);
+                })
+                .map(tx -> {
+                    LedgerWalletCategory liveCat = tx.getWalletCategoryId() != null
+                            ? categoryById.get(tx.getWalletCategoryId())
+                            : null;
+                    String catName = liveCat != null ? liveCat.getName() : tx.getWalletCategoryName();
+                    return new LedgerDtos.WalletTransactionView(
+                            tx.getId(),
+                            tx.getWalletId(),
+                            tx.getAccountId(),
+                            names.getOrDefault(tx.getAccountId(), "微信用户"),
+                            tx.getTxType(),
+                            tx.getSourceType(),
+                            LedgerSupport.scale(tx.getAmount()),
+                            LedgerSupport.scale(tx.getBalanceAfter()),
+                            tx.getTxDate(),
+                            tx.getSourceYear(),
+                            tx.getSourceMonth(),
+                            tx.getLinkedEntryId(),
+                            tx.getTitle(),
+                            tx.getNote(),
+                            !LedgerWalletTransaction.TX_ENTRY_EXPENSE.equals(tx.getTxType())
+                                    && (access.isOwner() || Objects.equals(tx.getAccountId(), accountId)),
+                            tx.getWalletCategoryId(),
+                            catName
+                    );
+                })
                 .toList();
 
         return new LedgerDtos.WalletDetailResponse(
-                toSummary(wallet, totalDeposited, totalWithdrawn),
+                toSummary(wallet, totalDeposited, totalWithdrawn, walletCategories, walletWishes),
                 book.getName(),
                 book.isPersonal(),
                 access.isOwner() || Objects.equals(wallet.getCreatedBy(), accountId),
@@ -463,7 +855,12 @@ public class LedgerWalletService {
                 LedgerSupport.scale(periodWithdrawn),
                 LedgerSupport.scale(periodDeposited.subtract(periodWithdrawn)),
                 memberDeposits,
-                txViews
+                txViews,
+                categoryStats,
+                LedgerSupport.scale(uncategorizedSpent),
+                wishViews,
+                litWishCount,
+                achievedWishCount
         );
     }
 
@@ -507,10 +904,17 @@ public class LedgerWalletService {
      * 新建记账流水后同步扣减指定荷包余额（必须在调用方事务内执行）。
      */
     public void syncWalletForNewEntry(LedgerEntry savedEntry, Long requestedWalletId, Long operatorAccountId) {
+        syncWalletForNewEntry(savedEntry, requestedWalletId, null, operatorAccountId);
+    }
+
+    public void syncWalletForNewEntry(
+            LedgerEntry savedEntry, Long requestedWalletId, Long requestedWalletCategoryId, Long operatorAccountId) {
         if (savedEntry == null || requestedWalletId == null) return;
         if (LedgerCategoryCatalog.TYPE_INCOME.equals(savedEntry.getType())) {
             savedEntry.setWalletId(null);
             savedEntry.setWalletName(null);
+            savedEntry.setWalletCategoryId(null);
+            savedEntry.setWalletCategoryName(null);
             return;
         }
         LedgerWallet wallet = walletRepository.findByIdForUpdate(requestedWalletId)
@@ -528,6 +932,7 @@ public class LedgerWalletService {
                     "荷包「" + wallet.getName() + "」余额不足（当前可用 ¥" + avail.toPlainString()
                             + "，本次支出 ¥" + amt.toPlainString() + "）");
         }
+        LedgerWalletCategory walletCategory = resolveWalletCategory(wallet.getId(), requestedWalletCategoryId);
 
         LedgerWalletTransaction tx = new LedgerWalletTransaction();
         tx.setWalletId(wallet.getId());
@@ -540,6 +945,8 @@ public class LedgerWalletService {
         tx.setYear(savedEntry.getYear());
         tx.setMonth(savedEntry.getMonth());
         tx.setLinkedEntryId(savedEntry.getId());
+        tx.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
+        tx.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
         tx.setTitle(LedgerSupport.trimToMax(savedEntry.getTitle(), 100));
         tx.setNote(LedgerSupport.trimToMax(savedEntry.getNote(), 300));
         txRepository.save(tx);
@@ -547,16 +954,25 @@ public class LedgerWalletService {
         recomputeWalletBalanceAndSnapshots(wallet);
         savedEntry.setWalletId(wallet.getId());
         savedEntry.setWalletName(wallet.getName());
+        savedEntry.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
+        savedEntry.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
     }
 
     /**
-     * 编辑记账流水后同步调整荷包扣款（支持改金额、改日期/标题、切换荷包、取消荷包支取退回余额）。
+     * 编辑记账流水后同步调整荷包扣款（支持改金额、改日期/标题、改荷包分类、切换荷包、取消荷包支取退回余额）。
      */
     public void syncWalletForUpdatedEntry(LedgerEntry entry, Long oldWalletId, Long requestedWalletId, Long operatorAccountId) {
+        syncWalletForUpdatedEntry(entry, oldWalletId, requestedWalletId, null, operatorAccountId);
+    }
+
+    public void syncWalletForUpdatedEntry(
+            LedgerEntry entry, Long oldWalletId, Long requestedWalletId, Long requestedWalletCategoryId, Long operatorAccountId) {
         Long newWalletId = LedgerCategoryCatalog.TYPE_INCOME.equals(entry.getType()) ? null : requestedWalletId;
         if (oldWalletId == null && newWalletId == null) {
             entry.setWalletId(null);
             entry.setWalletName(null);
+            entry.setWalletCategoryId(null);
+            entry.setWalletCategoryName(null);
             return;
         }
         if (oldWalletId != null && newWalletId == null) {
@@ -564,7 +980,7 @@ public class LedgerWalletService {
             return;
         }
         if (oldWalletId == null) {
-            syncWalletForNewEntry(entry, newWalletId, operatorAccountId);
+            syncWalletForNewEntry(entry, newWalletId, requestedWalletCategoryId, operatorAccountId);
             return;
         }
         if (Objects.equals(oldWalletId, newWalletId)) {
@@ -572,7 +988,7 @@ public class LedgerWalletService {
                     .orElseThrow(() -> new IllegalArgumentException("原关联攒钱荷包不存在"));
             Optional<LedgerWalletTransaction> existingOpt = txRepository.findByLinkedEntryId(entry.getId());
             if (existingOpt.isEmpty()) {
-                syncWalletForNewEntry(entry, newWalletId, operatorAccountId);
+                syncWalletForNewEntry(entry, newWalletId, requestedWalletCategoryId, operatorAccountId);
                 return;
             }
             LedgerWalletTransaction tx = existingOpt.get();
@@ -585,16 +1001,21 @@ public class LedgerWalletService {
                         "荷包「" + wallet.getName() + "」余额不足（当前可用 ¥" + avail.toPlainString()
                                 + "，本次需追加扣款 ¥" + delta.toPlainString() + "）");
             }
+            LedgerWalletCategory walletCategory = resolveWalletCategory(wallet.getId(), requestedWalletCategoryId);
             tx.setAmount(newAmt);
             tx.setTxDate(entry.getEntryDate());
             tx.setYear(entry.getYear());
             tx.setMonth(entry.getMonth());
+            tx.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
+            tx.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
             tx.setTitle(LedgerSupport.trimToMax(entry.getTitle(), 100));
             tx.setNote(LedgerSupport.trimToMax(entry.getNote(), 300));
             txRepository.save(tx);
             recomputeWalletBalanceAndSnapshots(wallet);
             entry.setWalletId(wallet.getId());
             entry.setWalletName(wallet.getName());
+            entry.setWalletCategoryId(walletCategory != null ? walletCategory.getId() : null);
+            entry.setWalletCategoryName(walletCategory != null ? walletCategory.getName() : null);
             return;
         }
 
@@ -606,7 +1027,7 @@ public class LedgerWalletService {
 
         unlinkEntryWallet(entry);
         txRepository.flush();
-        syncWalletForNewEntry(entry, newWalletId, operatorAccountId);
+        syncWalletForNewEntry(entry, newWalletId, requestedWalletCategoryId, operatorAccountId);
     }
 
     /**
@@ -634,6 +1055,8 @@ public class LedgerWalletService {
             for (LedgerEntry e : entries) {
                 e.setWalletId(null);
                 e.setWalletName(null);
+                e.setWalletCategoryId(null);
+                e.setWalletCategoryName(null);
             }
             return;
         }
@@ -657,6 +1080,8 @@ public class LedgerWalletService {
         for (LedgerEntry e : entries) {
             e.setWalletId(null);
             e.setWalletName(null);
+            e.setWalletCategoryId(null);
+            e.setWalletCategoryName(null);
         }
     }
 
@@ -763,6 +1188,15 @@ public class LedgerWalletService {
     }
 
     private LedgerDtos.WalletSummary toSummary(LedgerWallet w, BigDecimal totalDeposited, BigDecimal totalWithdrawn) {
+        return toSummary(w, totalDeposited, totalWithdrawn, List.of(), List.of());
+    }
+
+    private LedgerDtos.WalletSummary toSummary(
+            LedgerWallet w,
+            BigDecimal totalDeposited,
+            BigDecimal totalWithdrawn,
+            List<LedgerWalletCategory> categories,
+            List<LedgerWalletWish> wishes) {
         BigDecimal balance = LedgerSupport.scale(w.getBalance());
         BigDecimal target = w.getTargetAmount() != null ? LedgerSupport.scale(w.getTargetAmount()) : null;
         double progress = 0.0;
@@ -771,6 +1205,15 @@ public class LedgerWalletService {
                     .divide(target, 1, RoundingMode.HALF_UP)
                     .doubleValue();
             progress = Math.max(0.0, Math.min(100.0, progress));
+        }
+        List<LedgerDtos.WalletCategoryBrief> catBriefs = categories == null
+                ? List.of()
+                : categories.stream().map(this::toCategoryBrief).toList();
+        int totalWishCount = wishes == null ? 0 : wishes.size();
+        int litWishCount = 0;
+        if (wishes != null && !wishes.isEmpty()) {
+            List<LedgerDtos.WalletWishView> wishViews = buildWishViews(w, wishes, Map.of(), Map.of());
+            litWishCount = (int) wishViews.stream().filter(LedgerDtos.WalletWishView::lit).count();
         }
         return new LedgerDtos.WalletSummary(
                 w.getId(),
@@ -787,8 +1230,165 @@ public class LedgerWalletService {
                 w.isArchived(),
                 LedgerSupport.scale(totalDeposited),
                 LedgerSupport.scale(totalWithdrawn),
-                progress
+                progress,
+                catBriefs,
+                litWishCount,
+                totalWishCount
         );
+    }
+
+    private LedgerWalletCategory resolveWalletCategory(Long walletId, Long categoryId) {
+        if (categoryId == null) return null;
+        return categoryRepository.findByIdAndWalletId(categoryId, walletId)
+                .orElseThrow(() -> new IllegalArgumentException("所选荷包分类不存在或不属于当前荷包"));
+    }
+
+    private LedgerDtos.WalletCategoryBrief toCategoryBrief(LedgerWalletCategory c) {
+        return new LedgerDtos.WalletCategoryBrief(c.getId(), c.getName(), c.getIcon(), c.getColor());
+    }
+
+    private Map<Long, List<LedgerWalletCategory>> loadCategoriesByWallet(List<LedgerWallet> wallets) {
+        if (wallets == null || wallets.isEmpty()) return Map.of();
+        List<Long> ids = wallets.stream().map(LedgerWallet::getId).toList();
+        Map<Long, List<LedgerWalletCategory>> map = new HashMap<>();
+        for (LedgerWalletCategory c : categoryRepository.findByWalletIdInOrderBySortOrderAscIdAsc(ids)) {
+            map.computeIfAbsent(c.getWalletId(), k -> new ArrayList<>()).add(c);
+        }
+        return map;
+    }
+
+    private Map<Long, List<LedgerWalletWish>> loadWishesByWallet(List<LedgerWallet> wallets) {
+        if (wallets == null || wallets.isEmpty()) return Map.of();
+        List<Long> ids = wallets.stream().map(LedgerWallet::getId).toList();
+        Map<Long, List<LedgerWalletWish>> map = new HashMap<>();
+        for (LedgerWalletWish wish : wishRepository.findByWalletIdInOrderByAchievedAscSortOrderAscIdAsc(ids)) {
+            map.computeIfAbsent(wish.getWalletId(), k -> new ArrayList<>()).add(wish);
+        }
+        return map;
+    }
+
+    private List<LedgerDtos.WalletWishView> computeWishViews(LedgerWallet wallet) {
+        List<LedgerWalletCategory> cats = categoryRepository.findByWalletIdOrderBySortOrderAscIdAsc(wallet.getId());
+        Map<Long, LedgerWalletCategory> catMap = cats.stream()
+                .collect(Collectors.toMap(LedgerWalletCategory::getId, c -> c, (a, b) -> a));
+        Map<Long, BigDecimal> catSpent = new HashMap<>();
+        for (LedgerWalletTransaction tx : txRepository.findByWalletIdOrderByTxDateDescIdDesc(wallet.getId())) {
+            if (!tx.isInflow() && tx.getWalletCategoryId() != null) {
+                catSpent.merge(tx.getWalletCategoryId(), LedgerSupport.scale(tx.getAmount()), BigDecimal::add);
+            }
+        }
+        List<LedgerWalletWish> wishes = wishRepository.findByWalletIdOrderByAchievedAscSortOrderAscIdAsc(wallet.getId());
+        return buildWishViews(wallet, wishes, catMap, catSpent);
+    }
+
+    /**
+     * 瀑布式心愿点亮计算：
+     * - 未圆梦心愿按 sortOrder 升序依次消耗当前荷包余额池：攒满即 LIT(100%) 高亮，部分即 IN_PROGRESS(0.1%~99.9%)，0 元即 LOCKED；
+     * - 已圆梦心愿锁定 ACHIEVED(100%) 永久高光，不再占用余额池，让余下余额继续点亮后续心愿。
+     */
+    private List<LedgerDtos.WalletWishView> buildWishViews(
+            LedgerWallet wallet,
+            List<LedgerWalletWish> wishes,
+            Map<Long, LedgerWalletCategory> categoryById,
+            Map<Long, BigDecimal> categorySpentById) {
+        if (wishes == null || wishes.isEmpty()) return List.of();
+        BigDecimal pool = LedgerSupport.scale(wallet.getBalance());
+        if (pool.signum() < 0) pool = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        List<LedgerWalletWish> activeWishes = wishes.stream().filter(w -> !w.isAchieved()).toList();
+        List<LedgerWalletWish> achievedWishes = wishes.stream().filter(LedgerWalletWish::isAchieved).toList();
+        List<LedgerDtos.WalletWishView> result = new ArrayList<>(wishes.size());
+
+        for (LedgerWalletWish w : activeWishes) {
+            BigDecimal target = LedgerSupport.scale(w.getTargetAmount());
+            BigDecimal saved = pool.min(target);
+            pool = pool.subtract(saved);
+            BigDecimal remaining = target.subtract(saved);
+            if (remaining.signum() < 0) remaining = BigDecimal.ZERO;
+
+            double pct;
+            String status;
+            boolean lit;
+            if (target.signum() > 0 && saved.compareTo(target) >= 0) {
+                pct = 100.0;
+                status = "LIT";
+                lit = true;
+            } else if (saved.signum() > 0 && target.signum() > 0) {
+                double raw = saved.multiply(BigDecimal.valueOf(100))
+                        .divide(target, 1, RoundingMode.HALF_UP)
+                        .doubleValue();
+                pct = Math.max(0.1, Math.min(99.9, raw));
+                status = "IN_PROGRESS";
+                lit = false;
+            } else {
+                pct = 0.0;
+                status = "LOCKED";
+                lit = false;
+            }
+
+            LedgerWalletCategory linkedCat = w.getCategoryId() != null ? categoryById.get(w.getCategoryId()) : null;
+            BigDecimal catSpent = w.getCategoryId() != null
+                    ? LedgerSupport.scale(categorySpentById.getOrDefault(w.getCategoryId(), BigDecimal.ZERO))
+                    : null;
+            result.add(new LedgerDtos.WalletWishView(
+                    w.getId(),
+                    w.getWalletId(),
+                    w.getTitle(),
+                    w.getIcon(),
+                    target,
+                    LedgerSupport.scale(saved),
+                    LedgerSupport.scale(remaining),
+                    pct,
+                    status,
+                    lit,
+                    false,
+                    null,
+                    w.getNote(),
+                    linkedCat != null ? linkedCat.getId() : w.getCategoryId(),
+                    linkedCat != null ? linkedCat.getName() : null,
+                    catSpent,
+                    w.getSortOrder()
+            ));
+        }
+
+        for (LedgerWalletWish w : achievedWishes) {
+            BigDecimal target = LedgerSupport.scale(w.getTargetAmount());
+            LedgerWalletCategory linkedCat = w.getCategoryId() != null ? categoryById.get(w.getCategoryId()) : null;
+            BigDecimal catSpent = w.getCategoryId() != null
+                    ? LedgerSupport.scale(categorySpentById.getOrDefault(w.getCategoryId(), BigDecimal.ZERO))
+                    : null;
+            String achievedDate = w.getAchievedAt() != null ? w.getAchievedAt().toLocalDate().toString() : null;
+            result.add(new LedgerDtos.WalletWishView(
+                    w.getId(),
+                    w.getWalletId(),
+                    w.getTitle(),
+                    w.getIcon(),
+                    target,
+                    target,
+                    LedgerSupport.scale(BigDecimal.ZERO),
+                    100.0,
+                    "ACHIEVED",
+                    true,
+                    true,
+                    achievedDate,
+                    w.getNote(),
+                    linkedCat != null ? linkedCat.getId() : w.getCategoryId(),
+                    linkedCat != null ? linkedCat.getName() : null,
+                    catSpent,
+                    w.getSortOrder()
+            ));
+        }
+        return result;
+    }
+
+    private String normalizeCategoryIcon(String icon) {
+        if (icon == null || icon.trim().isEmpty()) return "tag";
+        return LedgerSupport.trimToMax(icon.trim(), 32);
+    }
+
+    private String normalizeWishIcon(String icon) {
+        if (icon == null || icon.trim().isEmpty()) return "sparkles";
+        return LedgerSupport.trimToMax(icon.trim(), 32);
     }
 
     private String normalizeIcon(String icon) {

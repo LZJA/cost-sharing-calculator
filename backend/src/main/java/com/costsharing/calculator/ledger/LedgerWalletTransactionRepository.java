@@ -23,6 +23,8 @@ public interface LedgerWalletTransactionRepository extends JpaRepository<LedgerW
     List<LedgerWalletTransaction> findByBookIdAndAccountIdAndSourceTypeAndSourceYearAndSourceMonth(
             Long bookId, Long accountId, String sourceType, Integer sourceYear, Integer sourceMonth);
 
+    List<LedgerWalletTransaction> findByWalletIdAndWalletCategoryId(Long walletId, Long walletCategoryId);
+
     long countByWalletIdAndTxType(Long walletId, String txType);
 
     void deleteByWalletId(Long walletId);

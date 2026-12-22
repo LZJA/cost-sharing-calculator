@@ -132,6 +132,19 @@
                       <text class="iconfont icon-a-icon-down pill-caret"></text>
                     </view>
                   </picker>
+                  <picker
+                    v-if="draft.type === 'EXPENSE' && draftWalletCategories(draft).length"
+                    mode="selector"
+                    :range="draftWalletCategoryLabels(draft)"
+                    :value="draftWalletCategoryIndex(draft)"
+                    @change="onPickDraftWalletCategory(draft, $event)"
+                  >
+                    <view class="draft-pill" :class="{ 'wallet-active': Boolean(draft.walletCategoryId) }">
+                      <AppIcon name="tag" :color="draft.walletCategoryId ? '#d64580' : '#5a7c9a'" :size="22" />
+                      <text>{{ draftWalletCategoryLabel(draft) }}</text>
+                      <text class="iconfont icon-a-icon-down pill-caret"></text>
+                    </view>
+                  </picker>
                 </view>
                 <input v-model="draft.note" class="draft-note-input" placeholder="备注（可选）" />
                 <view class="draft-stat-flags">
@@ -255,10 +268,46 @@ const onPickDraftWallet = (draft, e) => {
   if (idx <= 0) {
     draft.walletId = null;
     draft.walletName = null;
+    draft.walletCategoryId = null;
+    draft.walletCategoryName = null;
   } else {
     const w = availableWallets.value[idx - 1];
+    if (String(draft.walletId) !== String(w?.id)) {
+      draft.walletCategoryId = null;
+      draft.walletCategoryName = null;
+    }
     draft.walletId = w ? w.id : null;
     draft.walletName = w ? w.name : null;
+  }
+};
+const draftWalletCategories = (draft) => {
+  if (!draft?.walletId) return [];
+  const w = availableWallets.value.find((item) => String(item.id) === String(draft.walletId));
+  return Array.isArray(w?.categories) ? w.categories : [];
+};
+const draftWalletCategoryLabels = (draft) => [
+  "不选荷包分类",
+  ...draftWalletCategories(draft).map((c) => c.name),
+];
+const draftWalletCategoryIndex = (draft) => {
+  if (!draft?.walletCategoryId) return 0;
+  const idx = draftWalletCategories(draft).findIndex((c) => String(c.id) === String(draft.walletCategoryId));
+  return idx >= 0 ? idx + 1 : 0;
+};
+const draftWalletCategoryLabel = (draft) => {
+  if (!draft?.walletCategoryId) return "荷包分类";
+  const hit = draftWalletCategories(draft).find((c) => String(c.id) === String(draft.walletCategoryId));
+  return hit ? hit.name : (draft.walletCategoryName || "荷包分类");
+};
+const onPickDraftWalletCategory = (draft, e) => {
+  const idx = Number(e?.detail?.value || 0);
+  if (idx <= 0) {
+    draft.walletCategoryId = null;
+    draft.walletCategoryName = null;
+  } else {
+    const cat = draftWalletCategories(draft)[idx - 1];
+    draft.walletCategoryId = cat ? cat.id : null;
+    draft.walletCategoryName = cat ? cat.name : null;
   }
 };
 
@@ -335,6 +384,8 @@ const pickTargetBook = async (bookId) => {
   drafts.value.forEach((d) => {
     d.walletId = null;
     d.walletName = null;
+    d.walletCategoryId = null;
+    d.walletCategoryName = null;
   });
   if (String(bookId) === String(props.activeBookId)) {
     localWallets.value = [...(props.wallets || [])];
@@ -354,6 +405,8 @@ const switchType = (draft, nextType) => {
   if (nextType === "INCOME") {
     draft.walletId = null;
     draft.walletName = null;
+    draft.walletCategoryId = null;
+    draft.walletCategoryName = null;
     draft.excludeFromBudget = false;
   } else if (draft.excludeFromSummary) {
     draft.excludeFromBudget = true;
@@ -446,6 +499,10 @@ const confirmSave = async () => {
       sourceType: item.sourceType || "TEXT",
       rawInput: item.rawInput || localTranscript.value,
       walletId: item.type === "EXPENSE" ? (item.walletId ?? null) : null,
+      walletCategoryId:
+        item.type === "EXPENSE" && item.walletId != null
+          ? (item.walletCategoryId ?? null)
+          : null,
       excludeFromSummary: Boolean(item.excludeFromSummary),
       excludeFromBudget:
         item.type === "EXPENSE"
