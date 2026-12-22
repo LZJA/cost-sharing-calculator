@@ -1,0 +1,28 @@
+src/components/ThemeHomePreview/ThemeHomePreview.vue
+  s_b1dfc41d6c5ffc::t_3d19cab84993de 9,24,39,41,49,54-63,65-73,77,80,82-83,87,91,93,97-106,109-117,125,128-130,132-134,136-138,145-149,156,177-180,192,194,204,213,230,235-236,241,244,285,301-318,328,334-336,344-345,359,362,365,376-378,388-389,396,401-403,416-418,421,424-426,429-430,437,441,443,447-448,450,456,460,462,464,469,473,481-482,486,488,493,495,497,506,510,513,519,523,553-556,559-561,566-582,587,600,603-605,622-623,628,632,634,641,643,649,651-652,658-659,661-662,666-669,674,682-686,690-691,701-706,708,710,713,716-721,725,728-736,738-761,766,768,773,785,792-794,807,811,813-814,818,826-827,829-830,833,840,849-850,852-853,858,860,867,870,874,883,895,900-901
+src/pages/overview/index.vue
+  s_b1dfc41d6c5ffc::t_838d5486a110a3 1166,1204
+src/utils/imageOptimize.js
+  s_b1dfc41d6c5ffc::t_abc36f0395fd1d 14
+src/subpackages/manage/theme/index.vue
+  s_b1dfc41d6c5ffc::t_e7b1d03145bd42 299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "3f1eb2d7acb133dae04011e0f6691881bbb11d17",
+  "prompts": {},
+  "sessions": {
+    "s_b1dfc41d6c5ffc": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "231123b3-5127-4596-a286-a1099ac87092",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
