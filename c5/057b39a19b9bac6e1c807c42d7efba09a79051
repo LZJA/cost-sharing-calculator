@@ -1,0 +1,29 @@
+src/pages/overview/components/HomeAddCardSheet.vue
+  s_20bea347f2ef1d::t_884c0127129cd3 85-89,92,144,146-147,149,158-161,361,369-371,380-381,395-396,404,408-429
+tests/homeLayout.test.mjs
+  s_20bea347f2ef1d::t_95dfe63c1ef6c5 31,1258-1289
+  s_20bea347f2ef1d::t_73a481119f42fb 1290
+src/pages/overview/index.vue
+  s_20bea347f2ef1d::t_5ea1c7c238bc79 927,930,934,939,1290,1441-1444,1448-1453,3345,5284-5285,5290-5293,5296-5297,5301-5310,5313-5317,5320
+src/utils/homeLayout.js
+  s_20bea347f2ef1d::t_7187604cfb3293 2026-2038
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "c5057b39a19b9bac6e1c807c42d7efba09a79051",
+  "prompts": {},
+  "sessions": {
+    "s_20bea347f2ef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6f4c808e-31eb-4fba-bf0d-a268a8b7f884",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
