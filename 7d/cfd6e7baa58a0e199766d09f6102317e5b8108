@@ -1,0 +1,27 @@
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_a15ebd6d666593::t_a2bfd58b3be3ba 150-152
+backend/src/main/java/com/costsharing/calculator/theme/ThemeEntitlementService.java
+  s_a15ebd6d666593::t_4798b42446b2a7 13-14,36-38,142-181
+backend/src/test/java/com/costsharing/calculator/theme/ThemeEntitlementControllerTest.java
+  s_a15ebd6d666593::t_31f8e6b7f5d90f 223,231-239,244-251,253,261-265,271-275,277,283-287,289,298-301
+  s_a15ebd6d666593::t_0a278c1f3cba97 302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "7dcfd6e7baa58a0e199766d09f6102317e5b8108",
+  "prompts": {},
+  "sessions": {
+    "s_a15ebd6d666593": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bc0efdb5-a3de-4fc7-acf4-a15fe2fa9dac",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
