@@ -1,0 +1,70 @@
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_b1dfc41d6c5ffc::t_d5be16549d4af8 54-55
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletCategory.java
+  s_b1dfc41d6c5ffc::t_966073cdd869e5 1-56
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletService.java
+  s_b1dfc41d6c5ffc::t_3dbd137f38e0be 13,26-27,32-33,52-53,63-65,197-203,222-223,272-273,286-287,295,321-322,333-334,340,378-667,673-678,692-697,700-706,711-715,718-724,736,759-761,779-808,813-843,847,858-863,907-911,916-917,935,948-949,957-958,962,965-969,974-975,983,991,1004,1009-1010,1017-1018,1030,1058-1059,1083-1084,1191-1199,1209-1217,1233-1236,1240-1392
+  s_b1dfc41d6c5ffc::t_1cbfc7e37788f4 1393
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletCategoryRepository.java
+  s_b1dfc41d6c5ffc::t_6c3e572ad143cf 1-20
+src/pages/ledger/index.vue
+  s_b1dfc41d6c5ffc::t_0da1e8581d9e11 611,2537,2587
+src/subpackages/manage/wallet/detail.vue
+  s_b1dfc41d6c5ffc::t_2507142c1fe907 2198-2200
+  s_b1dfc41d6c5ffc::t_e4ea13f675cae1 156-384,483-490,495,509-523,639-663,716-739,891-1108
+  s_b1dfc41d6c5ffc::t_b9d68bf9b8f494 1158,1182,1192-1219,1221-1247,1288-1312,1376,1397,1435-1447,1449,1452-1458,1460,1463-1721,1753-1755,1764,1773-1781,1795,1824,3079-3732
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_b1dfc41d6c5ffc::t_182736088e92a4 349-350,352,411-492
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntry.java
+  s_b1dfc41d6c5ffc::t_b40ede8275f66c 111-116
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletWish.java
+  s_b1dfc41d6c5ffc::t_c28ccf0d7b5f7f 1-69
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerWalletServiceTest.java
+  s_b1dfc41d6c5ffc::t_9156b66d4aa567 561
+  s_b1dfc41d6c5ffc::t_da10922f8794ce 495-560,562-737
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerSupport.java
+  s_b1dfc41d6c5ffc::t_043b1a2b1d8146 30,72,76,90-93,104-107
+  s_b1dfc41d6c5ffc::t_f3fae7616690fd 108-109
+src/pages/ledger/components/LedgerAiDraftSheet.vue
+  s_b1dfc41d6c5ffc::t_e8ecb6378ae933 135-147,271-272,275-278,283-312,387-388,408-409,502-505
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletTransactionRepository.java
+  s_b1dfc41d6c5ffc::t_e88d30ee621735 26-27
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletTransaction.java
+  s_b1dfc41d6c5ffc::t_26efc0b498c93a 23,83-89
+  s_b1dfc41d6c5ffc::t_3470c1636cf697 90
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletWishRepository.java
+  s_b1dfc41d6c5ffc::t_c3db96d2d09c6e 1-20
+src/api/costSharingApi.js
+  s_b1dfc41d6c5ffc::t_315c78f265ac61 324-331
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryService.java
+  s_b1dfc41d6c5ffc::t_3ee059c1df4017 115,145
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_b1dfc41d6c5ffc::t_d62436f07ae3cc 43-44,826-828,844-846,854-951,967-982,1027-1029,1044-1049
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_b1dfc41d6c5ffc::t_2ec90c1969b083 237-238,253-282
+  s_b1dfc41d6c5ffc::t_df824ea4224aba 283
+backend/src/main/resources/schema.sql
+  s_b1dfc41d6c5ffc::t_479b017f8beff7 202-203,254-255,262,266-297
+  s_b1dfc41d6c5ffc::t_9ade45821de499 298
+src/pages/ledger/components/LedgerManualSheet.vue
+  s_b1dfc41d6c5ffc::t_161fdcba8d7f2c 182-205,367,432,512,526-530,538,599-602,1008-1038
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "8ab93e8c8bdf0fb163940f982db37742ba2ef860",
+  "prompts": {},
+  "sessions": {
+    "s_b1dfc41d6c5ffc": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "231123b3-5127-4596-a286-a1099ac87092",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
