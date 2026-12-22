@@ -1,0 +1,39 @@
+src/utils/officialThemes.js
+  s_b0415fb29cae74::t_d715f404d178aa 158-290
+  s_b0415fb29cae74::t_de600873b9834a 23-157
+tests/homeLayout.test.mjs
+  s_b0415fb29cae74::t_36dc4b5e7dde94 976
+  s_b0415fb29cae74::t_93df7a25d1eab0 939-940,946,977,1042
+backend/src/test/java/com/costsharing/calculator/theme/OfficialThemeControllerTest.java
+  s_6e1ded1c661951::t_e46369aa16af0e 47,53,119,131,161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "a53401a07acb9dd413fad040e9aa08e67aa728cc",
+  "prompts": {},
+  "sessions": {
+    "s_6e1ded1c661951": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "340a5834-9b62-46f5-b19c-fca07e305406",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_b0415fb29cae74": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f7a76c1d-b350-4a8c-8c51-94adda8295b1",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
