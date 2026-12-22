@@ -555,6 +555,14 @@
 
     <!-- 按日期分组的账单流水（渐进式懒加载） -->
     <view v-else class="entry-groups">
+      <!-- 一次性左滑手势轻引导（用过左滑或关闭后永久隐藏） -->
+      <view v-if="!swipeHintDismissed && !selectMode" class="swipe-hint-bar">
+        <view class="swipe-hint-left">
+          <AppIcon name="lightbulb" color="#5a7c9a" :size="24" />
+          <text class="swipe-hint-text">左滑任意账单，可快捷设置「不计入预算/收支」或删除</text>
+        </view>
+        <text class="swipe-hint-close" @tap="dismissSwipeHint">✕</text>
+      </view>
       <view v-for="group in groupedEntries" :key="group.date" class="day-group">
         <view class="day-header">
           <text class="day-title">{{ group.label }}</text>
@@ -565,10 +573,12 @@
         </view>
 
         <view class="day-list">
-          <uni-swipe-action>
+          <uni-swipe-action ref="swipeActionRefs">
             <view v-for="entry in group.items" :key="entry.id" class="entry-swipe-wrap">
               <uni-swipe-action-item
                 :right-options="canSwipeDelete(entry) ? swipeOptions : []"
+                :show="String(swipeOpenId) === String(entry.id) ? 'right' : 'none'"
+                @change="onSwipeItemChange($event, entry)"
                 @click="handleSwipeClick($event, entry)"
               >
                 <view
@@ -874,6 +884,7 @@
       @saved="onManualSaved"
       @deleted="onManualDeleted"
       @open-custom-cat="openCustomCategoryModal"
+      @open-exclude="openExcludeSheet"
       @voice-edit-start="startManualVoiceEdit"
       @voice-end="handleVoiceEnd"
       @voice-cancel="handleVoiceCancel"
@@ -2470,6 +2481,40 @@ const swipeOptions = ref([
   },
 ]);
 
+const SWIPE_HINT_STORAGE_KEY = "ledger_swipe_exclude_hint_seen_v1";
+const swipeHintDismissed = ref(Boolean(uni.getStorageSync(SWIPE_HINT_STORAGE_KEY)));
+const dismissSwipeHint = () => {
+  if (swipeHintDismissed.value) return;
+  swipeHintDismissed.value = true;
+  try {
+    uni.setStorageSync(SWIPE_HINT_STORAGE_KEY, "1");
+  } catch (_) {}
+};
+
+const swipeActionRefs = ref([]);
+const swipeOpenId = ref(null);
+
+const onSwipeItemChange = (openState, entry) => {
+  if (!entry?.id) return;
+  if (openState === "right" || openState === "left") {
+    swipeOpenId.value = entry.id;
+  } else if (String(swipeOpenId.value) === String(entry.id)) {
+    swipeOpenId.value = null;
+  }
+};
+
+const closeAllSwipeMenus = () => {
+  swipeOpenId.value = null;
+  const list = Array.isArray(swipeActionRefs.value)
+    ? swipeActionRefs.value
+    : (swipeActionRefs.value ? [swipeActionRefs.value] : []);
+  list.forEach((inst) => {
+    try {
+      inst?.closeAll?.();
+    } catch (_) {}
+  });
+};
+
 const excludeSheetVisible = ref(false);
 const excludeSheetEntry = ref(null);
 const excludeSheetSaving = ref(false);
@@ -2507,6 +2552,7 @@ const closeExcludeSheet = () => {
   if (excludeSheetSaving.value) return;
   excludeSheetVisible.value = false;
   excludeSheetEntry.value = null;
+  closeAllSwipeMenus();
 };
 
 const applyExcludeMode = async (mode) => {
@@ -2538,8 +2584,20 @@ const applyExcludeMode = async (mode) => {
       excludeFromSummary: nextExclSummary,
       excludeFromBudget: nextExclBudget,
     });
+    if (editingEntryObj.value && String(editingEntryObj.value.id) === String(entry.id)) {
+      editingEntryObj.value = {
+        ...editingEntryObj.value,
+        excludeFromSummary: nextExclSummary,
+        excludeFromBudget: nextExclBudget,
+      };
+      manualSheetRef.value?.applyExcludeState?.({
+        excludeFromSummary: nextExclSummary,
+        excludeFromBudget: nextExclBudget,
+      });
+    }
     excludeSheetVisible.value = false;
     excludeSheetEntry.value = null;
+    closeAllSwipeMenus();
     const toastTitle =
       mode === "normal"
         ? "已恢复正常计入"
@@ -2595,11 +2653,14 @@ const undoLastDelete = async () => {
 
 const handleSwipeClick = (e, entry) => {
   if (!entry?.id || entry.canEdit === false) return;
+  dismissSwipeHint();
   if (e?.index === 0) {
+    closeAllSwipeMenus();
     openExcludeSheet(entry);
     return;
   }
   if (e?.index !== 1) return;
+  closeAllSwipeMenus();
   const label = entry.title || entry.categoryName || "这条记录";
   uni.showModal({
     title: "确认删除",
@@ -4820,6 +4881,38 @@ defineExpose({
 }
 .rec-cancel { background: var(--theme-surface-soft, #f1f5f9); color: var(--theme-text-sub, #5a7c9a); }
 .rec-done { background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)); color: var(--theme-accent-text, #fff); }
+
+/* 一次性左滑手势轻提示条 */
+.swipe-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 12rpx 18rpx;
+  margin-bottom: 14rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, rgba(255, 255, 255, 0.72));
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+.swipe-hint-left {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex: 1;
+  min-width: 0;
+}
+.swipe-hint-text {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #5a7c9a);
+  line-height: 1.4;
+}
+.swipe-hint-close {
+  font-size: 24rpx;
+  color: var(--theme-text-muted, #829ab1);
+  padding: 4rpx 8rpx;
+  flex-shrink: 0;
+}
 
 /* 左滑「不计入」底部单选弹窗 */
 .exclude-sheet-mask {

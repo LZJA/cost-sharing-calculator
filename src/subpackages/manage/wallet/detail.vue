@@ -1358,7 +1358,10 @@ const loadBookWallets = async (targetBookId) => {
     const res = await api.ledger.wallets({ bookId: targetBookId, includeArchived: true });
     bookWallets.value = Array.isArray(res?.wallets) ? res.wallets : [];
     const idx = bookWallets.value.findIndex((w) => String(w.id) === String(walletId.value));
-    if (idx >= 0) centerSwitcherPill(idx);
+    if (idx >= 0) {
+      centerSwitcherPill(idx);
+      setTimeout(() => centerSwitcherPill(idx), 80);
+    }
   } catch (_) {}
 };
 

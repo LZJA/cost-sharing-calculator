@@ -456,9 +456,15 @@
 
                 <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动） -->
                 <template v-else-if="card.type === 'countdown'">
-                  <view class="cd-wrap" :style="countdownBoxStyle(effCardForSlide(card, sl))">
-                    <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
-                    <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
+                  <view class="cd-stage" :style="countdownStageStyle(effCardForSlide(card, sl))">
+                    <view
+                      class="cd-wrap"
+                      :class="{ 'has-backdrop': hasCountdownBackdrop(effCardForSlide(card, sl)) }"
+                      :style="countdownBoxStyle(effCardForSlide(card, sl))"
+                    >
+                      <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
+                      <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
+                    </view>
                   </view>
                 </template>
 
@@ -1686,7 +1692,7 @@ const cardInnerStyle = (card) => {
   if (card?.textAlign) {
     style.textAlign = card.textAlign;
   }
-  if (card?.type !== "poster" && card?.type !== "budget" && card?.type !== "recent") {
+  if (card?.type !== "poster" && card?.type !== "countdown" && card?.type !== "budget" && card?.type !== "recent") {
     const v = card?.textVAlign;
     if (v === "top") style.justifyContent = "flex-start";
     else if (v === "middle") style.justifyContent = "center";
@@ -1700,11 +1706,48 @@ const dataCardBackdropStyle = (card) => {
   return computeTextBackdropStyle(card, effectiveTheme.value?.isDark);
 };
 
-const countdownBoxStyle = (card) => {
-  const style = { ...dataCardBackdropStyle(card) };
+const hasCountdownBackdrop = (card) =>
+  Boolean(card?.textBgMode && card.textBgMode !== "none");
+
+const countdownStageStyle = (card) => {
+  const v = card?.textVAlign || "middle";
   const h = card?.textAlign || "center";
-  style.alignItems = h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center");
-  return style;
+  return {
+    justifyContent: v === "top" ? "flex-start" : (v === "bottom" ? "flex-end" : "center"),
+    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
+  };
+};
+
+const countdownBoxStyle = (card) => {
+  const h = card?.textAlign || "center";
+  const style = {
+    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
+    textAlign: h,
+  };
+  if (!hasCountdownBackdrop(card)) return style;
+  const rawOpacity = Number(card?.textBgOpacity ?? 78);
+  const refinedOpacity = card.textBgMode === "pill"
+    ? Math.max(22, Math.min(64, Math.round(rawOpacity * 0.78)))
+    : Math.max(22, Math.min(76, rawOpacity));
+  const base = computeTextBackdropStyle(
+    { ...card, textBgOpacity: refinedOpacity },
+    effectiveTheme.value?.isDark
+  );
+  const isDarkBg =
+    effectiveTheme.value?.isDark ||
+    /^#(?:0|1|2|3)/i.test(String(card?.textBgColor || "").trim());
+  return {
+    ...base,
+    ...style,
+    borderRadius: card.textBgMode === "pill" ? "26rpx" : "20rpx",
+    padding: card.textBgMode === "pill" ? "12rpx 26rpx" : "14rpx 22rpx",
+    border: isDarkBg
+      ? "1rpx solid rgba(255, 255, 255, 0.16)"
+      : "1rpx solid rgba(255, 255, 255, 0.56)",
+    boxShadow: isDarkBg
+      ? "0 6rpx 18rpx rgba(0, 0, 0, 0.22)"
+      : "0 4rpx 16rpx rgba(15, 23, 42, 0.07)",
+  };
 };
 
 const posterStageStyle = (card) => {
@@ -2637,6 +2680,16 @@ const handleCloseCardEditor = () => {
   previewingCard.value = null;
 };
 
+const isSummarySlideForCurrentBook = (card) => {
+  const sl = activeSummarySlide(card);
+  if (!sl) return true;
+  if (sl.key === "all") return false;
+  if (sl.bookId != null && activeBookId.value != null) {
+    return String(sl.bookId) === String(activeBookId.value);
+  }
+  return true;
+};
+
 const onCardTap = (card) => {
   if (dragIndex.value !== -1) return;
   if (editMode.value) {
@@ -2644,7 +2697,11 @@ const onCardTap = (card) => {
     return;
   }
   if (Date.now() - cardJustSwipedAt < 260) return;
-  if (card.type === "summary" || card.type === "recent") {
+  if (card.type === "summary") {
+    if (isSummarySlideForCurrentBook(card)) {
+      goLedger();
+    }
+  } else if (card.type === "recent") {
     goLedger();
   } else if (card.type === "budget") {
     openBudgetModal(card);
@@ -2654,18 +2711,21 @@ const onCardTap = (card) => {
     uni.switchTab({ url: "/pages/statistics/index" });
   } else if (card.type === "wallet") {
     const info = walletCardInfo(card);
-    if (info.walletId) {
+    const wallets = Array.isArray(overview.value?.wallets) ? overview.value.wallets : [];
+    const fallbackWallet = wallets.find((w) => w && !w.archived) || wallets[0] || null;
+    const targetWalletId = info.walletId || fallbackWallet?.id || null;
+    const bId = activeBookId.value || "";
+    if (targetWalletId) {
       uni.navigateTo({
-        url: `/subpackages/manage/wallet/detail?walletId=${info.walletId}&bookId=${activeBookId.value || ""}`,
+        url: `/subpackages/manage/wallet/detail?id=${targetWalletId}&walletId=${targetWalletId}&bookId=${bId}`,
       });
     } else {
-      goLedger();
+      uni.navigateTo({
+        url: `/subpackages/manage/wallet/detail?mode=create&bookId=${bId}`,
+      });
     }
   } else if (card.type === "calculator") {
     openCalculatorCard(card);
-  } else if (card.type === "countdown" || card.type === "poster") {
-    editMode.value = true;
-    selectedCardUid.value = card.uid;
   }
 };
 
@@ -4376,18 +4436,35 @@ onShareTimeline(() => ({
 }
 
 /* ⑤ Countdown */
-.cd-wrap {
+.cd-stage {
   flex: 1;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  min-height: 0;
+}
+
+.cd-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.cd-wrap.has-backdrop {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .cd-headline {
   font-size: 36rpx;
   font-weight: 900;
+  line-height: 1.15;
   color: var(--theme-accent-solid, #ff6b9d);
 }
 
@@ -4395,7 +4472,7 @@ onShareTimeline(() => ({
   margin-top: 6rpx;
   font-size: 21rpx;
   font-weight: 700;
-  opacity: 0.78;
+  opacity: 0.82;
 }
 
 /* ⑥ Wallet */

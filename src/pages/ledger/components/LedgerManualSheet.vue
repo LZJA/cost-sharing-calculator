@@ -4,7 +4,18 @@
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
         <text class="sheet-title">{{ editingEntryId ? (editingReadOnly ? "查看记账记录" : "编辑记账记录") : "手动记一笔" }}</text>
-        <text class="sheet-close" @tap="handleClose">✕</text>
+        <view class="sheet-header-right">
+          <view
+            v-if="editingEntryId && !editingReadOnly"
+            class="header-exclude-pill"
+            :class="{ active: form.excludeFromSummary || (form.type === 'EXPENSE' && form.excludeFromBudget) }"
+            @tap="emitOpenExclude"
+          >
+            <text>{{ excludePillLabel }}</text>
+            <text class="header-exclude-caret">▾</text>
+          </view>
+          <text class="sheet-close" @tap="handleClose">✕</text>
+        </view>
       </view>
 
       <!-- 新增时显示目标账本防记错条；编辑他人记录时显示只读提示 -->
@@ -313,6 +324,7 @@ const emit = defineEmits([
   "saved",
   "deleted",
   "open-custom-cat",
+  "open-exclude",
   "voice-edit-start",
   "voice-end",
   "voice-cancel",
@@ -374,6 +386,27 @@ const form = ref(createEmptyForm(props.todayISO));
 
 const editingEntryId = computed(() => props.entry?.id ?? null);
 const editingReadOnly = computed(() => Boolean(props.entry?.id && props.entry?.canEdit === false));
+const excludePillLabel = computed(() => {
+  if (form.value.excludeFromSummary) return "不计收支";
+  if (form.value.type === "EXPENSE" && form.value.excludeFromBudget) return "不计预算";
+  return "计入中";
+});
+const emitOpenExclude = () => {
+  if (!editingEntryId.value || editingReadOnly.value) return;
+  emit("open-exclude", {
+    ...(props.entry || {}),
+    id: editingEntryId.value,
+    type: form.value.type,
+    amount: Number(form.value.amount || props.entry?.amount || 0),
+    title: form.value.title || form.value.categoryName || props.entry?.title || "",
+    categoryName: form.value.categoryName || props.entry?.categoryName || "",
+    excludeFromSummary: Boolean(form.value.excludeFromSummary),
+    excludeFromBudget:
+      form.value.type === "EXPENSE"
+        ? Boolean(form.value.excludeFromBudget || form.value.excludeFromSummary)
+        : false,
+  });
+};
 const targetBook = computed(() =>
   resolveActiveLedgerBook(props.books, targetBookId.value ?? props.activeBookId)
 );
@@ -497,7 +530,14 @@ const applyNewCustomCategory = (created, isGroup, type, name) => {
   }
 };
 
-defineExpose({ applyVoicePatch, applyNewCustomCategory });
+const applyExcludeState = ({ excludeFromSummary, excludeFromBudget } = {}) => {
+  const nextSummary = Boolean(excludeFromSummary);
+  form.value.excludeFromSummary = nextSummary;
+  form.value.excludeFromBudget =
+    form.value.type === "INCOME" ? false : Boolean(nextSummary || excludeFromBudget);
+};
+
+defineExpose({ applyVoicePatch, applyNewCustomCategory, applyExcludeState });
 
 const handleClose = () => {
   editingAmount.value = false;
@@ -1029,6 +1069,33 @@ const deleteEntry = () => {
   font-size: 22rpx;
   font-weight: 600;
   color: var(--theme-text-sub, #4b6884);
+}
+.sheet-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.header-exclude-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f2f6fa);
+  border: 1rpx solid var(--theme-input-border, rgba(90, 124, 154, 0.2));
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #4b6884);
+}
+.header-exclude-pill.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
+}
+.header-exclude-caret {
+  font-size: 18rpx;
+  opacity: 0.78;
 }
 .wallet-subcat-chip.active {
   background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
