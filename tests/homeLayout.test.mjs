@@ -1641,19 +1641,67 @@ test('统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.match(dockSrc, /:bounces="false"/)
   assert.match(dockSrc, /overscroll-behavior:\s*contain/)
 
-  // 2. WXS 渲染层 60fps 纯 GPU translate3d 拖拽：不自动关闭、最大高度受限于 min(最大高度, 内容高度)、不与 Vue 抢 style
+  // 2. WXS 渲染层 60fps 纯 GPU translate3d 拖拽：不自动关闭、最大高度受限于 min(最大高度, 内容高度)、零 Vue style 覆盖、含震动确认
   assert.match(dockSrc, /dockDrag\.wxs/)
-  assert.match(dockSrc, /class="dk-sheet"/)
+  assert.match(dockSrc, /<view class="dk-sheet">/)
   assert.match(dockSrc, /class="dk-bar-fixed"/)
   assert.match(dockSrc, /dk-content-measure/)
   assert.match(dockSrc, /uni\.createSelectorQuery\(\)\.in\(instance\.proxy\)/)
   assert.match(dockSrc, /measureContentHeight/)
+  assert.match(dockSrc, /onDockDragStart/)
   assert.match(dockSrc, /onDockSnapCommit/)
+  assert.match(dockSrc, /DEFAULT_TAB_HEIGHT/)
   assert.match(wxsSrc, /selectComponent\("\.dk-sheet"\)/)
   assert.match(wxsSrc, /translate3d\(/)
+  assert.match(wxsSrc, /callMethod\("onDockDragStart"\)/)
   assert.match(wxsSrc, /callMethod\("onDockSnapCommit"/)
   assert.match(wxsSrc, /Math\.min\(st\.baseFull,\s*st\.contentH\)/)
   assert.doesNotMatch(wxsSrc, /level:\s*"close"/)
+  assert.doesNotMatch(wxsSrc, /\bBoolean\s*\(/)
+  assert.doesNotMatch(wxsSrc, /\bDate\./)
+
+  // 2a. 严格模拟微信 WXS 沙盒（无 Boolean/Date 全局对象），实际执行 onPropChange / 拖拽 / 吸附全链路
+  const wxsModule = { exports: {} }
+  const runWxs = new Function('module', 'exports', 'getDate', 'Boolean', 'Date', wxsSrc)
+  let mockNow = 1000
+  runWxs(wxsModule, wxsModule.exports, () => ({ getTime: () => mockNow }), undefined, undefined)
+  const dockWxs = wxsModule.exports
+  const sheetStyles = []
+  const handleStyles = []
+  const calls = []
+  const owner = {
+    selectComponent: (sel) => {
+      if (sel === '.dk-sheet') return { setStyle: (s) => sheetStyles.push(s) }
+      if (sel === '.dk-handle') return { setStyle: (s) => handleStyles.push(s) }
+      return null
+    },
+    callMethod: (name, payload) => calls.push({ name, payload })
+  }
+  // 首次点卡片（内容高 168px）：弹出到精简高度而非最大高度，且 opacity=1 可见
+  dockWxs.onPropChange('mini:1:800:168', 'mid:0:800:0', owner)
+  assert.equal(sheetStyles.at(-1).opacity, '1')
+  assert.equal(sheetStyles.at(-1).transform, 'translate3d(0, 328px, 0)')
+
+  // 切换到高内容面板（600px）并向上拖动：触发震动回调、跟手移动且上限锁在 0px（baseFull=496）
+  dockWxs.onPropChange('mid:1:800:600', 'mini:1:800:168', owner)
+  assert.equal(sheetStyles.at(-1).transform, 'translate3d(0, 160px, 0)')
+  dockWxs.onTouchStart({ touches: [{ clientY: 500 }] }, owner)
+  mockNow += 40
+  dockWxs.onTouchMove({ touches: [{ clientY: 300 }] }, owner)
+  assert.equal(calls.some((c) => c.name === 'onDockDragStart'), true)
+  assert.equal(sheetStyles.at(-1).transform, 'translate3d(0, 0px, 0)')
+  mockNow += 60
+  dockWxs.onTouchEnd({ changedTouches: [{ clientY: 300 }], instance: { getDataset: () => ({ grab: '1' }) } }, owner)
+  assert.equal(calls.at(-1).name, 'onDockSnapCommit')
+  assert.equal(calls.at(-1).payload.level, 'full')
+
+  // 2b. 首页卡片拖拽排序具备节流、目标格防抖、GPU translate3d 浮层与上下边缘自动滚屏，撤销不触发乱滚，精修滑块不踢出子页
+  assert.match(overviewSrc, /DRAG_MOVE_THROTTLE_MS/)
+  assert.match(overviewSrc, /DRAG_TARGET_DEBOUNCE_MS/)
+  assert.match(overviewSrc, /updateDragEdgeAutoScroll/)
+  assert.match(overviewSrc, /suppressAutoScrollUntil/)
+  assert.match(overviewSrc, /translate3d\(\$\{dragGhostX\}px,\s*\$\{dragGhostY\}px,\s*0\)/)
+  assert.match(dockSrc, /\(\)\s*=>\s*`\$\{props\.visible \? 1 : 0\}:\$\{props\.selectedCard \? 1 : 0\}`/)
 
   // 3. 加卡片/钮、全局背景、排版全部收口在同一个抽屉内，不再弹独立二级弹窗，底部 4 Tab 常驻
   assert.match(dockSrc, /<DockAddPanel/)
@@ -1671,6 +1719,42 @@ test('统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.doesNotMatch(layoutSrc, /保存配置/)
   assert.match(addSrc, /悬浮记账钮/)
   assert.match(overviewSrc, /handleCommitInlineCustomTheme/)
+
+  // 5. 抽屉滚动区不绑定 :scroll-top（避免点击按钮重绘跳回顶部），仅在切 Tab/子页/换卡时通过 ScrollViewContext 滚顶
+  assert.doesNotMatch(dockSrc, /:scroll-top="panelScrollTop"/)
+  assert.match(dockSrc, /resetPanelScrollToTop/)
+  assert.match(dockSrc, /node\.scrollTo\(\{\s*top:\s*0,\s*animated:\s*false\s*\}\)/)
+
+  // 6. 文字背景底板「柔光毛玻璃」使用合法 key "card" 且低透明度清透（底色透明度与 blur 同步缩放，可调至 0%）
+  assert.match(layoutSrc, /\{\s*key:\s*"card",\s*label:\s*"柔光毛玻璃"\s*\}/)
+  assert.equal(normalizeCard(createCardInstance('summary', { textBgMode: 'card', textBgOpacity: 10 })).textBgOpacity, 10)
+  assert.equal(normalizeCard(createCardInstance('summary', { textBgMode: 'frosted' })).textBgMode, 'card')
+  const frostedLow = computeTextBackdropStyle({ type: 'summary', textBgMode: 'card', textBgColor: '#FFFFFF', textBgOpacity: 10 })
+  assert.equal(frostedLow.background, 'rgba(255, 255, 255, 0.05)')
+  assert.equal(frostedLow.backdropFilter, 'blur(0.6px)')
+  const frostedZero = computeTextBackdropStyle({ type: 'summary', textBgMode: 'card', textBgColor: '#FFFFFF', textBgOpacity: 0 })
+  assert.equal(frostedZero.background, 'rgba(255, 255, 255, 0)')
+  assert.equal(frostedZero.backdropFilter, 'none')
+  const frostedMid = computeTextBackdropStyle({ type: 'summary', textBgMode: 'card', textBgColor: '#FFFFFF', textBgOpacity: 50 })
+  assert.equal(frostedMid.borderRadius, '20rpx')
+  assert.equal(frostedMid.background, 'rgba(255, 255, 255, 0.26)')
+  assert.equal(frostedMid.backdropFilter, 'blur(3px)')
+
+  // 7. 进入全局装扮默认打开首个「风格主题」Tab，且底栏提供全局↔单卡模式指示与「切回全局装扮」显式按钮
+  assert.match(dockSrc, /activeTab\.value\s*=\s*"official"/)
+  assert.match(dockSrc, /class="dk-mode-bar"/)
+  assert.match(dockSrc, /轻点上方任意卡片可单独编辑/)
+  assert.match(dockSrc, /切回全局装扮/)
+  assert.match(dockSrc, /emit\("exit-card-mode"\)/)
+  assert.match(overviewSrc, /@exit-card-mode="handleExitCardMode"/)
+  assert.match(dockSrc, /\.dk-btn\.active\s*\{[\s\S]*background:\s*var\(--theme-accent/)
+  assert.match(dockSrc, /\.dk-btn\.active \.dk-btn-txt\s*\{[\s\S]*color:\s*var\(--theme-accent-text/)
+  // 8. 单卡底栏含「总览」首 Tab 并与全局底栏统一 92rpx 高度，多页卡使用抽屉内分段式子页切换条
+  assert.match(dockSrc, /class="dk-bar cols-5"/)
+  assert.match(dockSrc, /toggleTab\('overview'\)/)
+  assert.match(dockSrc, /\.dk-btn\s*\{[\s\S]*height:\s*92rpx;/)
+  assert.match(dockSrc, /class="dk-slide-bar"/)
+  assert.match(dockSrc, /stepSlide\(-1\)/)
 })
 
 test('共享账本支持按成员筛选周期收支、收支核心与单分类卡片，且单分类支持日/周/月/年/总并平铺展示', () => {

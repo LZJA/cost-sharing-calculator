@@ -1,13 +1,13 @@
 <template>
-  <view v-if="visible" class="dk-root" :class="'snap-' + snapLevel" @touchmove.stop.prevent="noop">
-    <!-- 上层纯 GPU translate3d 滑动抽屉（恒定最大高度，拖拽/吸附/切 Tab 自动高度全部走 GPU transform，零重排零跳变） -->
-    <view
-      class="dk-sheet"
-      :class="{ 'is-closed': !activeTab || !sheetReady }"
-      :style="fallbackSheetStyle"
-    >
-      <!-- 顶部真·60fps WXS 可上下拖拽握柄（跟手位移，绝不关闭，上限不超过内容高度） -->
-      <!-- #ifdef MP-WEIXIN -->
+  <view
+    v-if="visible"
+    class="dk-root"
+    :class="['snap-' + snapLevel, { 'is-sheet-closed': !activeTab || !sheetReady }]"
+    @touchmove.stop.prevent="noop"
+  >
+    <!-- 上层纯 GPU translate3d 滑动抽屉：零 Vue 动态 style/class，transform 与显隐完全交由 WXS 独享控制，彻底杜绝 setData 清空 transform 导致跳满屏 -->
+    <view class="dk-sheet">
+      <!-- 顶部真·60fps WXS 可上下拖拽握柄（触发拖拽瞬间震动反馈，跟手位移，绝不关闭） -->
       <view
         class="dk-grab-zone"
         :data-grab="'1'"
@@ -21,28 +21,17 @@
         <view class="dk-handle"></view>
         <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
       </view>
-      <!-- #endif -->
-      <!-- #ifndef MP-WEIXIN -->
-      <view
-        class="dk-grab-zone"
-        @touchstart.stop="onGrabTouchStart"
-        @touchend.stop="onGrabTouchEnd"
-        @tap.stop="cycleSnapLevel"
-      >
-        <view class="dk-handle"></view>
-        <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
-      </view>
-      <!-- #endif -->
 
       <!-- 多层级渐进式统一内容抽屉（全功能收口，无二级弹窗） -->
       <view v-if="activeTab" class="dk-panel" :class="'snap-' + snapLevel">
-      <!-- 顶部固定标题栏（支持上下轻滑调高度，内部按钮轻点不受影响） -->
+      <!-- 顶部固定标题栏（同样接入 WXS 60fps 跟手拖拽，内部按钮轻点不受影响） -->
       <view
         class="dk-drag-header"
-        @touchstart="onHeaderTouchStart"
-        @touchmove="onHeaderTouchMove"
-        @touchend="onHeaderTouchEnd"
-        @touchcancel="onHeaderTouchEnd"
+        :data-grab="'0'"
+        @touchstart="dockDrag.onTouchStart"
+        @touchmove.stop.prevent="dockDrag.onTouchMove"
+        @touchend="dockDrag.onTouchEnd"
+        @touchcancel="dockDrag.onTouchEnd"
       >
         <!-- 画布态头部 -->
         <view v-if="!selectedCard && activeTab === 'official'" class="dk-panel-head">
@@ -137,9 +126,6 @@
         </view>
 
         <view v-else-if="selectedCard && activeTab === 'image'" class="dk-panel-head">
-          <view class="dk-back-pill" @tap="backToOverview">
-            <text>‹ 总览</text>
-          </view>
           <text class="dk-panel-title">换图 · {{ cardLabel }}</text>
           <text class="dk-panel-close" @tap="closePanel">收起</text>
         </view>
@@ -153,30 +139,66 @@
         </view>
 
         <view v-else-if="selectedCard && activeTab === 'color'" class="dk-panel-head">
-          <view class="dk-back-pill" @tap="backToOverview">
-            <text>‹ 总览</text>
-          </view>
           <text class="dk-panel-title">配色 · {{ cardLabel }}</text>
-          <view class="dk-sync-all-btn" @tap="$emit('sync-style-all', selectedCard)">
-            <AppIcon name="wand" :color="accentColor" :size="22" raw-color />
-            <text>同步全部</text>
+          <view class="dk-panel-head-right">
+            <view class="dk-sync-all-btn" @tap="$emit('sync-style-all', selectedCard)">
+              <AppIcon name="wand" :color="accentColor" :size="22" raw-color />
+              <text>同步全部</text>
+            </view>
+            <text class="dk-panel-close" @tap="closePanel">收起</text>
           </view>
         </view>
 
         <view v-else-if="selectedCard && activeTab === 'size'" class="dk-panel-head">
-          <view class="dk-back-pill" @tap="backToOverview">
-            <text>‹ 总览</text>
-          </view>
           <text class="dk-panel-title">尺寸 · {{ cardLabel }}</text>
           <text class="dk-panel-close" @tap="closePanel">收起</text>
         </view>
 
         <view v-else-if="selectedCard && activeTab === 'layout'" class="dk-panel-head">
-          <view class="dk-back-pill" @tap="backToOverview">
-            <text>‹ 总览</text>
-          </view>
           <text class="dk-panel-title">排版 · {{ cardLabel }}</text>
           <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+      </view>
+
+      <!-- 多页卡片分段式子页切换条（位于抽屉内容上方，不占用底栏高度；每页支持独立背景与配色） -->
+      <view v-if="showSlideBar" class="dk-slide-bar">
+        <view
+          class="dk-slide-step"
+          :class="{ disabled: activeSlideIndex <= 0 }"
+          @tap="stepSlide(-1)"
+        >
+          <text>‹</text>
+        </view>
+        <view v-if="selectedSlides.length <= 3" class="dk-slide-seg">
+          <view
+            v-for="(sl, sIdx) in selectedSlides"
+            :key="sl.key"
+            class="dk-slide-pill"
+            :class="{ active: sIdx === activeSlideIndex }"
+            @tap="$emit('select-slide', sIdx)"
+          >
+            <text class="dk-slide-pill-txt">{{ sl.shortTitle || sl.bookName || sl.label || `第${sIdx + 1}页` }}</text>
+          </view>
+        </view>
+        <scroll-view v-else class="dk-slide-scroll" scroll-x enhanced :bounces="false" :show-scrollbar="false">
+          <view class="dk-slide-row">
+            <view
+              v-for="(sl, sIdx) in selectedSlides"
+              :key="sl.key"
+              class="dk-slide-pill scroll-item"
+              :class="{ active: sIdx === activeSlideIndex }"
+              @tap="$emit('select-slide', sIdx)"
+            >
+              <text class="dk-slide-pill-txt">{{ sIdx + 1 }}. {{ sl.shortTitle || sl.bookName || sl.label || "页" }}</text>
+            </view>
+          </view>
+        </scroll-view>
+        <view
+          class="dk-slide-step"
+          :class="{ disabled: activeSlideIndex >= selectedSlides.length - 1 }"
+          @tap="stepSlide(1)"
+        >
+          <text>›</text>
         </view>
       </view>
 
@@ -212,12 +234,11 @@
           </view>
         </view>
 
-        <!-- 统一竖向滚动内容区（关闭 iOS 橡皮筋弹性，杜绝穿透后面首页） -->
+        <!-- 统一竖向滚动内容区（关闭 iOS 橡皮筋弹性，杜绝穿透后面首页；不绑定 :scroll-top 避免点击按钮触发组件重绘时被重置回顶部） -->
         <scroll-view
           v-else
           class="dk-panel-scroll"
           scroll-y
-          :scroll-top="panelScrollTop"
           enhanced
           :bounces="false"
           :fast-deceleration="true"
@@ -1416,36 +1437,53 @@
 
     <!-- 底层固定 4 Tab 栏（永远钉死在屏幕底部，拖拽上层抽屉时纹丝不动） -->
     <view class="dk-bar-fixed" :class="{ 'has-open-sheet': Boolean(activeTab) }">
-    <!-- 多页卡片子页切换条（每页独立背景图与配色） -->
-    <view v-if="selectedCard && selectedSlides.length > 1" class="dk-slide-strip">
-      <text class="dk-slide-lbl">子页</text>
-      <scroll-view class="dk-slide-scroll" scroll-x :show-scrollbar="false">
-        <view class="dk-slide-row">
-          <view
-            v-for="(sl, sIdx) in selectedSlides"
-            :key="sl.key"
-            class="dk-slide-chip"
-            :class="{ active: sIdx === activeSlideIndex }"
-            @tap="$emit('select-slide', sIdx)"
-          >
-            <text>{{ sIdx + 1 }}/{{ selectedSlides.length }} {{ sl.shortTitle || sl.bookName || sl.label || "页" }}</text>
-          </view>
+    <!-- 全局装扮 ↔ 单卡编辑 模式指示与一键切换条（抽屉展开或收起时均常驻可见） -->
+    <view class="dk-mode-bar">
+      <template v-if="selectedCard">
+        <view class="dk-mode-switch-btn" @tap="switchToGlobalMode">
+          <text>‹ 切回全局装扮</text>
         </view>
-      </scroll-view>
+        <view class="dk-mode-pill is-card">
+          <view class="dk-mode-dot"></view>
+          <text class="dk-mode-pill-txt">单卡 · {{ cardLabel }}</text>
+        </view>
+      </template>
+      <template v-else>
+        <view class="dk-mode-pill is-global">
+          <view class="dk-mode-dot"></view>
+          <text class="dk-mode-pill-txt">全局装扮</text>
+        </view>
+        <text class="dk-mode-hint">轻点上方任意卡片可单独编辑</text>
+      </template>
     </view>
 
-    <!-- 底部主 Dock 栏：选中卡片时带状态小字预览，一眼清晰 -->
-    <view v-if="selectedCard" class="dk-bar cols-4">
+    <!-- 底部主 Dock 栏：全局 4 Tab 与单卡 5 Tab（含总览）保持完全一致的高度、图标尺寸与激活态视觉 -->
+    <view v-if="selectedCard" class="dk-bar cols-5">
+      <view
+        class="dk-btn"
+        :class="{ active: activeTab === 'overview' || activeTab === 'type' }"
+        @tap="toggleTab('overview')"
+      >
+        <view class="dk-btn-ic">
+          <AppIcon
+            :name="cardTypeMeta.icon"
+            :color="activeTab === 'overview' || activeTab === 'type' ? accentText : iconMuted"
+            :size="34"
+            raw-color
+          />
+        </view>
+        <text class="dk-btn-txt">总览</text>
+      </view>
       <view
         class="dk-btn"
         :class="{ active: activeTab === 'image' }"
         @tap="toggleTab('image')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="image" :color="activeTab === 'image' ? accentColor : iconMuted" :size="34" />
+          <AppIcon name="image" :color="activeTab === 'image' ? accentText : iconMuted" :size="34" raw-color />
+          <view v-if="hasCardImageOrSticker && activeTab !== 'image'" class="dk-btn-dot"></view>
         </view>
         <text class="dk-btn-txt">换图</text>
-        <text class="dk-btn-sub">{{ imageTabSubLabel }}</text>
       </view>
       <view
         class="dk-btn"
@@ -1458,10 +1496,9 @@
             class="dk-btn-color-dot"
             :style="{ background: selectedCard.bgColor }"
           ></view>
-          <AppIcon v-else name="palette" :color="activeTab === 'color' ? accentColor : iconMuted" :size="34" />
+          <AppIcon v-else name="palette" :color="activeTab === 'color' ? accentText : iconMuted" :size="34" raw-color />
         </view>
         <text class="dk-btn-txt">配色</text>
-        <text class="dk-btn-sub">{{ selectedCard.bgColor ? "自定义" : "随主题" }}</text>
       </view>
       <view
         class="dk-btn"
@@ -1469,10 +1506,9 @@
         @tap="toggleTab('size')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="grid" :color="activeTab === 'size' ? accentColor : iconMuted" :size="34" />
+          <AppIcon name="grid" :color="activeTab === 'size' ? accentText : iconMuted" :size="34" raw-color />
         </view>
         <text class="dk-btn-txt">尺寸</text>
-        <text class="dk-btn-sub">{{ currentSpanShort }}</text>
       </view>
       <view
         class="dk-btn"
@@ -1480,10 +1516,9 @@
         @tap="openLayoutTypoTab"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="sliders" :color="activeTab === 'layout' ? accentColor : iconMuted" :size="34" />
+          <AppIcon name="sliders" :color="activeTab === 'layout' ? accentText : iconMuted" :size="34" raw-color />
         </view>
         <text class="dk-btn-txt">排版</text>
-        <text class="dk-btn-sub">字号·内容</text>
       </view>
     </view>
 
@@ -1494,7 +1529,7 @@
         @tap="toggleTab('official')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="sparkles" :color="activeTab === 'official' ? accentColor : iconMuted" :size="36" />
+          <AppIcon name="sparkles" :color="activeTab === 'official' ? accentText : iconMuted" :size="34" raw-color />
         </view>
         <text class="dk-btn-txt">风格主题</text>
       </view>
@@ -1504,7 +1539,7 @@
         @tap="toggleTab('suites')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="layout" :color="activeTab === 'suites' ? accentColor : iconMuted" :size="36" />
+          <AppIcon name="layout" :color="activeTab === 'suites' ? accentText : iconMuted" :size="34" raw-color />
         </view>
         <text class="dk-btn-txt">布局推荐</text>
       </view>
@@ -1514,7 +1549,7 @@
         @tap="toggleTab('bg')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="palette" :color="activeTab === 'bg' ? accentColor : iconMuted" :size="36" />
+          <AppIcon name="palette" :color="activeTab === 'bg' ? accentText : iconMuted" :size="34" raw-color />
         </view>
         <text class="dk-btn-txt">全局背景</text>
       </view>
@@ -1524,7 +1559,7 @@
         @tap="toggleTab('add')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="plus" :color="activeTab === 'add' ? accentColor : iconMuted" :size="36" :stroke-width="2.3" />
+          <AppIcon name="plus" :color="activeTab === 'add' ? accentText : iconMuted" :size="34" :stroke-width="2.3" raw-color />
         </view>
         <text class="dk-btn-txt">加卡片/钮</text>
       </view>
@@ -1627,6 +1662,7 @@ const emit = defineEmits([
   "set-span",
   "apply-extracted-all",
   "apply-extracted-part",
+  "exit-card-mode",
   "height-change",
 ]);
 
@@ -1773,7 +1809,6 @@ const windowHeightPx = ref(780);
 const contentHeightPx = ref(0);
 const sheetReady = ref(false);
 const dockBarHeightPx = ref(88);
-const panelScrollTop = ref(0);
 try {
   const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync?.();
   if (info?.windowHeight > 400) windowHeightPx.value = Math.round(info.windowHeight);
@@ -1806,22 +1841,26 @@ const currentHiddenOffsetPx = computed(() =>
   Math.max(0, baseFullHeightPx.value - snapHeightPx.value)
 );
 
-const dragPropStr = computed(
-  () => `${snapLevel.value}:${activeTab.value && sheetReady.value ? 1 : 0}:${windowHeightPx.value}:${contentHeightPx.value}`
-);
+const DEFAULT_TAB_HEIGHT = {
+  overview: 168,
+  official: 170,
+  suites: 170,
+  size: 204,
+  color: 230,
+  bg: 330,
+  image: 360,
+  layout: 360,
+  type: 340,
+  add: 420,
+};
 
-// 微信端 transform 完全交由 WXS 渲染层独享控制，彻底杜绝 Vue setData 覆盖动画导致跳变
-const fallbackSheetStyle = computed(() => {
-  // #ifdef MP-WEIXIN
-  return {};
-  // #endif
-  // #ifndef MP-WEIXIN
-  const y = activeTab.value && sheetReady.value ? currentHiddenOffsetPx.value : baseFullHeightPx.value + 180;
-  return {
-    transform: `translate3d(0, ${Math.round(y)}px, 0)`,
-    transition: "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)",
-  };
-  // #endif
+const estimatedTabHeight = (tab) => DEFAULT_TAB_HEIGHT[tab] || 220;
+
+const dragPropStr = computed(() => {
+  const effectiveContentH = contentHeightPx.value > 20
+    ? contentHeightPx.value
+    : (activeTab.value ? estimatedTabHeight(activeTab.value) : 0);
+  return `${snapLevel.value}:${activeTab.value && sheetReady.value ? 1 : 0}:${windowHeightPx.value}:${effectiveContentH}`;
 });
 
 const isStaticColorStage = computed(
@@ -2014,9 +2053,30 @@ const {
   centerById: centerTextColorById,
 } = useScrollCenter(".dk-color-scroll", instance);
 
+const showSlideBar = computed(
+  () =>
+    Boolean(props.selectedCard) &&
+    (props.selectedSlides || []).length > 1 &&
+    ["overview", "image", "color", "layout"].includes(activeTab.value)
+);
+
+const stepSlide = (delta) => {
+  const len = (props.selectedSlides || []).length;
+  if (len <= 1) return;
+  const next = Math.max(0, Math.min(len - 1, Number(props.activeSlideIndex || 0) + delta));
+  if (next !== props.activeSlideIndex) {
+    emit("select-slide", next);
+  }
+};
+
+let lastEmittedDockHeight = 0;
 const emitDockHeight = () => {
-  const visiblePanel = activeTab.value ? (snapHeightPx.value + 72) : 0;
-  emit("height-change", Math.round(dockBarHeightPx.value + visiblePanel));
+  const slideExtra = showSlideBar.value ? 44 : 0;
+  const visiblePanel = activeTab.value ? (snapHeightPx.value + 72 + slideExtra) : 0;
+  const nextH = Math.round(dockBarHeightPx.value + visiblePanel);
+  if (Math.abs(nextH - lastEmittedDockHeight) <= 2) return;
+  lastEmittedDockHeight = nextH;
+  emit("height-change", nextH);
 };
 
 const measureDockBarHeight = () => {
@@ -2083,43 +2143,61 @@ const measureContentHeight = () => {
 };
 
 watch(
-  () => [props.visible, Boolean(props.selectedCard), props.selectedSlides.length],
-  ([vis]) => {
-    if (vis) measureDockBarHeight();
+  () => `${props.visible ? 1 : 0}:${props.selectedCard ? 1 : 0}:${props.selectedSlides.length}`,
+  () => {
+    if (props.visible) measureDockBarHeight();
   },
   { immediate: true }
 );
 
+const resetPanelScrollToTop = () => {
+  nextTick(() => {
+    try {
+      const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery();
+      q.select(".dk-panel-scroll")
+        .node()
+        .exec((res) => {
+          const node = res?.[0]?.node;
+          if (node && typeof node.scrollTo === "function") {
+            node.scrollTo({ top: 0, animated: false });
+          }
+        });
+    } catch (_) {}
+  });
+};
+
 watch(
-  () => [activeTab.value, subPage.value, props.selectedCard?.uid || ""],
-  () => {
-    // 切换 Tab 时滚回顶部，避免残留上一个 Tab 的滚动位置
-    panelScrollTop.value = panelScrollTop.value === 0 ? 0.01 : 0;
+  () => `${activeTab.value}|${subPage.value}|${props.selectedCard?.uid || ""}`,
+  (nextKey, prevKey) => {
+    if (nextKey === prevKey || prevKey === undefined) return;
+    // 仅在切换 Tab / 子页 / 选中卡片时通过 ScrollViewContext 滚回顶部，操作当前页内按钮绝不跳顶
+    resetPanelScrollToTop();
   }
 );
 
 watch(
-  () => [
-    props.visible,
-    activeTab.value,
-    subPage.value,
-    snapLevel.value,
-    imageLayerTab.value,
-    colorRole.value,
-    imageFineTab.value,
-    stickerFineTab.value,
-    layoutSubTab.value,
-    Boolean(props.selectedCard),
-    props.selectedCard?.uid || "",
-    Boolean(props.selectedCard?.bgImage),
-    props.selectedCard?.textBgMode || "",
-    Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers.length : 0,
-    Boolean(props.extractedPalette),
-    props.fabStyle,
-    Boolean(props.fabImage),
-  ],
-  ([vis]) => {
-    if (vis) {
+  () =>
+    [
+      props.visible ? 1 : 0,
+      activeTab.value,
+      subPage.value,
+      snapLevel.value,
+      imageLayerTab.value,
+      colorRole.value,
+      imageFineTab.value,
+      stickerFineTab.value,
+      layoutSubTab.value,
+      props.selectedCard ? 1 : 0,
+      props.selectedCard?.uid || "",
+      props.selectedCard?.bgImage ? 1 : 0,
+      props.selectedCard?.textBgMode || "",
+      Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers.length : 0,
+      props.extractedPalette ? 1 : 0,
+      props.fabStyle,
+      props.fabImage ? 1 : 0,
+    ].join("|"),
+  () => {
+    if (props.visible) {
       measureContentHeight();
       emitDockHeight();
     }
@@ -2127,33 +2205,56 @@ watch(
   { immediate: true }
 );
 
+// 使用原始字符串 key 监听，避免滑块 @changing 更新 selectedCardEffective 对象引用时误触发重置 subPage 导致精修页退出！
 watch(
-  () => Boolean(props.selectedCard),
-  (hasCard) => {
-    subPage.value = "";
-    if (!hasCard && ["overview", "type", "image", "color", "size", "layout"].includes(activeTab.value)) {
-      activeTab.value = "";
+  () => `${props.visible ? 1 : 0}:${props.selectedCard ? 1 : 0}`,
+  (nextKey, prevKey) => {
+    if (nextKey === prevKey) return;
+    const vis = Boolean(props.visible);
+    const hasCard = Boolean(props.selectedCard);
+    const prevVis = prevKey ? prevKey.startsWith("1:") : false;
+    if (!vis) {
+      sheetReady.value = false;
+      contentHeightPx.value = 0;
+      return;
     }
-    if (hasCard) {
-      // 轻点任意卡片自动展开 L1 精简总览（身份 + 换类型 + 1秒专属快控），不挡上方卡片
+    subPage.value = "";
+    if (!hasCard) {
+      // 点击顶部「装扮」进入全局态，或从单卡切回全局态：默认展开第一个全局 Tab（风格主题）
+      if (!prevVis || ["overview", "type", "image", "color", "size", "layout"].includes(activeTab.value)) {
+        activeTab.value = "official";
+        snapLevel.value = "mid";
+        contentHeightPx.value = estimatedTabHeight("official");
+        measureContentHeight();
+      }
+      return;
+    }
+    if (hasCard && (!prevVis || !["overview", "type", "image", "color", "size", "layout"].includes(activeTab.value))) {
+      // 长按卡片进入装扮或首次点击卡片：立即预设精简估算高度并展开 L1 总览，绝不闪出最大高度
       activeTab.value = "overview";
       snapLevel.value = "mini";
+      contentHeightPx.value = estimatedTabHeight("overview");
+      measureContentHeight();
     }
-  }
+  },
+  { immediate: true }
 );
 
 watch(
-  () => props.selectedCard?.uid,
+  () => props.selectedCard?.uid || "",
   (uid, prevUid) => {
+    if (uid === prevUid && prevUid !== undefined) return;
     subPage.value = "";
     if (uid && uid !== prevUid && activeTab.value !== "size") {
       activeTab.value = "overview";
       snapLevel.value = "mini";
+      contentHeightPx.value = estimatedTabHeight("overview");
     }
     const list = Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers : [];
     activeStickerId.value = list[0]?.id || "";
     imageLayerTab.value = !props.selectedCard?.bgImage && list.length > 0 ? "stickers" : "bg";
-  }
+  },
+  { immediate: true }
 );
 
 watch(
@@ -2209,12 +2310,9 @@ const activeSticker = computed(() =>
   activeStickerIndex.value >= 0 ? currentStickers.value[activeStickerIndex.value] : null
 );
 
-const imageTabSubLabel = computed(() => {
-  const hasBg = Boolean(props.selectedCard?.bgImage);
-  const stCount = currentStickers.value.length;
-  if (stCount > 0) return hasBg ? `底图+${stCount}贴` : `${stCount}张贴纸`;
-  return hasBg ? "已设图" : "无图";
-});
+const hasCardImageOrSticker = computed(
+  () => Boolean(props.selectedCard?.bgImage) || currentStickers.value.length > 0
+);
 
 const isGifUrl = (raw) => isGifImageUrl(raw);
 
@@ -2334,7 +2432,8 @@ const applyAnchor = (a) => {
 
 const toggleTab = (tab) => {
   subPage.value = "";
-  const next = activeTab.value === tab ? (props.selectedCard ? "overview" : "") : tab;
+  const isSame = activeTab.value === tab || (tab === "overview" && activeTab.value === "type");
+  const next = isSame ? "" : tab;
   activeTab.value = next;
   if (next === "size" || next === "overview") {
     snapLevel.value = "mini";
@@ -2358,8 +2457,7 @@ const backToOverview = () => {
 const openLayoutTypoTab = () => {
   subPage.value = "";
   if (activeTab.value === "layout" && layoutSubTab.value === "typo") {
-    activeTab.value = "overview";
-    snapLevel.value = "mini";
+    activeTab.value = "";
     return;
   }
   layoutSubTab.value = "typo";
@@ -2400,6 +2498,11 @@ const closePanel = () => {
   activeTab.value = "";
 };
 
+const switchToGlobalMode = () => {
+  subPage.value = "";
+  emit("exit-card-mode");
+};
+
 const openImageFinePage = () => {
   imageFineTab.value = "frame";
   subPage.value = "image-fine";
@@ -2435,9 +2538,23 @@ const onCardCustomColorChange = (hex) => {
   emit("patch-card", { [field]: hex });
 };
 
-const onDockSnapCommit = ({ level } = {}) => {
+const vibrateDock = (type = "light") => {
+  try {
+    if (typeof uni.vibrateShort === "function") {
+      uni.vibrateShort({ type });
+    }
+  } catch (_) {}
+};
+
+const onDockDragStart = () => {
+  // 进入抽屉拖拽瞬间给予清晰短震动，确认已进入可拖拽状态
+  vibrateDock("light");
+};
+
+const onDockSnapCommit = ({ level, changed } = {}) => {
   if (SNAP_ORDER.includes(level)) {
     snapLevel.value = level;
+    if (changed) vibrateDock("light");
     emitDockHeight();
   }
 };
@@ -2509,7 +2626,7 @@ const openPanel = (tabName = "") => {
   else if (tabName) snapLevel.value = "mid";
 };
 
-defineExpose({ openPanel, closePanel, onDockSnapCommit });
+defineExpose({ openPanel, closePanel, onDockDragStart, onDockSnapCommit });
 </script>
 
 <style lang="scss" scoped>
@@ -2528,6 +2645,8 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
   bottom: 0;
   z-index: 1050;
   pointer-events: auto;
+  transform: translate3d(0, 120%, 0);
+  opacity: 0;
   background: var(--theme-card-solid, rgba(255, 255, 255, 0.98));
   border-top: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
   border-radius: 34rpx 34rpx 0 0;
@@ -2537,7 +2656,7 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
   overscroll-behavior: contain;
   will-change: transform;
 }
-.dk-sheet.is-closed {
+.dk-root.is-sheet-closed .dk-sheet {
   opacity: 0;
   pointer-events: none;
   box-shadow: none;
@@ -2563,6 +2682,60 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 .dk-bar-fixed.has-open-sheet {
   border-radius: 0;
   box-shadow: none;
+}
+.dk-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding-bottom: 12rpx;
+  margin-bottom: 10rpx;
+  border-bottom: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
+}
+.dk-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 5rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  max-width: 52%;
+  box-sizing: border-box;
+}
+.dk-mode-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: var(--theme-accent-solid, #ff5c93);
+  flex-shrink: 0;
+}
+.dk-mode-pill-txt {
+  font-size: 21rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff5c93);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-mode-hint {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-mode-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 1rpx solid var(--theme-accent-solid, #ff5c93);
+  color: var(--theme-accent-solid, #ff5c93);
+  font-size: 22rpx;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 .dk-grab-zone {
   display: flex;
@@ -3620,17 +3793,38 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 }
 
 /* 子页切换条 */
-.dk-slide-strip {
+/* 多页卡片分段式子页切换条（位于抽屉头部下方，支持左右步进 + 均分/横向胶囊切换） */
+.dk-slide-bar {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  margin-bottom: 12rpx;
+  gap: 6rpx;
+  padding: 6rpx;
+  margin-bottom: 14rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  box-sizing: border-box;
 }
-.dk-slide-lbl {
-  font-size: 23rpx;
+.dk-slide-step {
+  width: 48rpx;
+  height: 52rpx;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
   font-weight: 800;
   color: var(--theme-text-sub, #5a7c9a);
   flex-shrink: 0;
+}
+.dk-slide-step.disabled {
+  opacity: 0.28;
+}
+.dk-slide-seg {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
 }
 .dk-slide-scroll {
   flex: 1;
@@ -3639,68 +3833,108 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 }
 .dk-slide-row {
   display: inline-flex;
-  gap: 10rpx;
+  align-items: center;
+  gap: 6rpx;
 }
-.dk-slide-chip {
-  padding: 8rpx 18rpx;
-  border-radius: 999rpx;
-  background: var(--theme-surface-soft, #f3f7fb);
-  border: 2rpx solid transparent;
-  font-size: 23rpx;
+.dk-slide-pill {
+  flex: 1;
+  min-width: 0;
+  height: 52rpx;
+  padding: 0 14rpx;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+.dk-slide-pill.scroll-item {
+  flex: none;
+  padding: 0 18rpx;
+}
+.dk-slide-pill-txt {
+  font-size: 22rpx;
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.dk-slide-chip.active {
-  background: var(--theme-accent, #ff5c93);
-  color: var(--theme-accent-text, #ffffff);
+.dk-slide-pill.active {
+  background: var(--theme-card-solid, #ffffff);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
+}
+.dk-slide-pill.active .dk-slide-pill-txt {
+  color: var(--theme-accent-solid, #ff5c93);
+  font-weight: 800;
 }
 
-/* 底部 4 格主 Dock 栏（带状态预览小标） */
+/* 底部主 Dock 栏：全局 4 格与单卡 5 格高度与视觉完全统一 */
 .dk-bar {
   display: grid;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 .dk-bar.cols-4 {
   grid-template-columns: repeat(4, 1fr);
 }
+.dk-bar.cols-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8rpx;
+}
 .dk-btn {
+  position: relative;
+  height: 92rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4rpx;
-  padding: 10rpx 6rpx;
-  border-radius: 22rpx;
+  padding: 8rpx 4rpx;
+  box-sizing: border-box;
+  border-radius: 20rpx;
   background: var(--theme-surface-soft, #f5f8fb);
   border: 2rpx solid transparent;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
 }
 .dk-btn-ic {
-  width: 52rpx;
-  height: 40rpx;
+  position: relative;
+  width: 48rpx;
+  height: 38rpx;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.dk-btn-dot {
+  position: absolute;
+  top: 0;
+  right: 2rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: var(--theme-accent-solid, #ff5c93);
+}
 .dk-btn-color-dot {
-  width: 34rpx;
-  height: 34rpx;
+  width: 32rpx;
+  height: 32rpx;
   border-radius: 50%;
   border: 3rpx solid rgba(15, 23, 42, 0.16);
 }
 .dk-btn.active {
-  background: var(--theme-badge-bg, #fff0f6);
+  background: var(--theme-accent, #ff5c93);
   border-color: var(--theme-accent-solid, #ff5c93);
+  box-shadow: 0 8rpx 20rpx rgba(15, 23, 42, 0.14);
+  transform: translateY(-2rpx);
+}
+.dk-btn.active .dk-btn-color-dot {
+  border-color: var(--theme-accent-text, #ffffff);
 }
 .dk-btn-txt {
-  font-size: 24rpx;
+  font-size: 22rpx;
   font-weight: 800;
   color: var(--theme-text-main, #2f4860);
   white-space: nowrap;
 }
-.dk-btn-sub {
-  font-size: 19rpx;
-  font-weight: 600;
-  color: var(--theme-text-muted, #7a93aa);
-  white-space: nowrap;
+.dk-btn.active .dk-btn-txt {
+  color: var(--theme-accent-text, #ffffff);
 }
 </style>

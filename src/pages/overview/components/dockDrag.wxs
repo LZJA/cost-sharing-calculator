@@ -1,7 +1,7 @@
-// 渲染线程 60fps 纯 GPU translate3d 装扮抽屉拖拽与自动适配引擎
-// 1. 面板保持恒定最大高度，拖拽/吸附/切换 Tab 改高度全部走 transform: translate3d（零重排、零卡顿、零跳变）
-// 2. 拖拽到底部停在最小高度，绝不关闭抽屉
-// 3. 拖拽最高上限严格受限于 min(抽屉最大高度, 当前内容实际高度)，杜绝拉出底部空白
+// 渲染线程 60fps 纯 GPU translate3d 装扮抽屉拖拽与自动适配引擎（严格遵循微信 WXS ES5 子集）
+// 1. .dk-sheet 不绑定任何 Vue 动态 style/class，transform/opacity 由 WXS 独享控制，彻底杜绝 setData 清空位移或跳变
+// 2. 顶部握柄区与整个标题栏均支持 60fps 跟手拖拽，触发拖拽瞬间通过 onDockDragStart 触发短震动确认
+// 3. 拖拽到底部停在最小高度绝不关闭；向上最高严格受限于 min(抽屉最大高度, 内容实际高度)
 var st = {
   winH: 780,
   contentH: 0,
@@ -22,6 +22,10 @@ var st = {
   startLevel: "mid",
   startTime: 0,
 };
+
+function nowMs() {
+  return getDate().getTime();
+}
 
 function recomputeStops(winH, contentH) {
   var h = winH && winH > 400 ? winH : 780;
@@ -45,12 +49,24 @@ function offsetForLevel(level) {
   return st.midY;
 }
 
-function applySheetTransform(ownerInstance, yPx, animated) {
+function applySheetState(ownerInstance, yPx, animated, visible) {
   var sheet = ownerInstance && ownerInstance.selectComponent ? ownerInstance.selectComponent(".dk-sheet") : null;
   if (!sheet) return;
   sheet.setStyle({
     transform: "translate3d(0, " + Math.round(yPx) + "px, 0)",
-    transition: animated ? "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+    transition: animated ? "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease" : "none",
+    opacity: visible ? "1" : "0",
+    "pointer-events": visible ? "auto" : "none",
+  });
+}
+
+function setHandleActive(ownerInstance, active) {
+  var handle = ownerInstance && ownerInstance.selectComponent ? ownerInstance.selectComponent(".dk-handle") : null;
+  if (!handle) return;
+  handle.setStyle({
+    width: active ? "104rpx" : "76rpx",
+    opacity: active ? "0.95" : "0.75",
+    transition: "width 0.16s ease, opacity 0.16s ease",
   });
 }
 
@@ -61,7 +77,8 @@ function onPropChange(newVal, oldVal, ownerInstance) {
   var open = parts[1] === "1";
   var winH = parseFloat(parts[2] || "780");
   var contentH = parseFloat(parts[3] || "0");
-  var wasOpen = st.open;
+  var wasOpen = !!st.open;
+  var hasOld = oldVal !== undefined && oldVal !== null && oldVal !== "";
   recomputeStops(winH, contentH);
   st.level = level;
   st.open = open;
@@ -70,7 +87,7 @@ function onPropChange(newVal, oldVal, ownerInstance) {
     var closedY = st.baseFull + 180;
     if (Math.abs(st.currentY - closedY) > 1 || wasOpen) {
       st.currentY = closedY;
-      applySheetTransform(ownerInstance, closedY, Boolean(wasOpen));
+      applySheetState(ownerInstance, closedY, wasOpen, false);
     }
     return;
   }
@@ -81,7 +98,7 @@ function onPropChange(newVal, oldVal, ownerInstance) {
     return;
   }
   st.currentY = targetY;
-  applySheetTransform(ownerInstance, targetY, Boolean(oldVal));
+  applySheetState(ownerInstance, targetY, hasOld, true);
 }
 
 function onTouchStart(event, ownerInstance) {
@@ -94,7 +111,7 @@ function onTouchStart(event, ownerInstance) {
   st.startTouchY = t.clientY != null ? t.clientY : t.pageY;
   st.startOffsetY = st.currentY < st.baseFull + 60 ? st.currentY : offsetForLevel(st.level);
   st.startLevel = st.level;
-  st.startTime = Date.now ? Date.now() : 0;
+  st.startTime = nowMs();
 }
 
 function onTouchMove(event, ownerInstance) {
@@ -107,25 +124,30 @@ function onTouchMove(event, ownerInstance) {
   if (!st.moved && Math.abs(dy) < 4) {
     return false;
   }
-  st.moved = true;
+  if (!st.moved) {
+    st.moved = true;
+    setHandleActive(ownerInstance, true);
+    ownerInstance.callMethod("onDockDragStart");
+  }
   var rawY = st.startOffsetY + dy;
   var nextY = rawY;
-  // 向上拖最高不得超过 min(抽屉最大高度, 内容实际高度)
+  // 向上拖最高严格不超过 min(抽屉最大高度, 内容实际高度)
   if (rawY < st.minY) {
     nextY = st.minY;
   } else if (rawY > st.maxY) {
-    // 向下拖到最小高度处带轻微阻尼，绝不关闭抽屉
+    // 向下拖到最小高度处带轻微阻尼反馈，绝不关闭抽屉
     var over = rawY - st.maxY;
     nextY = Math.min(st.maxY + 14, st.maxY + over * 0.2);
   }
   st.currentY = nextY;
-  applySheetTransform(ownerInstance, nextY, false);
+  applySheetState(ownerInstance, nextY, false, true);
   return false;
 }
 
 function onTouchEnd(event, ownerInstance) {
   if (!st.dragging) return;
   st.dragging = false;
+  setHandleActive(ownerInstance, false);
   var ds = event.instance && event.instance.getDataset ? event.instance.getDataset() : {};
   var isGrabZone = ds.grab === "1";
 
@@ -140,10 +162,11 @@ function onTouchEnd(event, ownerInstance) {
         nextLvl = st.level === "mini" ? "mid" : (st.level === "mid" ? "full" : "mini");
       }
       var nextY = offsetForLevel(nextLvl);
+      var changedTap = nextLvl !== st.level;
       st.level = nextLvl;
       st.currentY = nextY;
-      applySheetTransform(ownerInstance, nextY, true);
-      ownerInstance.callMethod("onDockSnapCommit", { level: nextLvl });
+      applySheetState(ownerInstance, nextY, true, true);
+      ownerInstance.callMethod("onDockSnapCommit", { level: nextLvl, changed: changedTap });
       return false;
     }
     return;
@@ -153,7 +176,7 @@ function onTouchEnd(event, ownerInstance) {
   var t = touches && touches.length ? touches[0] : null;
   var endY = t ? (t.clientY != null ? t.clientY : t.pageY) : st.startTouchY;
   var dy = endY - st.startTouchY;
-  var now = Date.now ? Date.now() : st.startTime + 200;
+  var now = nowMs();
   var dt = Math.max(16, now - st.startTime);
   var vy = dy / dt; // > 0 向下滑，< 0 向上滑
 
@@ -182,10 +205,11 @@ function onTouchEnd(event, ownerInstance) {
   }
 
   var finalY = offsetForLevel(targetLevel);
+  var changedDrag = targetLevel !== st.startLevel;
   st.level = targetLevel;
   st.currentY = finalY;
-  applySheetTransform(ownerInstance, finalY, true);
-  ownerInstance.callMethod("onDockSnapCommit", { level: targetLevel });
+  applySheetState(ownerInstance, finalY, true, true);
+  ownerInstance.callMethod("onDockSnapCommit", { level: targetLevel, changed: changedDrag });
   return false;
 }
 

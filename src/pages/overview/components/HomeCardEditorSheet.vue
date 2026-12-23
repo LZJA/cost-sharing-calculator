@@ -553,11 +553,11 @@
                 </view>
                 <slider
                   :value="Math.round(Number(activeStyleObj.textBgOpacity ?? 84))"
-                  :min="15"
+                  :min="0"
                   :max="100"
                   :block-size="22"
-                  @change="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value || 84) })"
-                  @changing="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value || 84) })"
+                  @change="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value ?? 84) })"
+                  @changing="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value ?? 84) })"
                 />
               </template>
             </template>

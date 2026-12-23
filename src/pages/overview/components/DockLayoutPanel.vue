@@ -64,14 +64,14 @@
             v-for="bm in TEXT_BG_MODES"
             :key="bm.key"
             class="dlp-chip center"
-            :class="{ active: (selectedCard.textBgMode || defaultTextBgMode) === bm.key }"
+            :class="{ active: normalizedTextBgMode === bm.key }"
             @tap="$emit('patch-card', { textBgMode: bm.key })"
           >
             <text>{{ bm.label }}</text>
           </view>
         </view>
 
-        <template v-if="(selectedCard.textBgMode || defaultTextBgMode) !== 'none'">
+        <template v-if="normalizedTextBgMode !== 'none'">
           <text class="dlp-sub-label">底板颜色</text>
           <scroll-view class="dlp-sw-scroll" scroll-x :show-scrollbar="false">
             <view class="dlp-sw-row">
@@ -96,7 +96,7 @@
             <slider
               class="dlp-slider"
               :value="Math.round(Number(selectedCard.textBgOpacity ?? 78))"
-              :min="20"
+              :min="0"
               :max="100"
               :block-size="24"
               :activeColor="accentColor"
@@ -586,7 +586,7 @@ watch(
 
 const TEXT_BG_MODES = [
   { key: "none", label: "无底板" },
-  { key: "frosted", label: "柔光毛玻璃" },
+  { key: "card", label: "柔光毛玻璃" },
   { key: "pill", label: "胶囊标签" },
 ];
 
@@ -694,8 +694,13 @@ const defaultHAlign = computed(() =>
   props.rawCard?.type === "countdown" ? "center" : "left"
 );
 const defaultTextBgMode = computed(() =>
-  props.rawCard?.type === "poster" ? "frosted" : "none"
+  props.rawCard?.type === "poster" ? "pill" : "none"
 );
+const normalizedTextBgMode = computed(() => {
+  const raw = props.selectedCard?.textBgMode;
+  if (raw === "frosted") return "card";
+  return raw || defaultTextBgMode.value;
+});
 
 const patchCfg = (patch) => emit("patch-card-cfg", patch);
 

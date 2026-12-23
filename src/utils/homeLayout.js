@@ -540,6 +540,12 @@ export function convertCardType(card, targetType, context = {}) {
   });
 }
 
+function normalizeTextBgModeValue(val, fallback = "none") {
+  if (val === "frosted") return "card";
+  if (val === "none" || val === "pill" || val === "card") return val;
+  return fallback;
+}
+
 function normalizeSingleSlideStyle(raw) {
   if (!raw || typeof raw !== "object") return null;
   const out = {};
@@ -561,9 +567,12 @@ function normalizeSingleSlideStyle(raw) {
   if (raw.fontScale !== undefined && ["sm", "md", "lg", "xl"].includes(raw.fontScale)) out.fontScale = raw.fontScale;
   if (raw.textAlign !== undefined && ["left", "center", "right"].includes(raw.textAlign)) out.textAlign = raw.textAlign;
   if (raw.textVAlign !== undefined && ["", "top", "middle", "bottom"].includes(raw.textVAlign)) out.textVAlign = raw.textVAlign;
-  if (raw.textBgMode !== undefined && ["none", "pill", "card"].includes(raw.textBgMode)) out.textBgMode = raw.textBgMode;
+  if (raw.textBgMode !== undefined) {
+    const mode = normalizeTextBgModeValue(raw.textBgMode, "");
+    if (mode) out.textBgMode = mode;
+  }
   if (raw.textBgColor !== undefined) out.textBgColor = raw.textBgColor ? normalizeHexColor(raw.textBgColor, "") : "";
-  if (raw.textBgOpacity !== undefined) out.textBgOpacity = clampNum(raw.textBgOpacity, 15, 100, 84);
+  if (raw.textBgOpacity !== undefined) out.textBgOpacity = clampNum(raw.textBgOpacity, 0, 100, 84);
   return Object.keys(out).length ? out : null;
 }
 
@@ -722,11 +731,12 @@ export function normalizeCard(raw) {
   const textVAlign = ["", "top", "middle", "bottom"].includes(raw.textVAlign)
     ? raw.textVAlign
     : (type === "poster" ? "bottom" : (type === "countdown" ? "middle" : ""));
-  const textBgMode = ["none", "pill", "card"].includes(raw.textBgMode)
-    ? raw.textBgMode
-    : (type === "poster" ? "pill" : "none");
+  const textBgMode = normalizeTextBgModeValue(
+    raw.textBgMode,
+    type === "poster" ? "pill" : "none"
+  );
   const textBgColor = raw.textBgColor ? normalizeHexColor(raw.textBgColor, "") : "";
-  const textBgOpacity = clampNum(raw.textBgOpacity, 15, 100, 84);
+  const textBgOpacity = clampNum(raw.textBgOpacity, 0, 100, 84);
 
   const baseCfg = defaultCfgForType(type);
   const cfg = raw.cfg && typeof raw.cfg === "object" ? { ...baseCfg, ...raw.cfg } : baseCfg;
@@ -858,14 +868,37 @@ function hexToRgba(hex, alpha) {
  * 计算卡片文字底板样式（支持无底板 / 磨砂胶囊 / 圆角色块 + 自定义色 + 透明度）
  */
 export function computeTextBackdropStyle(card = {}, isDarkTheme = false) {
-  const mode = card?.textBgMode || (card?.type === "poster" ? "pill" : "none");
+  const mode = normalizeTextBgModeValue(
+    card?.textBgMode,
+    card?.type === "poster" ? "pill" : "none"
+  );
   if (mode === "none") return {};
-  const alpha = Math.max(0.15, Math.min(1, Number(card?.textBgOpacity ?? 84) / 100));
+  const rawPct = Math.max(0, Math.min(100, Number(card?.textBgOpacity ?? 84)));
+  const ratio = rawPct / 100;
   const baseHex = card?.textBgColor || (isDarkTheme ? "#0F172A" : "#FFFFFF");
+  if (mode === "pill") {
+    const pillBlurPx = Number((ratio * 4).toFixed(1));
+    const pillBlur = pillBlurPx > 0.2 ? `blur(${pillBlurPx}px)` : "none";
+    return {
+      background: hexToRgba(baseHex, ratio),
+      borderRadius: "999rpx",
+      padding: "10rpx 20rpx",
+      backdropFilter: pillBlur,
+      WebkitBackdropFilter: pillBlur,
+    };
+  }
+  // 柔光毛玻璃：底色透明度与高斯模糊度同步随滑块线性缩放，低透明度时清透不糊图
+  const frostedAlpha = Number((ratio * 0.52).toFixed(2));
+  const blurPx = Number((ratio * 6).toFixed(1));
+  const blurVal = blurPx > 0.2 ? `blur(${blurPx}px)` : "none";
+  const borderAlpha = Number((ratio * 0.36).toFixed(2));
   return {
-    background: hexToRgba(baseHex, alpha),
-    borderRadius: mode === "pill" ? "999rpx" : "20rpx",
-    padding: mode === "pill" ? "10rpx 20rpx" : "12rpx 16rpx",
+    background: hexToRgba(baseHex, frostedAlpha),
+    borderRadius: "20rpx",
+    padding: "12rpx 16rpx",
+    backdropFilter: blurVal,
+    WebkitBackdropFilter: blurVal,
+    border: borderAlpha > 0.03 ? `1rpx solid rgba(255, 255, 255, ${borderAlpha})` : "none",
   };
 }
 

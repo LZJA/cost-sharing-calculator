@@ -72,7 +72,7 @@ function applyPoint(event, ownerInstance, forceEmit) {
   st.v = v;
   updateKnob(ownerInstance, s, v);
 
-  var now = Date.now ? Date.now() : 0;
+  var now = getDate().getTime();
   if (forceEmit || !st.lastEmitAt || now - st.lastEmitAt >= 68) {
     st.lastEmitAt = now;
     ownerInstance.callMethod("onWxsColorMove", { s: s, v: v });

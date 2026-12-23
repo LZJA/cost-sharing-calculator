@@ -9,9 +9,9 @@
     <scroll-view
       id="ov-main-scroll"
       class="ov-scroll"
-      :scroll-y="!isDragScrollLocked"
+      :scroll-y="dragIndex !== -1 ? true : !isDragHandleTouching"
       :scroll-top="ovScrollTop"
-      :scroll-with-animation="true"
+      :scroll-with-animation="ovScrollAnimated"
       :enhanced="true"
       :bounces="true"
       :show-scrollbar="false"
@@ -45,15 +45,20 @@
         </view>
       </view>
 
-      <!-- 装扮态顶部轻操作条：左侧提示 / 右侧一键「存为主题」 -->
-      <view v-if="editMode" class="edit-strip" @tap.stop="selectedCardUid = ''">
+      <!-- 装扮态顶部轻操作条：左侧模式提示（单卡时可一键回全局）/ 右侧一键「存为主题」 -->
+      <view v-if="editMode" class="edit-strip" @tap.stop="handleExitCardMode">
+        <view v-if="selectedCard" class="edit-strip-back" @tap.stop="handleExitCardMode">
+          <text>‹ 全局</text>
+        </view>
         <text class="edit-strip-txt">
           {{
             editingThemeContext
-              ? `正在装扮「${editingThemeContext.name}」`
+              ? selectedCard
+                ? `编辑单卡 · 拖动左上角可排序`
+                : `正在装扮「${editingThemeContext.name}」· 轻点卡片调单卡`
               : selectedCard
                 ? '拖动左上角排序 · 点右下角选尺寸'
-                : '轻点卡片装扮，拖底部握柄可调高度'
+                : '全局装扮中 · 轻点任意卡片可单独编辑'
           }}
         </text>
         <view class="save-theme-pill" @tap.stop="openSaveThemeModal">
@@ -600,8 +605,12 @@
       @touchcancel.stop="onGridTouchEnd"
     ></view>
 
-    <!-- 拖拽中的浮动指示标签 -->
-    <view v-if="dragIndex !== -1" class="drag-ghost" :style="{ left: dragGhostX + 'px', top: dragGhostY + 'px' }">
+    <!-- 拖拽中的浮动指示标签（GPU translate3d 零重排） -->
+    <view
+      v-if="dragIndex !== -1"
+      class="drag-ghost"
+      :style="{ transform: `translate3d(${dragGhostX}px, ${dragGhostY}px, 0)` }"
+    >
       <AppIcon name="grip" :color="effectiveTheme.accentText" :size="22" raw-color />
       <text>拖动中 · {{ dragCardName }}</text>
     </view>
@@ -662,6 +671,7 @@
         @set-span="handleSetCardSpan"
         @apply-extracted-all="handleApplyExtractedAll"
         @apply-extracted-part="handleApplyExtractedPart"
+        @exit-card-mode="handleExitCardMode"
         @height-change="onDressDockHeightChange"
       />
     </view>
@@ -1562,14 +1572,30 @@ const dragGhostY = ref(0)
 const isDragHandleTouching = ref(false)
 const isDragScrollLocked = computed(() => dragIndex.value !== -1 || isDragHandleTouching.value)
 const ovScrollTop = ref(0)
+const ovScrollAnimated = ref(true)
 let lastScrollTopPx = 0
+let lastScrollHeightPx = 0
+let ovScrollViewportHeightPx = 720
+let suppressAutoScrollUntil = 0
 let cachedCardRects = []
 let dragSessionToken = 0
 let pendingHandleDrag = null
 let pendingHandleTimer = null
+let lastDragMoveAt = 0
+let pendingDropTargetIdx = -1
+let pendingDropTargetTimer = null
+let dragPointerX = 0
+let dragPointerY = 0
+let dragAutoScrollStepPx = 0
+let dragAutoScrollTimer = null
+const DRAG_MOVE_THROTTLE_MS = 32
+const DRAG_TARGET_DEBOUNCE_MS = 55
+const DRAG_EDGE_SCROLL_INTERVAL_MS = 28
 
 const onOvScroll = (event) => {
   lastScrollTopPx = Math.max(0, Number(event?.detail?.scrollTop || 0))
+  const sh = Number(event?.detail?.scrollHeight || 0)
+  if (sh > 0) lastScrollHeightPx = sh
 }
 
 const dragCardName = computed(() => {
@@ -1791,9 +1817,11 @@ refreshWindowHeight()
 
 const scrollCardIntoViewAboveDock = (cardUid) => {
   if (!editMode.value || !cardUid) return
+  if (Date.now() < suppressAutoScrollUntil) return
   refreshWindowHeight()
   nextTick(() => {
     setTimeout(() => {
+      if (Date.now() < suppressAutoScrollUntil) return
       try {
         const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery()
         q.select(`#ov-card-${cardUid}`).boundingClientRect()
@@ -1810,6 +1838,7 @@ const scrollCardIntoViewAboveDock = (cardUid) => {
             const availH = Math.max(140, bottomSafe - topSafe)
             const desiredTop = rect.height < availH ? topSafe + Math.round((availH - rect.height) * 0.42) : topSafe + 8
             const targetScrollTop = Math.max(0, Math.round(curScrollTop + rect.top - desiredTop))
+            ovScrollAnimated.value = true
             ovScrollTop.value = curScrollTop
             nextTick(() => {
               ovScrollTop.value = targetScrollTop
@@ -1824,8 +1853,10 @@ const scrollCardIntoViewAboveDock = (cardUid) => {
 const onDressDockHeightChange = (h) => {
   const nextH = Number(h || 0)
   if (nextH > 0) {
+    const prevH = dockHeightPx.value
     dockHeightPx.value = nextH
-    if (selectedCardUid.value) {
+    // 仅当抽屉高度实际显著变高且不在撤销保护期时才滚入预览区，防止点击撤回/改内容时页面乱跳
+    if (selectedCardUid.value && nextH > prevH + 14 && Date.now() >= suppressAutoScrollUntil) {
       scrollCardIntoViewAboveDock(selectedCardUid.value)
     }
   }
@@ -1974,19 +2005,20 @@ const countdownBoxStyle = (card, span = '') => {
   if (!hasCountdownBackdrop(card)) return style
   const rawOpacity = Number(card?.textBgOpacity ?? 78)
   const refinedOpacity = tall
-    ? Math.max(20, Math.min(48, Math.round(rawOpacity * 0.56)))
+    ? Math.max(0, Math.min(48, Math.round(rawOpacity * 0.56)))
     : card.textBgMode === 'pill'
-      ? Math.max(22, Math.min(64, Math.round(rawOpacity * 0.78)))
-      : Math.max(22, Math.min(76, rawOpacity))
+      ? Math.max(0, Math.min(64, Math.round(rawOpacity * 0.78)))
+      : Math.max(0, Math.min(100, rawOpacity))
   const base = computeTextBackdropStyle({ ...card, textBgOpacity: refinedOpacity }, effectiveTheme.value?.isDark)
   const isDarkBg = effectiveTheme.value?.isDark || /^#(?:0|1|2|3)/i.test(String(card?.textBgColor || '').trim())
+  const ratio = Math.max(0, Math.min(1, refinedOpacity / 100))
   return {
     ...base,
     ...style,
     borderRadius: tall ? '22rpx' : card.textBgMode === 'pill' ? '26rpx' : '20rpx',
     padding: tall ? '18rpx 20rpx 16rpx' : card.textBgMode === 'pill' ? '12rpx 26rpx' : '14rpx 22rpx',
-    border: isDarkBg ? '1rpx solid rgba(255, 255, 255, 0.16)' : '1rpx solid rgba(255, 255, 255, 0.46)',
-    boxShadow: isDarkBg ? '0 6rpx 18rpx rgba(0, 0, 0, 0.2)' : '0 4rpx 14rpx rgba(15, 23, 42, 0.05)'
+    border: ratio > 0.05 ? (isDarkBg ? `1rpx solid rgba(255, 255, 255, ${(ratio * 0.18).toFixed(2)})` : `1rpx solid rgba(255, 255, 255, ${(ratio * 0.46).toFixed(2)})`) : 'none',
+    boxShadow: ratio > 0.08 ? (isDarkBg ? `0 6rpx 18rpx rgba(0, 0, 0, ${(ratio * 0.2).toFixed(2)})` : `0 4rpx 14rpx rgba(15, 23, 42, ${(ratio * 0.05).toFixed(2)})`) : 'none'
   }
 }
 
@@ -2442,6 +2474,9 @@ const pushUndoSnapshot = () => {
 
 const handleUndo = () => {
   if (!undoStack.value.length) return
+  // 撤销期间禁止自动滚动，避免点击顶部撤回按钮时页面向下跳动
+  suppressAutoScrollUntil = Date.now() + 650
+  clearLiveCardOverride()
   const last = undoStack.value[undoStack.value.length - 1]
   undoStack.value = undoStack.value.slice(0, -1)
   if (last?.layout) {
@@ -2474,6 +2509,13 @@ const enterEditMode = () => {
   quickPadVisible.value = false
   selectedCardUid.value = ''
   editMode.value = true
+}
+
+const handleExitCardMode = () => {
+  if (!selectedCardUid.value) return
+  clearLiveCardOverride()
+  selectedCardUid.value = ''
+  triggerHaptic('light')
 }
 
 const exitEditMode = () => {
@@ -3569,17 +3611,111 @@ const onCardTap = (card) => {
   }
 }
 
-// 拖拽排序（支持编辑模式手柄直接拖动 + 长按任意卡片直接进入装扮/拖动）
+// 拖拽排序（支持编辑模式手柄直接拖动 + 长按任意卡片直接进入装扮/拖动 + 上下边缘缓慢自动滚屏）
 const measureCards = () =>
   new Promise((resolve) => {
-    const query = uni.createSelectorQuery().in(instance?.proxy)
-    query
-      .selectAll('.bento-card')
-      .boundingClientRect((rects) => {
-        resolve(Array.isArray(rects) ? rects : [])
-      })
-      .exec()
+    const query = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery()
+    query.selectAll('.bento-card').boundingClientRect()
+    query.select('#ov-main-scroll').scrollOffset()
+    query.select('#ov-main-scroll').boundingClientRect()
+    query.exec((res) => {
+      const rects = Array.isArray(res?.[0]) ? res[0] : []
+      const scrollMeta = res?.[1]
+      const scrollBox = res?.[2]
+      if (scrollMeta) {
+        if (Number.isFinite(Number(scrollMeta.scrollTop))) {
+          lastScrollTopPx = Math.max(0, Number(scrollMeta.scrollTop))
+        }
+        if (Number(scrollMeta.scrollHeight) > 0) {
+          lastScrollHeightPx = Number(scrollMeta.scrollHeight)
+        }
+      }
+      if (scrollBox && Number(scrollBox.height) > 0) {
+        ovScrollViewportHeightPx = Number(scrollBox.height)
+      }
+      resolve(rects.map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })))
+    })
   })
+
+const stopDragAutoScroll = () => {
+  if (dragAutoScrollTimer) {
+    clearInterval(dragAutoScrollTimer)
+    dragAutoScrollTimer = null
+  }
+  dragAutoScrollStepPx = 0
+}
+
+const hitTestDragTarget = (x, y) => {
+  let hitIdx = -1
+  for (let i = 0; i < cachedCardRects.length; i++) {
+    const r = cachedCardRects[i]
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      hitIdx = i
+      break
+    }
+  }
+  if (hitIdx === -1 || hitIdx === dragOverIndex.value) {
+    clearPendingDropTarget()
+    return
+  }
+  if (hitIdx !== pendingDropTargetIdx) {
+    clearPendingDropTarget()
+    pendingDropTargetIdx = hitIdx
+    pendingDropTargetTimer = setTimeout(() => {
+      pendingDropTargetTimer = null
+      if (dragIndex.value !== -1 && pendingDropTargetIdx === hitIdx && dragOverIndex.value !== hitIdx) {
+        dragOverIndex.value = hitIdx
+        triggerHaptic('light')
+      }
+      pendingDropTargetIdx = -1
+    }, DRAG_TARGET_DEBOUNCE_MS)
+  }
+}
+
+const updateDragEdgeAutoScroll = (y) => {
+  if (dragIndex.value === -1) {
+    stopDragAutoScroll()
+    return
+  }
+  const topZone = statusBarHeight.value + navHeight.value + 92
+  const bottomLimit = Math.min(windowHeightPx - 110, windowHeightPx - Math.max(84, Math.min(dockHeightPx.value, 220)) - 36)
+  let step = 0
+  if (y < topZone) {
+    const ratio = Math.min(1, Math.max(0, (topZone - y) / 92))
+    step = -(5 + Math.round(ratio * 11))
+  } else if (y > bottomLimit) {
+    const ratio = Math.min(1, Math.max(0, (y - bottomLimit) / 96))
+    step = 5 + Math.round(ratio * 11)
+  }
+  dragAutoScrollStepPx = step
+  if (step === 0) {
+    stopDragAutoScroll()
+    return
+  }
+  if (!dragAutoScrollTimer) {
+    ovScrollAnimated.value = false
+    dragAutoScrollTimer = setInterval(() => {
+      if (dragIndex.value === -1 || !dragAutoScrollStepPx) {
+        stopDragAutoScroll()
+        return
+      }
+      const maxScroll = lastScrollHeightPx > ovScrollViewportHeightPx
+        ? Math.max(0, lastScrollHeightPx - ovScrollViewportHeightPx)
+        : Math.max(0, lastScrollTopPx + 420)
+      const nextTop = Math.max(0, Math.min(maxScroll, Math.round(lastScrollTopPx + dragAutoScrollStepPx)))
+      const actualDelta = nextTop - lastScrollTopPx
+      if (Math.abs(actualDelta) < 1) return
+      lastScrollTopPx = nextTop
+      ovScrollTop.value = nextTop
+      // 同步平移卡片坐标缓存，滚屏时实时命中下方/上方新露出的目标卡片
+      for (let i = 0; i < cachedCardRects.length; i++) {
+        cachedCardRects[i].top -= actualDelta
+        cachedCardRects[i].bottom -= actualDelta
+      }
+      hitTestDragTarget(dragPointerX, dragPointerY)
+    }, DRAG_EDGE_SCROLL_INTERVAL_MS)
+  }
+}
 
 const clearPendingHandleDrag = () => {
   if (pendingHandleTimer) {
@@ -3683,33 +3819,49 @@ const onCardLongPress = (idx, event) => {
   startDragAt(idx, touch)
 }
 
+const clearPendingDropTarget = () => {
+  if (pendingDropTargetTimer) {
+    clearTimeout(pendingDropTargetTimer)
+    pendingDropTargetTimer = null
+  }
+  pendingDropTargetIdx = -1
+}
+
 const onGridTouchMove = (event) => {
   if (dragIndex.value === -1) return
   const touch = event?.touches?.[0]
   if (!touch) return
+  const now = Date.now()
+  if (now - lastDragMoveAt < DRAG_MOVE_THROTTLE_MS) return
+  lastDragMoveAt = now
+
   const x = touch.clientX
   const y = touch.clientY
-  dragGhostX.value = Math.max(12, x - 70)
-  dragGhostY.value = Math.max(54, y - 36)
-  for (let i = 0; i < cachedCardRects.length; i++) {
-    const r = cachedCardRects[i]
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-      if (dragOverIndex.value !== i) {
-        dragOverIndex.value = i
-        triggerHaptic('light')
-      }
-      break
-    }
+  dragPointerX = x
+  dragPointerY = y
+  const nextX = Math.round(Math.max(12, x - 70))
+  const nextY = Math.round(Math.max(54, y - 36))
+  if (Math.abs(nextX - dragGhostX.value) >= 2 || Math.abs(nextY - dragGhostY.value) >= 2) {
+    dragGhostX.value = nextX
+    dragGhostY.value = nextY
   }
+
+  updateDragEdgeAutoScroll(y)
+  hitTestDragTarget(x, y)
 }
 
 const onGridTouchEnd = () => {
   clearPendingHandleDrag()
+  stopDragAutoScroll()
+  ovScrollAnimated.value = true
+  const flushedTarget = pendingDropTargetIdx
+  clearPendingDropTarget()
+  lastDragMoveAt = 0
   isDragHandleTouching.value = false
   dragSessionToken++
   if (dragIndex.value === -1) return
   const from = dragIndex.value
-  const to = dragOverIndex.value
+  const to = flushedTarget >= 0 ? flushedTarget : dragOverIndex.value
   dragIndex.value = -1
   dragOverIndex.value = -1
   cachedCardRects = []
@@ -4201,6 +4353,17 @@ onShareTimeline(() => ({
   align-items: center;
   justify-content: space-between;
   gap: 12rpx;
+}
+
+.edit-strip-back {
+  flex-shrink: 0;
+  padding: 5rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 1rpx solid var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-accent-solid, #ff6b9d);
+  font-size: 21rpx;
+  font-weight: 800;
 }
 
 .edit-strip-txt {
@@ -5582,8 +5745,7 @@ onShareTimeline(() => ({
 }
 
 .cd-wrap.has-backdrop {
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  will-change: backdrop-filter;
 }
 
 .cd-wrap.is-tall {
@@ -5887,7 +6049,6 @@ onShareTimeline(() => ({
   gap: 4rpx;
   max-width: 100%;
   box-sizing: border-box;
-  backdrop-filter: blur(8px);
 }
 
 .poster-overlay.no-bg {
@@ -5920,6 +6081,8 @@ onShareTimeline(() => ({
 
 .drag-ghost {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: 1200;
   pointer-events: none;
   display: inline-flex;
@@ -5932,6 +6095,7 @@ onShareTimeline(() => ({
   font-size: 24rpx;
   font-weight: 800;
   box-shadow: 0 10rpx 26rpx rgba(15, 23, 42, 0.22);
+  will-change: transform;
 }
 
 .ov-bottom-spacer {
