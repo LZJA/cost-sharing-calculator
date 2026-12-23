@@ -1,0 +1,55 @@
+src/subpackages/manage/calculator/edit.vue
+  s_75c1f520237c87::t_20d34fa38b3afc 1855
+  s_75c1f520237c87::t_e7b1ce813979cc 940
+src/styles/sheet-base.scss
+  s_75c1f520237c87::t_295028a18b98f5 1-294
+src/pages/mine/index.vue
+  s_75c1f520237c87::t_6ce66a15246107 160,207,260,297
+src/pages.json
+  s_75c1f520237c87::t_37cc89c1cca7da 80-86
+src/pages/statistics/index.vue
+  s_75c1f520237c87::t_c63e077f48b233 1200
+src/App.vue
+  s_75c1f520237c87::t_46f969b434719e 42
+src/subpackages/manage/billList/index.vue
+  s_75c1f520237c87::t_93c65f57708e47 404-405,849
+src/pages/ledger/index.vue
+  s_75c1f520237c87::t_db2fb08bb1b26a 2818,2879
+tests/calculator-regressions.test.mjs
+  s_75c1f520237c87::t_1cc1546a687111 12
+  s_75c1f520237c87::t_27496afcd37626 45,429,605,657,732,808
+src/subpackages/statistics/components/ECharts.vue
+  s_75c1f520237c87::t_79ed45ff011c85 16
+tests/sharing.test.mjs
+  s_75c1f520237c87::t_31dbbc096e80fa 45
+src/pages/invitation/index.vue
+  s_75c1f520237c87::t_3858fde1fc37ee 85
+src/pages/home/home.vue
+  s_75c1f520237c87::t_7449109dc1fd7c 281
+src/pages/overview/index.vue
+  s_75c1f520237c87::t_358480b1056518 2569
+src/subpackages/manage/imageCrop/index.vue
+  s_75c1f520237c87::t_1f4c3a0d1a17c3 32
+tests/ledger-ai.test.mjs
+  s_75c1f520237c87::t_25f8c67d880064 269
+  s_75c1f520237c87::t_b5f37fbef90c74 1015
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "b396106e7e0a50f23fa3882c09b42441bbdad77b",
+  "prompts": {},
+  "sessions": {
+    "s_75c1f520237c87": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c56f3909-81b7-48be-be7d-5e8b538fb035",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
