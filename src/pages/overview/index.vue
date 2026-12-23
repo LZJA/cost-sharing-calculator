@@ -760,10 +760,10 @@
               <view class="fab-tile" @tap="triggerLedgerAction('text')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.text) }">
                   <image v-if="quickMenuIcons?.text" class="fab-tile-img" :src="quickMenuIcons.text" mode="aspectFill" webp />
-                  <AppIcon v-else name="sparkles" :color="effectiveTheme.accentSolid" :size="30" raw-color />
+                  <AppIcon v-else name="keyboard" :color="effectiveTheme.accentSolid" :size="30" raw-color />
                 </view>
-                <text class="fab-tile-title">AI 一句话</text>
-                <text class="fab-tile-sub">文字智能拆账</text>
+                <text class="fab-tile-title">打字速记</text>
+                <text class="fab-tile-sub">一句话快速拆账</text>
               </view>
               <view class="fab-tile" @tap="triggerLedgerAction('manual')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.manual) }">
@@ -872,7 +872,7 @@
       </view>
     </view>
 
-    <!-- 首页原地快捷记账弹窗组（语音/AI 一句话 / 手动明细 / AI 草稿确认 / 快捷模板，无需跳离首页） -->
+    <!-- 首页原地快捷记账弹窗组（语音速记 / 打字速记 / 手动明细 / 速记草稿确认 / 快捷模板，无需跳离首页） -->
     <HomeQuickAiSheet
       ref="quickAiSheetRef"
       :visible="quickAiModalVisible"
@@ -3203,7 +3203,7 @@ const goLedger = () => {
   uni.switchTab({ url: '/pages/ledger/index' })
 }
 
-// 首页原地快捷记账弹窗状态（语音 / AI 一句话 / 手动明细 / 快捷模板，无需跳转到记账页）
+// 首页原地快捷记账弹窗状态（语音速记 / 打字速记 / 手动明细 / 快捷模板，无需跳转到记账页）
 const todayISO = formatDateISO(new Date())
 const quickAiSheetRef = ref(null)
 const quickDraftSheetRef = ref(null)

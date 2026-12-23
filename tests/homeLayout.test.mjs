@@ -1365,11 +1365,16 @@ test('悬浮贴纸钮消除四角阴影且首页快捷记账改为原地弹窗',
   assert.match(overviewSrc, /<LedgerManualSheet/)
   assert.match(overviewSrc, /<LedgerAiDraftSheet/)
   assert.match(overviewSrc, /<LedgerTemplateSheet/)
-  assert.match(overviewSrc, /if \(action === "voice" \|\| action === "text"\)\s*\{[^}]*quickAiModalVisible\.value = true;/s)
-  assert.match(overviewSrc, /if \(action === "manual"\)\s*\{[^}]*quickManualModalVisible\.value = true;/s)
-  assert.match(overviewSrc, /if \(action === "template"\)\s*\{[^}]*quickTemplateModalVisible\.value = true;/s)
+  assert.match(overviewSrc, /if \(action === ['"]voice['"] \|\| action === ['"]text['"]\)\s*\{[^}]*quickAiModalVisible\.value = true/s)
+  assert.match(overviewSrc, /if \(action === ['"]manual['"]\)\s*\{[^}]*quickManualModalVisible\.value = true/s)
+  assert.match(overviewSrc, /if \(action === ['"]template['"]\)\s*\{[^}]*quickTemplateModalVisible\.value = true/s)
   assert.match(quickAiSrc, /@touchstart\.prevent="onVoiceTouchStart"/)
   assert.match(quickAiSrc, /handleSubmitText/)
+  // 3. 快捷记账弹窗与首页入口文案不出现 "AI" 或 "智能解析" 字样，与记账页原有「打字速记」文案一致
+  assert.doesNotMatch(quickAiSrc, /AI/)
+  assert.doesNotMatch(quickAiSrc, /智能解析/)
+  assert.doesNotMatch(overviewSrc, /AI 一句话/)
+  assert.doesNotMatch(overviewSrc, /文字智能拆账/)
 })
 
 test('切换布局自动保留并按新卡片尺寸比例智能适配背景图', () => {

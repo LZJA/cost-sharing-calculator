@@ -6,11 +6,11 @@
       <view class="qai-head">
         <view class="qai-head-left">
           <view class="qai-title-row">
-            <AppIcon :name="mode === 'voice' ? 'mic' : 'sparkles'" color="#ff5c93" :size="30" />
-            <text class="qai-title">{{ mode === "voice" ? "语音快记" : "AI 一句话记账" }}</text>
+            <AppIcon :name="mode === 'voice' ? 'mic' : 'keyboard'" color="#ff5c93" :size="30" />
+            <text class="qai-title">{{ mode === "voice" ? "语音速记" : "打字速记" }}</text>
           </view>
           <text class="qai-sub">
-            {{ mode === "voice" ? "说一句话，自动拆分多笔消费并归类" : "输入任意消费或收入描述，AI 自动识别入账" }}
+            {{ mode === "voice" ? "说一句话，自动拆分多笔消费并归类" : "输入消费或收入描述，自动拆分多笔并归类" }}
           </text>
         </view>
         <view class="qai-close" @tap="handleClose">
@@ -50,8 +50,8 @@
           <text>按住语音</text>
         </view>
         <view class="qai-mode-tab" :class="{ active: mode === 'text' }" @tap="switchMode('text')">
-          <AppIcon name="sparkles" :color="mode === 'text' ? '#ff5c93' : '#7a93aa'" :size="24" />
-          <text>文字一句话</text>
+          <AppIcon name="keyboard" :color="mode === 'text' ? '#ff5c93' : '#7a93aa'" :size="24" />
+          <text>打字速记</text>
         </view>
       </view>
 
@@ -71,7 +71,7 @@
             </text>
           </template>
           <template v-else-if="parsing">
-            <text class="qai-rec-time">AI 正在识别并拆分账单…</text>
+            <text class="qai-rec-time">正在识别并拆分账单…</text>
           </template>
           <template v-else>
             <text class="qai-voice-hint">试试这样说：「午饭外卖 32，下午奶茶 18」</text>
@@ -100,7 +100,7 @@
         </text>
       </view>
 
-      <!-- 模式 2：AI 一句话文字输入 -->
+      <!-- 模式 2：打字速记文字输入 -->
       <view v-else class="qai-text-panel">
         <textarea
           v-model="textValue"
@@ -110,7 +110,7 @@
           :auto-height="false"
           :cursor-spacing="28"
           confirm-type="send"
-          placeholder="例如：午饭外卖 32，下午奶茶 18，微信支付"
+          placeholder="记账或改账，如：午饭外卖 32，下午奶茶 18，微信支付"
           @confirm="handleSubmitText"
         />
         <view class="qai-examples">
@@ -128,8 +128,8 @@
           :class="{ disabled: parsing || !textValue.trim() }"
           @tap="handleSubmitText"
         >
-          <AppIcon name="sparkles" color="#ffffff" :size="26" raw-color />
-          <text>{{ parsing ? "AI 解析中…" : "智能解析记一笔" }}</text>
+          <AppIcon name="check" color="#ffffff" :size="26" raw-color />
+          <text>{{ parsing ? "正在识别…" : "快捷记一笔" }}</text>
         </view>
       </view>
 
