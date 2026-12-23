@@ -1,19 +1,24 @@
-// 渲染线程 60fps 底部装扮抽屉拖拽引擎：
-// 1. 拖拽到底部停在最小高度，不自动关闭抽屉；
-// 2. 最大高度严格受限于 min(抽屉最大高度, 当前内容实际高度)，杜绝拉出底部空白区。
+// 渲染线程 60fps 纯 GPU translate3d 装扮抽屉拖拽与自动适配引擎
+// 1. 面板保持恒定最大高度，拖拽/吸附/切换 Tab 改高度全部走 transform: translate3d（零重排、零卡顿、零跳变）
+// 2. 拖拽到底部停在最小高度，绝不关闭抽屉
+// 3. 拖拽最高上限严格受限于 min(抽屉最大高度, 当前内容实际高度)，杜绝拉出底部空白
 var st = {
   winH: 780,
   contentH: 0,
-  miniH: 188,
-  midH: 328,
-  fullH: 484,
+  baseFull: 484,
+  baseMid: 328,
+  baseMini: 188,
+  capMax: 484,
+  minY: 0,
+  midY: 156,
+  maxY: 296,
   level: "mid",
   open: false,
-  currentH: 328,
+  currentY: 9999,
   dragging: false,
   moved: false,
-  startY: 0,
-  startH: 328,
+  startTouchY: 0,
+  startOffsetY: 0,
   startLevel: "mid",
   startTime: 0,
 };
@@ -21,28 +26,31 @@ var st = {
 function recomputeStops(winH, contentH) {
   var h = winH && winH > 400 ? winH : 780;
   st.winH = h;
-  st.contentH = contentH && contentH > 40 ? contentH : 0;
-  var baseMini = Math.max(150, Math.round(h * 0.24));
-  var baseMid = Math.max(276, Math.round(h * 0.42));
-  var baseFull = Math.max(380, Math.round(h * 0.62));
-  var capMax = st.contentH > 40 ? Math.min(baseFull, st.contentH) : baseFull;
-  st.fullH = capMax;
-  st.midH = Math.min(baseMid, capMax);
-  st.miniH = Math.min(baseMini, capMax);
+  st.contentH = contentH && contentH > 20 ? contentH : 0;
+  st.baseMini = Math.max(150, Math.round(h * 0.24));
+  st.baseMid = Math.max(276, Math.round(h * 0.42));
+  st.baseFull = Math.max(380, Math.round(h * 0.62));
+  st.capMax = st.contentH > 20 ? Math.min(st.baseFull, st.contentH) : st.baseFull;
+  var visFull = st.capMax;
+  var visMid = Math.min(st.baseMid, st.capMax);
+  var visMini = Math.min(st.baseMini, st.capMax);
+  st.minY = Math.max(0, st.baseFull - visFull);
+  st.midY = Math.max(0, st.baseFull - visMid);
+  st.maxY = Math.max(0, st.baseFull - visMini);
 }
 
-function heightForLevel(level) {
-  if (level === "mini") return st.miniH;
-  if (level === "full") return st.fullH;
-  return st.midH;
+function offsetForLevel(level) {
+  if (level === "mini") return st.maxY;
+  if (level === "full") return st.minY;
+  return st.midY;
 }
 
-function applyViewportHeight(ownerInstance, px, animated) {
-  var vp = ownerInstance && ownerInstance.selectComponent ? ownerInstance.selectComponent(".dk-panel-viewport") : null;
-  if (!vp) return;
-  vp.setStyle({
-    height: Math.max(0, Math.round(px)) + "px",
-    transition: animated ? "height 0.24s cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+function applySheetTransform(ownerInstance, yPx, animated) {
+  var sheet = ownerInstance && ownerInstance.selectComponent ? ownerInstance.selectComponent(".dk-sheet") : null;
+  if (!sheet) return;
+  sheet.setStyle({
+    transform: "translate3d(0, " + Math.round(yPx) + "px, 0)",
+    transition: animated ? "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)" : "none",
   });
 }
 
@@ -53,16 +61,27 @@ function onPropChange(newVal, oldVal, ownerInstance) {
   var open = parts[1] === "1";
   var winH = parseFloat(parts[2] || "780");
   var contentH = parseFloat(parts[3] || "0");
+  var wasOpen = st.open;
   recomputeStops(winH, contentH);
   st.level = level;
   st.open = open;
+
   if (!open) {
-    st.currentH = 0;
+    var closedY = st.baseFull + 180;
+    if (Math.abs(st.currentY - closedY) > 1 || wasOpen) {
+      st.currentY = closedY;
+      applySheetTransform(ownerInstance, closedY, Boolean(wasOpen));
+    }
     return;
   }
-  var targetH = heightForLevel(level);
-  st.currentH = targetH;
-  applyViewportHeight(ownerInstance, targetH, Boolean(oldVal));
+
+  var targetY = offsetForLevel(level);
+  // 若与拖拽松手刚吸附的位置一致，直接跳过避免打断正在进行的 GPU 缓动动画
+  if (wasOpen && Math.abs(targetY - st.currentY) <= 1) {
+    return;
+  }
+  st.currentY = targetY;
+  applySheetTransform(ownerInstance, targetY, Boolean(oldVal));
 }
 
 function onTouchStart(event, ownerInstance) {
@@ -72,8 +91,8 @@ function onTouchStart(event, ownerInstance) {
   if (!t) return;
   st.dragging = true;
   st.moved = false;
-  st.startY = t.clientY != null ? t.clientY : t.pageY;
-  st.startH = st.currentH > 0 ? st.currentH : heightForLevel(st.level);
+  st.startTouchY = t.clientY != null ? t.clientY : t.pageY;
+  st.startOffsetY = st.currentY < st.baseFull + 60 ? st.currentY : offsetForLevel(st.level);
   st.startLevel = st.level;
   st.startTime = Date.now ? Date.now() : 0;
 }
@@ -84,23 +103,23 @@ function onTouchMove(event, ownerInstance) {
   var t = touches && touches.length ? touches[0] : null;
   if (!t) return false;
   var curY = t.clientY != null ? t.clientY : t.pageY;
-  var dy = curY - st.startY;
-  if (!st.moved && Math.abs(dy) < 5) {
+  var dy = curY - st.startTouchY;
+  if (!st.moved && Math.abs(dy) < 4) {
     return false;
   }
   st.moved = true;
-  var rawH = st.startH - dy;
-  var nextH = rawH;
-  // 最大高度严格不超过 min(抽屉最大高度, 内容实际高度)
-  if (rawH > st.fullH) {
-    nextH = st.fullH;
-  } else if (rawH < st.miniH) {
-    // 最小高度底部带轻微阻尼反馈，但绝不收起关闭抽屉
-    var over = st.miniH - rawH;
-    nextH = Math.max(st.miniH - 14, st.miniH - over * 0.2);
+  var rawY = st.startOffsetY + dy;
+  var nextY = rawY;
+  // 向上拖最高不得超过 min(抽屉最大高度, 内容实际高度)
+  if (rawY < st.minY) {
+    nextY = st.minY;
+  } else if (rawY > st.maxY) {
+    // 向下拖到最小高度处带轻微阻尼，绝不关闭抽屉
+    var over = rawY - st.maxY;
+    nextY = Math.min(st.maxY + 14, st.maxY + over * 0.2);
   }
-  st.currentH = nextH;
-  applyViewportHeight(ownerInstance, nextH, false);
+  st.currentY = nextY;
+  applySheetTransform(ownerInstance, nextY, false);
   return false;
 }
 
@@ -113,17 +132,17 @@ function onTouchEnd(event, ownerInstance) {
   if (!st.moved) {
     if (isGrabZone && st.open) {
       var nextLvl = st.level;
-      if (st.fullH <= st.miniH + 16) {
+      if (st.maxY - st.minY <= 16) {
         nextLvl = "mini";
-      } else if (st.fullH <= st.midH + 16) {
+      } else if (st.midY - st.minY <= 16) {
         nextLvl = st.level === "mini" ? "full" : "mini";
       } else {
         nextLvl = st.level === "mini" ? "mid" : (st.level === "mid" ? "full" : "mini");
       }
-      var nextH = heightForLevel(nextLvl);
+      var nextY = offsetForLevel(nextLvl);
       st.level = nextLvl;
-      st.currentH = nextH;
-      applyViewportHeight(ownerInstance, nextH, true);
+      st.currentY = nextY;
+      applySheetTransform(ownerInstance, nextY, true);
       ownerInstance.callMethod("onDockSnapCommit", { level: nextLvl });
       return false;
     }
@@ -132,8 +151,8 @@ function onTouchEnd(event, ownerInstance) {
 
   var touches = event.changedTouches && event.changedTouches.length ? event.changedTouches : event.touches;
   var t = touches && touches.length ? touches[0] : null;
-  var endY = t ? (t.clientY != null ? t.clientY : t.pageY) : st.startY;
-  var dy = endY - st.startY;
+  var endY = t ? (t.clientY != null ? t.clientY : t.pageY) : st.startTouchY;
+  var dy = endY - st.startTouchY;
   var now = Date.now ? Date.now() : st.startTime + 200;
   var dt = Math.max(16, now - st.startTime);
   var vy = dy / dt; // > 0 向下滑，< 0 向上滑
@@ -143,29 +162,29 @@ function onTouchEnd(event, ownerInstance) {
   if (startIdx < 0) startIdx = 1;
   var targetLevel = st.level;
 
-  if (st.fullH <= st.miniH + 16) {
+  if (st.maxY - st.minY <= 16) {
     targetLevel = "mini";
-  } else if (vy < -0.35) {
+  } else if (vy < -0.32) {
     targetLevel = order[Math.min(2, startIdx + 1)];
-  } else if (vy > 0.35) {
+  } else if (vy > 0.32) {
     targetLevel = order[Math.max(0, startIdx - 1)];
   } else {
-    var dMini = Math.abs(st.currentH - st.miniH);
-    var dMid = Math.abs(st.currentH - st.midH);
-    var dFull = Math.abs(st.currentH - st.fullH);
+    var dMini = Math.abs(st.currentY - st.maxY);
+    var dMid = Math.abs(st.currentY - st.midY);
+    var dFull = Math.abs(st.currentY - st.minY);
     if (dMini <= dMid && dMini <= dFull) targetLevel = "mini";
     else if (dFull <= dMid && dFull <= dMini) targetLevel = "full";
     else targetLevel = "mid";
-    if (targetLevel === st.startLevel && Math.abs(dy) >= 32) {
+    if (targetLevel === st.startLevel && Math.abs(dy) >= 28) {
       if (dy < 0 && startIdx < 2) targetLevel = order[startIdx + 1];
       else if (dy > 0 && startIdx > 0) targetLevel = order[startIdx - 1];
     }
   }
 
-  var finalH = heightForLevel(targetLevel);
+  var finalY = offsetForLevel(targetLevel);
   st.level = targetLevel;
-  st.currentH = finalH;
-  applyViewportHeight(ownerInstance, finalH, true);
+  st.currentY = finalY;
+  applySheetTransform(ownerInstance, finalY, true);
   ownerInstance.callMethod("onDockSnapCommit", { level: targetLevel });
   return false;
 }

@@ -1650,15 +1650,18 @@ test("统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.match(dockSrc, /:bounces="false"/);
   assert.match(dockSrc, /overscroll-behavior:\s*contain/);
 
-  // 2. WXS 渲染层 60fps 拖拽改变视口高度：不自动关闭，且最大高度受限于 min(最大高度, 内容高度)
+  // 2. WXS 渲染层 60fps 纯 GPU translate3d 拖拽：不自动关闭、最大高度受限于 min(最大高度, 内容高度)、不与 Vue 抢 style
   assert.match(dockSrc, /dockDrag\.wxs/);
-  assert.match(dockSrc, /dk-panel-viewport/);
+  assert.match(dockSrc, /class="dk-sheet"/);
+  assert.match(dockSrc, /class="dk-bar-fixed"/);
   assert.match(dockSrc, /dk-content-measure/);
+  assert.match(dockSrc, /uni\.createSelectorQuery\(\)\.in\(instance\.proxy\)/);
   assert.match(dockSrc, /measureContentHeight/);
   assert.match(dockSrc, /onDockSnapCommit/);
-  assert.match(wxsSrc, /selectComponent\("\.dk-panel-viewport"\)/);
+  assert.match(wxsSrc, /selectComponent\("\.dk-sheet"\)/);
+  assert.match(wxsSrc, /translate3d\(/);
   assert.match(wxsSrc, /callMethod\("onDockSnapCommit"/);
-  assert.match(wxsSrc, /Math\.min\(baseFull,\s*st\.contentH\)/);
+  assert.match(wxsSrc, /Math\.min\(st\.baseFull,\s*st\.contentH\)/);
   assert.doesNotMatch(wxsSrc, /level:\s*"close"/);
 
   // 3. 加卡片/钮、全局背景、排版全部收口在同一个抽屉内，不再弹独立二级弹窗，底部 4 Tab 常驻

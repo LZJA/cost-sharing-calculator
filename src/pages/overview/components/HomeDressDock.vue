@@ -1,35 +1,41 @@
 <template>
-  <view v-if="visible" class="dk-wrap" :class="'snap-' + snapLevel" @touchmove.stop.prevent="noop">
-    <!-- 顶部真·60fps WXS 可上下拖拽握柄（跟手缩放抽屉高度，彻底拦截页面穿透滚动） -->
-    <!-- #ifdef MP-WEIXIN -->
+  <view v-if="visible" class="dk-root" :class="'snap-' + snapLevel" @touchmove.stop.prevent="noop">
+    <!-- 上层纯 GPU translate3d 滑动抽屉（恒定最大高度，拖拽/吸附/切 Tab 自动高度全部走 GPU transform，零重排零跳变） -->
     <view
-      class="dk-grab-zone"
-      :data-grab="'1'"
-      :dragprop="dragPropStr"
-      :change:dragprop="dockDrag.onPropChange"
-      @touchstart="dockDrag.onTouchStart"
-      @touchmove.stop.prevent="dockDrag.onTouchMove"
-      @touchend="dockDrag.onTouchEnd"
-      @touchcancel="dockDrag.onTouchEnd"
+      class="dk-sheet"
+      :class="{ 'is-closed': !activeTab || !sheetReady }"
+      :style="fallbackSheetStyle"
     >
-      <view class="dk-handle"></view>
-      <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
-    </view>
-    <!-- #endif -->
-    <!-- #ifndef MP-WEIXIN -->
-    <view
-      class="dk-grab-zone"
-      @touchstart.stop="onGrabTouchStart"
-      @touchend.stop="onGrabTouchEnd"
-      @tap.stop="cycleSnapLevel"
-    >
-      <view class="dk-handle"></view>
-      <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
-    </view>
-    <!-- #endif -->
+      <!-- 顶部真·60fps WXS 可上下拖拽握柄（跟手位移，绝不关闭，上限不超过内容高度） -->
+      <!-- #ifdef MP-WEIXIN -->
+      <view
+        class="dk-grab-zone"
+        :data-grab="'1'"
+        :dragprop="dragPropStr"
+        :change:dragprop="dockDrag.onPropChange"
+        @touchstart="dockDrag.onTouchStart"
+        @touchmove.stop.prevent="dockDrag.onTouchMove"
+        @touchend="dockDrag.onTouchEnd"
+        @touchcancel="dockDrag.onTouchEnd"
+      >
+        <view class="dk-handle"></view>
+        <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef MP-WEIXIN -->
+      <view
+        class="dk-grab-zone"
+        @touchstart.stop="onGrabTouchStart"
+        @touchend.stop="onGrabTouchEnd"
+        @tap.stop="cycleSnapLevel"
+      >
+        <view class="dk-handle"></view>
+        <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
+      </view>
+      <!-- #endif -->
 
-    <!-- 多层级渐进式统一内容抽屉（全功能收口，无二级弹窗，常驻底部 4 Tab） -->
-    <view v-if="activeTab" class="dk-panel" :class="'snap-' + snapLevel">
+      <!-- 多层级渐进式统一内容抽屉（全功能收口，无二级弹窗） -->
+      <view v-if="activeTab" class="dk-panel" :class="'snap-' + snapLevel">
       <!-- 顶部固定标题栏（支持上下轻滑调高度，内部按钮轻点不受影响） -->
       <view
         class="dk-drag-header"
@@ -174,8 +180,8 @@
         </view>
       </view>
 
-      <!-- 统一可拖拽视口：WXS 实时驱动高度，上限不超过 min(抽屉最大高度, 内容高度) -->
-      <view class="dk-panel-viewport" :style="panelViewportStyle">
+      <!-- 恒定最大高度视口（不改 height、零布局重排，露出高度完全由外层 .dk-sheet GPU translate3d 驱动） -->
+      <view class="dk-panel-viewport" :style="{ height: baseFullHeightPx + 'px' }">
         <!-- 独立自由取色舞台（禁止竖向滚动，确保 2D 色盘拖拽零冲突） -->
         <view v-if="isStaticColorStage" class="dk-panel-static">
           <view class="dk-content-measure">
@@ -211,6 +217,7 @@
           v-else
           class="dk-panel-scroll"
           scroll-y
+          :scroll-top="panelScrollTop"
           enhanced
           :bounces="false"
           :fast-deceleration="true"
@@ -1333,10 +1340,18 @@
         />
       </template>
           </view>
+          <!-- 底部补偿尾撑：抽屉下移露出精简/标准高度时，依然能平滑滚到底部最后一项 -->
+          <view class="dk-scroll-tail" :style="{ height: currentHiddenOffsetPx + 'px' }"></view>
         </scroll-view>
       </view>
     </view>
 
+      <!-- 底部占位，精确对齐下方固定 4 Tab 栏高度 -->
+      <view class="dk-bar-placeholder" :style="{ height: dockBarHeightPx + 'px' }"></view>
+    </view>
+
+    <!-- 底层固定 4 Tab 栏（永远钉死在屏幕底部，拖拽上层抽屉时纹丝不动） -->
+    <view class="dk-bar-fixed" :class="{ 'has-open-sheet': Boolean(activeTab) }">
     <!-- 多页卡片子页切换条（每页独立背景图与配色） -->
     <view v-if="selectedCard && selectedSlides.length > 1" class="dk-slide-strip">
       <text class="dk-slide-lbl">子页</text>
@@ -1449,6 +1464,7 @@
         </view>
         <text class="dk-btn-txt">加卡片/钮</text>
       </view>
+    </view>
     </view>
   </view>
 </template>
@@ -1657,18 +1673,23 @@ const globalBgPanelRef = ref(null);
 
 const windowHeightPx = ref(780);
 const contentHeightPx = ref(0);
+const sheetReady = ref(false);
+const dockBarHeightPx = ref(88);
+const panelScrollTop = ref(0);
 try {
   const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync?.();
   if (info?.windowHeight > 400) windowHeightPx.value = Math.round(info.windowHeight);
 } catch (_) {}
 
+const baseFullHeightPx = computed(() => Math.max(380, Math.round((windowHeightPx.value || 780) * 0.62)));
+
 const heightStops = computed(() => {
   const h = windowHeightPx.value || 780;
   const baseMini = Math.max(150, Math.round(h * 0.24));
   const baseMid = Math.max(276, Math.round(h * 0.42));
-  const baseFull = Math.max(380, Math.round(h * 0.62));
+  const baseFull = baseFullHeightPx.value;
   const cH = contentHeightPx.value;
-  const capMax = cH > 40 ? Math.min(baseFull, cH) : baseFull;
+  const capMax = cH > 20 ? Math.min(baseFull, cH) : baseFull;
   return {
     mini: Math.min(baseMini, capMax),
     mid: Math.min(baseMid, capMax),
@@ -1683,13 +1704,27 @@ const snapHeightPx = computed(() => {
   return s.mid;
 });
 
-const dragPropStr = computed(
-  () => `${snapLevel.value}:${activeTab.value ? 1 : 0}:${windowHeightPx.value}:${contentHeightPx.value}`
+const currentHiddenOffsetPx = computed(() =>
+  Math.max(0, baseFullHeightPx.value - snapHeightPx.value)
 );
 
-const panelViewportStyle = computed(() => ({
-  height: `${snapHeightPx.value}px`,
-}));
+const dragPropStr = computed(
+  () => `${snapLevel.value}:${activeTab.value && sheetReady.value ? 1 : 0}:${windowHeightPx.value}:${contentHeightPx.value}`
+);
+
+// 微信端 transform 完全交由 WXS 渲染层独享控制，彻底杜绝 Vue setData 覆盖动画导致跳变
+const fallbackSheetStyle = computed(() => {
+  // #ifdef MP-WEIXIN
+  return {};
+  // #endif
+  // #ifndef MP-WEIXIN
+  const y = activeTab.value && sheetReady.value ? currentHiddenOffsetPx.value : baseFullHeightPx.value + 180;
+  return {
+    transform: `translate3d(0, ${Math.round(y)}px, 0)`,
+    transition: "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)",
+  };
+  // #endif
+});
 
 const isStaticColorStage = computed(
   () => subPage.value === "color-custom" || subPage.value === "global-color-custom"
@@ -1882,52 +1917,88 @@ const {
 } = useScrollCenter(".dk-color-scroll", instance);
 
 const emitDockHeight = () => {
-  nextTick(() => {
-    setTimeout(() => {
-      try {
-        const q = uni.createSelectorQuery();
-        if (instance?.proxy) q.in(instance.proxy);
-        q.select(".dk-wrap")
-          .boundingClientRect((rect) => {
-            if (rect && rect.height > 0) {
-              emit("height-change", Math.round(rect.height));
-            }
-          })
-          .exec();
-      } catch (_) {}
-    }, 60);
-  });
+  const visiblePanel = activeTab.value ? (snapHeightPx.value + 72) : 0;
+  emit("height-change", Math.round(dockBarHeightPx.value + visiblePanel));
 };
 
-let contentMeasureTimer = null;
-const measureContentHeight = () => {
-  if (!props.visible || !activeTab.value) {
-    contentHeightPx.value = 0;
-    return;
-  }
-  const run = () => {
+const measureDockBarHeight = () => {
+  if (!props.visible) return;
+  nextTick(() => {
     try {
-      const q = uni.createSelectorQuery();
-      if (instance?.proxy) q.in(instance.proxy);
-      q.select(".dk-content-measure")
+      const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery();
+      q.select(".dk-bar-fixed")
         .boundingClientRect((rect) => {
-          if (rect && rect.height > 20) {
-            const measured = Math.ceil(rect.height) + 6;
-            if (Math.abs(measured - contentHeightPx.value) > 2) {
-              contentHeightPx.value = measured;
-              emitDockHeight();
+          if (rect && rect.height > 30) {
+            const h = Math.ceil(rect.height);
+            if (Math.abs(h - dockBarHeightPx.value) > 1) {
+              dockBarHeightPx.value = h;
             }
+            emitDockHeight();
           }
         })
         .exec();
     } catch (_) {}
+  });
+};
+
+let contentMeasureTimer = null;
+let readyFallbackTimer = null;
+const measureContentHeight = () => {
+  if (!props.visible || !activeTab.value) {
+    sheetReady.value = false;
+    contentHeightPx.value = 0;
+    emitDockHeight();
+    return;
+  }
+  const run = () => {
+    try {
+      const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery();
+      q.select(".dk-content-measure")
+        .boundingClientRect((rect) => {
+          if (rect && rect.height > 16) {
+            const measured = Math.ceil(rect.height) + 10;
+            if (Math.abs(measured - contentHeightPx.value) > 2) {
+              contentHeightPx.value = measured;
+            }
+          }
+          if (activeTab.value && !sheetReady.value) {
+            sheetReady.value = true;
+          }
+          emitDockHeight();
+        })
+        .exec();
+    } catch (_) {
+      if (activeTab.value) sheetReady.value = true;
+    }
   };
   nextTick(() => {
     run();
     if (contentMeasureTimer) clearTimeout(contentMeasureTimer);
-    contentMeasureTimer = setTimeout(run, 110);
+    contentMeasureTimer = setTimeout(run, 80);
+    if (!sheetReady.value) {
+      if (readyFallbackTimer) clearTimeout(readyFallbackTimer);
+      readyFallbackTimer = setTimeout(() => {
+        if (activeTab.value && !sheetReady.value) sheetReady.value = true;
+      }, 120);
+    }
   });
 };
+
+watch(
+  () => [props.visible, Boolean(props.selectedCard), props.selectedSlides.length],
+  ([vis]) => {
+    if (vis) measureDockBarHeight();
+  },
+  { immediate: true }
+);
+
+watch(
+  () => [activeTab.value, subPage.value, props.selectedCard?.uid || ""],
+  () => {
+    // 切换 Tab 时滚回顶部，避免残留上一个 Tab 的滚动位置
+    panelScrollTop.value = panelScrollTop.value === 0 ? 0.01 : 0;
+  }
+);
 
 watch(
   () => [
@@ -2344,27 +2415,64 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 </script>
 
 <style lang="scss" scoped>
-.dk-wrap {
+.dk-root {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 1050;
+  pointer-events: none;
+}
+.dk-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1050;
+  pointer-events: auto;
   background: var(--theme-card-solid, rgba(255, 255, 255, 0.98));
   border-top: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
   border-radius: 34rpx 34rpx 0 0;
   box-shadow: 0 -14rpx 40rpx rgba(15, 23, 42, 0.14);
-  padding: 6rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  padding: 6rpx 24rpx 0;
   box-sizing: border-box;
   overscroll-behavior: contain;
+  will-change: transform;
+}
+.dk-sheet.is-closed {
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: none;
+}
+.dk-bar-placeholder {
+  width: 100%;
+  flex-shrink: 0;
+}
+.dk-bar-fixed {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1060;
+  pointer-events: auto;
+  background: var(--theme-card-solid, rgba(255, 255, 255, 0.99));
+  border-top: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  border-radius: 30rpx 30rpx 0 0;
+  box-shadow: 0 -10rpx 28rpx rgba(15, 23, 42, 0.1);
+  padding: 14rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.dk-bar-fixed.has-open-sheet {
+  border-radius: 0;
+  box-shadow: none;
 }
 .dk-grab-zone {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 14rpx 0 12rpx;
-  min-height: 44rpx;
+  padding: 16rpx 0 12rpx;
+  min-height: 46rpx;
 }
 .dk-handle {
   width: 76rpx;
@@ -2380,9 +2488,7 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 }
 
 .dk-panel {
-  margin-bottom: 14rpx;
-  padding-bottom: 10rpx;
-  border-bottom: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  padding-bottom: 6rpx;
 }
 .dk-drag-header {
   width: 100%;
@@ -2390,8 +2496,6 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 .dk-panel-viewport {
   width: 100%;
   overflow: hidden;
-  transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: height;
 }
 .dk-panel-static {
   width: 100%;
@@ -2406,6 +2510,11 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 .dk-content-measure {
   width: 100%;
   box-sizing: border-box;
+  padding-bottom: 12rpx;
+}
+.dk-scroll-tail {
+  width: 100%;
+  flex-shrink: 0;
 }
 .dk-panel-stack {
   display: flex;

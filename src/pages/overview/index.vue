@@ -2014,8 +2014,7 @@ const scrollCardIntoViewAboveDock = (cardUid) => {
   nextTick(() => {
     setTimeout(() => {
       try {
-        const q = uni.createSelectorQuery();
-        if (instance?.proxy) q.in(instance.proxy);
+        const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery();
         q.select(`#ov-card-${cardUid}`).boundingClientRect();
         q.selectViewport().scrollOffset();
         q.exec((res) => {
