@@ -1,0 +1,29 @@
+src/pages/overview/index.vue
+  s_20bea347f2ef1d::t_b914faf928e6c9 2017
+tests/homeLayout.test.mjs
+  s_20bea347f2ef1d::t_cc125373ebcf9c 1653,1655-1656,1658,1661-1662,1664
+src/pages/overview/components/HomeDressDock.vue
+  s_20bea347f2ef1d::t_e1823e484293cb 6,1676,1712,1721,1945,1948,1964-1967,1970-1972,1977-1983
+  s_20bea347f2ef1d::t_8169fd6c8bd437 2-3,5,7,9-35,37-38,183-184,220,1343-1344,1349-1354,1468,1677-1678,1684-1685,1690,1692,1707-1710,1715-1720,1722-1727,1920-1925,1927-1934,1936-1940,1950,1955,1958-1959,1987-2002,2418-2426,2432,2437,2440-2467,2474-2475,2491,2513-2517
+src/pages/overview/components/dockDrag.wxs
+  s_20bea347f2ef1d::t_06a37e745be516 1-4,8-14,17,20-21,29-39,42-45,48-53,64,68,70-80,83-84,94-95,106-107,111-119,121-122,135,137,142,144-145,154-155,165,167,169,172-174,178,184,186-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "46b80eb81f53e0ad9e783b45f95e1e17ee617050",
+  "prompts": {},
+  "sessions": {
+    "s_20bea347f2ef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6f4c808e-31eb-4fba-bf0d-a268a8b7f884",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
