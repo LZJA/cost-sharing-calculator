@@ -88,3 +88,32 @@ test('撤销邀请会清掉准备发送的令牌，失去权限会清掉成员�
   assert.equal(p.group.value.people.length,0);
   assert.equal(p.group.value.currentRole,'');
 });
+
+test('分账权限与授权确认页缺少必需参数时自动返回首页，不发起请求也不展示空壳页', () => {
+  let switchedHome = 0;
+  let apiCalled = 0;
+  const pComp = page('companions', {
+    companion: { list: async () => { apiCalled++; return {}; } }
+  }, 'calculatorId', { switchTab: (opts) => { if (opts.url === '/pages/home/home') switchedHome++; } });
+  pComp.load({});
+  assert.equal(switchedHome, 1);
+  assert.equal(apiCalled, 0);
+
+  let switchedInv = 0;
+  const pInv = page('invitation', {
+    companion: { preview: async () => { apiCalled++; return {}; } },
+    auth: { me: async () => { apiCalled++; return {}; } }
+  }, 'token', { switchTab: (opts) => { if (opts.url === '/pages/home/home') switchedInv++; } });
+  pInv.load({});
+  assert.equal(switchedInv, 1);
+  assert.equal(apiCalled, 0);
+
+  const compTpl = readFileSync(new URL('../src/subpackages/manage/companions/index.vue', import.meta.url), 'utf8');
+  const membersTpl = readFileSync(new URL('../src/subpackages/manage/ledgerMembers/index.vue', import.meta.url), 'utf8');
+  const invTpl = readFileSync(new URL('../src/pages/invitation/index.vue', import.meta.url), 'utf8');
+  const ledgerInvTpl = readFileSync(new URL('../src/pages/ledgerInvite/index.vue', import.meta.url), 'utf8');
+  assert.match(compTpl, /v-if="calculatorId"/);
+  assert.match(membersTpl, /v-if="bookId"/);
+  assert.match(invTpl, /v-if="token"/);
+  assert.match(ledgerInvTpl, /v-if="token"/);
+});

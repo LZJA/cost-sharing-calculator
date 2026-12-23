@@ -1,16 +1,9 @@
 <template>
-  <view class="sharing-page" :class="themeClass" :style="themeStyle">
+  <view v-if="bookId" class="sharing-page" :class="themeClass" :style="themeStyle">
     <CustomHeader title="账本设置" />
 
-    <!-- 未带账本参数进入时的引导缺省态 -->
-    <view v-if="!bookId" class="sharing-card">
-      <text class="sharing-title">暂未选择账本</text>
-      <text class="sharing-note">请返回记账簿，在需要管理的账本中打开账本设置。</text>
-      <button class="sharing-primary" @tap="goLedger">返回记账簿</button>
-    </view>
-
     <!-- 加载中 / 加载失败缺省态 -->
-    <view v-else-if="!book" class="sharing-card">
+    <view v-if="!book" class="sharing-card">
       <text v-if="loading && !error" class="sharing-note">正在读取账本信息…</text>
       <template v-else>
         <text class="sharing-title">暂无法读取账本信息</text>
@@ -221,7 +214,16 @@ const loading = ref(false);
 const savingBook = ref(false);
 const error = ref("");
 const iconOptions = LEDGER_BOOK_ICONS;
-const goLedger = () => uni.switchTab({ url: "/pages/ledger/index" });
+const goLedger = () => {
+  if (typeof uni.switchTab === "function") {
+    uni.switchTab({
+      url: "/pages/ledger/index",
+      fail: () => typeof uni.reLaunch === "function" && uni.reLaunch({ url: "/pages/ledger/index" }),
+    });
+  } else if (typeof uni.reLaunch === "function") {
+    uni.reLaunch({ url: "/pages/ledger/index" });
+  }
+};
 
 const editForm = ref({
   name: "",
@@ -399,7 +401,11 @@ const dissolveBook = () => {
 
 onLoad((options) => {
   bookId.value = options?.bookId || options?.id || "";
-  if (bookId.value) refresh();
+  if (!bookId.value) {
+    goLedger();
+    return;
+  }
+  refresh();
 });
 onShow(() => {
   syncChrome(false);

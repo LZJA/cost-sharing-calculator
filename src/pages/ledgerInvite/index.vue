@@ -1,6 +1,6 @@
 <template>
-  <view class="sharing-page" :class="themeClass" :style="themeStyle">
-    <CustomHeader title="共同记账邀请" />
+  <view v-if="token" class="sharing-page" :class="themeClass" :style="themeStyle">
+    <CustomHeader title="账本权限确认" />
     <view class="sharing-card">
       <template v-if="invitation">
         <view class="invite-hero">
@@ -13,39 +13,33 @@
             radius="28rpx"
           />
           <view class="invite-hero-copy">
-            <text class="sharing-title">{{ invitation.ownerName }} 邀请你</text>
-            <text class="book-name">加入共享账本「{{ invitation.bookName }}」</text>
+            <text class="sharing-title">{{ invitation.ownerName }} 授权接入账本</text>
+            <text class="book-name">「{{ invitation.bookName }}」</text>
           </view>
         </view>
-        <text class="member-pill">当前已有 {{ invitation.memberCount }} 位成员</text>
+        <text class="member-pill">当前使用人：{{ invitation.memberCount }} 位</text>
         <text class="sharing-note">
-          加入后可一起语音或手动记账、查看共同明细与成员支出对比。自己记的流水随时可改删，账本设置由创建者管理，你的个人账本仍完全私密独立。
+          确认后可在此账本内记录收支明细、核对分类统计与月度结算。本人录入的账目随时可改删，账本配置由管理员维护，你的个人账本数据仍完全独立。
         </text>
         <form @submit="accept">
           <template v-if="!invitation.alreadyJoined">
-            <text class="field-label">给同伴看的称呼</text>
+            <text class="field-label">对账备注名</text>
             <input
               v-model="displayName"
               name="nickname"
               type="nickname"
               class="sharing-input"
               maxlength="40"
-              placeholder="点此一键填入微信昵称，方便同伴辨认"
+              placeholder="点此填入昵称或备注名，便于核对账目"
               @blur="onNicknameSync"
               @change="onNicknameSync"
             />
           </template>
           <button class="sharing-primary accept-btn" form-type="submit" :loading="busy" :disabled="busy">
-            {{ invitation.alreadyJoined ? "进入共享账本" : "确认加入共同记账" }}
+            {{ invitation.alreadyJoined ? "打开账本" : "确认接入账本" }}
           </button>
         </form>
         <button class="home-button" @tap="goLedger">返回我的记账簿</button>
-      </template>
-
-      <template v-else-if="!token">
-        <text class="empty-title">暂未选择账本</text>
-        <text class="sharing-note">请返回记账簿查看或切换你的个人与日常账本。</text>
-        <button class="sharing-primary accept-btn" @tap="goLedger">进入我的记账簿</button>
       </template>
 
       <template v-else>
@@ -77,7 +71,16 @@ const busy = ref(false);
 const error = ref("");
 const displayName = ref("");
 
-const goLedger = () => uni.switchTab({ url: "/pages/ledger/index" });
+const goLedger = () => {
+  if (typeof uni.switchTab === "function") {
+    uni.switchTab({
+      url: "/pages/ledger/index",
+      fail: () => typeof uni.reLaunch === "function" && uni.reLaunch({ url: "/pages/ledger/index" }),
+    });
+  } else if (typeof uni.reLaunch === "function") {
+    uni.reLaunch({ url: "/pages/ledger/index" });
+  }
+};
 
 const load = async () => {
   error.value = "";
@@ -119,7 +122,7 @@ const accept = async (e) => {
     displayName.value = formValue;
   }
   if (!displayName.value.trim()) {
-    uni.showToast({ title: "请填写给同伴看的称呼", icon: "none" });
+    uni.showToast({ title: "请填写对账备注名", icon: "none" });
     return;
   }
   busy.value = true;
@@ -130,7 +133,7 @@ const accept = async (e) => {
       trackEvent("invite_action", { page: "ledgerInvite", bookId: result?.bookId || invitation.value.bookId, props: { step: "accept", target: "book" }, immediate: true });
     }
     setActiveLedgerBookId(result?.bookId || invitation.value.bookId);
-    uni.showToast({ title: "已加入共享账本", icon: "success" });
+    uni.showToast({ title: "已接入账本", icon: "success" });
     setTimeout(() => goLedger(), 350);
   } catch (e) {
     error.value = e?.message || "加入失败，请稍后重试";
@@ -141,6 +144,10 @@ const accept = async (e) => {
 
 onLoad((options) => {
   token.value = options?.token || "";
+  if (!token.value) {
+    goLedger();
+    return;
+  }
   load();
 });
 </script>

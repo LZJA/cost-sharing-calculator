@@ -1,13 +1,13 @@
 <template>
-  <view class="sharing-page" :class="themeClass" :style="themeStyle">
-    <CustomHeader title="一起分账" />
+  <view v-if="token" class="sharing-page" :class="themeClass" :style="themeStyle">
+    <CustomHeader title="分账权限确认" />
     <view class="sharing-card">
       <template v-if="invitation">
-        <text class="sharing-title">{{ invitation.ownerName }} 邀请你</text>
-        <text class="calculator-name">加入「{{ invitation.calculatorName }}」</text>
-        <text class="sharing-note">加入后可查看计算器及其全部账单，也可以新增账单。配置和同伴由创建者管理。你在其他计算器里的数据仍独立。</text>
+        <text class="sharing-title">{{ invitation.ownerName }} 授权使用分账方案</text>
+        <text class="calculator-name">「{{ invitation.calculatorName }}」</text>
+        <text class="sharing-note">确认后可查看该分账计算器与水电等费用账单明细，并支持录入账单。方案配置与权限由管理员维护，你在其他方案里的数据保持独立。</text>
         <form @submit="accept">
-          <text v-if="!invitation.alreadyJoined" class="sharing-note">给同伴看的名字</text>
+          <text v-if="!invitation.alreadyJoined" class="sharing-note">对账备注名</text>
           <input
             v-if="!invitation.alreadyJoined"
             v-model="displayName"
@@ -15,18 +15,13 @@
             type="nickname"
             class="sharing-input"
             maxlength="40"
-            placeholder="点此一键填入微信昵称，方便同伴辨认"
+            placeholder="点此填入昵称或备注名，便于核对账目"
             @blur="onNicknameSync"
             @change="onNicknameSync"
           />
-          <button class="sharing-primary" form-type="submit" :loading="busy" :disabled="busy">{{ invitation.alreadyJoined ? '打开计算器' : '确认加入' }}</button>
+          <button class="sharing-primary" form-type="submit" :loading="busy" :disabled="busy">{{ invitation.alreadyJoined ? '打开计算器' : '确认接入方案' }}</button>
         </form>
         <button class="home-button" @tap="goHome">返回我的计算器</button>
-      </template>
-      <template v-else-if="!token">
-        <text class="empty-title">暂未选择分账方案</text>
-        <text class="sharing-note">请返回分账首页选择已有方案或新建分账方案。</text>
-        <button class="sharing-primary" @tap="goHome">前往分账首页</button>
       </template>
       <template v-else>
         <text v-if="!error" class="sharing-note">正在读取分账方案…</text>
@@ -51,7 +46,16 @@ const invitation = ref(null);
 const busy = ref(false);
 const error = ref('');
 const displayName = ref('');
-const goHome = () => uni.reLaunch({ url: '/pages/home/home' });
+const goHome = () => {
+  if (typeof uni.switchTab === 'function') {
+    uni.switchTab({
+      url: '/pages/home/home',
+      fail: () => typeof uni.reLaunch === 'function' && uni.reLaunch({ url: '/pages/home/home' }),
+    });
+  } else if (typeof uni.reLaunch === 'function') {
+    uni.reLaunch({ url: '/pages/home/home' });
+  }
+};
 const load = async () => {
   error.value = ''; invitation.value = null;
   if (!token.value) { return; }
@@ -73,7 +77,7 @@ const accept = async (e) => {
   if (typeof formValue === 'string') {
     displayName.value = formValue;
   }
-  if (!invitation.value?.alreadyJoined && !displayName.value.trim()) { uni.showToast({ title: '请填写给同伴看的名字', icon: 'none' }); return; }
+  if (!invitation.value?.alreadyJoined && !displayName.value.trim()) { uni.showToast({ title: '请填写对账备注名', icon: 'none' }); return; }
   busy.value = true;
   try {
     if (!invitation.value?.alreadyJoined) await api.auth.rename(displayName.value.trim());
@@ -82,7 +86,14 @@ const accept = async (e) => {
   } catch (e) { error.value = e.message; }
   finally { busy.value = false; }
 };
-onLoad((options) => { token.value = options.token || ''; load(); });
+onLoad((options) => {
+  token.value = options?.token || '';
+  if (!token.value) {
+    goHome();
+    return;
+  }
+  load();
+});
 </script>
 <style scoped lang="scss">
 @import '@/styles/sharing.scss';

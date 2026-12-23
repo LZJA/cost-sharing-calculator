@@ -1,12 +1,7 @@
 <template>
-  <view class="sharing-page" :class="themeClass" :style="themeStyle">
+  <view v-if="calculatorId" class="sharing-page" :class="themeClass" :style="themeStyle">
     <CustomHeader title="分账权限" />
-    <view v-if="!calculatorId" class="sharing-card">
-      <text class="sharing-title">暂未选择分账方案</text>
-      <text class="sharing-note">请返回分账计算器，在对应方案中打开权限管理。</text>
-      <button class="sharing-primary" @tap="goHome">返回分账首页</button>
-    </view>
-    <view v-else-if="loading && !loaded" class="sharing-card">
+    <view v-if="loading && !loaded" class="sharing-card">
       <text class="sharing-note">正在读取权限信息…</text>
     </view>
     <template v-else>
@@ -65,7 +60,16 @@ const busy = ref(false);
 const loading = ref(false);
 const loaded = ref(false);
 const error = ref('');
-const goHome = () => uni.switchTab({ url: '/pages/home/home' });
+const goHome = () => {
+  if (typeof uni.switchTab === 'function') {
+    uni.switchTab({
+      url: '/pages/home/home',
+      fail: () => typeof uni.reLaunch === 'function' && uni.reLaunch({ url: '/pages/home/home' }),
+    });
+  } else if (typeof uni.reLaunch === 'function') {
+    uni.reLaunch({ url: '/pages/home/home' });
+  }
+};
 const expiry = (value) => value ? value.slice(0, 10) : '';
 const refresh = async () => {
   if (!calculatorId.value) return;
@@ -95,7 +99,14 @@ const remove = (person) => uni.showModal({ title: '移除同伴', content: `移�
     catch (e) { error.value = e.message; }
   }
 });
-onLoad((options) => { calculatorId.value = options.id || ''; if (calculatorId.value) refresh(); });
+onLoad((options) => {
+  calculatorId.value = options?.id || '';
+  if (!calculatorId.value) {
+    goHome();
+    return;
+  }
+  refresh();
+});
 onShareAppMessage((event) => {
   if (event.from === 'button' && link.value && Date.parse(link.value.expiresAt) > Date.now()) return {
     title: '邀请你一起分账记账',

@@ -57,14 +57,14 @@
       "path": "pages/invitation/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "一起分账"
+        "navigationBarTitleText": "分账权限确认"
       }
     },
     {
       "path": "pages/ledgerInvite/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "共同记账邀请"
+        "navigationBarTitleText": "账本权限确认"
       }
     }
   ],
