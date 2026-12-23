@@ -145,7 +145,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { CARD_TYPE_CATALOG, shouldBleedPillFabImage } from "@/utils/homeLayout.js";
 import { isGifImageUrl } from "@/utils/imageOptimize.js";
@@ -158,16 +158,18 @@ const props = defineProps({
   fabImageFit: { type: String, default: "circle" },
 });
 
-defineEmits([
+const emit = defineEmits([
   "add-card",
   "change-fab-style",
   "change-fab-icon",
   "pick-fab-image",
   "clear-fab-image",
   "change-fab-image-fit",
+  "content-resize",
 ]);
 
 const subTab = ref("cards"); // "cards" | "fab"
+watch(subTab, () => emit("content-resize"));
 
 const isPillStickerBleed = computed(
   () => props.fabStyle === "pill" && shouldBleedPillFabImage(props.fabImage, props.fabImageFit)

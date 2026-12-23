@@ -513,9 +513,11 @@ const emit = defineEmits([
   "patch-card-cfg",
   "select-slide",
   "pick-image",
+  "content-resize",
 ]);
 
 const subTab = ref(props.initialSubTab === "content" ? "content" : "typo");
+watch(subTab, () => emit("content-resize"));
 
 watch(
   () => props.initialSubTab,

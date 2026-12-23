@@ -103,9 +103,10 @@ const props = defineProps({
   inCustomPicker: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["live-theme", "commit-theme", "enter-custom"]);
+const emit = defineEmits(["live-theme", "commit-theme", "enter-custom", "content-resize"]);
 
 const colorTarget = ref("bg"); // "bg" | "accent"
+watch(colorTarget, () => emit("content-resize"));
 const hsvPadRef = ref(null);
 
 const BG_SWATCHES = [

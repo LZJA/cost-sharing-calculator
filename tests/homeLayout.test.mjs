@@ -945,102 +945,115 @@ test("GIF 动图支持：原样直传跳过缩放压缩、读取跳过 OSS 静�
   }
 });
 
-test("风格整套主题库：5 大风格分类（含节日限定及 19 套高品质原创主题）、连景切图、快捷记账图标联动与删除保护", async () => {
-  assert.equal(OFFICIAL_THEME_PACKS.length, 19);
+test("风格整套主题库：本地保留 4 套免费兜底主题，服务端下发 5 大分类 19 套原创主题、连景切图、快捷记账图标联动与删除保护", async () => {
+  assert.equal(OFFICIAL_THEME_PACKS.length, 4);
   assert.deepEqual(
     OFFICIAL_THEME_CATEGORIES.map((c) => c.label),
     ["节日限定", "治愈风景风", "女生甜美风", "卡通 IP 风", "男生潮酷风"]
   );
-  const previews = listOfficialThemePreviews();
-  assert.equal(previews.length, 19);
+  // 本地 4 套兜底主题均可独立工作
+  const fallbackPreviews = listOfficialThemePreviews();
+  assert.equal(fallbackPreviews.length, 4);
 
-  for (const preview of previews) {
-    assert.equal(preview.isOfficialPack, true);
-    assert.equal(isOfficialThemeKey(preview.key), true);
-    assert.ok(["festival", "scenic", "sweet", "cartoon", "cool"].includes(preview.categoryKey));
-    assert.ok(preview.posterThumb.includes("x-oss-process="));
-    assert.ok(preview.fabThumb.includes("x-oss-process="));
+  // 使用后端种子目录完整水合全部 19 套官方主题并逐项校验
+  const seed = JSON.parse(
+    fs.readFileSync(path.resolve("backend/src/main/resources/official-themes-seed.json"), "utf8")
+  );
+  try {
+    hydrateOfficialThemeCatalog(seed, { persist: false });
+    const previews = listOfficialThemePreviews();
+    assert.equal(previews.length, 19);
 
-    const icons = resolveQuickMenuIcons(preview.key);
-    assert.ok(icons && icons.voice && icons.text && icons.manual && icons.template);
-    assert.ok(icons.voice.includes("x-oss-process="));
+    for (const preview of previews) {
+      assert.equal(preview.isOfficialPack, true);
+      assert.equal(isOfficialThemeKey(preview.key), true);
+      assert.ok(["festival", "scenic", "sweet", "cartoon", "cool"].includes(preview.categoryKey));
+      assert.ok(preview.posterThumb.includes("x-oss-process="));
+      assert.ok(preview.fabThumb.includes("x-oss-process="));
 
-    const bundle = buildOfficialThemeBundle(preview.key);
-    assert.ok(bundle);
-    assert.equal(bundle.customTheme.activeSavedId, preview.key);
-    assert.equal(bundle.customTheme.activeSavedName, preview.name);
-    assert.ok(bundle.homeLayout.cards.length >= 5);
-    assert.ok(bundle.homeLayout.fabImage.includes("/official-themes/"));
-    assert.equal(bundle.homeLayout.fabImageFit, "sticker");
+      const icons = resolveQuickMenuIcons(preview.key);
+      assert.ok(icons && icons.voice && icons.text && icons.manual && icons.template);
+      assert.ok(icons.voice.includes("x-oss-process="));
 
-    const summaryCard = bundle.homeLayout.cards.find((c) => c.type === "summary");
-    const budgetCard = bundle.homeLayout.cards.find((c) => c.type === "budget");
-    assert.equal(summaryCard?.bgFit, "cover");
-    assert.ok(summaryCard?.bgImage?.includes("/official-themes/"));
-    assert.ok(budgetCard);
+      const bundle = buildOfficialThemeBundle(preview.key);
+      assert.ok(bundle);
+      assert.equal(bundle.customTheme.activeSavedId, preview.key);
+      assert.equal(bundle.customTheme.activeSavedName, preview.name);
+      assert.ok(bundle.homeLayout.cards.length >= 5);
+      assert.ok(bundle.homeLayout.fabImage.includes("/official-themes/"));
+      assert.equal(bundle.homeLayout.fabImageFit, "sticker");
 
-    if (
-      preview.key === "official-strawberry-bunny" ||
-      preview.key === "official-cheese-peach-cp" ||
-      preview.key === "official-xmas-jingle-hearth" ||
-      preview.key === "official-xmas-kawaii-party" ||
-      preview.key === "official-xmas-snow-cabin" ||
-      preview.key === "official-xmas-ginger-bear"
-    ) {
-      assert.ok(isGifImageUrl(summaryCard?.bgImage));
-      assert.ok(isGifImageUrl(bundle.homeLayout.fabImage));
+      const summaryCard = bundle.homeLayout.cards.find((c) => c.type === "summary");
+      const budgetCard = bundle.homeLayout.cards.find((c) => c.type === "budget");
+      assert.equal(summaryCard?.bgFit, "cover");
+      assert.ok(summaryCard?.bgImage?.includes("/official-themes/"));
+      assert.ok(budgetCard);
+
+      if (
+        preview.key === "official-strawberry-bunny" ||
+        preview.key === "official-cheese-peach-cp" ||
+        preview.key === "official-xmas-jingle-hearth" ||
+        preview.key === "official-xmas-kawaii-party" ||
+        preview.key === "official-xmas-snow-cabin" ||
+        preview.key === "official-xmas-ginger-bear"
+      ) {
+        assert.ok(isGifImageUrl(summaryCard?.bgImage));
+        assert.ok(isGifImageUrl(bundle.homeLayout.fabImage));
+      }
+      if (preview.key === "official-cheese-peach-cp") {
+        assert.ok(bundle.pack.posterUrl.endsWith("/cheese-peach-cp/poster_v2.jpg"));
+        assert.ok(bundle.homeLayout.fabImage.endsWith("/cheese-peach-cp/fab_anim_v2.gif"));
+        assert.ok(summaryCard?.bgImage?.endsWith("/cheese-peach-cp/bg_summary_v2.gif"));
+      }
+      if (preview.key === "official-obsidian-cyber-cat") {
+        assert.ok(bundle.pack.posterUrl.endsWith("/poster_v2.jpg"));
+        assert.ok(bundle.homeLayout.fabImage.endsWith("/fab_v2.png"));
+        assert.ok(summaryCard?.bgImage?.endsWith("/bg_summary_v2.jpg"));
+      }
+      if (preview.key === "official-sunlit-meadow" || preview.key === "official-whitewall-rose") {
+        assert.ok(bundle.homeLayout.fabImage.endsWith("/fab_v2.png"));
+      }
+      if (preview.key === "official-undersea-buddy-cp") {
+        assert.ok(bundle.pack.posterUrl.endsWith("/undersea-buddy-cp/poster.jpg"));
+        assert.ok(bundle.homeLayout.fabImage.endsWith("/undersea-buddy-cp/fab.png"));
+        assert.ok(summaryCard?.bgImage?.endsWith("/undersea-buddy-cp/bg_summary.jpg"));
+      }
+      if (preview.key === "official-line-puppy-diary") {
+        assert.ok(bundle.pack.posterUrl.endsWith("/line-puppy-diary/poster.jpg"));
+        assert.ok(bundle.homeLayout.fabImage.endsWith("/line-puppy-diary/fab.png"));
+        assert.ok(summaryCard?.bgImage?.endsWith("/line-puppy-diary/bg_summary.jpg"));
+      }
+      if (preview.categoryKey === "scenic") {
+        assert.equal(budgetCard?.bgFit, "cover");
+        assert.ok(budgetCard?.bgImage?.includes("bg_budget.jpg"));
+      }
     }
-    if (preview.key === "official-cheese-peach-cp") {
-      assert.ok(bundle.pack.posterUrl.endsWith("/cheese-peach-cp/poster_v2.jpg"));
-      assert.ok(bundle.homeLayout.fabImage.endsWith("/cheese-peach-cp/fab_anim_v2.gif"));
-      assert.ok(summaryCard?.bgImage?.endsWith("/cheese-peach-cp/bg_summary_v2.gif"));
-    }
-    if (preview.key === "official-obsidian-cyber-cat") {
-      assert.ok(bundle.pack.posterUrl.endsWith("/poster_v2.jpg"));
-      assert.ok(bundle.homeLayout.fabImage.endsWith("/fab_v2.png"));
-      assert.ok(summaryCard?.bgImage?.endsWith("/bg_summary_v2.jpg"));
-    }
-    if (preview.key === "official-sunlit-meadow" || preview.key === "official-whitewall-rose") {
-      assert.ok(bundle.homeLayout.fabImage.endsWith("/fab_v2.png"));
-    }
-    if (preview.key === "official-undersea-buddy-cp") {
-      assert.ok(bundle.pack.posterUrl.endsWith("/undersea-buddy-cp/poster.jpg"));
-      assert.ok(bundle.homeLayout.fabImage.endsWith("/undersea-buddy-cp/fab.png"));
-      assert.ok(summaryCard?.bgImage?.endsWith("/undersea-buddy-cp/bg_summary.jpg"));
-    }
-    if (preview.key === "official-line-puppy-diary") {
-      assert.ok(bundle.pack.posterUrl.endsWith("/line-puppy-diary/poster.jpg"));
-      assert.ok(bundle.homeLayout.fabImage.endsWith("/line-puppy-diary/fab.png"));
-      assert.ok(summaryCard?.bgImage?.endsWith("/line-puppy-diary/bg_summary.jpg"));
-    }
-    if (preview.categoryKey === "scenic") {
-      assert.equal(budgetCard?.bgFit, "cover");
-      assert.ok(budgetCard?.bgImage?.includes("bg_budget.jpg"));
-    }
+
+    // 内置主题素材库：按当前主题优先排序，同时包含各套主题的图文背景（含 GIF 动图）与贴纸
+    const lib = listOfficialImageAssets("official-cheese-peach-cp");
+    assert.ok(lib.backgrounds.length >= 20);
+    assert.ok(lib.stickers.length >= 8);
+    assert.equal(lib.backgrounds[0].themeKey, "official-cheese-peach-cp");
+    assert.equal(lib.backgrounds[0].isGif, true);
+    // GIF 动图缩略图保持原样不加 OSS 静态 WebP 转换，避免丢帧
+    assert.equal(lib.backgrounds[0].thumb.includes("x-oss-process="), false);
+
+    // 即使按浮钮 URL 回溯也能匹配到主题快捷图标
+    const fallbackIcons = resolveQuickMenuIcons("custom-copy-1", OFFICIAL_THEME_PACKS[0].fabUrl);
+    assert.ok(fallbackIcons?.voice);
+    assert.equal(resolveQuickMenuIcons("mint-sakura", ""), null);
+
+    // 官方主题共享素材绝不允许被用户删卡/换图时调用 OSS 删除接口
+    let deleted = 0;
+    await deleteFromCloud(OFFICIAL_THEME_PACKS[0].posterUrl, {
+      ossDeleter: async () => {
+        deleted++;
+      },
+    });
+    assert.equal(deleted, 0);
+  } finally {
+    resetOfficialThemeCatalogToDefaults();
   }
-
-  // 内置主题素材库：按当前主题优先排序，同时包含各套主题的图文背景（含 GIF 动图）与贴纸
-  const lib = listOfficialImageAssets("official-cheese-peach-cp");
-  assert.ok(lib.backgrounds.length >= 20);
-  assert.ok(lib.stickers.length >= 8);
-  assert.equal(lib.backgrounds[0].themeKey, "official-cheese-peach-cp");
-  assert.equal(lib.backgrounds[0].isGif, true);
-  // GIF 动图缩略图保持原样不加 OSS 静态 WebP 转换，避免丢帧
-  assert.equal(lib.backgrounds[0].thumb.includes("x-oss-process="), false);
-
-  // 即使按浮钮 URL 回溯也能匹配到主题快捷图标
-  const fallbackIcons = resolveQuickMenuIcons("custom-copy-1", OFFICIAL_THEME_PACKS[0].fabUrl);
-  assert.ok(fallbackIcons?.voice);
-  assert.equal(resolveQuickMenuIcons("mint-sakura", ""), null);
-
-  // 官方主题共享素材绝不允许被用户删卡/换图时调用 OSS 删除接口
-  let deleted = 0;
-  await deleteFromCloud(OFFICIAL_THEME_PACKS[0].posterUrl, {
-    ossDeleter: async () => {
-      deleted++;
-    },
-  });
-  assert.equal(deleted, 0);
 });
 
 test("动态官方主题与类目热更新：远端新增类目与纯 JSON 主题免发版生效，维护模式清空官方素材", async () => {
@@ -1048,7 +1061,7 @@ test("动态官方主题与类目热更新：远端新增类目与纯 JSON 主�
     resetOfficialThemeCatalogToDefaults();
     const { categories, previews, maintenanceMode, maintenanceMessage } = useOfficialThemeCatalog();
     assert.equal(categories.value.length, 5);
-    assert.equal(previews.value.length, 19);
+    assert.equal(previews.value.length, 4);
     assert.equal(maintenanceMode.value, false);
 
     // 1. 模拟后端返回全新类目「复古胶片风」与新主题（纯 cards JSON + 自定义背景键名）
@@ -1274,6 +1287,10 @@ test("我的页面与首页装扮风格主题仅展示当前有权使用的主�
 });
 
 test("首页装扮弹窗主题素材库仅列出免费与已解锁主题素材，不泄露未解锁主题素材", () => {
+  const seed = JSON.parse(
+    fs.readFileSync(path.resolve("backend/src/main/resources/official-themes-seed.json"), "utf8")
+  );
+  hydrateOfficialThemeCatalog(seed, { persist: false });
   const normalEnt = hydrateThemeEntitlements({
     unlimited: false,
     gateEnabled: true,
@@ -1302,6 +1319,7 @@ test("首页装扮弹窗主题素材库仅列出免费与已解锁主题素材�
     assert.match(overviewSrc, /const ownerPack = getOfficialThemePackByKey\(asset\.themeKey\)/);
   } finally {
     resetThemeEntitlementsState();
+    resetOfficialThemeCatalogToDefaults();
   }
 });
 
@@ -1632,12 +1650,16 @@ test("统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.match(dockSrc, /:bounces="false"/);
   assert.match(dockSrc, /overscroll-behavior:\s*contain/);
 
-  // 2. WXS 渲染层 60fps 拖拽改变视口高度
+  // 2. WXS 渲染层 60fps 拖拽改变视口高度：不自动关闭，且最大高度受限于 min(最大高度, 内容高度)
   assert.match(dockSrc, /dockDrag\.wxs/);
   assert.match(dockSrc, /dk-panel-viewport/);
+  assert.match(dockSrc, /dk-content-measure/);
+  assert.match(dockSrc, /measureContentHeight/);
   assert.match(dockSrc, /onDockSnapCommit/);
   assert.match(wxsSrc, /selectComponent\("\.dk-panel-viewport"\)/);
   assert.match(wxsSrc, /callMethod\("onDockSnapCommit"/);
+  assert.match(wxsSrc, /Math\.min\(baseFull,\s*st\.contentH\)/);
+  assert.doesNotMatch(wxsSrc, /level:\s*"close"/);
 
   // 3. 加卡片/钮、全局背景、排版全部收口在同一个抽屉内，不再弹独立二级弹窗，底部 4 Tab 常驻
   assert.match(dockSrc, /<DockAddPanel/);

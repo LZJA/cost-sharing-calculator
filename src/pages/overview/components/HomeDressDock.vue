@@ -174,32 +174,35 @@
         </view>
       </view>
 
-      <!-- 统一可拖拽视口：WXS 实时驱动高度，内部 scroll-view 防弹性穿透 -->
+      <!-- 统一可拖拽视口：WXS 实时驱动高度，上限不超过 min(抽屉最大高度, 内容高度) -->
       <view class="dk-panel-viewport" :style="panelViewportStyle">
         <!-- 独立自由取色舞台（禁止竖向滚动，确保 2D 色盘拖拽零冲突） -->
         <view v-if="isStaticColorStage" class="dk-panel-static">
-          <DockGlobalBgPanel
-            v-if="!selectedCard && activeTab === 'bg' && subPage === 'global-color-custom'"
-            ref="globalBgPanelRef"
-            :initial-custom="initialCustomTheme"
-            :fallback-accent="accentColor"
-            :in-custom-picker="true"
-            @live-theme="(d) => $emit('live-custom-theme', d)"
-            @commit-theme="(d) => $emit('commit-custom-theme', d)"
-          />
-          <view v-else-if="selectedCard && activeTab === 'color' && subPage === 'color-custom'" class="dk-custom-color-stage">
-            <HsvColorPad
-              ref="cardHsvPadRef"
-              :model-value="colorRole === 'bg' ? (selectedCard.bgColor || '') : (selectedCard.textColor || '')"
-              :fallback-hex="colorRole === 'bg' ? accentColor : '#2F4860'"
-              :title="colorRole === 'bg' ? '拖动实时生效卡片底色' : '拖动实时生效卡片字色'"
-              :compact="true"
-              :standalone="true"
-              :show-reset="true"
-              :show-close="false"
-              @changing="onCardCustomColorChanging"
-              @change="onCardCustomColorChange"
+          <view class="dk-content-measure">
+            <DockGlobalBgPanel
+              v-if="!selectedCard && activeTab === 'bg' && subPage === 'global-color-custom'"
+              ref="globalBgPanelRef"
+              :initial-custom="initialCustomTheme"
+              :fallback-accent="accentColor"
+              :in-custom-picker="true"
+              @live-theme="(d) => $emit('live-custom-theme', d)"
+              @commit-theme="(d) => $emit('commit-custom-theme', d)"
+              @content-resize="measureContentHeight"
             />
+            <view v-else-if="selectedCard && activeTab === 'color' && subPage === 'color-custom'" class="dk-custom-color-stage">
+              <HsvColorPad
+                ref="cardHsvPadRef"
+                :model-value="colorRole === 'bg' ? (selectedCard.bgColor || '') : (selectedCard.textColor || '')"
+                :fallback-hex="colorRole === 'bg' ? accentColor : '#2F4860'"
+                :title="colorRole === 'bg' ? '拖动实时生效卡片底色' : '拖动实时生效卡片字色'"
+                :compact="true"
+                :standalone="true"
+                :show-reset="true"
+                :show-close="false"
+                @changing="onCardCustomColorChanging"
+                @change="onCardCustomColorChange"
+              />
+            </view>
           </view>
         </view>
 
@@ -213,6 +216,7 @@
           :fast-deceleration="true"
           :show-scrollbar="false"
         >
+          <view class="dk-content-measure">
           <!-- ==================== 画布态（未选中卡片） ==================== -->
 
           <!-- 画布态 ⓪：可用风格整套主题 -->
@@ -303,6 +307,7 @@
               @live-theme="(d) => $emit('live-custom-theme', d)"
               @commit-theme="(d) => $emit('commit-custom-theme', d)"
               @enter-custom="openGlobalCustomColor"
+              @content-resize="measureContentHeight"
             />
           </template>
 
@@ -320,6 +325,7 @@
               @pick-fab-image="$emit('pick-fab-image')"
               @clear-fab-image="$emit('clear-fab-image')"
               @change-fab-image-fit="(f) => $emit('change-fab-image-fit', f)"
+              @content-resize="measureContentHeight"
             />
           </template>
 
@@ -1323,8 +1329,10 @@
           @patch-card-cfg="(p) => $emit('patch-card-cfg', p)"
           @select-slide="(idx) => $emit('select-slide', idx)"
           @pick-image="(c) => $emit('pick-image', c)"
+          @content-resize="measureContentHeight"
         />
       </template>
+          </view>
         </scroll-view>
       </view>
     </view>
@@ -1648,20 +1656,35 @@ const cardHsvPadRef = ref(null);
 const globalBgPanelRef = ref(null);
 
 const windowHeightPx = ref(780);
+const contentHeightPx = ref(0);
 try {
   const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync?.();
   if (info?.windowHeight > 400) windowHeightPx.value = Math.round(info.windowHeight);
 } catch (_) {}
 
-const snapHeightPx = computed(() => {
+const heightStops = computed(() => {
   const h = windowHeightPx.value || 780;
-  if (snapLevel.value === "mini") return Math.max(176, Math.round(h * 0.25));
-  if (snapLevel.value === "full") return Math.max(380, Math.round(h * 0.62));
-  return Math.max(276, Math.round(h * 0.42));
+  const baseMini = Math.max(150, Math.round(h * 0.24));
+  const baseMid = Math.max(276, Math.round(h * 0.42));
+  const baseFull = Math.max(380, Math.round(h * 0.62));
+  const cH = contentHeightPx.value;
+  const capMax = cH > 40 ? Math.min(baseFull, cH) : baseFull;
+  return {
+    mini: Math.min(baseMini, capMax),
+    mid: Math.min(baseMid, capMax),
+    full: capMax,
+  };
+});
+
+const snapHeightPx = computed(() => {
+  const s = heightStops.value;
+  if (snapLevel.value === "mini") return s.mini;
+  if (snapLevel.value === "full") return s.full;
+  return s.mid;
 });
 
 const dragPropStr = computed(
-  () => `${snapLevel.value}:${activeTab.value ? 1 : 0}:${windowHeightPx.value}`
+  () => `${snapLevel.value}:${activeTab.value ? 1 : 0}:${windowHeightPx.value}:${contentHeightPx.value}`
 );
 
 const panelViewportStyle = computed(() => ({
@@ -1876,10 +1899,61 @@ const emitDockHeight = () => {
   });
 };
 
+let contentMeasureTimer = null;
+const measureContentHeight = () => {
+  if (!props.visible || !activeTab.value) {
+    contentHeightPx.value = 0;
+    return;
+  }
+  const run = () => {
+    try {
+      const q = uni.createSelectorQuery();
+      if (instance?.proxy) q.in(instance.proxy);
+      q.select(".dk-content-measure")
+        .boundingClientRect((rect) => {
+          if (rect && rect.height > 20) {
+            const measured = Math.ceil(rect.height) + 6;
+            if (Math.abs(measured - contentHeightPx.value) > 2) {
+              contentHeightPx.value = measured;
+              emitDockHeight();
+            }
+          }
+        })
+        .exec();
+    } catch (_) {}
+  };
+  nextTick(() => {
+    run();
+    if (contentMeasureTimer) clearTimeout(contentMeasureTimer);
+    contentMeasureTimer = setTimeout(run, 110);
+  });
+};
+
 watch(
-  () => [props.visible, activeTab.value, subPage.value, snapLevel.value, Boolean(props.selectedCard)],
+  () => [
+    props.visible,
+    activeTab.value,
+    subPage.value,
+    snapLevel.value,
+    imageLayerTab.value,
+    colorRole.value,
+    imageFineTab.value,
+    stickerFineTab.value,
+    layoutSubTab.value,
+    Boolean(props.selectedCard),
+    props.selectedCard?.uid || "",
+    Boolean(props.selectedCard?.bgImage),
+    props.selectedCard?.textBgMode || "",
+    Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers.length : 0,
+    Boolean(props.extractedPalette),
+    props.fabStyle,
+    Boolean(props.fabImage),
+  ],
   ([vis]) => {
-    if (vis) emitDockHeight();
+    if (vis) {
+      measureContentHeight();
+      emitDockHeight();
+    }
   },
   { immediate: true }
 );
@@ -2193,17 +2267,13 @@ const onCardCustomColorChange = (hex) => {
 };
 
 const onDockSnapCommit = ({ level } = {}) => {
-  if (level === "close") {
-    closePanel();
-    return;
-  }
   if (SNAP_ORDER.includes(level)) {
     snapLevel.value = level;
     emitDockHeight();
   }
 };
 
-// 标题区上下轻滑调高度（握柄区在微信端走 WXS 60fps 跟手缩放）
+// 标题区上下轻滑调高度（停在最小高度，不自动关闭抽屉）
 const onHeaderTouchStart = (e) => {
   grabStartY = Number(e?.touches?.[0]?.clientY || 0);
 };
@@ -2214,9 +2284,8 @@ const onHeaderTouchEnd = (e) => {
   const dy = endY - grabStartY;
   if (Math.abs(dy) < 36) return;
   const idx = SNAP_ORDER.indexOf(snapLevel.value);
-  if (dy > 36) {
-    if (idx > 0) snapLevel.value = SNAP_ORDER[idx - 1];
-    else closePanel();
+  if (dy > 36 && idx > 0) {
+    snapLevel.value = SNAP_ORDER[idx - 1];
   } else if (dy < -36 && idx < SNAP_ORDER.length - 1) {
     snapLevel.value = SNAP_ORDER[idx + 1];
   }
@@ -2242,16 +2311,24 @@ const onGrabTouchEnd = (e) => {
   const endY = Number(e?.changedTouches?.[0]?.clientY || 0);
   const dy = endY - grabStartY;
   const idx = SNAP_ORDER.indexOf(snapLevel.value);
-  if (dy > 34) {
-    if (idx > 0) snapLevel.value = SNAP_ORDER[idx - 1];
-    else closePanel();
-  } else if (dy < -34) {
-    if (idx < SNAP_ORDER.length - 1) snapLevel.value = SNAP_ORDER[idx + 1];
+  if (dy > 34 && idx > 0) {
+    snapLevel.value = SNAP_ORDER[idx - 1];
+  } else if (dy < -34 && idx < SNAP_ORDER.length - 1) {
+    snapLevel.value = SNAP_ORDER[idx + 1];
   }
 };
 
 const cycleSnapLevel = () => {
   if (!activeTab.value) return;
+  const s = heightStops.value;
+  if (s.full <= s.mini + 16) {
+    snapLevel.value = "mini";
+    return;
+  }
+  if (s.full <= s.mid + 16) {
+    snapLevel.value = snapLevel.value === "mini" ? "full" : "mini";
+    return;
+  }
   const idx = SNAP_ORDER.indexOf(snapLevel.value);
   snapLevel.value = SNAP_ORDER[(idx + 1) % SNAP_ORDER.length];
 };
@@ -2325,6 +2402,10 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
   width: 100%;
   height: 100%;
   overscroll-behavior: contain;
+}
+.dk-content-measure {
+  width: 100%;
+  box-sizing: border-box;
 }
 .dk-panel-stack {
   display: flex;

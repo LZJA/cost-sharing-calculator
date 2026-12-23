@@ -1,6 +1,9 @@
-// 渲染线程 60fps 底部装扮抽屉拖拽引擎（跟手丝滑改高度，零跨线程卡顿，彻底拦截穿透滚动）
+// 渲染线程 60fps 底部装扮抽屉拖拽引擎：
+// 1. 拖拽到底部停在最小高度，不自动关闭抽屉；
+// 2. 最大高度严格受限于 min(抽屉最大高度, 当前内容实际高度)，杜绝拉出底部空白区。
 var st = {
   winH: 780,
+  contentH: 0,
   miniH: 188,
   midH: 328,
   fullH: 484,
@@ -15,12 +18,17 @@ var st = {
   startTime: 0,
 };
 
-function recomputeStops(winH) {
+function recomputeStops(winH, contentH) {
   var h = winH && winH > 400 ? winH : 780;
   st.winH = h;
-  st.miniH = Math.max(176, Math.round(h * 0.25));
-  st.midH = Math.max(276, Math.round(h * 0.42));
-  st.fullH = Math.max(380, Math.round(h * 0.62));
+  st.contentH = contentH && contentH > 40 ? contentH : 0;
+  var baseMini = Math.max(150, Math.round(h * 0.24));
+  var baseMid = Math.max(276, Math.round(h * 0.42));
+  var baseFull = Math.max(380, Math.round(h * 0.62));
+  var capMax = st.contentH > 40 ? Math.min(baseFull, st.contentH) : baseFull;
+  st.fullH = capMax;
+  st.midH = Math.min(baseMid, capMax);
+  st.miniH = Math.min(baseMini, capMax);
 }
 
 function heightForLevel(level) {
@@ -44,7 +52,8 @@ function onPropChange(newVal, oldVal, ownerInstance) {
   var level = parts[0] || "mid";
   var open = parts[1] === "1";
   var winH = parseFloat(parts[2] || "780");
-  recomputeStops(winH);
+  var contentH = parseFloat(parts[3] || "0");
+  recomputeStops(winH, contentH);
   st.level = level;
   st.open = open;
   if (!open) {
@@ -81,14 +90,14 @@ function onTouchMove(event, ownerInstance) {
   }
   st.moved = true;
   var rawH = st.startH - dy;
-  var maxH = Math.round(st.winH * 0.72);
-  var minH = 72;
   var nextH = rawH;
+  // 最大高度严格不超过 min(抽屉最大高度, 内容实际高度)
   if (rawH > st.fullH) {
-    nextH = st.fullH + (rawH - st.fullH) * 0.35;
-    if (nextH > maxH) nextH = maxH;
-  } else if (rawH < minH) {
-    nextH = minH;
+    nextH = st.fullH;
+  } else if (rawH < st.miniH) {
+    // 最小高度底部带轻微阻尼反馈，但绝不收起关闭抽屉
+    var over = st.miniH - rawH;
+    nextH = Math.max(st.miniH - 14, st.miniH - over * 0.2);
   }
   st.currentH = nextH;
   applyViewportHeight(ownerInstance, nextH, false);
@@ -103,7 +112,14 @@ function onTouchEnd(event, ownerInstance) {
 
   if (!st.moved) {
     if (isGrabZone && st.open) {
-      var nextLvl = st.level === "mini" ? "mid" : (st.level === "mid" ? "full" : "mini");
+      var nextLvl = st.level;
+      if (st.fullH <= st.miniH + 16) {
+        nextLvl = "mini";
+      } else if (st.fullH <= st.midH + 16) {
+        nextLvl = st.level === "mini" ? "full" : "mini";
+      } else {
+        nextLvl = st.level === "mini" ? "mid" : (st.level === "mid" ? "full" : "mini");
+      }
       var nextH = heightForLevel(nextLvl);
       st.level = nextLvl;
       st.currentH = nextH;
@@ -122,20 +138,14 @@ function onTouchEnd(event, ownerInstance) {
   var dt = Math.max(16, now - st.startTime);
   var vy = dy / dt; // > 0 向下滑，< 0 向上滑
 
-  // 向下拖过 mini 阈值或从 mini 快速下拉 -> 平滑收起抽屉
-  if (st.currentH < st.miniH - 46 || (st.startLevel === "mini" && (dy > 44 || vy > 0.45))) {
-    st.currentH = 0;
-    applyViewportHeight(ownerInstance, 0, true);
-    ownerInstance.callMethod("onDockSnapCommit", { level: "close" });
-    return false;
-  }
-
   var order = ["mini", "mid", "full"];
   var startIdx = order.indexOf(st.startLevel);
   if (startIdx < 0) startIdx = 1;
   var targetLevel = st.level;
 
-  if (vy < -0.35) {
+  if (st.fullH <= st.miniH + 16) {
+    targetLevel = "mini";
+  } else if (vy < -0.35) {
     targetLevel = order[Math.min(2, startIdx + 1)];
   } else if (vy > 0.35) {
     targetLevel = order[Math.max(0, startIdx - 1)];
@@ -146,7 +156,6 @@ function onTouchEnd(event, ownerInstance) {
     if (dMini <= dMid && dMini <= dFull) targetLevel = "mini";
     else if (dFull <= dMid && dFull <= dMini) targetLevel = "full";
     else targetLevel = "mid";
-    // 轻拉 > 30px 即顺势切一档，避免回弹挫败感
     if (targetLevel === st.startLevel && Math.abs(dy) >= 32) {
       if (dy < 0 && startIdx < 2) targetLevel = order[startIdx + 1];
       else if (dy > 0 && startIdx > 0) targetLevel = order[startIdx - 1];
