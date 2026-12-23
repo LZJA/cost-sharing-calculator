@@ -17,209 +17,261 @@
       :show-scrollbar="false"
       @scroll="onOvScroll"
     >
-    <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
+      <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
-    <!-- 胶囊对齐顶部栏：左侧账本切换 + 右侧仅 1 颗精美彩绘调色盘「装扮」按钮 -->
-    <view class="ov-nav" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }" @tap.stop>
-      <view class="book-switcher" @tap="openBookPicker">
-        <BookAvatar :book="currentBook" :size="48" :icon-size="26" radius="14rpx" />
-        <text class="book-name">{{ currentBook?.name || "个人账本" }}</text>
-        <text v-if="!isPersonalBook && currentBook" class="shared-pill">
-          共享·{{ currentBook.memberCount || 2 }}人
+      <!-- 胶囊对齐顶部栏：左侧账本切换 + 右侧仅 1 颗精美彩绘调色盘「装扮」按钮 -->
+      <view class="ov-nav" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }" @tap.stop>
+        <view class="book-switcher" @tap="openBookPicker">
+          <BookAvatar :book="currentBook" :size="48" :icon-size="26" radius="14rpx" />
+          <text class="book-name">{{ currentBook?.name || '个人账本' }}</text>
+          <text v-if="!isPersonalBook && currentBook" class="shared-pill"> 共享·{{ currentBook.memberCount || 2 }}人 </text>
+          <AppIcon name="chevron-down" :color="effectiveTheme.textSub" :size="24" />
+        </view>
+
+        <view class="nav-actions">
+          <view v-if="!editMode" class="dress-pill" @tap="enterEditMode">
+            <image class="dress-palette-ic" :src="dressPaletteIconUri" mode="aspectFit" />
+            <text class="nav-pill-txt">装扮</text>
+          </view>
+          <template v-else>
+            <view v-if="undoStack.length > 0" class="nav-pill icon-pill" @tap="handleUndo">
+              <AppIcon name="rotate-ccw" :color="effectiveTheme.textMain" :size="24" />
+            </view>
+            <view class="nav-pill accent" @tap="exitEditMode">
+              <AppIcon name="check" :color="effectiveTheme.accentText" :size="24" raw-color />
+              <text class="nav-pill-txt">完成</text>
+            </view>
+          </template>
+        </view>
+      </view>
+
+      <!-- 装扮态顶部轻操作条：左侧提示 / 右侧一键「存为主题」 -->
+      <view v-if="editMode" class="edit-strip" @tap.stop="selectedCardUid = ''">
+        <text class="edit-strip-txt">
+          {{
+            editingThemeContext
+              ? `正在装扮「${editingThemeContext.name}」`
+              : selectedCard
+                ? '拖动左上角排序 · 点右下角选尺寸'
+                : '轻点卡片装扮，拖底部握柄可调高度'
+          }}
         </text>
-        <AppIcon name="chevron-down" :color="effectiveTheme.textSub" :size="24" />
-      </view>
-
-      <view class="nav-actions">
-        <view v-if="!editMode" class="dress-pill" @tap="enterEditMode">
-          <image class="dress-palette-ic" :src="dressPaletteIconUri" mode="aspectFit" />
-          <text class="nav-pill-txt">装扮</text>
+        <view class="save-theme-pill" @tap.stop="openSaveThemeModal">
+          <AppIcon name="sparkles" :color="effectiveTheme.accentSolid" :size="22" />
+          <text class="save-theme-pill-txt">存为主题</text>
         </view>
-        <template v-else>
-          <view v-if="undoStack.length > 0" class="nav-pill icon-pill" @tap="handleUndo">
-            <AppIcon name="rotate-ccw" :color="effectiveTheme.textMain" :size="24" />
-          </view>
-          <view class="nav-pill accent" @tap="exitEditMode">
-            <AppIcon name="check" :color="effectiveTheme.accentText" :size="24" raw-color />
-            <text class="nav-pill-txt">完成</text>
-          </view>
-        </template>
       </view>
-    </view>
 
-    <!-- 装扮态顶部轻操作条：左侧提示 / 右侧一键「存为主题」 -->
-    <view v-if="editMode" class="edit-strip" @tap.stop="selectedCardUid = ''">
-      <text class="edit-strip-txt">
-        {{
-          editingThemeContext
-            ? `正在装扮「${editingThemeContext.name}」`
-            : (selectedCard ? "拖动左上角排序 · 点右下角选尺寸" : "轻点卡片装扮，拖底部握柄可调高度")
-        }}
-      </text>
-      <view class="save-theme-pill" @tap.stop="openSaveThemeModal">
-        <AppIcon name="sparkles" :color="effectiveTheme.accentSolid" :size="22" />
-        <text class="save-theme-pill-txt">存为主题</text>
-      </view>
-    </view>
-
-    <!-- 12 列自动密排 Bento 画布 -->
-    <view
-      class="bento-grid"
-      @touchmove="onGridTouchMove"
-      @touchend="onGridTouchEnd"
-      @touchcancel="onGridTouchEnd"
-    >
-      <view
-        v-for="(card, idx) in displayCards"
-        :key="card.uid"
-        :id="'ov-card-' + card.uid"
-        class="bento-card"
-        :class="[
-          card.span,
-          `type-${card.type}`,
-          {
-            'editing-wiggle': editMode && dragIndex !== idx && selectedCardUid !== card.uid,
-            'is-selected': editMode && selectedCardUid === card.uid,
-            'is-dragging': dragIndex === idx,
-            'is-drop-target': dragIndex !== -1 && dragOverIndex === idx && dragIndex !== idx,
-          },
-        ]"
-        :style="cardSurfaceStyle(effCard(card))"
-        @tap.stop="onCardTap(card, idx)"
-        @longpress="onCardLongPress(idx, $event)"
-      >
-        <!-- 编辑模式角标：左上矢量拖拽手柄 + 右上删除（选中态显示右下原地变形钮） -->
-        <view v-if="editMode" class="card-edit-bar">
-          <view
-            class="card-drag-handle"
-            :class="{ selected: selectedCardUid === card.uid }"
-            @touchstart.stop="onDragHandleTouchStart(idx, $event)"
-            @touchmove.stop.prevent="onDragHandleTouchMove($event)"
-            @touchend.stop="onDragHandleTouchEnd"
-            @touchcancel.stop="onDragHandleTouchEnd"
-            @tap.stop="selectCardFromHandle(card)"
-          >
-            <AppIcon
-              name="grip"
-              :color="selectedCardUid === card.uid ? effectiveTheme.accentSolid : effectiveTheme.textSub"
-              :size="22"
-              raw-color
-            />
-          </view>
-          <view
-            v-if="selectedCardUid === card.uid"
-            class="card-del-badge"
-            @tap.stop="quickDeleteCard(card)"
-          >
-            <AppIcon name="x" color="#ffffff" :size="20" :stroke-width="2.4" raw-color />
-          </view>
-        </view>
+      <!-- 12 列自动密排 Bento 画布 -->
+      <view class="bento-grid" @touchmove="onGridTouchMove" @touchend="onGridTouchEnd" @touchcancel="onGridTouchEnd">
         <view
-          v-if="editMode && selectedCardUid === card.uid"
-          class="card-resize-badge"
-          @tap.stop="openCardSizePicker(card)"
+          v-for="(card, idx) in displayCards"
+          :key="card.uid"
+          :id="'ov-card-' + card.uid"
+          class="bento-card"
+          :class="[
+            card.span,
+            `type-${card.type}`,
+            {
+              'editing-wiggle': editMode && dragIndex !== idx && selectedCardUid !== card.uid,
+              'is-selected': editMode && selectedCardUid === card.uid,
+              'is-dragging': dragIndex === idx,
+              'is-drop-target': dragIndex !== -1 && dragOverIndex === idx && dragIndex !== idx
+            }
+          ]"
+          :style="cardSurfaceStyle(effCard(card))"
+          @tap.stop="onCardTap(card, idx)"
+          @longpress="onCardLongPress(idx, $event)"
         >
-          <AppIcon name="maximize" :color="effectiveTheme.accentText" :size="18" :stroke-width="2.3" raw-color />
-          <text>{{ shortSpanLabel(card.span) }}</text>
-        </view>
-
-        <!-- 卡片轮播视口（多页卡渲染完整水平滑轨，WXS 渲染线程 60fps 跟手滑入滑出，每页独立样式与背景图） -->
-        <view class="card-carousel-viewport">
-          <view
-            class="card-carousel-track"
-            :class="[
-              'slides-' + Math.min(10, Math.max(1, cardSlides(card).length)),
-              { 'is-multi': cardSlides(card).length > 1 },
-            ]"
-            :data-uid="card.uid"
-            :data-slide-idx="cardSlideIndex(card)"
-            :data-slide-count="cardSlides(card).length"
-            :data-edit-mode="editMode ? 1 : 0"
-            :slideprop="cardSlideIndex(card) + ':' + cardSlides(card).length"
-            :change:slideprop="cardCarousel.onPropChange"
-            @touchstart="cardCarousel.onTouchStart"
-            @touchmove="cardCarousel.onTouchMove"
-            @touchend="cardCarousel.onTouchEnd"
-            @touchcancel="cardCarousel.onTouchEnd"
-          >
+          <!-- 编辑模式角标：左上矢量拖拽手柄 + 右上删除（选中态显示右下原地变形钮） -->
+          <view v-if="editMode" class="card-edit-bar">
             <view
-              v-for="(sl, sIdx) in cardSlides(card)"
-              :key="sl.key"
-              class="card-carousel-slide"
-              :class="[
-                `fs-${effCardForSlide(card, sl).fontScale || 'md'}`,
-                { 'has-custom-text': Boolean(effCardForSlide(card, sl).textColor) },
-              ]"
-              :style="slideSurfaceStyle(card, sl)"
+              class="card-drag-handle"
+              :class="{ selected: selectedCardUid === card.uid }"
+              @touchstart.stop="onDragHandleTouchStart(idx, $event)"
+              @touchmove.stop.prevent="onDragHandleTouchMove($event)"
+              @touchend.stop="onDragHandleTouchEnd"
+              @touchcancel.stop="onDragHandleTouchEnd"
+              @tap.stop="selectCardFromHandle(card)"
             >
-              <!-- 每张子页独立背景图层（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸，原生支持 GIF 动图） -->
-              <template v-if="resolvedCardImage(effCardForSlide(card, sl))">
-                <image
-                  v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover'"
-                  class="card-bg-cover"
-                  :src="resolvedCardImage(effCardForSlide(card, sl))"
-                  mode="aspectFill"
-                  lazy-load
-                  :webp="!isGifImageUrl(resolvedCardImage(effCardForSlide(card, sl)))"
-                  :style="cardImageMeta(effCardForSlide(card, sl)).style"
-                />
-                <view
-                  v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover' && Number(effCardForSlide(card, sl).bgMask || 0) > 0"
-                  class="card-bg-mask"
-                  :style="{ background: cardMaskRgba(effCardForSlide(card, sl)) }"
-                ></view>
-                <view
-                  v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'sticker'"
-                  class="card-sticker-stage"
-                >
+              <AppIcon name="grip" :color="selectedCardUid === card.uid ? effectiveTheme.accentSolid : effectiveTheme.textSub" :size="22" raw-color />
+            </view>
+            <view v-if="selectedCardUid === card.uid" class="card-del-badge" @tap.stop="quickDeleteCard(card)">
+              <AppIcon name="x" color="#ffffff" :size="20" :stroke-width="2.4" raw-color />
+            </view>
+          </view>
+          <view v-if="editMode && selectedCardUid === card.uid" class="card-resize-badge" @tap.stop="openCardSizePicker(card)">
+            <AppIcon name="maximize" :color="effectiveTheme.accentText" :size="18" :stroke-width="2.3" raw-color />
+            <text>{{ shortSpanLabel(card.span) }}</text>
+          </view>
+
+          <!-- 卡片轮播视口（多页卡渲染完整水平滑轨，WXS 渲染线程 60fps 跟手滑入滑出，每页独立样式与背景图） -->
+          <view class="card-carousel-viewport">
+            <view
+              class="card-carousel-track"
+              :class="['slides-' + Math.min(10, Math.max(1, cardSlides(card).length)), { 'is-multi': cardSlides(card).length > 1 }]"
+              :data-uid="card.uid"
+              :data-slide-idx="cardSlideIndex(card)"
+              :data-slide-count="cardSlides(card).length"
+              :data-edit-mode="editMode ? 1 : 0"
+              :slideprop="cardSlideIndex(card) + ':' + cardSlides(card).length"
+              :change:slideprop="cardCarousel.onPropChange"
+              @touchstart="cardCarousel.onTouchStart"
+              @touchmove="cardCarousel.onTouchMove"
+              @touchend="cardCarousel.onTouchEnd"
+              @touchcancel="cardCarousel.onTouchEnd"
+            >
+              <view
+                v-for="(sl, sIdx) in cardSlides(card)"
+                :key="sl.key"
+                class="card-carousel-slide"
+                :class="[`fs-${effCardForSlide(card, sl).fontScale || 'md'}`, { 'has-custom-text': Boolean(effCardForSlide(card, sl).textColor) }]"
+                :style="slideSurfaceStyle(card, sl)"
+              >
+                <!-- 每张子页独立背景图层（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸，原生支持 GIF 动图） -->
+                <template v-if="resolvedCardImage(effCardForSlide(card, sl))">
                   <image
-                    class="card-sticker-free"
+                    v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover'"
+                    class="card-bg-cover"
                     :src="resolvedCardImage(effCardForSlide(card, sl))"
-                    :mode="cardImageMeta(effCardForSlide(card, sl)).isCircle ? 'aspectFill' : 'aspectFit'"
+                    mode="aspectFill"
                     lazy-load
                     :webp="!isGifImageUrl(resolvedCardImage(effCardForSlide(card, sl)))"
                     :style="cardImageMeta(effCardForSlide(card, sl)).style"
                   />
+                  <view
+                    v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover' && Number(effCardForSlide(card, sl).bgMask || 0) > 0"
+                    class="card-bg-mask"
+                    :style="{ background: cardMaskRgba(effCardForSlide(card, sl)) }"
+                  ></view>
+                  <view v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'sticker'" class="card-sticker-stage">
+                    <image
+                      class="card-sticker-free"
+                      :src="resolvedCardImage(effCardForSlide(card, sl))"
+                      :mode="cardImageMeta(effCardForSlide(card, sl)).isCircle ? 'aspectFill' : 'aspectFit'"
+                      lazy-load
+                      :webp="!isGifImageUrl(resolvedCardImage(effCardForSlide(card, sl)))"
+                      :style="cardImageMeta(effCardForSlide(card, sl)).style"
+                    />
+                  </view>
+                </template>
+
+                <!-- 多张独立叠加贴纸层（最多 3 张，可与铺满底图同时叠加，各自独立角位/大小/圆角/透明） -->
+                <view v-if="effCardForSlide(card, sl).stickers && effCardForSlide(card, sl).stickers.length" class="card-sticker-stage">
+                  <image
+                    v-for="st in resolvedCardStickers(effCardForSlide(card, sl), card.span)"
+                    :key="st.id"
+                    class="card-sticker-free"
+                    :src="st.src"
+                    :mode="st.isCircle ? 'aspectFill' : 'aspectFit'"
+                    lazy-load
+                    :webp="!st.isGif"
+                    :style="st.style"
+                  />
                 </view>
-              </template>
 
-              <!-- 多张独立叠加贴纸层（最多 3 张，可与铺满底图同时叠加，各自独立角位/大小/圆角/透明） -->
-              <view
-                v-if="effCardForSlide(card, sl).stickers && effCardForSlide(card, sl).stickers.length"
-                class="card-sticker-stage"
-              >
-                <image
-                  v-for="st in resolvedCardStickers(effCardForSlide(card, sl), card.span)"
-                  :key="st.id"
-                  class="card-sticker-free"
-                  :src="st.src"
-                  :mode="st.isCircle ? 'aspectFill' : 'aspectFit'"
-                  lazy-load
-                  :webp="!st.isGif"
-                  :style="st.style"
-                />
-              </view>
-
-              <!-- 卡片主体内容层（九宫格位置/对齐与每页独立文字底板） -->
-              <view
-                class="card-inner"
-                :class="{ 'has-mini-dots': showBottomMiniDots(card) }"
-                :style="cardInnerStyle(effCardForSlide(card, sl))"
-              >
-                <!-- ① 收支核心卡（支持多账本 / 多周期左右滑动切换） -->
-                <template v-if="card.type === 'summary'">
-                  <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
-                    <view class="sum-head">
-                      <view class="sum-head-left">
-                        <text class="card-kicker">{{ summaryCardKicker(card, sl) }}</text>
+                <!-- 卡片主体内容层（九宫格位置/对齐与每页独立文字底板） -->
+                <view class="card-inner" :class="{ 'has-mini-dots': showBottomMiniDots(card) }" :style="cardInnerStyle(effCardForSlide(card, sl))">
+                  <!-- ① 收支核心卡（支持多账本 / 多周期左右滑动切换） -->
+                  <template v-if="card.type === 'summary'">
+                    <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <view class="sum-head">
+                        <view class="sum-head-left">
+                          <text class="card-kicker">{{ summaryCardKicker(card, sl) }}</text>
+                        </view>
+                        <view class="sum-head-right">
+                          <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                            <view class="bud-pager-arrow" :class="{ disabled: sIdx <= 0 }" @tap.stop="setCardSlideIndex(card, sIdx - 1)">
+                              <text>‹</text>
+                            </view>
+                            <view class="bud-pager-dots">
+                              <view
+                                v-for="(dotSl, dotIdx) in cardSlides(card)"
+                                :key="dotSl.key"
+                                class="bud-pager-dot"
+                                :class="{ active: dotIdx === sIdx }"
+                                @tap.stop="setCardSlideIndex(card, dotIdx)"
+                              ></view>
+                            </view>
+                            <view
+                              class="bud-pager-arrow"
+                              :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
+                              @tap.stop="setCardSlideIndex(card, sIdx + 1)"
+                            >
+                              <text>›</text>
+                            </view>
+                          </view>
+                          <view class="eye-btn" @tap.stop="togglePrivacy">
+                            <AppIcon
+                              :name="privacyHidden ? 'eye-off' : 'eye'"
+                              :color="effCardForSlide(card, sl).textColor || theme.textMuted"
+                              :size="24"
+                              :raw-color="Boolean(effCardForSlide(card, sl).textColor)"
+                            />
+                          </view>
+                        </view>
                       </view>
-                      <view class="sum-head-right">
-                        <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                      <text class="sum-big" :class="{ compact: isNarrowSpan(card.span), half: card.span === 'span-6' }">
+                        {{ summaryLeadValue(card, sl) }}
+                      </text>
+                      <view class="sum-metrics">
+                        <view v-for="m in summaryExtraMetrics(card, sl)" :key="m.key" class="sum-metric-item">
+                          <text class="sum-metric-label">{{ m.label }}</text>
+                          <text class="sum-metric-val">{{ m.value }}</text>
+                        </view>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ② 圆环月度预算卡（支持所有账本 / 个人账本 / 共享账本自由勾选 + 图文背景 + 左右滑动切换） -->
+                  <template v-else-if="card.type === 'budget'">
+                    <view class="bud-swipe-area" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <view class="bud-head">
+                        <view class="bud-title-group">
+                          <text class="card-title">本月预算</text>
+                          <view v-if="sl?.canToggleScope" class="bud-scope-seg" @tap.stop>
+                            <view
+                              class="bud-scope-opt"
+                              :class="{ active: effectiveBudgetScope(card, sl) === 'book' }"
+                              @tap.stop="toggleBudgetCardScope(card, 'book')"
+                            >
+                              <text>整本</text>
+                            </view>
+                            <view
+                              class="bud-scope-opt"
+                              :class="{ active: effectiveBudgetScope(card, sl) === 'mine' }"
+                              @tap.stop="toggleBudgetCardScope(card, 'mine')"
+                            >
+                              <text>我的</text>
+                            </view>
+                          </view>
+                        </view>
+                        <view class="bud-limit-btn" @tap.stop="openBudgetModal(card)">
+                          <text class="bud-limit-txt">
+                            {{ budgetInfo(card, sl).configured ? formatMaskedMoney(budgetInfo(card, sl).limit, privacyHidden, '') : '去设置' }}
+                          </text>
+                          <AppIcon
+                            name="edit"
+                            :color="effCardForSlide(card, sl).textColor || effectiveTheme.accentSolid"
+                            :size="22"
+                            :raw-color="Boolean(effCardForSlide(card, sl).textColor)"
+                          />
+                        </view>
+                      </view>
+
+                      <!-- 账本来源小标题 + 左右滑动页码指示（单页时不显示指示器） -->
+                      <view class="bud-book-bar">
+                        <view class="bud-book-pill">
                           <view
-                            class="bud-pager-arrow"
-                            :class="{ disabled: sIdx <= 0 }"
-                            @tap.stop="setCardSlideIndex(card, sIdx - 1)"
-                          >
+                            class="bud-book-dot"
+                            :class="sl?.kind === 'all' || sl?.kind === 'all_shared' ? 'all' : sl?.personal ? 'personal' : 'shared'"
+                          ></view>
+                          <text class="bud-book-txt">
+                            {{ sl?.badgeText || currentBook?.name || '个人账本' }}
+                          </text>
+                        </view>
+                        <view v-if="cardSlides(card).length > 1" class="bud-pager" @tap.stop>
+                          <view class="bud-pager-arrow" :class="{ disabled: sIdx <= 0 }" @tap.stop="setCardSlideIndex(card, sIdx - 1)">
                             <text>‹</text>
                           </view>
                           <view class="bud-pager-dots">
@@ -239,503 +291,304 @@
                             <text>›</text>
                           </view>
                         </view>
-                        <view class="eye-btn" @tap.stop="togglePrivacy">
-                          <AppIcon
-                            :name="privacyHidden ? 'eye-off' : 'eye'"
-                            :color="effCardForSlide(card, sl).textColor || theme.textMuted"
-                            :size="24"
-                            :raw-color="Boolean(effCardForSlide(card, sl).textColor)"
-                          />
-                        </view>
                       </view>
-                    </view>
-                    <text class="sum-big" :class="{ compact: isNarrowSpan(card.span), half: card.span === 'span-6' }">
-                      {{ summaryLeadValue(card, sl) }}
-                    </text>
-                    <view class="sum-metrics">
-                      <view
-                        v-for="m in summaryExtraMetrics(card, sl)"
-                        :key="m.key"
-                        class="sum-metric-item"
-                      >
-                        <text class="sum-metric-label">{{ m.label }}</text>
-                        <text class="sum-metric-val">{{ m.value }}</text>
-                      </view>
-                    </view>
-                  </view>
-                </template>
 
-                <!-- ② 圆环月度预算卡（支持所有账本 / 个人账本 / 共享账本自由勾选 + 图文背景 + 左右滑动切换） -->
-                <template v-else-if="card.type === 'budget'">
-                  <view class="bud-swipe-area" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
-                    <view class="bud-head">
-                      <view class="bud-title-group">
-                        <text class="card-title">本月预算</text>
-                        <view v-if="sl?.canToggleScope" class="bud-scope-seg" @tap.stop>
-                          <view
-                            class="bud-scope-opt"
-                            :class="{ active: effectiveBudgetScope(card, sl) === 'book' }"
-                            @tap.stop="toggleBudgetCardScope(card, 'book')"
-                          >
-                            <text>整本</text>
-                          </view>
-                          <view
-                            class="bud-scope-opt"
-                            :class="{ active: effectiveBudgetScope(card, sl) === 'mine' }"
-                            @tap.stop="toggleBudgetCardScope(card, 'mine')"
-                          >
-                            <text>我的</text>
-                          </view>
-                        </view>
-                      </view>
-                      <view class="bud-limit-btn" @tap.stop="openBudgetModal(card)">
-                        <text class="bud-limit-txt">
-                          {{
-                            budgetInfo(card, sl).configured
-                              ? formatMaskedMoney(budgetInfo(card, sl).limit, privacyHidden, "")
-                              : "去设置"
-                          }}
-                        </text>
-                        <AppIcon
-                          name="edit"
-                          :color="effCardForSlide(card, sl).textColor || effectiveTheme.accentSolid"
-                          :size="22"
-                          :raw-color="Boolean(effCardForSlide(card, sl).textColor)"
-                        />
-                      </view>
-                    </view>
-
-                    <!-- 账本来源小标题 + 左右滑动页码指示（单页时不显示指示器） -->
-                    <view class="bud-book-bar">
-                      <view class="bud-book-pill">
-                        <view
-                          class="bud-book-dot"
-                          :class="sl?.kind === 'all' || sl?.kind === 'all_shared' ? 'all' : (sl?.personal ? 'personal' : 'shared')"
-                        ></view>
-                        <text class="bud-book-txt">
-                          {{ sl?.badgeText || (currentBook?.name || "个人账本") }}
-                        </text>
-                      </view>
-                      <view
-                        v-if="cardSlides(card).length > 1"
-                        class="bud-pager"
-                        @tap.stop
-                      >
-                        <view
-                          class="bud-pager-arrow"
-                          :class="{ disabled: sIdx <= 0 }"
-                          @tap.stop="setCardSlideIndex(card, sIdx - 1)"
-                        >
-                          <text>‹</text>
-                        </view>
-                        <view class="bud-pager-dots">
-                          <view
-                            v-for="(dotSl, dotIdx) in cardSlides(card)"
-                            :key="dotSl.key"
-                            class="bud-pager-dot"
-                            :class="{ active: dotIdx === sIdx }"
-                            @tap.stop="setCardSlideIndex(card, dotIdx)"
-                          ></view>
-                        </view>
-                        <view
-                          class="bud-pager-arrow"
-                          :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
-                          @tap.stop="setCardSlideIndex(card, sIdx + 1)"
-                        >
-                          <text>›</text>
-                        </view>
-                      </view>
-                    </view>
-
-                    <template v-if="budgetInfo(card, sl).configured">
-                      <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
-                        <view class="bud-ring" :class="{ compact: isNarrowSpan(card.span) }">
-                          <image
-                            class="bud-ring-svg"
-                            :src="budgetRingSvgUri(card, sl)"
-                            mode="aspectFit"
-                          />
-                          <view class="bud-ring-center">
-                            <view class="bud-ring-num-row">
-                              <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card, sl) }">
-                                {{ Math.round(budgetInfo(card, sl).usedPercent) }}
+                      <template v-if="budgetInfo(card, sl).configured">
+                        <view class="bud-main" :class="{ compact: isNarrowSpan(card.span) }">
+                          <view class="bud-ring" :class="{ compact: isNarrowSpan(card.span) }">
+                            <image class="bud-ring-svg" :src="budgetRingSvgUri(card, sl)" mode="aspectFit" />
+                            <view class="bud-ring-center">
+                              <view class="bud-ring-num-row">
+                                <text class="bud-ring-pct" :style="{ color: budgetStatusColorHex(card, sl) }">
+                                  {{ Math.round(budgetInfo(card, sl).usedPercent) }}
+                                </text>
+                                <text class="bud-ring-unit" :style="{ color: budgetStatusColorHex(card, sl) }">%</text>
+                              </view>
+                              <text v-if="!isNarrowSpan(card.span)" class="bud-ring-sub">
+                                {{ budgetRingStatusLabel(card, sl) }}
                               </text>
-                              <text class="bud-ring-unit" :style="{ color: budgetStatusColorHex(card, sl) }">%</text>
                             </view>
-                            <text v-if="!isNarrowSpan(card.span)" class="bud-ring-sub">
-                              {{ budgetRingStatusLabel(card, sl) }}
+                          </view>
+                          <view class="bud-stats">
+                            <view class="bud-stat-col">
+                              <text class="bud-stat-num">
+                                {{ formatMaskedMoney(budgetInfo(card, sl).used, privacyHidden, '') }}
+                              </text>
+                              <text class="bud-stat-label">
+                                {{ effectiveBudgetScope(card, sl) === 'mine' ? '我已承担' : '已消费' }}
+                              </text>
+                            </view>
+                            <view class="bud-stat-divider"></view>
+                            <view class="bud-stat-col">
+                              <text class="bud-stat-num" :style="{ color: budgetRemainingColorHex(card, sl) }">
+                                {{ formatMaskedMoney(Math.abs(budgetInfo(card, sl).remaining), privacyHidden, budgetInfo(card, sl).exceeded ? '-' : '') }}
+                              </text>
+                              <text class="bud-stat-label">
+                                {{ budgetInfo(card, sl).exceeded ? '已超支' : '剩余额度' }}
+                              </text>
+                            </view>
+                          </view>
+                        </view>
+
+                        <view v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'" class="bud-daily">
+                          <view class="bud-daily-row">
+                            <view class="bud-dot-label">
+                              <view class="bud-dot amber"></view>
+                              <text>本月日均消费</text>
+                            </view>
+                            <text class="bud-daily-val">
+                              {{ formatMaskedMoney(budgetInfo(card, sl).avgDailyUsed, privacyHidden, '') }}
+                            </text>
+                          </view>
+                          <view class="bud-daily-row">
+                            <view class="bud-dot-label">
+                              <view class="bud-dot blue"></view>
+                              <text>剩余每日可消费</text>
+                            </view>
+                            <text class="bud-daily-val">
+                              {{ formatMaskedMoney(budgetInfo(card, sl).dailyRemaining, privacyHidden, '') }}
                             </text>
                           </view>
                         </view>
-                        <view class="bud-stats">
-                          <view class="bud-stat-col">
-                            <text class="bud-stat-num">
-                              {{ formatMaskedMoney(budgetInfo(card, sl).used, privacyHidden, "") }}
-                            </text>
-                            <text class="bud-stat-label">
-                              {{ effectiveBudgetScope(card, sl) === "mine" ? "我已承担" : "已消费" }}
-                            </text>
+                      </template>
+
+                      <view v-else class="bud-empty" @tap.stop="openBudgetModal(card)">
+                        <text class="bud-empty-title">
+                          {{ budgetEmptyTitle(card, sl) }}
+                        </text>
+                        <text class="bud-empty-cta">
+                          {{ sl?.kind === 'empty_shared' ? '点此切换展示范围或去创建共享账本 ›' : '点此设置，开启圆环进度提醒 ›' }}
+                        </text>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，1项固定、多项可滑动） -->
+                  <template v-else-if="card.type === 'period'">
+                    <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <text class="card-kicker">{{ periodLabel(card, sl) }}</text>
+                      <view class="period-nums">
+                        <text class="period-inc"> +{{ formatMaskedMoney(periodData(card, sl).income, privacyHidden, '') }} </text>
+                        <text class="period-exp"> -{{ formatMaskedMoney(periodData(card, sl).expense, privacyHidden, '') }} </text>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ④ 单分类收支卡（正常态轻点 (月) 切换周期，右下角迷你 + 支持 2 秒原地快记） -->
+                  <template v-else-if="card.type === 'category'">
+                    <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <view class="cat-top">
+                        <text class="cat-name">{{ shortCategoryName(card) }}</text>
+                        <text v-if="cardMemberTag(card)" class="cat-member">·{{ cardMemberTag(card) }}</text>
+                        <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
+                      </view>
+                      <view class="cat-bottom">
+                        <view
+                          v-if="!effCardForSlide(card, sl).bgImage && card.span !== 'span-3'"
+                          class="cat-badge"
+                          :style="{ background: categoryVisual(card).bg }"
+                        >
+                          <AppIcon :name="categoryVisual(card).icon" :color="categoryVisual(card).color" :size="24" raw-color />
+                        </view>
+                        <text class="cat-amt" :class="{ income: card.cfg?.entryType === 'INCOME' }">
+                          {{ formatMaskedMoney(categoryAmount(card), privacyHidden, '') }}
+                        </text>
+                        <view v-if="!editMode" class="cat-quick-plus" @tap.stop="openCategoryQuickPad(card)">
+                          <AppIcon name="plus" :color="effectiveTheme.accentSolid" :size="20" :stroke-width="2.6" raw-color />
+                        </view>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动；大方块卡采用杂志感大号数字+里程碑排版） -->
+                  <template v-else-if="card.type === 'countdown'">
+                    <view class="cd-stage" :class="{ 'is-tall': isTallSpan(card.span) }" :style="countdownStageStyle(effCardForSlide(card, sl))">
+                      <view
+                        class="cd-wrap"
+                        :class="{
+                          'has-backdrop': hasCountdownBackdrop(effCardForSlide(card, sl)),
+                          'is-tall': isTallSpan(card.span)
+                        }"
+                        :style="countdownBoxStyle(effCardForSlide(card, sl), card.span)"
+                      >
+                        <template v-if="isTallSpan(card.span)">
+                          <text class="cd-kicker">{{ countdownInfo(card, sl).sub }}</text>
+                          <view v-if="countdownDisplayParts(card, sl).isNumericDays" class="cd-hero-row">
+                            <text class="cd-hero-num">{{ countdownDisplayParts(card, sl).num }}</text>
+                            <text class="cd-hero-unit">{{ countdownDisplayParts(card, sl).unit }}</text>
                           </view>
-                          <view class="bud-stat-divider"></view>
-                          <view class="bud-stat-col">
-                            <text
-                              class="bud-stat-num"
-                              :style="{ color: budgetRemainingColorHex(card, sl) }"
+                          <text v-else class="cd-headline tall">{{ countdownInfo(card, sl).headline }}</text>
+                          <text v-if="countdownMilestoneHint(card, sl)" class="cd-milestone">
+                            {{ countdownMilestoneHint(card, sl) }}
+                          </text>
+                        </template>
+                        <template v-else>
+                          <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
+                          <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
+                        </template>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，小卡自动紧凑单行防折行） -->
+                  <template v-else-if="card.type === 'wallet'">
+                    <view class="card-text-box wal-box" :class="{ compact: isNarrowSpan(card.span) }" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <view class="wal-top" :class="{ 'has-quick': !editMode && Boolean(walletCardInfo(card, sl).walletId) }">
+                        <text class="wal-title">{{ walletCardTitle(card, sl) }}</text>
+                        <view v-if="!editMode && walletCardInfo(card, sl).walletId" class="wal-quick-btn" @tap.stop="openWalletQuickPad(card)">
+                          <text>+存</text>
+                        </view>
+                        <text v-else-if="walletCardSub(card, sl)" class="wal-sub">{{ walletCardSub(card, sl) }}</text>
+                      </view>
+                      <view class="wal-bottom">
+                        <text class="wal-amt">
+                          {{ formatMaskedMoney(walletCardInfo(card, sl).balance, privacyHidden) }}
+                        </text>
+                        <view v-if="card.cfg?.showProgress !== false && walletCardInfo(card, sl).hasTarget" class="wal-bar">
+                          <view class="wal-bar-fill" :style="{ width: walletCardInfo(card, sl).pct + '%' }"></view>
+                        </view>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
+                  <template v-else-if="card.type === 'calculator'">
+                    <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <view class="calc-top">
+                        <view class="calc-title-wrap">
+                          <text class="calc-avatar">{{ sl.avatar || '🧮' }}</text>
+                          <text class="calc-name">{{ sl.name }}</text>
+                        </view>
+                        <view v-if="!editMode && !sl.empty" class="calc-go-pill" @tap.stop="openCalculatorCard(card)">
+                          <text>去分账</text>
+                        </view>
+                      </view>
+                      <template v-if="!sl.empty">
+                        <view class="calc-mid">
+                          <text v-if="sl.latestBillTotal != null" class="calc-amt">
+                            {{ formatMaskedMoney(sl.latestBillTotal, privacyHidden) }}
+                          </text>
+                          <text v-else class="calc-amt empty-amt">待记首单</text>
+                          <view v-if="sl.unsettledCount > 0" class="calc-status warn">
+                            <text>{{ sl.unsettledCount }}笔待结</text>
+                          </view>
+                          <view v-else-if="sl.billCount > 0" class="calc-status ok">
+                            <text>已结清</text>
+                          </view>
+                        </view>
+                        <text class="calc-meta">
+                          {{ sl.latestBillPeriod ? `最近 ${sl.latestBillPeriod} · ${sl.memberCount}人` : `${sl.memberCount}人 · ${sl.feeCount}项费用` }}
+                        </text>
+                      </template>
+                      <view v-else class="calc-empty">
+                        <text class="calc-meta">暂无分账方案，点此前往创建 ›</text>
+                      </view>
+                    </view>
+                  </template>
+
+                  <!-- ⑧ 近期账单列表卡（支持 全部 / 仅支出 / 仅本人 左右滑动切换 + 图文背景文字底板） -->
+                  <template v-else-if="card.type === 'recent'">
+                    <view class="rec-wrap" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                      <view class="rec-head">
+                        <view class="rec-head-left">
+                          <text class="card-title">近期账单</text>
+                          <view v-if="cardMemberTag(card)" class="rec-filter-tag">
+                            <text>{{ cardMemberTag(card) }}</text>
+                          </view>
+                          <view v-if="cardSlides(card).length > 1" class="rec-filter-tag">
+                            <text>{{ sl.label }}</text>
+                          </view>
+                        </view>
+                        <view class="rec-head-right">
+                          <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
+                            <view class="bud-pager-arrow" :class="{ disabled: sIdx <= 0 }" @tap.stop="setCardSlideIndex(card, sIdx - 1)">
+                              <text>‹</text>
+                            </view>
+                            <view class="bud-pager-dots">
+                              <view
+                                v-for="(dotSl, dotIdx) in cardSlides(card)"
+                                :key="dotSl.key"
+                                class="bud-pager-dot"
+                                :class="{ active: dotIdx === sIdx }"
+                                @tap.stop="setCardSlideIndex(card, dotIdx)"
+                              ></view>
+                            </view>
+                            <view
+                              class="bud-pager-arrow"
+                              :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
+                              @tap.stop="setCardSlideIndex(card, sIdx + 1)"
                             >
-                              {{
-                                formatMaskedMoney(
-                                  Math.abs(budgetInfo(card, sl).remaining),
-                                  privacyHidden,
-                                  budgetInfo(card, sl).exceeded ? "-" : ""
-                                )
-                              }}
-                            </text>
-                            <text class="bud-stat-label">
-                              {{ budgetInfo(card, sl).exceeded ? "已超支" : "剩余额度" }}
-                            </text>
+                              <text>›</text>
+                            </view>
+                          </view>
+                          <view class="rec-more" @tap.stop="goLedger()">
+                            <text>全部 ›</text>
                           </view>
                         </view>
                       </view>
-
-                      <view
-                        v-if="card.cfg?.showDailyHint !== false && card.span === 'span-12x2'"
-                        class="bud-daily"
-                      >
-                        <view class="bud-daily-row">
-                          <view class="bud-dot-label">
-                            <view class="bud-dot amber"></view>
-                            <text>本月日均消费</text>
+                      <view v-if="filteredRecentEntries(card, sl).length" class="rec-list">
+                        <view v-for="entry in filteredRecentEntries(card, sl)" :key="entry.id" class="rec-row">
+                          <view class="rec-ic" :style="{ background: entryVisual(entry).bg }">
+                            <AppIcon :name="entryVisual(entry).icon" :color="entryVisual(entry).color" :size="24" raw-color />
                           </view>
-                          <text class="bud-daily-val">
-                            {{ formatMaskedMoney(budgetInfo(card, sl).avgDailyUsed, privacyHidden, "") }}
-                          </text>
-                        </view>
-                        <view class="bud-daily-row">
-                          <view class="bud-dot-label">
-                            <view class="bud-dot blue"></view>
-                            <text>剩余每日可消费</text>
+                          <view class="rec-copy">
+                            <view class="rec-name-row">
+                              <text class="rec-name">{{ entry.categoryName || '未分类' }}</text>
+                              <text v-if="entry.excludeFromSummary" class="rec-exclude-tag">不计收支</text>
+                              <text v-else-if="entry.excludeFromBudget" class="rec-exclude-tag">不计预算</text>
+                            </view>
+                            <text class="rec-meta"> {{ formatShortDate(entry.entryDate) }}{{ formatEntrySubtitle(entry) }} </text>
                           </view>
-                          <text class="bud-daily-val">
-                            {{ formatMaskedMoney(budgetInfo(card, sl).dailyRemaining, privacyHidden, "") }}
+                          <text class="rec-amt" :class="[entry.type === 'INCOME' ? 'inc' : 'exp', { 'is-excluded': entry.excludeFromSummary }]">
+                            {{ entry.type === 'INCOME' ? '+' : '-' }}{{ formatMaskedMoney(entry.amount, privacyHidden, '') }}
                           </text>
                         </view>
                       </view>
-                    </template>
-
-                    <view v-else class="bud-empty" @tap.stop="openBudgetModal(card)">
-                      <text class="bud-empty-title">
-                        {{ budgetEmptyTitle(card, sl) }}
-                      </text>
-                      <text class="bud-empty-cta">
-                        {{
-                          sl?.kind === "empty_shared"
-                            ? "点此切换展示范围或去创建共享账本 ›"
-                            : "点此设置，开启圆环进度提醒 ›"
-                        }}
-                      </text>
+                      <view v-else class="rec-empty">
+                        <text>本月暂无记录，点右下角快速记一笔</text>
+                      </view>
                     </view>
-                  </view>
-                </template>
+                  </template>
 
-                <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，1项固定、多项可滑动） -->
-                <template v-else-if="card.type === 'period'">
-                  <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
-                    <text class="card-kicker">{{ periodLabel(card, sl) }}</text>
-                    <view class="period-nums">
-                      <text class="period-inc">
-                        +{{ formatMaskedMoney(periodData(card, sl).income, privacyHidden, "") }}
-                      </text>
-                      <text class="period-exp">
-                        -{{ formatMaskedMoney(periodData(card, sl).expense, privacyHidden, "") }}
-                      </text>
+                  <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册，每页独立美图与图文排版） -->
+                  <template v-else-if="card.type === 'poster'">
+                    <view v-if="!effCardForSlide(card, sl).bgImage && sl.overlayMode === 'pure'" class="poster-empty">
+                      <AppIcon name="image" :color="theme.textMuted" :size="36" />
+                      <text class="poster-empty-txt">{{ editMode ? '点此上传美图' : '纯图画报' }}</text>
                     </view>
-                  </view>
-                </template>
-
-                <!-- ④ 单分类收支卡（正常态轻点 (月) 切换周期，右下角迷你 + 支持 2 秒原地快记） -->
-                <template v-else-if="card.type === 'category'">
-                  <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
-                    <view class="cat-top">
-                      <text class="cat-name">{{ shortCategoryName(card) }}</text>
-                      <text v-if="cardMemberTag(card)" class="cat-member">·{{ cardMemberTag(card) }}</text>
-                      <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
-                    </view>
-                    <view class="cat-bottom">
+                    <view v-else-if="sl.overlayMode !== 'pure'" class="poster-stage" :style="posterStageStyle(effCardForSlide(card, sl))">
                       <view
-                        v-if="!effCardForSlide(card, sl).bgImage && card.span !== 'span-3'"
-                        class="cat-badge"
-                        :style="{ background: categoryVisual(card).bg }"
+                        class="poster-overlay"
+                        :class="{ 'no-bg': effCardForSlide(card, sl).textBgMode === 'none' }"
+                        :style="posterOverlayStyle(effCardForSlide(card, sl))"
                       >
-                        <AppIcon
-                          :name="categoryVisual(card).icon"
-                          :color="categoryVisual(card).color"
-                          :size="24"
-                          raw-color
-                        />
-                      </view>
-                      <text class="cat-amt" :class="{ income: card.cfg?.entryType === 'INCOME' }">
-                        {{ formatMaskedMoney(categoryAmount(card), privacyHidden, "") }}
-                      </text>
-                      <view
-                        v-if="!editMode"
-                        class="cat-quick-plus"
-                        @tap.stop="openCategoryQuickPad(card)"
-                      >
-                        <AppIcon name="plus" :color="effectiveTheme.accentSolid" :size="20" :stroke-width="2.6" raw-color />
-                      </view>
-                    </view>
-                  </view>
-                </template>
-
-                <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条左右滑动；大方块卡采用杂志感大号数字+里程碑排版） -->
-                <template v-else-if="card.type === 'countdown'">
-                  <view
-                    class="cd-stage"
-                    :class="{ 'is-tall': isTallSpan(card.span) }"
-                    :style="countdownStageStyle(effCardForSlide(card, sl))"
-                  >
-                    <view
-                      class="cd-wrap"
-                      :class="{
-                        'has-backdrop': hasCountdownBackdrop(effCardForSlide(card, sl)),
-                        'is-tall': isTallSpan(card.span),
-                      }"
-                      :style="countdownBoxStyle(effCardForSlide(card, sl), card.span)"
-                    >
-                      <template v-if="isTallSpan(card.span)">
-                        <text class="cd-kicker">{{ countdownInfo(card, sl).sub }}</text>
-                        <view v-if="countdownDisplayParts(card, sl).isNumericDays" class="cd-hero-row">
-                          <text class="cd-hero-num">{{ countdownDisplayParts(card, sl).num }}</text>
-                          <text class="cd-hero-unit">{{ countdownDisplayParts(card, sl).unit }}</text>
-                        </view>
-                        <text v-else class="cd-headline tall">{{ countdownInfo(card, sl).headline }}</text>
-                        <text v-if="countdownMilestoneHint(card, sl)" class="cd-milestone">
-                          {{ countdownMilestoneHint(card, sl) }}
-                        </text>
-                      </template>
-                      <template v-else>
-                        <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
-                        <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
-                      </template>
-                    </view>
-                  </view>
-                </template>
-
-                <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，小卡自动紧凑单行防折行） -->
-                <template v-else-if="card.type === 'wallet'">
-                  <view
-                    class="card-text-box wal-box"
-                    :class="{ compact: isNarrowSpan(card.span) }"
-                    :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
-                  >
-                    <view
-                      class="wal-top"
-                      :class="{ 'has-quick': !editMode && Boolean(walletCardInfo(card, sl).walletId) }"
-                    >
-                      <text class="wal-title">{{ walletCardTitle(card, sl) }}</text>
-                      <view
-                        v-if="!editMode && walletCardInfo(card, sl).walletId"
-                        class="wal-quick-btn"
-                        @tap.stop="openWalletQuickPad(card)"
-                      >
-                        <text>+存</text>
-                      </view>
-                      <text v-else-if="walletCardSub(card, sl)" class="wal-sub">{{ walletCardSub(card, sl) }}</text>
-                    </view>
-                    <view class="wal-bottom">
-                      <text class="wal-amt">
-                        {{ formatMaskedMoney(walletCardInfo(card, sl).balance, privacyHidden) }}
-                      </text>
-                      <view
-                        v-if="card.cfg?.showProgress !== false && walletCardInfo(card, sl).hasTarget"
-                        class="wal-bar"
-                      >
-                        <view
-                          class="wal-bar-fill"
-                          :style="{ width: walletCardInfo(card, sl).pct + '%' }"
-                        ></view>
-                      </view>
-                    </view>
-                  </view>
-                </template>
-
-                <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
-                <template v-else-if="card.type === 'calculator'">
-                  <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
-                    <view class="calc-top">
-                      <view class="calc-title-wrap">
-                        <text class="calc-avatar">{{ sl.avatar || "🧮" }}</text>
-                        <text class="calc-name">{{ sl.name }}</text>
-                      </view>
-                      <view
-                        v-if="!editMode && !sl.empty"
-                        class="calc-go-pill"
-                        @tap.stop="openCalculatorCard(card)"
-                      >
-                        <text>去分账</text>
-                      </view>
-                    </view>
-                    <template v-if="!sl.empty">
-                      <view class="calc-mid">
-                        <text v-if="sl.latestBillTotal != null" class="calc-amt">
-                          {{ formatMaskedMoney(sl.latestBillTotal, privacyHidden) }}
-                        </text>
-                        <text v-else class="calc-amt empty-amt">待记首单</text>
-                        <view
-                          v-if="sl.unsettledCount > 0"
-                          class="calc-status warn"
-                        >
-                          <text>{{ sl.unsettledCount }}笔待结</text>
-                        </view>
-                        <view
-                          v-else-if="sl.billCount > 0"
-                          class="calc-status ok"
-                        >
-                          <text>已结清</text>
-                        </view>
-                      </view>
-                      <text class="calc-meta">
-                        {{
-                          sl.latestBillPeriod
-                            ? `最近 ${sl.latestBillPeriod} · ${sl.memberCount}人`
-                            : `${sl.memberCount}人 · ${sl.feeCount}项费用`
-                        }}
-                      </text>
-                    </template>
-                    <view v-else class="calc-empty">
-                      <text class="calc-meta">暂无分账方案，点此前往创建 ›</text>
-                    </view>
-                  </view>
-                </template>
-
-                <!-- ⑧ 近期账单列表卡（支持 全部 / 仅支出 / 仅本人 左右滑动切换 + 图文背景文字底板） -->
-                <template v-else-if="card.type === 'recent'">
-                  <view class="rec-wrap" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
-                  <view class="rec-head">
-                    <view class="rec-head-left">
-                      <text class="card-title">近期账单</text>
-                      <view v-if="cardMemberTag(card)" class="rec-filter-tag">
-                        <text>{{ cardMemberTag(card) }}</text>
-                      </view>
-                      <view v-if="cardSlides(card).length > 1" class="rec-filter-tag">
-                        <text>{{ sl.label }}</text>
-                      </view>
-                    </view>
-                    <view class="rec-head-right">
-                      <view v-if="cardSlides(card).length > 1 && isWideSpan(card.span)" class="bud-pager" @tap.stop>
-                        <view
-                          class="bud-pager-arrow"
-                          :class="{ disabled: sIdx <= 0 }"
-                          @tap.stop="setCardSlideIndex(card, sIdx - 1)"
-                        >
-                          <text>‹</text>
-                        </view>
-                        <view class="bud-pager-dots">
-                          <view
-                            v-for="(dotSl, dotIdx) in cardSlides(card)"
-                            :key="dotSl.key"
-                            class="bud-pager-dot"
-                            :class="{ active: dotIdx === sIdx }"
-                            @tap.stop="setCardSlideIndex(card, dotIdx)"
-                          ></view>
-                        </view>
-                        <view
-                          class="bud-pager-arrow"
-                          :class="{ disabled: sIdx >= cardSlides(card).length - 1 }"
-                          @tap.stop="setCardSlideIndex(card, sIdx + 1)"
-                        >
-                          <text>›</text>
-                        </view>
-                      </view>
-                      <view class="rec-more" @tap.stop="goLedger()">
-                        <text>全部 ›</text>
-                      </view>
-                    </view>
-                  </view>
-                  <view v-if="filteredRecentEntries(card, sl).length" class="rec-list">
-                    <view
-                      v-for="entry in filteredRecentEntries(card, sl)"
-                      :key="entry.id"
-                      class="rec-row"
-                    >
-                      <view
-                        class="rec-ic"
-                        :style="{ background: entryVisual(entry).bg }"
-                      >
-                        <AppIcon
-                          :name="entryVisual(entry).icon"
-                          :color="entryVisual(entry).color"
-                          :size="24"
-                          raw-color
-                        />
-                      </view>
-                      <view class="rec-copy">
-                        <view class="rec-name-row">
-                          <text class="rec-name">{{ entry.categoryName || "未分类" }}</text>
-                          <text v-if="entry.excludeFromSummary" class="rec-exclude-tag">不计收支</text>
-                          <text v-else-if="entry.excludeFromBudget" class="rec-exclude-tag">不计预算</text>
-                        </view>
-                        <text class="rec-meta">
-                          {{ formatShortDate(entry.entryDate) }}{{ formatEntrySubtitle(entry) }}
+                        <text class="poster-caption" :style="posterCaptionStyle(effCardForSlide(card, sl))">{{ posterCaption(card, sl) }}</text>
+                        <text v-if="sl.subSlogan && sl.overlayMode === 'slogan'" class="poster-sub" :style="posterSubStyle(effCardForSlide(card, sl))">
+                          {{ sl.subSlogan }}
                         </text>
                       </view>
-                      <text
-                        class="rec-amt"
-                        :class="[entry.type === 'INCOME' ? 'inc' : 'exp', { 'is-excluded': entry.excludeFromSummary }]"
-                      >
-                        {{ entry.type === "INCOME" ? "+" : "-" }}{{ formatMaskedMoney(entry.amount, privacyHidden, "") }}
-                      </text>
                     </view>
-                  </view>
-                  <view v-else class="rec-empty">
-                    <text>本月暂无记录，点右下角快速记一笔</text>
-                  </view>
-                  </view>
-                </template>
-
-                <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册，每页独立美图与图文排版） -->
-                <template v-else-if="card.type === 'poster'">
-                  <view v-if="!effCardForSlide(card, sl).bgImage && sl.overlayMode === 'pure'" class="poster-empty">
-                    <AppIcon name="image" :color="theme.textMuted" :size="36" />
-                    <text class="poster-empty-txt">{{ editMode ? "点此上传美图" : "纯图画报" }}</text>
-                  </view>
-                  <view
-                    v-else-if="sl.overlayMode !== 'pure'"
-                    class="poster-stage"
-                    :style="posterStageStyle(effCardForSlide(card, sl))"
-                  >
-                    <view class="poster-overlay" :class="{ 'no-bg': effCardForSlide(card, sl).textBgMode === 'none' }" :style="posterOverlayStyle(effCardForSlide(card, sl))">
-                      <text class="poster-caption" :style="posterCaptionStyle(effCardForSlide(card, sl))">{{ posterCaption(card, sl) }}</text>
-                      <text v-if="sl.subSlogan && sl.overlayMode === 'slogan'" class="poster-sub" :style="posterSubStyle(effCardForSlide(card, sl))">
-                        {{ sl.subSlogan }}
-                      </text>
-                    </view>
-                  </view>
-                </template>
+                  </template>
+                </view>
               </view>
             </view>
           </view>
-        </view>
 
-        <!-- 极简底部圆点指示器（仅半宽/小方/画报等多页卡显示；单页卡完全隐藏） -->
-        <view v-if="showBottomMiniDots(card)" class="card-mini-dots" @tap.stop>
-          <view
-            v-for="(sl, sIdx) in cardSlides(card)"
-            :key="sl.key"
-            class="card-mini-dot"
-            :class="{ active: sIdx === cardSlideIndex(card) }"
-            @tap.stop="setCardSlideIndex(card, sIdx)"
-          ></view>
+          <!-- 极简底部圆点指示器（仅半宽/小方/画报等多页卡显示；单页卡完全隐藏） -->
+          <view v-if="showBottomMiniDots(card)" class="card-mini-dots" @tap.stop>
+            <view
+              v-for="(sl, sIdx) in cardSlides(card)"
+              :key="sl.key"
+              class="card-mini-dot"
+              :class="{ active: sIdx === cardSlideIndex(card) }"
+              @tap.stop="setCardSlideIndex(card, sIdx)"
+            ></view>
+          </view>
         </view>
       </view>
-    </view>
 
-    <!-- 底部动态留白：装扮态随抽屉高度动态撑开，确保最底部卡片也能滚到抽屉上方完整预览 -->
-    <view
-      class="ov-bottom-spacer"
-      :class="{ 'has-dock': editMode }"
-      :style="editMode ? { height: `${Math.max(360, dockHeightPx + 180)}px` } : {}"
-    ></view>
+      <!-- 底部动态留白：装扮态随抽屉高度动态撑开，确保最底部卡片也能滚到抽屉上方完整预览 -->
+      <view class="ov-bottom-spacer" :class="{ 'has-dock': editMode }" :style="editMode ? { height: `${Math.max(360, dockHeightPx + 180)}px` } : {}"></view>
     </scroll-view>
 
     <!-- 拖拽中全屏手势锁定层（防止真机/模拟器拖拽时触发底层页面滚动回弹） -->
@@ -748,11 +601,7 @@
     ></view>
 
     <!-- 拖拽中的浮动指示标签 -->
-    <view
-      v-if="dragIndex !== -1"
-      class="drag-ghost"
-      :style="{ left: dragGhostX + 'px', top: dragGhostY + 'px' }"
-    >
+    <view v-if="dragIndex !== -1" class="drag-ghost" :style="{ left: dragGhostX + 'px', top: dragGhostY + 'px' }">
       <AppIcon name="grip" :color="effectiveTheme.accentText" :size="22" raw-color />
       <text>拖动中 · {{ dragCardName }}</text>
     </view>
@@ -842,7 +691,7 @@
       :entry-type="categoryDrilldownMeta.entryType"
       :period="categoryDrilldownMeta.period"
       :year="overview?.year || new Date().getFullYear()"
-      :month="overview?.month || (new Date().getMonth() + 1)"
+      :month="overview?.month || new Date().getMonth() + 1"
       :title="categoryDrilldownMeta.title"
       :icon-name="categoryDrilldownMeta.iconName"
       :icon-color="categoryDrilldownMeta.iconColor"
@@ -877,24 +726,14 @@
                 <text class="fab-head-title">快速记一笔</text>
               </view>
               <view class="fab-book-pill">
-                <text class="fab-book-pill-txt">{{ currentBook?.name || "个人账本" }}</text>
+                <text class="fab-book-pill-txt">{{ currentBook?.name || '个人账本' }}</text>
               </view>
             </view>
 
             <!-- 主入口：语音快记（主题主色渐变 Hero 卡，自动跟随主题贴纸图） -->
-            <view
-              class="fab-hero-btn"
-              :class="{ 'on-light-accent': effectiveTheme.accentText !== '#ffffff' }"
-              @tap="triggerLedgerAction('voice')"
-            >
+            <view class="fab-hero-btn" :class="{ 'on-light-accent': effectiveTheme.accentText !== '#ffffff' }" @tap="triggerLedgerAction('voice')">
               <view class="fab-hero-orb" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.voice) }">
-                <image
-                  v-if="quickMenuIcons?.voice"
-                  class="fab-hero-img"
-                  :src="quickMenuIcons.voice"
-                  mode="aspectFit"
-                  webp
-                />
+                <image v-if="quickMenuIcons?.voice" class="fab-hero-img" :src="quickMenuIcons.voice" mode="aspectFit" webp />
                 <AppIcon v-else name="mic" :color="effectiveTheme.accentText" :size="32" raw-color />
               </view>
               <view class="fab-hero-copy">
@@ -910,13 +749,7 @@
             <view class="fab-menu-grid">
               <view class="fab-tile" @tap="triggerLedgerAction('text')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.text) }">
-                  <image
-                    v-if="quickMenuIcons?.text"
-                    class="fab-tile-img"
-                    :src="quickMenuIcons.text"
-                    mode="aspectFill"
-                    webp
-                  />
+                  <image v-if="quickMenuIcons?.text" class="fab-tile-img" :src="quickMenuIcons.text" mode="aspectFill" webp />
                   <AppIcon v-else name="sparkles" :color="effectiveTheme.accentSolid" :size="30" raw-color />
                 </view>
                 <text class="fab-tile-title">AI 一句话</text>
@@ -939,13 +772,7 @@
               </view>
               <view class="fab-tile" @tap="triggerLedgerAction('template')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.template) }">
-                  <image
-                    v-if="quickMenuIcons?.template"
-                    class="fab-tile-img"
-                    :src="quickMenuIcons.template"
-                    mode="aspectFill"
-                    webp
-                  />
+                  <image v-if="quickMenuIcons?.template" class="fab-tile-img" :src="quickMenuIcons.template" mode="aspectFill" webp />
                   <AppIcon v-else name="zap" :color="effectiveTheme.accentSolid" :size="28" raw-color />
                 </view>
                 <text class="fab-tile-title">快捷模板</text>
@@ -963,7 +790,7 @@
         :class="{
           'is-open': fabMenuOpen,
           'is-photo': Boolean(resolvedFabImage) && !fabMenuOpen && (layout.fabImageFit || 'circle') === 'circle',
-          'is-sticker': Boolean(resolvedFabImage) && !fabMenuOpen && layout.fabImageFit === 'sticker',
+          'is-sticker': Boolean(resolvedFabImage) && !fabMenuOpen && layout.fabImageFit === 'sticker'
         }"
         @tap="fabMenuOpen = !fabMenuOpen"
         @longpress="onFabLongPress"
@@ -978,7 +805,7 @@
         />
         <AppIcon
           v-else
-          :name="fabMenuOpen ? 'x' : (layout.fabIcon || 'edit')"
+          :name="fabMenuOpen ? 'x' : layout.fabIcon || 'edit'"
           :color="fabMenuOpen ? effectiveTheme.textMain : effectiveTheme.accentText"
           :size="fabMenuOpen ? 36 : 40"
           raw-color
@@ -986,11 +813,7 @@
       </view>
 
       <!-- 双键药丸（支持自定义背景图 + 柔光护字遮罩） -->
-      <view
-        v-else-if="layout.fabStyle === 'pill'"
-        class="fab-pill"
-        :class="{ 'has-bg': Boolean(resolvedFabImage) }"
-      >
+      <view v-else-if="layout.fabStyle === 'pill'" class="fab-pill" :class="{ 'has-bg': Boolean(resolvedFabImage) }">
         <image
           v-if="resolvedFabImage"
           class="fab-pill-bg"
@@ -1024,26 +847,15 @@
         </view>
         <scroll-view class="bk-scroll" scroll-y>
           <view class="bk-list">
-            <view
-              v-for="b in books"
-              :key="b.id"
-              class="bk-item"
-              :class="{ active: String(b.id) === String(activeBookId) }"
-              @tap="selectBook(b)"
-            >
+            <view v-for="b in books" :key="b.id" class="bk-item" :class="{ active: String(b.id) === String(activeBookId) }" @tap="selectBook(b)">
               <BookAvatar :book="b" :size="60" :icon-size="30" radius="16rpx" />
               <view class="bk-copy">
                 <text class="bk-name">{{ b.name }}</text>
                 <text class="bk-meta">
-                  {{ b.personal ? "个人账本" : `共享账本 · ${b.memberCount || 2}人` }}
+                  {{ b.personal ? '个人账本' : `共享账本 · ${b.memberCount || 2}人` }}
                 </text>
               </view>
-              <AppIcon
-                v-if="String(b.id) === String(activeBookId)"
-                name="check-circle"
-                :color="theme.accentSolid"
-                :size="30"
-              />
+              <AppIcon v-if="String(b.id) === String(activeBookId)" name="check-circle" :color="theme.accentSolid" :size="30" />
             </view>
           </view>
         </scroll-view>
@@ -1254,7 +1066,7 @@
               {{
                 entitlements.unlimited
                   ? `专属免限 · 已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套`
-                  : `已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套（邀新好友可加一套我的主题位置）`
+                  : `已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套（邀新好友可加 1 套我的主题位置）`
               }}
             </text>
           </view>
@@ -1270,49 +1082,35 @@
           <view class="stp-info">
             <text class="stp-title">{{ effectiveTheme.name }}</text>
             <text class="stp-meta">
-              {{ layout.cards.length }} 张卡片 · {{ layoutBgImageCount > 0 ? `${layoutBgImageCount} 张背景图` : "无背景贴图" }} · {{ effectiveTheme.isDark ? "暗夜玻璃" : "浅色意境" }}
+              {{ layout.cards.length }} 张卡片 · {{ layoutBgImageCount > 0 ? `${layoutBgImageCount} 张背景图` : '无背景贴图' }} ·
+              {{ effectiveTheme.isDark ? '暗夜玻璃' : '浅色意境' }}
             </text>
           </view>
         </view>
 
         <view v-if="saveTargetSavedTheme" class="stp-mode-seg">
-          <view
-            class="stp-mode-opt"
-            :class="{ active: saveThemeMode === 'update' }"
-            @tap="switchSaveThemeMode('update')"
-          >
+          <view class="stp-mode-opt" :class="{ active: saveThemeMode === 'update' }" @tap="switchSaveThemeMode('update')">
             <text>更新「{{ saveTargetSavedTheme.name }}」</text>
           </view>
-          <view
-            class="stp-mode-opt"
-            :class="{ active: saveThemeMode === 'create' }"
-            @tap="switchSaveThemeMode('create')"
-          >
+          <view class="stp-mode-opt" :class="{ active: saveThemeMode === 'create' }" @tap="switchSaveThemeMode('create')">
             <text>另存为新主题</text>
           </view>
         </view>
 
         <view class="stp-field">
           <text class="stp-label">主题名称</text>
-          <input
-            v-model="saveThemeName"
-            class="stp-input"
-            maxlength="16"
-            placeholder="例如：蜜桃小窝、极夜绿洲（留空自动命名）"
-          />
+          <input v-model="saveThemeName" class="stp-input" maxlength="16" placeholder="例如：蜜桃小窝、极夜绿洲（留空自动命名）" />
         </view>
 
         <view class="stp-pack-row" @tap="saveThemeIncludeLayout = !saveThemeIncludeLayout">
           <view class="stp-pack-copy">
             <text class="stp-pack-title">同时打包首页布局与背景图</text>
             <text class="stp-pack-sub">{{
-              saveThemeIncludeLayout
-                ? "切回这套主题时，自动还原当前卡片排布、贴图与配色"
-                : "仅保存当前全局配色，切换时不改动首页布局"
+              saveThemeIncludeLayout ? '切回这套主题时，自动还原当前卡片排布、贴图与配色' : '仅保存当前全局配色，切换时不改动首页布局'
             }}</text>
           </view>
           <view class="stp-pack-pill" :class="{ active: saveThemeIncludeLayout }">
-            <text>{{ saveThemeIncludeLayout ? "已打包" : "仅配色" }}</text>
+            <text>{{ saveThemeIncludeLayout ? '已打包' : '仅配色' }}</text>
           </view>
         </view>
 
@@ -1320,7 +1118,7 @@
           <text>
             {{
               !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots
-                ? `我的主题位置已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费加一套我的主题位置并获赠 1 张装扮券，或删除旧主题后再新建。`
+                ? `我的主题位置已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费加 1 套我的主题位置并获赠 1 张装扮券，或删除旧主题后再新建。`
                 : `已达 ${entitlements.maxSlots} 套保存上限，请前往「我的 → 外观主题 → 我的主题」删除旧主题后再新建，或切换上方更新已有主题。`
             }}
           </text>
@@ -1329,21 +1127,20 @@
             class="stp-expand-btn"
             open-type="share"
             data-share-scene="theme"
-          >送好友装扮券 · 加一套我的主题位置</button>
+          >
+            送好友装扮券 · 加 1 套我的主题位置
+          </button>
         </view>
 
         <view class="stp-footer">
           <button class="stp-btn secondary" @tap="saveThemeModalVisible = false">取消</button>
-          <button
-            class="stp-btn primary"
-            :loading="savingThemePack"
-            :disabled="savingThemePack || isSaveThemeQuotaFull"
-            @tap="handleSubmitSaveThemePack"
-          >
+          <button class="stp-btn primary" :loading="savingThemePack" :disabled="savingThemePack || isSaveThemeQuotaFull" @tap="handleSubmitSaveThemePack">
             {{
               isSaveThemeQuotaFull
                 ? `位置已满 (${savedCustomThemes.length}/${entitlements.maxSlots})`
-                : (saveThemeMode === "update" && saveTargetSavedTheme ? "更新并应用主题" : "存入我的个性主题")
+                : saveThemeMode === 'update' && saveTargetSavedTheme
+                  ? '更新并应用主题'
+                  : '存入我的个性主题'
             }}
           </button>
         </view>
@@ -1352,18 +1149,9 @@
 
     <!-- 弹窗 6：首页装扮栏点击未解锁精品主题时的实景小窗预览与解锁/送同款引导 -->
     <view v-if="pendingUnlockPack" class="ov-sheet-mask">
-      <view
-        class="ov-sheet-backdrop"
-        @tap.stop="pendingUnlockPack = null"
-        @touchmove.stop.prevent
-      ></view>
+      <view class="ov-sheet-backdrop" @tap.stop="pendingUnlockPack = null" @touchmove.stop.prevent></view>
       <view class="ov-sheet ov-unlock-sheet" @tap.stop>
-        <ThemeHomePreview
-          :pack-key="pendingUnlockPack.key"
-          :category-label="pendingUnlockPack.category"
-          lock-badge="🔒 1张券永久解锁"
-          :height="500"
-        />
+        <ThemeHomePreview :pack-key="pendingUnlockPack.key" :category-label="pendingUnlockPack.category" lock-badge="🔒 1张券永久解锁" :height="500" />
         <text class="ov-unlock-title">{{ pendingUnlockPack.name }}</text>
         <text class="ov-unlock-sub">{{ pendingUnlockPack.tagline }} · 含整套首页卡片布局与贴图</text>
         <view class="ov-unlock-actions">
@@ -1373,13 +1161,17 @@
             :loading="unlockingPack"
             :disabled="unlockingPack"
             @tap="confirmUnlockDockPack"
-          >使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）</button>
+          >
+            使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）
+          </button>
           <button
             class="stp-btn ov-full-btn"
             :class="entitlements.tickets > 0 ? 'secondary' : 'primary'"
             open-type="share"
             :data-pack-key="pendingUnlockPack.key"
-          >送好友同款装扮 · 双方各得 1 张券</button>
+          >
+            送好友同款装扮 · 双方各得 1 张券
+          </button>
           <view class="ov-unlock-cancel" @tap="pendingUnlockPack = null">
             <text>先看看别的</text>
           </view>
@@ -1389,11 +1181,7 @@
 
     <!-- 弹窗 7：新用户通过好友邀请进入时弹出的「好友送你同款装扮」实景预览欢迎礼卡 -->
     <view v-if="referralWelcomeModal" class="ov-sheet-mask">
-      <view
-        class="ov-sheet-backdrop"
-        @tap.stop="referralWelcomeModal = null"
-        @touchmove.stop.prevent
-      ></view>
+      <view class="ov-sheet-backdrop" @tap.stop="referralWelcomeModal = null" @touchmove.stop.prevent></view>
       <view class="ov-sheet ov-unlock-sheet" @tap.stop>
         <ThemeHomePreview
           v-if="welcomeSharedPack"
@@ -1403,28 +1191,20 @@
           :height="480"
         />
         <text class="ov-unlock-title">
-          {{ referralWelcomeModal.inviterName || "好友" }} 送你 {{ referralWelcomeModal.ticketsGranted || 1 }} 张精品装扮券 🎁
+          {{ referralWelcomeModal.inviterName || '好友' }} 送你 {{ referralWelcomeModal.ticketsGranted || 1 }} 张精品装扮券 🎁
         </text>
         <text class="ov-unlock-sub">
           {{
             welcomeSharedPack
               ? `可立即免费领取并换上 TA 分享的「${welcomeSharedPack.name}」同款首页，也可以去外观主题页任选喜欢的一套！`
-              : "已自动存入你的账号，可随时去「我的 → 外观主题」任选一套精品装扮永久解锁！"
+              : '已自动存入你的账号，可随时去「我的 → 外观主题」任选一套精品装扮永久解锁！'
           }}
         </text>
         <view class="ov-unlock-actions">
-          <button
-            v-if="welcomeSharedPack"
-            class="stp-btn primary ov-full-btn"
-            :loading="unlockingPack"
-            :disabled="unlockingPack"
-            @tap="claimWelcomeSharedPack"
-          >免费领取并换上「{{ welcomeSharedPack.name }}」✨</button>
-          <button
-            v-else
-            class="stp-btn primary ov-full-btn"
-            @tap="goPickThemeFromWelcome"
-          >去挑一套喜欢的精品装扮 ✨</button>
+          <button v-if="welcomeSharedPack" class="stp-btn primary ov-full-btn" :loading="unlockingPack" :disabled="unlockingPack" @tap="claimWelcomeSharedPack">
+            免费领取并换上「{{ welcomeSharedPack.name }}」✨
+          </button>
+          <button v-else class="stp-btn primary ov-full-btn" @tap="goPickThemeFromWelcome">去挑一套喜欢的精品装扮 ✨</button>
           <view class="ov-unlock-cancel" @tap="referralWelcomeModal = null">
             <text>稍后再换</text>
           </view>
@@ -1439,29 +1219,29 @@
 <!-- #endif -->
 
 <script setup>
-import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { onHide, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
-import api from "@/api/costSharingApi.js";
-import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
-import ColorPickerSheet from "@/components/ColorPickerSheet/ColorPickerSheet.vue";
-import ThemeHomePreview from "@/components/ThemeHomePreview/ThemeHomePreview.vue";
-import HomeAddCardSheet from "./components/HomeAddCardSheet.vue";
-import HomeBudgetModal from "./components/HomeBudgetModal.vue";
-import HomeCardEditorSheet from "./components/HomeCardEditorSheet.vue";
-import HomeDressDock from "./components/HomeDressDock.vue";
-import HomeQuickAiSheet from "./components/HomeQuickAiSheet.vue";
-import HomeQuickPadSheet from "./components/HomeQuickPadSheet.vue";
-import HomeCategoryDrilldownSheet from "./components/HomeCategoryDrilldownSheet.vue";
-import LedgerAiDraftSheet from "../ledger/components/LedgerAiDraftSheet.vue";
-import LedgerAiUpdateSheet from "../ledger/components/LedgerAiUpdateSheet.vue";
-import LedgerCustomCategorySheet from "../ledger/components/LedgerCustomCategorySheet.vue";
-import LedgerManualSheet from "../ledger/components/LedgerManualSheet.vue";
-import LedgerTemplateSheet from "../ledger/components/LedgerTemplateSheet.vue";
-import { getBudgetRingSvgUri, getCategoryVisual, getDressPaletteIconUri } from "@/utils/icons.js";
-import { extractPaletteFromImagePath } from "@/utils/colorExtract.js";
-import { navigationLayout } from "@/utils/navigation.js";
-import { VOICE_MAX_SECONDS, createVoiceRecorder } from "@/utils/voiceRecorder.js";
+import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { onHide, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import api from '@/api/costSharingApi.js'
+import AppIcon from '@/components/AppIcon/AppIcon.vue'
+import BookAvatar from '@/components/BookAvatar/BookAvatar.vue'
+import ColorPickerSheet from '@/components/ColorPickerSheet/ColorPickerSheet.vue'
+import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
+import HomeAddCardSheet from './components/HomeAddCardSheet.vue'
+import HomeBudgetModal from './components/HomeBudgetModal.vue'
+import HomeCardEditorSheet from './components/HomeCardEditorSheet.vue'
+import HomeDressDock from './components/HomeDressDock.vue'
+import HomeQuickAiSheet from './components/HomeQuickAiSheet.vue'
+import HomeQuickPadSheet from './components/HomeQuickPadSheet.vue'
+import HomeCategoryDrilldownSheet from './components/HomeCategoryDrilldownSheet.vue'
+import LedgerAiDraftSheet from '../ledger/components/LedgerAiDraftSheet.vue'
+import LedgerAiUpdateSheet from '../ledger/components/LedgerAiUpdateSheet.vue'
+import LedgerCustomCategorySheet from '../ledger/components/LedgerCustomCategorySheet.vue'
+import LedgerManualSheet from '../ledger/components/LedgerManualSheet.vue'
+import LedgerTemplateSheet from '../ledger/components/LedgerTemplateSheet.vue'
+import { getBudgetRingSvgUri, getCategoryVisual, getDressPaletteIconUri } from '@/utils/icons.js'
+import { extractPaletteFromImagePath } from '@/utils/colorExtract.js'
+import { navigationLayout } from '@/utils/navigation.js'
+import { VOICE_MAX_SECONDS, createVoiceRecorder } from '@/utils/voiceRecorder.js'
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_EXPENSE_GROUPS,
@@ -1473,8 +1253,8 @@ import {
   isSummaryPrivacyHidden,
   resolveActiveLedgerBook,
   setActiveLedgerBookId,
-  setSummaryPrivacyHidden,
-} from "@/utils/ledger.js";
+  setSummaryPrivacyHidden
+} from '@/utils/ledger.js'
 import {
   CARD_TYPE_CATALOG,
   MAX_CARD_STICKERS,
@@ -1503,23 +1283,18 @@ import {
   resolveOverviewMemberScope,
   setPendingLedgerAction,
   setStoredHomeLayout,
-  shouldBleedPillFabImage,
-} from "@/utils/homeLayout.js";
+  shouldBleedPillFabImage
+} from '@/utils/homeLayout.js'
 import {
   buildOfficialThemeBundle,
   getOfficialThemePackByKey,
   isOfficialThemeKey,
   resolveQuickMenuIcons,
   syncOfficialThemeCatalog,
-  useOfficialThemeCatalog,
-} from "@/utils/officialThemes.js";
-import {
-  buildInviteSharePath,
-  consumeNewInviteArrivalDelta,
-  consumeReferralWelcome,
-  useThemeEntitlements,
-} from "@/utils/referral.js";
-import { buildOptimizedImageUrl, getHomeCardImageSlot, isGifImageUrl } from "@/utils/imageOptimize.js";
+  useOfficialThemeCatalog
+} from '@/utils/officialThemes.js'
+import { buildInviteSharePath, consumeNewInviteArrivalDelta, consumeReferralWelcome, useThemeEntitlements } from '@/utils/referral.js'
+import { buildOptimizedImageUrl, getHomeCardImageSlot, isGifImageUrl } from '@/utils/imageOptimize.js'
 import {
   MAX_SAVED_CUSTOM_THEMES,
   buildCustomThemeDefinition,
@@ -1528,68 +1303,62 @@ import {
   hydrateThemeFromAccount,
   isDarkColor,
   isImageReferencedBySavedThemes,
-  useAppTheme,
-} from "@/utils/theme.js";
-import {
-  chooseCardBackground,
-  deleteFromCloud,
-  resolveCloudImageUrl,
-  resolveCloudImageUrlsBatch,
-  uploadImageWithCompress,
-} from "@/utils/uploadImage.js";
+  useAppTheme
+} from '@/utils/theme.js'
+import { chooseCardBackground, deleteFromCloud, resolveCloudImageUrl, resolveCloudImageUrlsBatch, uploadImageWithCompress } from '@/utils/uploadImage.js'
 
-const instance = getCurrentInstance();
-const statusBarHeight = ref(20);
-const navHeight = ref(44);
-const rightInset = ref(104);
-let isDevtoolsPlatform = false;
+const instance = getCurrentInstance()
+const statusBarHeight = ref(20)
+const navHeight = ref(44)
+const rightInset = ref(104)
+let isDevtoolsPlatform = false
 
 const detectDevtoolsPlatform = () => {
   try {
-    const dev = typeof uni.getDeviceInfo === "function" ? uni.getDeviceInfo() : uni.getSystemInfoSync?.();
-    isDevtoolsPlatform = String(dev?.platform || "").toLowerCase() === "devtools";
+    const dev = typeof uni.getDeviceInfo === 'function' ? uni.getDeviceInfo() : uni.getSystemInfoSync?.()
+    isDevtoolsPlatform = String(dev?.platform || '').toLowerCase() === 'devtools'
   } catch (_) {}
-};
-detectDevtoolsPlatform();
+}
+detectDevtoolsPlatform()
 
 /**
  * 微信开发者工具模拟器调用 vibrateShort 会晃动整个模拟器窗体造成“页面抖动”错觉；
  * 仅在真机触发轻触感反馈，模拟器静默跳过。
  */
-const triggerHaptic = (type = "light") => {
-  if (isDevtoolsPlatform) return;
+const triggerHaptic = (type = 'light') => {
+  if (isDevtoolsPlatform) return
   try {
-    uni.vibrateShort({ type });
+    uni.vibrateShort({ type })
   } catch (_) {}
-};
+}
 
 const initTopInset = () => {
   const apply = (info) => {
-    let capsule;
+    let capsule
     try {
-      capsule = uni.getMenuButtonBoundingClientRect?.() || (typeof wx !== "undefined" ? wx.getMenuButtonBoundingClientRect?.() : undefined);
+      capsule = uni.getMenuButtonBoundingClientRect?.() || (typeof wx !== 'undefined' ? wx.getMenuButtonBoundingClientRect?.() : undefined)
     } catch (_) {}
-    const nav = navigationLayout(info, capsule, typeof wx !== "undefined");
-    statusBarHeight.value = nav.statusBarHeight;
-    navHeight.value = nav.navHeight;
-    rightInset.value = nav.rightInset;
-  };
-  if (typeof uni.getWindowInfo === "function") {
+    const nav = navigationLayout(info, capsule, typeof wx !== 'undefined')
+    statusBarHeight.value = nav.statusBarHeight
+    navHeight.value = nav.navHeight
+    rightInset.value = nav.rightInset
+  }
+  if (typeof uni.getWindowInfo === 'function') {
     try {
-      apply(uni.getWindowInfo());
-      return;
+      apply(uni.getWindowInfo())
+      return
     } catch (_) {}
   }
   uni.getSystemInfo({
     success: apply,
-    fail: () => apply({ statusBarHeight: 20, windowWidth: 375 }),
-  });
-};
+    fail: () => apply({ statusBarHeight: 20, windowWidth: 375 })
+  })
+}
 
-initTopInset();
+initTopInset()
 onMounted(() => {
-  initTopInset();
-});
+  initTopInset()
+})
 const {
   theme,
   themeKey,
@@ -1602,153 +1371,135 @@ const {
   saveCustomTheme,
   syncSavedCustomThemes,
   upsertSavedCustomTheme,
-  syncChrome,
-} = useAppTheme();
-const previewCustomTheme = ref(null);
+  syncChrome
+} = useAppTheme()
+const previewCustomTheme = ref(null)
 const colorPickerInitialCustom = computed(() => {
-  if (themeKey.value === "custom") {
-    return customTheme.value;
+  if (themeKey.value === 'custom') {
+    return customTheme.value
   }
   return {
-    bgColor: theme.value?.navBg || theme.value?.swatches?.[0] || "#FFEAF2",
-    bgMode: "soft-gradient",
-    accentColor: theme.value?.accentSolid || "#FF4D8D",
-    bgImage: "",
-    bgMask: 15,
-  };
-});
-const effectiveTheme = computed(() =>
-  previewCustomTheme.value ? buildCustomThemeDefinition(previewCustomTheme.value) : theme.value
-);
-const effectiveThemeStyle = computed(() =>
-  previewCustomTheme.value ? buildThemeCssVars(effectiveTheme.value) : themeStyle.value
-);
-const effectiveThemeClass = computed(() =>
-  effectiveTheme.value?.isDark ? "theme-dark" : "theme-light"
-);
-const dressPaletteIconUri = computed(() => getDressPaletteIconUri(effectiveTheme.value?.accentSolid || "#FF5C93"));
-const selectedCardUid = ref("");
-const selectedCard = computed(() => layout.value.cards.find((c) => c.uid === selectedCardUid.value) || null);
-const selectedCardSlides = computed(() => (selectedCard.value ? cardSlides(selectedCard.value) : []));
-const selectedCardSlideIndex = computed(() => (selectedCard.value ? cardSlideIndex(selectedCard.value) : 0));
-const selectedCardEffective = computed(() => (selectedCard.value ? effCard(selectedCard.value) : null));
-const activeSuiteKey = ref("");
-const activeOfficialThemeKey = computed(() =>
-  themeKey.value === "custom" && isOfficialThemeKey(activeSavedThemeId.value)
-    ? activeSavedThemeId.value
-    : ""
-);
-const extractedPalette = ref(null);
-const undoStack = ref([]);
-const editingThemeContext = ref(null);
-const saveThemeModalVisible = ref(false);
-const saveThemeMode = ref("create"); // "create" | "update"
-const saveThemeName = ref("");
-const saveThemeIncludeLayout = ref(true);
-const savingThemePack = ref(false);
+    bgColor: theme.value?.navBg || theme.value?.swatches?.[0] || '#FFEAF2',
+    bgMode: 'soft-gradient',
+    accentColor: theme.value?.accentSolid || '#FF4D8D',
+    bgImage: '',
+    bgMask: 15
+  }
+})
+const effectiveTheme = computed(() => (previewCustomTheme.value ? buildCustomThemeDefinition(previewCustomTheme.value) : theme.value))
+const effectiveThemeStyle = computed(() => (previewCustomTheme.value ? buildThemeCssVars(effectiveTheme.value) : themeStyle.value))
+const effectiveThemeClass = computed(() => (effectiveTheme.value?.isDark ? 'theme-dark' : 'theme-light'))
+const dressPaletteIconUri = computed(() => getDressPaletteIconUri(effectiveTheme.value?.accentSolid || '#FF5C93'))
+const selectedCardUid = ref('')
+const selectedCard = computed(() => layout.value.cards.find((c) => c.uid === selectedCardUid.value) || null)
+const selectedCardSlides = computed(() => (selectedCard.value ? cardSlides(selectedCard.value) : []))
+const selectedCardSlideIndex = computed(() => (selectedCard.value ? cardSlideIndex(selectedCard.value) : 0))
+const selectedCardEffective = computed(() => (selectedCard.value ? effCard(selectedCard.value) : null))
+const activeSuiteKey = ref('')
+const activeOfficialThemeKey = computed(() => (themeKey.value === 'custom' && isOfficialThemeKey(activeSavedThemeId.value) ? activeSavedThemeId.value : ''))
+const extractedPalette = ref(null)
+const undoStack = ref([])
+const editingThemeContext = ref(null)
+const saveThemeModalVisible = ref(false)
+const saveThemeMode = ref('create') // "create" | "update"
+const saveThemeName = ref('')
+const saveThemeIncludeLayout = ref(true)
+const savingThemePack = ref(false)
 
-const layoutBgImageCount = computed(() => collectLayoutImageUrls(layout.value).length);
+const layoutBgImageCount = computed(() => collectLayoutImageUrls(layout.value).length)
 
 const resolvedFabImage = computed(() => {
-  const raw = String(layout.value?.fabImage || "").trim();
-  if (!raw) return "";
-  const url = raw.startsWith("cloud://") ? (cardImageUrlMap.value[raw] || "") : raw;
-  if (!url) return "";
-  if (layout.value?.fabStyle === "pill") {
-    return buildOptimizedImageUrl(url, { width: 680, height: 680, mode: "lfit", quality: 82 });
+  const raw = String(layout.value?.fabImage || '').trim()
+  if (!raw) return ''
+  const url = raw.startsWith('cloud://') ? cardImageUrlMap.value[raw] || '' : raw
+  if (!url) return ''
+  if (layout.value?.fabStyle === 'pill') {
+    return buildOptimizedImageUrl(url, { width: 680, height: 680, mode: 'lfit', quality: 82 })
   }
-  const slot = layout.value?.fabImageFit === "sticker" ? "home-sticker" : "avatar";
-  return buildOptimizedImageUrl(url, { slot });
-});
+  const slot = layout.value?.fabImageFit === 'sticker' ? 'home-sticker' : 'avatar'
+  return buildOptimizedImageUrl(url, { slot })
+})
 
 const isPillStickerBleed = computed(
-  () =>
-    layout.value?.fabStyle === "pill" &&
-    shouldBleedPillFabImage(layout.value?.fabImage || resolvedFabImage.value, layout.value?.fabImageFit)
-);
+  () => layout.value?.fabStyle === 'pill' && shouldBleedPillFabImage(layout.value?.fabImage || resolvedFabImage.value, layout.value?.fabImageFit)
+)
 
 const quickMenuIcons = computed(() =>
-  resolveQuickMenuIcons(
-    effectiveTheme.value?.savedId || activeSavedThemeId.value || customTheme.value?.activeSavedId,
-    layout.value?.fabImage || ""
-  )
-);
+  resolveQuickMenuIcons(effectiveTheme.value?.savedId || activeSavedThemeId.value || customTheme.value?.activeSavedId, layout.value?.fabImage || '')
+)
 
 const saveTargetSavedTheme = computed(() => {
   if (editingThemeContext.value?.id) {
     return (
-      savedCustomThemes.value.find((t) => t.savedId === editingThemeContext.value.id) ||
-      { savedId: editingThemeContext.value.id, name: editingThemeContext.value.name || "我的主题" }
-    );
+      savedCustomThemes.value.find((t) => t.savedId === editingThemeContext.value.id) || {
+        savedId: editingThemeContext.value.id,
+        name: editingThemeContext.value.name || '我的主题'
+      }
+    )
   }
-  if (themeKey.value === "custom" && activeSavedThemeId.value) {
-    return savedCustomThemes.value.find((t) => t.savedId === activeSavedThemeId.value) || null;
+  if (themeKey.value === 'custom' && activeSavedThemeId.value) {
+    return savedCustomThemes.value.find((t) => t.savedId === activeSavedThemeId.value) || null
   }
-  return null;
-});
+  return null
+})
 
-const { previews: officialThemePreviews } = useOfficialThemeCatalog();
-const {
-  entitlements,
-  checkPackUnlocked,
-  syncThemeEntitlements,
-  hydrateThemeEntitlements,
-} = useThemeEntitlements();
+const { previews: officialThemePreviews } = useOfficialThemeCatalog()
+const { entitlements, checkPackUnlocked, syncThemeEntitlements, hydrateThemeEntitlements } = useThemeEntitlements()
 
-const pendingUnlockPack = ref(null);
-const unlockingPack = ref(false);
-const referralWelcomeModal = ref(null);
+const pendingUnlockPack = ref(null)
+const unlockingPack = ref(false)
+const referralWelcomeModal = ref(null)
 
 const welcomeSharedPack = computed(() => {
-  const pk = referralWelcomeModal.value?.packKey;
-  if (!pk) return null;
-  return officialThemePreviews.value.find((p) => p.key === pk) || null;
-});
+  const pk = referralWelcomeModal.value?.packKey
+  if (!pk) return null
+  return officialThemePreviews.value.find((p) => p.key === pk) || null
+})
 
 const isSaveThemeQuotaFull = computed(() => {
-  const isUpdate = saveThemeMode.value === "update" && Boolean(saveTargetSavedTheme.value?.savedId);
-  const limit = entitlements.value.maxSlots || MAX_SAVED_CUSTOM_THEMES;
-  return !isUpdate && savedCustomThemes.value.length >= limit;
-});
+  const isUpdate = saveThemeMode.value === 'update' && Boolean(saveTargetSavedTheme.value?.savedId)
+  const limit = entitlements.value.maxSlots || MAX_SAVED_CUSTOM_THEMES
+  return !isUpdate && savedCustomThemes.value.length >= limit
+})
 
-const quickPadVisible = ref(false);
-const quickPadSubmitting = ref(false);
+const quickPadVisible = ref(false)
+const quickPadSubmitting = ref(false)
 const quickPadMeta = ref({
-  mode: "category",
-  title: "",
-  subtitle: "",
-  iconName: "tag",
-  iconColor: "#ff5c93",
-  iconBg: "#fff0f6",
+  mode: 'category',
+  title: '',
+  subtitle: '',
+  iconName: 'tag',
+  iconColor: '#ff5c93',
+  iconBg: '#fff0f6',
   isIncome: false,
   card: null,
-  walletId: null,
-});
+  walletId: null
+})
 
-const categoryDrilldownVisible = ref(false);
+const categoryDrilldownVisible = ref(false)
 const categoryDrilldownMeta = ref({
-  categoryKey: "",
-  entryType: "EXPENSE",
-  period: "month",
-  title: "分类",
-  iconName: "tag",
-  iconColor: "#ff5c93",
-  iconBg: "#fff0f6",
-  card: null,
-});
+  categoryKey: '',
+  entryType: 'EXPENSE',
+  period: 'month',
+  title: '分类',
+  iconName: 'tag',
+  iconColor: '#ff5c93',
+  iconBg: '#fff0f6',
+  card: null
+})
 
-const books = ref([]);
-const activeBookId = ref(null);
-const currentAccountId = ref(null);
-const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value));
-const isPersonalBook = computed(() => currentBook.value?.personal !== false);
+const books = ref([])
+const activeBookId = ref(null)
+const currentAccountId = ref(null)
+const currentBook = computed(() => resolveActiveLedgerBook(books.value, activeBookId.value))
+const isPersonalBook = computed(() => currentBook.value?.personal !== false)
 
-const nowDate = new Date();
-const currentYear = ref(nowDate.getFullYear());
-const currentMonth = ref(nowDate.getMonth() + 1);
-const privacyHidden = ref(isSummaryPrivacyHidden());
+const nowDate = new Date()
+const currentYear = ref(nowDate.getFullYear())
+const currentMonth = ref(nowDate.getMonth() + 1)
+const privacyHidden = ref(isSummaryPrivacyHidden())
 
-const layout = ref(getStoredHomeLayout());
+const layout = ref(getStoredHomeLayout())
 const overview = ref({
   year: currentYear.value,
   month: currentMonth.value,
@@ -1772,1069 +1523,1037 @@ const overview = ref({
   wallets: [],
   calculators: [],
   recentEntries: [],
-  quickTemplates: [],
-});
+  quickTemplates: []
+})
 
-const editMode = ref(false);
-const fabMenuOpen = ref(false);
-const bookPickerVisible = ref(false);
-const cardEditorVisible = ref(false);
-const addSheetVisible = ref(false);
-const budgetModalVisible = ref(false);
-const budgetModalTargetBookId = ref(null);
-const budgetModalBookFilter = ref("all");
-const budgetModalSelectedSlides = ref([]);
-const budgetModalCardUid = ref("");
-const budgetModalOpenedFromAll = ref(false);
-const cardSlideIndexMap = ref({});
-let cardJustSwipedAt = 0;
-const editingCardSlideIndex = ref(0);
-const colorPickerVisible = ref(false);
-const editingCard = ref(null);
-const previewingCard = ref(null);
+const editMode = ref(false)
+const fabMenuOpen = ref(false)
+const bookPickerVisible = ref(false)
+const cardEditorVisible = ref(false)
+const addSheetVisible = ref(false)
+const budgetModalVisible = ref(false)
+const budgetModalTargetBookId = ref(null)
+const budgetModalBookFilter = ref('all')
+const budgetModalSelectedSlides = ref([])
+const budgetModalCardUid = ref('')
+const budgetModalOpenedFromAll = ref(false)
+const cardSlideIndexMap = ref({})
+let cardJustSwipedAt = 0
+const editingCardSlideIndex = ref(0)
+const colorPickerVisible = ref(false)
+const editingCard = ref(null)
+const previewingCard = ref(null)
 const displayCards = computed(() => {
-  const list = layout.value.cards || [];
-  if (!previewingCard.value?.uid) return list;
-  return list.map((c) => (c.uid === previewingCard.value.uid ? previewingCard.value : c));
-});
-const budgetSaving = ref(false);
-const themeSaving = ref(false);
-const cardImageUrlMap = ref({});
-let accountHydrated = false;
-let cloudSyncTimer = null;
+  const list = layout.value.cards || []
+  if (!previewingCard.value?.uid) return list
+  return list.map((c) => (c.uid === previewingCard.value.uid ? previewingCard.value : c))
+})
+const budgetSaving = ref(false)
+const themeSaving = ref(false)
+const cardImageUrlMap = ref({})
+let accountHydrated = false
+let cloudSyncTimer = null
 
 // 拖拽排序状态（带会话令牌与位移防误触，避免点按手柄或异步测量导致抖动/卡死）
-const dragIndex = ref(-1);
-const dragOverIndex = ref(-1);
-const dragGhostX = ref(0);
-const dragGhostY = ref(0);
-const isDragHandleTouching = ref(false);
-const isDragScrollLocked = computed(() => dragIndex.value !== -1 || isDragHandleTouching.value);
-const ovScrollTop = ref(0);
-let lastScrollTopPx = 0;
-let cachedCardRects = [];
-let dragSessionToken = 0;
-let pendingHandleDrag = null;
-let pendingHandleTimer = null;
+const dragIndex = ref(-1)
+const dragOverIndex = ref(-1)
+const dragGhostX = ref(0)
+const dragGhostY = ref(0)
+const isDragHandleTouching = ref(false)
+const isDragScrollLocked = computed(() => dragIndex.value !== -1 || isDragHandleTouching.value)
+const ovScrollTop = ref(0)
+let lastScrollTopPx = 0
+let cachedCardRects = []
+let dragSessionToken = 0
+let pendingHandleDrag = null
+let pendingHandleTimer = null
 
 const onOvScroll = (event) => {
-  lastScrollTopPx = Math.max(0, Number(event?.detail?.scrollTop || 0));
-};
+  lastScrollTopPx = Math.max(0, Number(event?.detail?.scrollTop || 0))
+}
 
 const dragCardName = computed(() => {
-  const c = layout.value.cards[dragIndex.value];
-  if (!c) return "";
-  return CARD_TYPE_CATALOG.find((x) => x.type === c.type)?.name || "卡片";
-});
+  const c = layout.value.cards[dragIndex.value]
+  if (!c) return ''
+  return CARD_TYPE_CATALOG.find((x) => x.type === c.type)?.name || '卡片'
+})
 
 const resolvedCardImage = (card) => {
-  const raw = String(card?.bgImage || "").trim();
-  if (!raw) return "";
-  const isSticker = card?.bgFit === "sticker" || String(card?.bgFit || "").startsWith("sticker");
-  const slot = getHomeCardImageSlot(card?.span, isSticker);
-  if (raw.startsWith("cloud://")) {
-    const url = cardImageUrlMap.value[raw] || "";
-    return url ? buildOptimizedImageUrl(url, { slot }) : "";
+  const raw = String(card?.bgImage || '').trim()
+  if (!raw) return ''
+  const isSticker = card?.bgFit === 'sticker' || String(card?.bgFit || '').startsWith('sticker')
+  const slot = getHomeCardImageSlot(card?.span, isSticker)
+  if (raw.startsWith('cloud://')) {
+    const url = cardImageUrlMap.value[raw] || ''
+    return url ? buildOptimizedImageUrl(url, { slot }) : ''
   }
-  return buildOptimizedImageUrl(raw, { slot });
-};
+  return buildOptimizedImageUrl(raw, { slot })
+}
 
 const resolvedStickerUrl = (raw) => {
-  const url = String(raw || "").trim();
-  if (!url) return "";
-  const resolved = url.startsWith("cloud://") ? (cardImageUrlMap.value[url] || "") : url;
-  if (!resolved) return "";
-  return isGifImageUrl(resolved) ? resolved : buildOptimizedImageUrl(resolved, { slot: "home-sticker" });
-};
+  const url = String(raw || '').trim()
+  if (!url) return ''
+  const resolved = url.startsWith('cloud://') ? cardImageUrlMap.value[url] || '' : url
+  if (!resolved) return ''
+  return isGifImageUrl(resolved) ? resolved : buildOptimizedImageUrl(resolved, { slot: 'home-sticker' })
+}
 
 const resolvedCardStickers = (effCardObj, spanKey) => {
-  const list = effCardObj?.stickers;
-  if (!Array.isArray(list) || !list.length) return [];
-  const span = spanKey || effCardObj?.span || "span-6";
-  const out = [];
+  const list = effCardObj?.stickers
+  if (!Array.isArray(list) || !list.length) return []
+  const span = spanKey || effCardObj?.span || 'span-6'
+  const out = []
   for (let i = 0; i < list.length; i++) {
-    const st = list[i];
-    const src = resolvedStickerUrl(st?.url);
-    if (!src) continue;
-    const meta = computeStickerItemStyle(st, span);
+    const st = list[i]
+    const src = resolvedStickerUrl(st?.url)
+    if (!src) continue
+    const meta = computeStickerItemStyle(st, span)
     out.push({
       id: st.id || `st_${i}`,
       src,
       isGif: isGifImageUrl(src),
       isCircle: meta.isCircle,
-      style: meta.style,
-    });
+      style: meta.style
+    })
   }
-  return out;
-};
+  return out
+}
 
 const hydrateCardImages = async () => {
-  const allUrls = collectLayoutImageUrls(layout.value);
-  const cloudIds = allUrls.filter((u) => u.startsWith("cloud://") && !cardImageUrlMap.value[u]);
-  if (!cloudIds.length) return;
-  const resolved = await resolveCloudImageUrlsBatch(cloudIds);
-  const next = { ...cardImageUrlMap.value };
+  const allUrls = collectLayoutImageUrls(layout.value)
+  const cloudIds = allUrls.filter((u) => u.startsWith('cloud://') && !cardImageUrlMap.value[u])
+  if (!cloudIds.length) return
+  const resolved = await resolveCloudImageUrlsBatch(cloudIds)
+  const next = { ...cardImageUrlMap.value }
   for (const [id, url] of Object.entries(resolved)) {
-    if (url && !url.startsWith("cloud://")) next[id] = url;
+    if (url && !url.startsWith('cloud://')) next[id] = url
   }
-  cardImageUrlMap.value = next;
-};
+  cardImageUrlMap.value = next
+}
 
 const persistHomeLayout = (nextLayout) => {
-  const normalized = setStoredHomeLayout(nextLayout);
-  layout.value = normalized;
-  hydrateCardImages();
-  if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+  const normalized = setStoredHomeLayout(nextLayout)
+  layout.value = normalized
+  hydrateCardImages()
+  if (cloudSyncTimer) clearTimeout(cloudSyncTimer)
   cloudSyncTimer = setTimeout(() => {
-    api.auth.updateHomeLayout(JSON.stringify(normalized)).catch(() => {});
-  }, 350);
-};
+    api.auth.updateHomeLayout(JSON.stringify(normalized)).catch(() => {})
+  }, 350)
+}
 
 const hydrateAccountPreferences = async () => {
-  if (accountHydrated) return;
-  accountHydrated = true;
+  if (accountHydrated) return
+  accountHydrated = true
   try {
-    const profile = await api.auth.me();
-    if (!profile) return;
-    if (profile.id != null) currentAccountId.value = profile.id;
-    hydrateThemeFromAccount(profile);
+    const profile = await api.auth.me()
+    if (!profile) return
+    if (profile.id != null) currentAccountId.value = profile.id
+    hydrateThemeFromAccount(profile)
     if (profile.homeLayoutJson) {
-      const normalized = setStoredHomeLayout(profile.homeLayoutJson);
-      layout.value = normalized;
-      hydrateCardImages();
+      const normalized = setStoredHomeLayout(profile.homeLayoutJson)
+      layout.value = normalized
+      hydrateCardImages()
     }
   } catch (_) {}
-};
+}
 
 const loadBooksAndOverview = async () => {
   try {
-    const list = await api.ledger.books();
-    books.value = Array.isArray(list) ? list : [];
-    const resolved = resolveActiveLedgerBook(books.value, activeBookId.value);
+    const list = await api.ledger.books()
+    books.value = Array.isArray(list) ? list : []
+    const resolved = resolveActiveLedgerBook(books.value, activeBookId.value)
     if (resolved) {
-      activeBookId.value = resolved.id;
-      setActiveLedgerBookId(resolved.id);
+      activeBookId.value = resolved.id
+      setActiveLedgerBookId(resolved.id)
     }
   } catch (_) {}
 
-  const today = new Date();
-  currentYear.value = today.getFullYear();
-  currentMonth.value = today.getMonth() + 1;
+  const today = new Date()
+  currentYear.value = today.getFullYear()
+  currentMonth.value = today.getMonth() + 1
   try {
-    const params = { year: currentYear.value, month: currentMonth.value };
-    if (activeBookId.value != null) params.bookId = activeBookId.value;
-    const data = await api.ledger.overview(params);
-    const normalized = normalizeOverviewResponse(data);
-    if (normalized) overview.value = normalized;
+    const params = { year: currentYear.value, month: currentMonth.value }
+    if (activeBookId.value != null) params.bookId = activeBookId.value
+    const data = await api.ledger.overview(params)
+    const normalized = normalizeOverviewResponse(data)
+    if (normalized) overview.value = normalized
   } catch (_) {}
-};
+}
 
 onShow(async () => {
-  syncChrome(true);
-  layout.value = getStoredHomeLayout();
-  privacyHidden.value = isSummaryPrivacyHidden();
-  hydrateCardImages();
+  syncChrome(true)
+  layout.value = getStoredHomeLayout()
+  privacyHidden.value = isSummaryPrivacyHidden()
+  hydrateCardImages()
   await Promise.all([
     hydrateAccountPreferences(),
     loadBooksAndOverview(),
     syncSavedCustomThemes(() => api.customThemes.listSilent()),
     syncOfficialThemeCatalog(() => api.officialThemes.catalog()),
-    syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true }),
-  ]);
-  const welcome = consumeReferralWelcome();
+    syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true })
+  ])
+  const welcome = consumeReferralWelcome()
   if (welcome?.rewarded) {
-    referralWelcomeModal.value = welcome;
+    referralWelcomeModal.value = welcome
   } else {
-    const newInvites = consumeNewInviteArrivalDelta(entitlements.value);
+    const newInvites = consumeNewInviteArrivalDelta(entitlements.value)
     if (newInvites > 0) {
       uni.showToast({
         title: entitlements.value.unlimited
           ? `🎉 ${newInvites} 位新好友已通过你的邀请加入并领券！`
           : `🎉 ${newInvites} 位新好友加入啦！+${newInvites} 张装扮券，多 ${newInvites} 套我的主题位置`,
-        icon: "none",
-        duration: 2800,
-      });
+        icon: 'none',
+        duration: 2800
+      })
     }
   }
   try {
-    const rawEditCtx = uni.getStorageSync("overview_pending_edit_theme_v1");
+    const rawEditCtx = uni.getStorageSync('overview_pending_edit_theme_v1')
     if (rawEditCtx) {
-      uni.removeStorageSync("overview_pending_edit_theme_v1");
-      const parsed = typeof rawEditCtx === "string" ? JSON.parse(rawEditCtx) : rawEditCtx;
+      uni.removeStorageSync('overview_pending_edit_theme_v1')
+      const parsed = typeof rawEditCtx === 'string' ? JSON.parse(rawEditCtx) : rawEditCtx
       if (parsed?.id) {
-        editingThemeContext.value = { id: String(parsed.id), name: String(parsed.name || "我的主题") };
+        editingThemeContext.value = { id: String(parsed.id), name: String(parsed.name || '我的主题') }
       }
     }
-    if (uni.getStorageSync("overview_pending_dress_v1")) {
-      uni.removeStorageSync("overview_pending_dress_v1");
-      enterEditMode();
+    if (uni.getStorageSync('overview_pending_dress_v1')) {
+      uni.removeStorageSync('overview_pending_dress_v1')
+      enterEditMode()
     }
   } catch (_) {}
-});
+})
 
 // 样式辅助
-const isNarrowSpan = (span) => span === "span-3" || span === "span-4";
-const isWideSpan = (span) => span === "span-12" || span === "span-12x2";
-const isTallSpan = (span) => span === "span-6x2" || span === "span-12x2";
+const isNarrowSpan = (span) => span === 'span-3' || span === 'span-4'
+const isWideSpan = (span) => span === 'span-12' || span === 'span-12x2'
+const isTallSpan = (span) => span === 'span-6x2' || span === 'span-12x2'
 
 // 通用多页叠放滑块引擎（单页不滑动，>=2 页渲染水平轮播轨，由 WXS 渲染线程 60fps 跟手滑入滑出）
 const cardSlidesMap = computed(() => {
-  const map = {};
-  const ov = overview.value;
+  const map = {}
+  const ov = overview.value
   for (const card of displayCards.value) {
     if (card?.uid) {
-      map[card.uid] = buildCardSlides(card, ov);
+      map[card.uid] = buildCardSlides(card, ov)
     }
   }
-  return map;
-});
+  return map
+})
 
 const cardSlides = (card) => {
-  if (!card) return [];
-  if (card.uid && cardSlidesMap.value[card.uid]) return cardSlidesMap.value[card.uid];
-  return buildCardSlides(card, overview.value);
-};
+  if (!card) return []
+  if (card.uid && cardSlidesMap.value[card.uid]) return cardSlidesMap.value[card.uid]
+  return buildCardSlides(card, overview.value)
+}
 
 const cardSlideIndex = (card) => {
-  const slides = cardSlides(card);
-  if (!slides.length) return 0;
-  const raw = Number(cardSlideIndexMap.value[card?.uid] ?? 0);
-  if (!Number.isFinite(raw) || raw < 0) return 0;
-  return Math.min(raw, slides.length - 1);
-};
+  const slides = cardSlides(card)
+  if (!slides.length) return 0
+  const raw = Number(cardSlideIndexMap.value[card?.uid] ?? 0)
+  if (!Number.isFinite(raw) || raw < 0) return 0
+  return Math.min(raw, slides.length - 1)
+}
 
 const setCardSlideIndex = (card, idx) => {
-  const slides = cardSlides(card);
-  if (!card?.uid || !slides.length) return;
-  const clamped = Math.max(0, Math.min(slides.length - 1, idx));
+  const slides = cardSlides(card)
+  if (!card?.uid || !slides.length) return
+  const clamped = Math.max(0, Math.min(slides.length - 1, idx))
   if (cardSlideIndex(card) !== clamped) {
-    cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [card.uid]: clamped };
-    triggerHaptic("light");
+    cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [card.uid]: clamped }
+    triggerHaptic('light')
   }
-};
+}
 
 const stepCardSlide = (card, delta) => {
-  setCardSlideIndex(card, cardSlideIndex(card) + delta);
-};
+  setCardSlideIndex(card, cardSlideIndex(card) + delta)
+}
 
 const activeCardSlide = (card) => {
-  const slides = cardSlides(card);
-  if (!slides.length) return null;
-  return slides[cardSlideIndex(card)] || slides[0];
-};
+  const slides = cardSlides(card)
+  if (!slides.length) return null
+  return slides[cardSlideIndex(card)] || slides[0]
+}
 
-const dressDockRef = ref(null);
-const dockHeightPx = ref(160);
-const liveCardOverride = ref(null); // { uid, slideKey, patch } — 60fps 轻量单卡实时预览，不重建整个 layout.cards
-let livePatchThrottleTs = 0;
-let liveThemeThrottleTs = 0;
-let windowHeightPx = 720;
+const dressDockRef = ref(null)
+const dockHeightPx = ref(160)
+const liveCardOverride = ref(null) // { uid, slideKey, patch } — 60fps 轻量单卡实时预览，不重建整个 layout.cards
+let livePatchThrottleTs = 0
+let liveThemeThrottleTs = 0
+let windowHeightPx = 720
 
 const refreshWindowHeight = () => {
   try {
-    const info = typeof uni.getWindowInfo === "function" ? uni.getWindowInfo() : uni.getSystemInfoSync?.();
-    if (info?.windowHeight > 0) windowHeightPx = Number(info.windowHeight);
+    const info = typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync?.()
+    if (info?.windowHeight > 0) windowHeightPx = Number(info.windowHeight)
   } catch (_) {}
-};
-refreshWindowHeight();
+}
+refreshWindowHeight()
 
 const scrollCardIntoViewAboveDock = (cardUid) => {
-  if (!editMode.value || !cardUid) return;
-  refreshWindowHeight();
+  if (!editMode.value || !cardUid) return
+  refreshWindowHeight()
   nextTick(() => {
     setTimeout(() => {
       try {
-        const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery();
-        q.select(`#ov-card-${cardUid}`).boundingClientRect();
-        q.select("#ov-main-scroll").scrollOffset();
+        const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery()
+        q.select(`#ov-card-${cardUid}`).boundingClientRect()
+        q.select('#ov-main-scroll').scrollOffset()
         q.exec((res) => {
-          const rect = res?.[0];
-          const scrollMeta = res?.[1];
-          if (!rect) return;
-          const curScrollTop = Number.isFinite(Number(scrollMeta?.scrollTop))
-            ? Number(scrollMeta.scrollTop)
-            : lastScrollTopPx;
-          const topSafe = statusBarHeight.value + navHeight.value + 54;
-          const bottomSafe = windowHeightPx - Math.max(120, dockHeightPx.value) - 18;
+          const rect = res?.[0]
+          const scrollMeta = res?.[1]
+          if (!rect) return
+          const curScrollTop = Number.isFinite(Number(scrollMeta?.scrollTop)) ? Number(scrollMeta.scrollTop) : lastScrollTopPx
+          const topSafe = statusBarHeight.value + navHeight.value + 54
+          const bottomSafe = windowHeightPx - Math.max(120, dockHeightPx.value) - 18
           // 仅当卡片被底部装扮抽屉遮挡或顶出导航栏时才平滑滚入上半屏黄金预览区
           if (rect.bottom > bottomSafe || rect.top < topSafe) {
-            const availH = Math.max(140, bottomSafe - topSafe);
-            const desiredTop = rect.height < availH
-              ? topSafe + Math.round((availH - rect.height) * 0.42)
-              : topSafe + 8;
-            const targetScrollTop = Math.max(0, Math.round(curScrollTop + rect.top - desiredTop));
-            ovScrollTop.value = curScrollTop;
+            const availH = Math.max(140, bottomSafe - topSafe)
+            const desiredTop = rect.height < availH ? topSafe + Math.round((availH - rect.height) * 0.42) : topSafe + 8
+            const targetScrollTop = Math.max(0, Math.round(curScrollTop + rect.top - desiredTop))
+            ovScrollTop.value = curScrollTop
             nextTick(() => {
-              ovScrollTop.value = targetScrollTop;
-            });
+              ovScrollTop.value = targetScrollTop
+            })
           }
-        });
+        })
       } catch (_) {}
-    }, 90);
-  });
-};
+    }, 90)
+  })
+}
 
 const onDressDockHeightChange = (h) => {
-  const nextH = Number(h || 0);
+  const nextH = Number(h || 0)
   if (nextH > 0) {
-    dockHeightPx.value = nextH;
+    dockHeightPx.value = nextH
     if (selectedCardUid.value) {
-      scrollCardIntoViewAboveDock(selectedCardUid.value);
+      scrollCardIntoViewAboveDock(selectedCardUid.value)
     }
   }
-};
+}
 
 const clearLiveCardOverride = () => {
-  liveCardOverride.value = null;
-};
+  liveCardOverride.value = null
+}
 
 const effCardForSlide = (card, sl) => {
-  if (!card) return {};
-  const slides = cardSlides(card);
-  const base = slides.length <= 1 ? card : (resolveEffectiveSlideCard(card, sl?.key) || card);
-  const ov = liveCardOverride.value;
+  if (!card) return {}
+  const slides = cardSlides(card)
+  const base = slides.length <= 1 ? card : resolveEffectiveSlideCard(card, sl?.key) || card
+  const ov = liveCardOverride.value
   if (ov && ov.uid === card.uid) {
-    const matchSlide = slides.length <= 1 || !ov.slideKey || ov.slideKey === sl?.key;
-    if (matchSlide && ov.patch) return { ...base, ...ov.patch };
+    const matchSlide = slides.length <= 1 || !ov.slideKey || ov.slideKey === sl?.key
+    if (matchSlide && ov.patch) return { ...base, ...ov.patch }
   }
-  return base;
-};
+  return base
+}
 
 const effCard = (card) => {
-  if (!card) return {};
-  const slides = cardSlides(card);
-  const sl = slides.length <= 1 ? null : (slides[cardSlideIndex(card)] || slides[0]);
-  return effCardForSlide(card, sl);
-};
+  if (!card) return {}
+  const slides = cardSlides(card)
+  const sl = slides.length <= 1 ? null : slides[cardSlideIndex(card)] || slides[0]
+  return effCardForSlide(card, sl)
+}
 
 const hasPerSlideSurface = (card) => {
-  const styles = card?.slideStyles;
-  if (!styles || typeof styles !== "object") return false;
-  return Object.values(styles).some(
-    (st) => st && (st.bgColor || st.bgOpacity !== undefined)
-  );
-};
+  const styles = card?.slideStyles
+  if (!styles || typeof styles !== 'object') return false
+  return Object.values(styles).some((st) => st && (st.bgColor || st.bgOpacity !== undefined))
+}
 
 const slideSurfaceStyle = (card, sl) => {
-  if (!card || cardSlides(card).length <= 1 || !hasPerSlideSurface(card)) return {};
-  const eff = effCardForSlide(card, sl);
-  const style = cardSurfaceStyle(eff);
+  if (!card || cardSlides(card).length <= 1 || !hasPerSlideSurface(card)) return {}
+  const eff = effCardForSlide(card, sl)
+  const style = cardSurfaceStyle(eff)
   if (!style.background) {
-    style.background = effectiveTheme.value?.cardBg || "rgba(255, 255, 255, 0.94)";
+    style.background = effectiveTheme.value?.cardBg || 'rgba(255, 255, 255, 0.94)'
   }
-  return style;
-};
+  return style
+}
 
 const showBottomMiniDots = (card) => {
-  if (!card) return false;
-  const slides = cardSlides(card);
-  if (slides.length <= 1) return false;
+  if (!card) return false
+  const slides = cardSlides(card)
+  if (slides.length <= 1) return false
   // 预算卡始终在账本来源条内自带分页；整行宽卡的收支/近期账单也在顶栏自带分页
-  if (card.type === "budget") return false;
-  if ((card.type === "summary" || card.type === "recent") && isWideSpan(card.span)) return false;
-  return true;
-};
+  if (card.type === 'budget') return false
+  if ((card.type === 'summary' || card.type === 'recent') && isWideSpan(card.span)) return false
+  return true
+}
 
 const onCarouselSlideCommit = (payload) => {
-  const uid = payload?.uid;
-  const nextIdx = Number(payload?.nextIdx);
+  const uid = payload?.uid
+  const nextIdx = Number(payload?.nextIdx)
   if (payload?.moved) {
-    cardJustSwipedAt = Date.now();
+    cardJustSwipedAt = Date.now()
   }
-  if (!uid || !Number.isFinite(nextIdx)) return;
-  const card = displayCards.value.find((c) => c.uid === uid);
-  if (!card) return;
-  const slides = cardSlides(card);
-  if (!slides.length) return;
-  const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx));
+  if (!uid || !Number.isFinite(nextIdx)) return
+  const card = displayCards.value.find((c) => c.uid === uid)
+  if (!card) return
+  const slides = cardSlides(card)
+  if (!slides.length) return
+  const clamped = Math.max(0, Math.min(slides.length - 1, nextIdx))
   if (cardSlideIndex(card) !== clamped) {
-    cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [uid]: clamped };
-    triggerHaptic("light");
+    cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [uid]: clamped }
+    triggerHaptic('light')
   }
-};
+}
 
 const hexToRgbaSafe = (hex, alpha) => {
-  const clean = String(hex || "").trim().replace("#", "");
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return hex;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(2))})`;
-};
+  const clean = String(hex || '')
+    .trim()
+    .replace('#', '')
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return hex
+  const r = parseInt(clean.slice(0, 2), 16)
+  const g = parseInt(clean.slice(2, 4), 16)
+  const b = parseInt(clean.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(2))})`
+}
 
 const cardSurfaceStyle = (card) => {
-  const style = {};
-  const op = Math.max(20, Math.min(100, Number(card?.bgOpacity ?? 94))) / 100;
+  const style = {}
+  const op = Math.max(20, Math.min(100, Number(card?.bgOpacity ?? 94))) / 100
   if (card?.bgColor) {
-    style.background = op < 0.99 ? hexToRgbaSafe(card.bgColor, op) : card.bgColor;
+    style.background = op < 0.99 ? hexToRgbaSafe(card.bgColor, op) : card.bgColor
   } else if (op < 0.93) {
-    style.background = effectiveTheme.value?.isDark
-      ? `rgba(15, 23, 42, ${Number(op.toFixed(2))})`
-      : `rgba(255, 255, 255, ${Number(op.toFixed(2))})`;
+    style.background = effectiveTheme.value?.isDark ? `rgba(15, 23, 42, ${Number(op.toFixed(2))})` : `rgba(255, 255, 255, ${Number(op.toFixed(2))})`
   }
-  return style;
-};
+  return style
+}
 
-const cardImageMeta = (card) => computeCardImageStyles(card);
+const cardImageMeta = (card) => computeCardImageStyles(card)
 
 const cardTextStyle = (card) => {
-  const style = {};
+  const style = {}
   if (card?.textColor) {
-    style.color = card.textColor;
-  } else if (card?.textBgMode && card.textBgMode !== "none" && card?.textBgColor) {
-    style.color = isDarkColor(card.textBgColor) ? "#F8FAFC" : "#2F4860";
+    style.color = card.textColor
+  } else if (card?.textBgMode && card.textBgMode !== 'none' && card?.textBgColor) {
+    style.color = isDarkColor(card.textBgColor) ? '#F8FAFC' : '#2F4860'
   } else if (card?.bgColor) {
-    style.color = isDarkColor(card.bgColor) ? "#F8FAFC" : "#2F4860";
+    style.color = isDarkColor(card.bgColor) ? '#F8FAFC' : '#2F4860'
   }
-  return style;
-};
+  return style
+}
 
 const cardInnerStyle = (card) => {
-  const style = { ...cardTextStyle(card) };
+  const style = { ...cardTextStyle(card) }
   if (card?.textAlign) {
-    style.textAlign = card.textAlign;
+    style.textAlign = card.textAlign
   }
-  if (card?.type !== "poster" && card?.type !== "countdown" && card?.type !== "budget" && card?.type !== "recent") {
-    const v = card?.textVAlign;
-    if (v === "top") style.justifyContent = "flex-start";
-    else if (v === "middle") style.justifyContent = "center";
-    else if (v === "bottom") style.justifyContent = "flex-end";
+  if (card?.type !== 'poster' && card?.type !== 'countdown' && card?.type !== 'budget' && card?.type !== 'recent') {
+    const v = card?.textVAlign
+    if (v === 'top') style.justifyContent = 'flex-start'
+    else if (v === 'middle') style.justifyContent = 'center'
+    else if (v === 'bottom') style.justifyContent = 'flex-end'
   }
-  return style;
-};
+  return style
+}
 
 const dataCardBackdropStyle = (card) => {
-  if (!card?.textBgMode || card.textBgMode === "none") return {};
-  return computeTextBackdropStyle(card, effectiveTheme.value?.isDark);
-};
+  if (!card?.textBgMode || card.textBgMode === 'none') return {}
+  return computeTextBackdropStyle(card, effectiveTheme.value?.isDark)
+}
 
-const hasCountdownBackdrop = (card) =>
-  Boolean(card?.textBgMode && card.textBgMode !== "none");
+const hasCountdownBackdrop = (card) => Boolean(card?.textBgMode && card.textBgMode !== 'none')
 
 const countdownStageStyle = (card) => {
-  const v = card?.textVAlign || "middle";
-  const h = card?.textAlign || "center";
+  const v = card?.textVAlign || 'middle'
+  const h = card?.textAlign || 'center'
   return {
-    justifyContent: v === "top" ? "flex-start" : (v === "bottom" ? "flex-end" : "center"),
-    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
-  };
-};
+    justifyContent: v === 'top' ? 'flex-start' : v === 'bottom' ? 'flex-end' : 'center',
+    alignItems: h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center'
+  }
+}
 
-const countdownBoxStyle = (card, span = "") => {
-  const h = card?.textAlign || "center";
-  const tall = isTallSpan(span || card?.span);
+const countdownBoxStyle = (card, span = '') => {
+  const h = card?.textAlign || 'center'
+  const tall = isTallSpan(span || card?.span)
   const style = {
-    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
-    textAlign: h,
-  };
-  if (!hasCountdownBackdrop(card)) return style;
-  const rawOpacity = Number(card?.textBgOpacity ?? 78);
+    alignItems: h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center',
+    textAlign: h
+  }
+  if (!hasCountdownBackdrop(card)) return style
+  const rawOpacity = Number(card?.textBgOpacity ?? 78)
   const refinedOpacity = tall
     ? Math.max(20, Math.min(48, Math.round(rawOpacity * 0.56)))
-    : (card.textBgMode === "pill"
+    : card.textBgMode === 'pill'
       ? Math.max(22, Math.min(64, Math.round(rawOpacity * 0.78)))
-      : Math.max(22, Math.min(76, rawOpacity)));
-  const base = computeTextBackdropStyle(
-    { ...card, textBgOpacity: refinedOpacity },
-    effectiveTheme.value?.isDark
-  );
-  const isDarkBg =
-    effectiveTheme.value?.isDark ||
-    /^#(?:0|1|2|3)/i.test(String(card?.textBgColor || "").trim());
+      : Math.max(22, Math.min(76, rawOpacity))
+  const base = computeTextBackdropStyle({ ...card, textBgOpacity: refinedOpacity }, effectiveTheme.value?.isDark)
+  const isDarkBg = effectiveTheme.value?.isDark || /^#(?:0|1|2|3)/i.test(String(card?.textBgColor || '').trim())
   return {
     ...base,
     ...style,
-    borderRadius: tall ? "22rpx" : (card.textBgMode === "pill" ? "26rpx" : "20rpx"),
-    padding: tall ? "18rpx 20rpx 16rpx" : (card.textBgMode === "pill" ? "12rpx 26rpx" : "14rpx 22rpx"),
-    border: isDarkBg
-      ? "1rpx solid rgba(255, 255, 255, 0.16)"
-      : "1rpx solid rgba(255, 255, 255, 0.46)",
-    boxShadow: isDarkBg
-      ? "0 6rpx 18rpx rgba(0, 0, 0, 0.2)"
-      : "0 4rpx 14rpx rgba(15, 23, 42, 0.05)",
-  };
-};
+    borderRadius: tall ? '22rpx' : card.textBgMode === 'pill' ? '26rpx' : '20rpx',
+    padding: tall ? '18rpx 20rpx 16rpx' : card.textBgMode === 'pill' ? '12rpx 26rpx' : '14rpx 22rpx',
+    border: isDarkBg ? '1rpx solid rgba(255, 255, 255, 0.16)' : '1rpx solid rgba(255, 255, 255, 0.46)',
+    boxShadow: isDarkBg ? '0 6rpx 18rpx rgba(0, 0, 0, 0.2)' : '0 4rpx 14rpx rgba(15, 23, 42, 0.05)'
+  }
+}
 
 const posterStageStyle = (card) => {
-  const v = card?.textVAlign || "bottom";
-  const h = card?.textAlign || "left";
+  const v = card?.textVAlign || 'bottom'
+  const h = card?.textAlign || 'left'
   return {
-    justifyContent: v === "top" ? "flex-start" : (v === "middle" ? "center" : "flex-end"),
-    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
-  };
-};
+    justifyContent: v === 'top' ? 'flex-start' : v === 'middle' ? 'center' : 'flex-end',
+    alignItems: h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center'
+  }
+}
 
 const posterOverlayStyle = (card) => {
-  const base = computeTextBackdropStyle(card, effectiveTheme.value?.isDark);
-  const h = card?.textAlign || "left";
+  const base = computeTextBackdropStyle(card, effectiveTheme.value?.isDark)
+  const h = card?.textAlign || 'left'
   return {
     ...base,
     textAlign: h,
-    alignItems: h === "left" ? "flex-start" : (h === "right" ? "flex-end" : "center"),
-  };
-};
+    alignItems: h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center'
+  }
+}
 
 const posterCaptionStyle = (card) => {
-  const factor = getFontScaleFactor(card?.fontScale || "md");
-  const size = Math.round(24 * factor);
-  const style = { fontSize: `${size}rpx` };
+  const factor = getFontScaleFactor(card?.fontScale || 'md')
+  const size = Math.round(24 * factor)
+  const style = { fontSize: `${size}rpx` }
   if (card?.textColor) {
-    style.color = card.textColor;
-  } else if (card?.textBgMode === "none") {
-    style.color = card?.bgImage ? "#FFFFFF" : effectiveTheme.value?.textMain || "#2F4860";
-    if (card?.bgImage) style.textShadow = "0 2rpx 10rpx rgba(15, 23, 42, 0.55)";
+    style.color = card.textColor
+  } else if (card?.textBgMode === 'none') {
+    style.color = card?.bgImage ? '#FFFFFF' : effectiveTheme.value?.textMain || '#2F4860'
+    if (card?.bgImage) style.textShadow = '0 2rpx 10rpx rgba(15, 23, 42, 0.55)'
   } else if (card?.textBgColor) {
-    style.color = isDarkColor(card.textBgColor) ? "#FFFFFF" : "#2F4860";
+    style.color = isDarkColor(card.textBgColor) ? '#FFFFFF' : '#2F4860'
   }
-  return style;
-};
+  return style
+}
 
 const posterSubStyle = (card) => {
-  const factor = getFontScaleFactor(card?.fontScale || "md");
-  const size = Math.max(18, Math.round(19 * factor));
-  const cap = posterCaptionStyle(card);
+  const factor = getFontScaleFactor(card?.fontScale || 'md')
+  const size = Math.max(18, Math.round(19 * factor))
+  const cap = posterCaptionStyle(card)
   return {
     fontSize: `${size}rpx`,
-    color: cap.color || "#5a7c9a",
-    textShadow: cap.textShadow || "none",
-  };
-};
+    color: cap.color || '#5a7c9a',
+    textShadow: cap.textShadow || 'none'
+  }
+}
 
 const cardMaskRgba = (card) => {
-  const alpha = Math.max(0, Math.min(0.75, Number(card?.bgMask || 0) / 100));
+  const alpha = Math.max(0, Math.min(0.75, Number(card?.bgMask || 0) / 100))
   if (card?.bgColor && /^#[0-9a-fA-F]{6}$/.test(card.bgColor)) {
-    const r = parseInt(card.bgColor.slice(1, 3), 16);
-    const g = parseInt(card.bgColor.slice(3, 5), 16);
-    const b = parseInt(card.bgColor.slice(5, 7), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    const r = parseInt(card.bgColor.slice(1, 3), 16)
+    const g = parseInt(card.bgColor.slice(3, 5), 16)
+    const b = parseInt(card.bgColor.slice(5, 7), 16)
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
   }
-  const dark = card?.bgColor ? isDarkColor(card.bgColor) : isDarkTheme.value;
-  return dark ? `rgba(15, 23, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
-};
+  const dark = card?.bgColor ? isDarkColor(card.bgColor) : isDarkTheme.value
+  return dark ? `rgba(15, 23, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`
+}
 
 // ① Summary 卡片计算（支持多账本 / 多周期滑动）
 const SUMMARY_LABEL_MAP = {
-  expense: "支出",
-  income: "收入",
-  balance: "结余",
-  count: "账单数",
-  daily: "日均",
-  days: "打卡",
-};
+  expense: '支出',
+  income: '收入',
+  balance: '结余',
+  count: '账单数',
+  daily: '日均',
+  days: '打卡'
+}
 
-const activeSummarySlide = (card) => activeCardSlide(card) || {
-  key: "current",
-  kickerPrefix: `${currentMonth.value}月`,
-  expense: Number(overview.value?.monthExpense || 0),
-  income: Number(overview.value?.monthIncome || 0),
-  balance: Number(overview.value?.monthBalance || 0),
-  count: Number(overview.value?.monthEntryCount || 0),
-  avgDaily: Number(overview.value?.monthAvgDailyExpense || 0),
-};
+const activeSummarySlide = (card) =>
+  activeCardSlide(card) || {
+    key: 'current',
+    kickerPrefix: `${currentMonth.value}月`,
+    expense: Number(overview.value?.monthExpense || 0),
+    income: Number(overview.value?.monthIncome || 0),
+    balance: Number(overview.value?.monthBalance || 0),
+    count: Number(overview.value?.monthEntryCount || 0),
+    avgDaily: Number(overview.value?.monthAvgDailyExpense || 0)
+  }
 
 const summaryLeadKey = (card) => {
-  const fields = Array.isArray(card?.cfg?.fields) && card.cfg.fields.length ? card.cfg.fields : ["expense"];
-  return fields.includes("expense") ? "expense" : fields[0];
-};
+  const fields = Array.isArray(card?.cfg?.fields) && card.cfg.fields.length ? card.cfg.fields : ['expense']
+  return fields.includes('expense') ? 'expense' : fields[0]
+}
 
-const summaryLeadLabel = (card) => SUMMARY_LABEL_MAP[summaryLeadKey(card)] || "支出";
+const summaryLeadLabel = (card) => SUMMARY_LABEL_MAP[summaryLeadKey(card)] || '支出'
 
 const summaryCardKicker = (card, slide = null) => {
-  const sl = slide || activeSummarySlide(card);
+  const sl = slide || activeSummarySlide(card)
   if (cardSlides(card).length > 1) {
-    return `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`;
+    return `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`
   }
-  return card.cfg?.customTitle || `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`;
-};
+  return card.cfg?.customTitle || `${sl.kickerPrefix} · ${summaryLeadLabel(card)}`
+}
 
 const formatSummaryMetricValue = (card, key, slide = null) => {
-  const sl = slide || activeSummarySlide(card);
-  const ov = overview.value || {};
-  if (key === "expense") return formatMaskedMoney(sl.expense, privacyHidden.value, "");
-  if (key === "income") return formatMaskedMoney(sl.income, privacyHidden.value, "");
-  if (key === "balance") return formatMaskedMoney(sl.balance, privacyHidden.value, "");
-  if (key === "count") return `${Number(sl.count || 0)} 笔`;
-  if (key === "daily") {
-    const backendAvg = Number(sl.avgDaily || 0);
-    const day = Math.max(1, new Date().getDate());
-    const avg = backendAvg > 0 ? backendAvg : Number(sl.expense || 0) / day;
-    return formatMaskedMoney(avg, privacyHidden.value, "");
+  const sl = slide || activeSummarySlide(card)
+  const ov = overview.value || {}
+  if (key === 'expense') return formatMaskedMoney(sl.expense, privacyHidden.value, '')
+  if (key === 'income') return formatMaskedMoney(sl.income, privacyHidden.value, '')
+  if (key === 'balance') return formatMaskedMoney(sl.balance, privacyHidden.value, '')
+  if (key === 'count') return `${Number(sl.count || 0)} 笔`
+  if (key === 'daily') {
+    const backendAvg = Number(sl.avgDaily || 0)
+    const day = Math.max(1, new Date().getDate())
+    const avg = backendAvg > 0 ? backendAvg : Number(sl.expense || 0) / day
+    return formatMaskedMoney(avg, privacyHidden.value, '')
   }
-  if (key === "days") return `${Number(ov.ledgerDaysCount || 0)} 天`;
-  return "0.00";
-};
+  if (key === 'days') return `${Number(ov.ledgerDaysCount || 0)} 天`
+  return '0.00'
+}
 
-const summaryLeadValue = (card, slide = null) => formatSummaryMetricValue(card, summaryLeadKey(card), slide);
+const summaryLeadValue = (card, slide = null) => formatSummaryMetricValue(card, summaryLeadKey(card), slide)
 
 const summaryExtraMetrics = (card, slide = null) => {
-  const lead = summaryLeadKey(card);
-  const fields = Array.isArray(card?.cfg?.fields) ? card.cfg.fields : ["expense", "income", "balance", "count"];
-  const limit = isNarrowSpan(card.span) || card.span === "span-6" ? 1 : 3;
+  const lead = summaryLeadKey(card)
+  const fields = Array.isArray(card?.cfg?.fields) ? card.cfg.fields : ['expense', 'income', 'balance', 'count']
+  const limit = isNarrowSpan(card.span) || card.span === 'span-6' ? 1 : 3
   return fields
     .filter((k) => k !== lead)
     .slice(0, limit)
     .map((k) => ({
       key: k,
       label: SUMMARY_LABEL_MAP[k] || k,
-      value: formatSummaryMetricValue(card, k, slide),
-    }));
-};
+      value: formatSummaryMetricValue(card, k, slide)
+    }))
+}
 
 // ② Budget 卡片计算（使用通用多页滑块引擎）
-const activeBudgetSlide = (card) => activeCardSlide(card);
+const activeBudgetSlide = (card) => activeCardSlide(card)
 
 const effectiveBudgetScope = (card, slide = null) => {
-  const sl = slide || activeBudgetSlide(card);
-  if (!sl?.canToggleScope) return "book";
-  return card?.cfg?.scope === "mine" ? "mine" : "book";
-};
+  const sl = slide || activeBudgetSlide(card)
+  if (!sl?.canToggleScope) return 'book'
+  return card?.cfg?.scope === 'mine' ? 'mine' : 'book'
+}
 
 const budgetInfo = (card, slide = null) => {
-  const sl = slide || activeBudgetSlide(card);
-  return resolveBudgetSlideMetrics(sl, card?.cfg?.scope === "mine" ? "mine" : "book");
-};
+  const sl = slide || activeBudgetSlide(card)
+  return resolveBudgetSlideMetrics(sl, card?.cfg?.scope === 'mine' ? 'mine' : 'book')
+}
 
 const budgetEmptyTitle = (card, slide = null) => {
-  const sl = slide || activeBudgetSlide(card);
-  if (sl?.kind === "empty_shared") return "暂未加入任何共享账本";
-  if (sl?.kind === "all" || sl?.kind === "all_shared") {
-    return effectiveBudgetScope(card, sl) === "mine"
-      ? "尚未为各账本设置我的月度预算"
-      : "尚未为各账本设置月度预算";
+  const sl = slide || activeBudgetSlide(card)
+  if (sl?.kind === 'empty_shared') return '暂未加入任何共享账本'
+  if (sl?.kind === 'all' || sl?.kind === 'all_shared') {
+    return effectiveBudgetScope(card, sl) === 'mine' ? '尚未为各账本设置我的月度预算' : '尚未为各账本设置月度预算'
   }
-  return effectiveBudgetScope(card, sl) === "mine"
-    ? `尚未设置「${sl?.bookName || "本账本"}」我的预算`
-    : `尚未设置「${sl?.bookName || "本账本"}」本月预算`;
-};
+  return effectiveBudgetScope(card, sl) === 'mine' ? `尚未设置「${sl?.bookName || '本账本'}」我的预算` : `尚未设置「${sl?.bookName || '本账本'}」本月预算`
+}
 
 const budgetStatusColorHex = (card, slide = null) => {
-  const st = budgetInfo(card, slide).status;
-  const dark = Boolean(effectiveTheme.value?.isDark);
-  if (st === "EXCEEDED") return dark ? "#fb7185" : "#dc2626";
-  if (st === "WARNING") return dark ? "#fbbf24" : "#ea580c";
-  return effectiveTheme.value?.badgeText || effectiveTheme.value?.accentSolid || "#10b981";
-};
+  const st = budgetInfo(card, slide).status
+  const dark = Boolean(effectiveTheme.value?.isDark)
+  if (st === 'EXCEEDED') return dark ? '#fb7185' : '#dc2626'
+  if (st === 'WARNING') return dark ? '#fbbf24' : '#ea580c'
+  return effectiveTheme.value?.badgeText || effectiveTheme.value?.accentSolid || '#10b981'
+}
 
 const budgetRemainingColorHex = (card, slide = null) => {
-  const exceeded = budgetInfo(card, slide).exceeded;
-  const dark = Boolean(effectiveTheme.value?.isDark);
-  if (exceeded) return dark ? "#fb7185" : "#dc2626";
-  return effectiveTheme.value?.incColor || (dark ? "#4ade80" : "#15803d");
-};
+  const exceeded = budgetInfo(card, slide).exceeded
+  const dark = Boolean(effectiveTheme.value?.isDark)
+  if (exceeded) return dark ? '#fb7185' : '#dc2626'
+  return effectiveTheme.value?.incColor || (dark ? '#4ade80' : '#15803d')
+}
 
 const budgetRingStatusLabel = (card, slide = null) => {
-  const st = budgetInfo(card, slide).status;
-  if (st === "EXCEEDED") return "已超支";
-  if (st === "WARNING") return "偏高";
-  return "已用";
-};
+  const st = budgetInfo(card, slide).status
+  if (st === 'EXCEEDED') return '已超支'
+  if (st === 'WARNING') return '偏高'
+  return '已用'
+}
 
 const budgetRingSvgUri = (card, slide = null) => {
-  const info = budgetInfo(card, slide);
-  const eff = effCardForSlide(card, slide);
-  const t = effectiveTheme.value || theme.value;
+  const info = budgetInfo(card, slide)
+  const eff = effCardForSlide(card, slide)
+  const t = effectiveTheme.value || theme.value
   return getBudgetRingSvgUri({
     percent: info.usedPercent,
     status: info.status,
-    accentSolid: t?.accentSolid || "#ff5c93",
-    accentGradient: t?.accent || "",
+    accentSolid: t?.accentSolid || '#ff5c93',
+    accentGradient: t?.accent || '',
     isDark: Boolean(t?.isDark),
-    hasBgImage: Boolean(eff?.bgImage),
-  });
-};
+    hasBgImage: Boolean(eff?.bgImage)
+  })
+}
 
 const toggleBudgetCardScope = (card, scope) => {
-  const nextCards = layout.value.cards.map((c) =>
-    c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), scope } } : c
-  );
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-};
+  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), scope } } : c))
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+}
 
 const cardMemberTag = (card) => {
-  const scope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId);
-  return scope.scoped ? scope.shortName : "";
-};
+  const scope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId)
+  return scope.scoped ? scope.shortName : ''
+}
 
 // ③ Period 卡片计算（支持年/月/周/日自由组合 + 共享账本按单成员查看，1项静态、多项左右滑动）
 const periodLabel = (card, slide = null) => {
-  const sl = slide || activeCardSlide(card);
-  const memberSuffix = sl?.memberName ? ` · ${sl.memberName}` : "";
-  if (cardSlides(card).length > 1) return `${sl?.label || "本月"}${memberSuffix}`;
-  if (card.cfg?.customTitle) return card.cfg.customTitle;
-  return `${sl?.label || "本年"}${memberSuffix}`;
-};
+  const sl = slide || activeCardSlide(card)
+  const memberSuffix = sl?.memberName ? ` · ${sl.memberName}` : ''
+  if (cardSlides(card).length > 1) return `${sl?.label || '本月'}${memberSuffix}`
+  if (card.cfg?.customTitle) return card.cfg.customTitle
+  return `${sl?.label || '本年'}${memberSuffix}`
+}
 
 const periodData = (card, slide = null) => {
-  const sl = slide || activeCardSlide(card);
-  return { income: Number(sl?.income || 0), expense: Number(sl?.expense || 0) };
-};
+  const sl = slide || activeCardSlide(card)
+  return { income: Number(sl?.income || 0), expense: Number(sl?.expense || 0) }
+}
 
 // ④ Category 卡片计算（支持轻点标签原地切 日/周/月/年/总 + 共享账本按单成员查看）
 const cycleCategoryPeriod = (card) => {
-  if (editMode.value || !card?.uid) return;
-  const order = ["day", "week", "month", "year", "total"];
-  const rawCur = card?.cfg?.period || "month";
-  const cur = rawCur === "all" ? "total" : rawCur;
-  const next = order[(order.indexOf(cur) + 1) % order.length];
-  const nextCards = layout.value.cards.map((c) =>
-    c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), period: next } } : c
-  );
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  triggerHaptic("light");
-};
+  if (editMode.value || !card?.uid) return
+  const order = ['day', 'week', 'month', 'year', 'total']
+  const rawCur = card?.cfg?.period || 'month'
+  const cur = rawCur === 'all' ? 'total' : rawCur
+  const next = order[(order.indexOf(cur) + 1) % order.length]
+  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), period: next } } : c))
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  triggerHaptic('light')
+}
 
 const findCategoryStat = (card) => {
-  const key = card?.cfg?.categoryKey;
-  const wantType = card?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
-  const memberScope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId);
-  const list = memberScope.source?.categories || overview.value?.categories || [];
-  return list.find((c) => c.categoryKey === key && c.type === wantType)
-    || list.find((c) => c.categoryKey === key)
-    || null;
-};
+  const key = card?.cfg?.categoryKey
+  const wantType = card?.cfg?.entryType === 'INCOME' ? 'INCOME' : 'EXPENSE'
+  const memberScope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId)
+  const list = memberScope.source?.categories || overview.value?.categories || []
+  return list.find((c) => c.categoryKey === key && c.type === wantType) || list.find((c) => c.categoryKey === key) || null
+}
 
 const shortCategoryName = (card) => {
-  const custom = String(card?.cfg?.customTitle || "").trim();
-  if (custom) return custom.length > 6 ? custom.slice(0, 6) : custom;
-  const stat = findCategoryStat(card);
-  const raw = String(card?.cfg?.categoryName || stat?.categoryName || "分类");
-  return raw.length > 4 ? raw.slice(0, 4) : raw;
-};
+  const custom = String(card?.cfg?.customTitle || '').trim()
+  if (custom) return custom.length > 6 ? custom.slice(0, 6) : custom
+  const stat = findCategoryStat(card)
+  const raw = String(card?.cfg?.categoryName || stat?.categoryName || '分类')
+  return raw.length > 4 ? raw.slice(0, 4) : raw
+}
 
 const categoryPeriodTag = (card) => {
-  const p = card?.cfg?.period || "month";
-  if (p === "day") return "(日)";
-  if (p === "week") return "(周)";
-  if (p === "year") return "(年)";
-  if (p === "total" || p === "all") return "(总)";
-  return "(月)";
-};
+  const p = card?.cfg?.period || 'month'
+  if (p === 'day') return '(日)'
+  if (p === 'week') return '(周)'
+  if (p === 'year') return '(年)'
+  if (p === 'total' || p === 'all') return '(总)'
+  return '(月)'
+}
 
 const categoryAmount = (card) => {
-  const stat = findCategoryStat(card);
-  if (!stat) return 0;
-  const p = card?.cfg?.period || "month";
-  if (p === "day") return Number(stat.dayAmount || 0);
-  if (p === "week") return Number(stat.weekAmount || 0);
-  if (p === "year") return Number(stat.yearAmount || 0);
-  if (p === "total" || p === "all") return Number(stat.totalAmount || 0);
-  return Number(stat.monthAmount || 0);
-};
+  const stat = findCategoryStat(card)
+  if (!stat) return 0
+  const p = card?.cfg?.period || 'month'
+  if (p === 'day') return Number(stat.dayAmount || 0)
+  if (p === 'week') return Number(stat.weekAmount || 0)
+  if (p === 'year') return Number(stat.yearAmount || 0)
+  if (p === 'total' || p === 'all') return Number(stat.totalAmount || 0)
+  return Number(stat.monthAmount || 0)
+}
 
 const categoryVisual = (card) => {
-  const stat = findCategoryStat(card);
-  return getCategoryVisual(stat?.icon || card?.cfg?.categoryKey || "tag");
-};
+  const stat = findCategoryStat(card)
+  return getCategoryVisual(stat?.icon || card?.cfg?.categoryKey || 'tag')
+}
 
 // ⑤ Countdown 卡片（支持 1～5 条叠放滑动）
 const countdownInfo = (card, slide = null) => {
-  const sl = slide || activeCardSlide(card);
-  if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days, mode: sl.mode, targetDate: sl.targetDate };
-  const base = computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0);
-  return { ...base, mode: card?.cfg?.mode || "ledger_days", targetDate: card?.cfg?.targetDate || "" };
-};
+  const sl = slide || activeCardSlide(card)
+  if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days, mode: sl.mode, targetDate: sl.targetDate }
+  const base = computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0)
+  return { ...base, mode: card?.cfg?.mode || 'ledger_days', targetDate: card?.cfg?.targetDate || '' }
+}
 
 const countdownDisplayParts = (card, slide = null) => {
-  const headline = String(countdownInfo(card, slide).headline || "").trim();
-  const m = headline.match(/^(\d+)\s*(天)$/);
+  const headline = String(countdownInfo(card, slide).headline || '').trim()
+  const m = headline.match(/^(\d+)\s*(天)$/)
   if (m) {
-    return { isNumericDays: true, num: m[1], unit: m[2] };
+    return { isNumericDays: true, num: m[1], unit: m[2] }
   }
-  return { isNumericDays: false, num: "", unit: "" };
-};
+  return { isNumericDays: false, num: '', unit: '' }
+}
 
 const countdownMilestoneHint = (card, slide = null) => {
-  const info = countdownInfo(card, slide);
-  const mode = info.mode || card?.cfg?.mode || "ledger_days";
-  if (mode === "ledger_days") {
-    const days = Math.max(0, Number(info.days || 0));
-    if (days <= 0) return "今天开始记第一笔 ✨";
-    const milestones = [7, 14, 21, 30, 50, 60, 100, 180, 365, 500, 1000];
-    const next = milestones.find((m) => m > days);
-    return next ? `距 ${next} 天目标还差 ${next - days} 天` : `已达成 ${days} 天超长坚持 ✨`;
+  const info = countdownInfo(card, slide)
+  const mode = info.mode || card?.cfg?.mode || 'ledger_days'
+  if (mode === 'ledger_days') {
+    const days = Math.max(0, Number(info.days || 0))
+    if (days <= 0) return '今天开始记第一笔 ✨'
+    const milestones = [7, 14, 21, 30, 50, 60, 100, 180, 365, 500, 1000]
+    const next = milestones.find((m) => m > days)
+    return next ? `距 ${next} 天目标还差 ${next - days} 天` : `已达成 ${days} 天超长坚持 ✨`
   }
   if (info.targetDate) {
-    return `目标日 · ${info.targetDate}`;
+    return `目标日 · ${info.targetDate}`
   }
-  return "";
-};
+  return ''
+}
 
 // ⑥ Wallet 卡片（支持单荷包或多荷包滑动）
 const walletCardInfo = (card, slide = null) => {
-  const sl = slide || activeCardSlide(card);
+  const sl = slide || activeCardSlide(card)
   if (sl) {
     return {
-      title: sl.title || "攒钱荷包",
-      sub: sl.sub || "",
+      title: sl.title || '攒钱荷包',
+      sub: sl.sub || '',
       balance: Number(sl.balance || 0),
       hasTarget: Boolean(sl.hasTarget),
       pct: Number(sl.pct || 0),
-      walletId: sl.walletId ?? null,
-    };
+      walletId: sl.walletId ?? null
+    }
   }
-  return { title: "攒钱荷包", sub: "待创建", balance: 0, hasTarget: false, pct: 0, walletId: null };
-};
+  return { title: '攒钱荷包', sub: '待创建', balance: 0, hasTarget: false, pct: 0, walletId: null }
+}
 
 const walletCardTitle = (card, slide = null) => {
-  const info = walletCardInfo(card, slide);
-  const raw = cardSlides(card).length > 1 ? info.title : (card.cfg?.customTitle || info.title);
-  if (isNarrowSpan(card?.span) && raw === "攒钱荷包") {
-    return "荷包";
+  const info = walletCardInfo(card, slide)
+  const raw = cardSlides(card).length > 1 ? info.title : card.cfg?.customTitle || info.title
+  if (isNarrowSpan(card?.span) && raw === '攒钱荷包') {
+    return '荷包'
   }
-  return raw;
-};
+  return raw
+}
 
 const walletCardSub = (card, slide = null) => {
-  const raw = String(walletCardInfo(card, slide).sub || "").trim();
-  if (!raw) return "";
+  const raw = String(walletCardInfo(card, slide).sub || '').trim()
+  if (!raw) return ''
   if (isNarrowSpan(card?.span)) {
-    const countMatch = raw.match(/^(\d+)个荷包$/);
-    if (countMatch) return `${countMatch[1]}个`;
-    if (raw === "待创建") return "新建";
+    const countMatch = raw.match(/^(\d+)个荷包$/)
+    if (countMatch) return `${countMatch[1]}个`
+    if (raw === '待创建') return '新建'
   }
-  return raw;
-};
+  return raw
+}
 
 // ⑦ Calculator 分账计算器卡片
-const activeCalculatorSlide = (card) => activeCardSlide(card) || {
-  key: "calc:empty",
-  empty: true,
-  id: null,
-  name: "分账计算器",
-  avatar: "🧮",
-  memberCount: 0,
-  feeCount: 0,
-  billCount: 0,
-  unsettledCount: 0,
-  latestBillPeriod: "",
-  latestBillTotal: null,
-  latestBillUnsettled: false,
-};
+const activeCalculatorSlide = (card) =>
+  activeCardSlide(card) || {
+    key: 'calc:empty',
+    empty: true,
+    id: null,
+    name: '分账计算器',
+    avatar: '🧮',
+    memberCount: 0,
+    feeCount: 0,
+    billCount: 0,
+    unsettledCount: 0,
+    latestBillPeriod: '',
+    latestBillTotal: null,
+    latestBillUnsettled: false
+  }
 
 const openCalculatorCard = (card) => {
-  const sl = activeCalculatorSlide(card);
+  const sl = activeCalculatorSlide(card)
   if (!sl.empty && sl.id != null) {
-    uni.navigateTo({ url: `/subpackages/manage/calculator/index?id=${sl.id}` });
-    return;
+    uni.navigateTo({ url: `/subpackages/manage/calculator/index?id=${sl.id}` })
+    return
   }
-  uni.switchTab({ url: "/pages/home/home" });
-};
+  uni.switchTab({ url: '/pages/home/home' })
+}
 
 // ⑧ Recent 卡片（支持 全部 / 仅支出 / 仅本人 多视角滑动）
-const activeRecentSlide = (card) => activeCardSlide(card) || { key: "recent:all", filter: "all", label: "全部收支" };
+const activeRecentSlide = (card) => activeCardSlide(card) || { key: 'recent:all', filter: 'all', label: '全部收支' }
 
 const filteredRecentEntries = (card, slide = null) => {
-  const list = Array.isArray(overview.value?.recentEntries) ? overview.value.recentEntries : [];
-  const sl = slide || activeRecentSlide(card);
-  const filter = sl?.filter || card?.cfg?.filter || "all";
-  const memberScope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId);
-  const limit = Math.max(1, Math.min(5, Number(card?.cfg?.limit || 3)));
+  const list = Array.isArray(overview.value?.recentEntries) ? overview.value.recentEntries : []
+  const sl = slide || activeRecentSlide(card)
+  const filter = sl?.filter || card?.cfg?.filter || 'all'
+  const memberScope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId)
+  const limit = Math.max(1, Math.min(5, Number(card?.cfg?.limit || 3)))
   return list
     .filter((e) => {
       if (memberScope.scoped && memberScope.accountId != null) {
-        if (String(e.accountId) !== String(memberScope.accountId)) return false;
+        if (String(e.accountId) !== String(memberScope.accountId)) return false
       }
-      if (filter === "expense") return e.type === "EXPENSE";
-      if (filter === "mine") {
+      if (filter === 'expense') return e.type === 'EXPENSE'
+      if (filter === 'mine') {
         if (e.accountId != null && currentAccountId.value != null) {
-          return String(e.accountId) === String(currentAccountId.value);
+          return String(e.accountId) === String(currentAccountId.value)
         }
-        return e.canEdit !== false;
+        return e.canEdit !== false
       }
-      return true;
+      return true
     })
-    .slice(0, limit);
-};
+    .slice(0, limit)
+}
 
 const formatEntrySubtitle = (entry) => {
-  const note = String(entry?.note || "").trim();
-  if (note) return ` · ${note}`;
-  const title = String(entry?.title || "").trim();
-  if (title && title !== String(entry?.categoryName || "").trim()) return ` · ${title}`;
-  return "";
-};
+  const note = String(entry?.note || '').trim()
+  if (note) return ` · ${note}`
+  const title = String(entry?.title || '').trim()
+  if (title && title !== String(entry?.categoryName || '').trim()) return ` · ${title}`
+  return ''
+}
 
-const entryVisual = (entry) => getCategoryVisual(entry?.categoryKey || "tag");
+const entryVisual = (entry) => getCategoryVisual(entry?.categoryKey || 'tag')
 
 const formatShortDate = (iso) => {
-  if (!iso) return "";
-  const parts = String(iso).split("-");
-  if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}`;
-  return iso;
-};
+  if (!iso) return ''
+  const parts = String(iso).split('-')
+  if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}`
+  return iso
+}
 
 // ⑨ Poster 卡片（支持 1～5 页变身手账相册）
-const activePosterSlide = (card) => activeCardSlide(card) || {
-  key: "poster:main",
-  id: "main",
-  overlayMode: card?.cfg?.overlayMode || "slogan",
-  slogan: card?.cfg?.slogan || "好好生活，慢慢攒钱",
-  subSlogan: card?.cfg?.subSlogan || "",
-};
+const activePosterSlide = (card) =>
+  activeCardSlide(card) || {
+    key: 'poster:main',
+    id: 'main',
+    overlayMode: card?.cfg?.overlayMode || 'slogan',
+    slogan: card?.cfg?.slogan || '好好生活，慢慢攒钱',
+    subSlogan: card?.cfg?.subSlogan || ''
+  }
 
 const posterCaption = (card, slide = null) => {
-  const sl = slide || activePosterSlide(card);
-  const mode = sl.overlayMode || "slogan";
-  if (mode === "date") {
-    const d = new Date();
-    const weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    return `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`;
+  const sl = slide || activePosterSlide(card)
+  const mode = sl.overlayMode || 'slogan'
+  if (mode === 'date') {
+    const d = new Date()
+    const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`
   }
-  if (mode === "streak") {
-    return `已坚持记账 ${Number(overview.value?.ledgerDaysCount || 0)} 天`;
+  if (mode === 'streak') {
+    return `已坚持记账 ${Number(overview.value?.ledgerDaysCount || 0)} 天`
   }
-  return String(sl.slogan || "好好生活，慢慢攒钱").trim();
-};
+  return String(sl.slogan || '好好生活，慢慢攒钱').trim()
+}
 
 // 交互事件
 const togglePrivacy = () => {
-  privacyHidden.value = !privacyHidden.value;
-  setSummaryPrivacyHidden(privacyHidden.value);
-};
+  privacyHidden.value = !privacyHidden.value
+  setSummaryPrivacyHidden(privacyHidden.value)
+}
 
 const openBookPicker = () => {
-  bookPickerVisible.value = true;
-};
+  bookPickerVisible.value = true
+}
 
 const selectBook = async (book) => {
-  bookPickerVisible.value = false;
-  if (!book || String(book.id) === String(activeBookId.value)) return;
-  activeBookId.value = book.id;
-  setActiveLedgerBookId(book.id);
-  await loadBooksAndOverview();
-};
+  bookPickerVisible.value = false
+  if (!book || String(book.id) === String(activeBookId.value)) return
+  activeBookId.value = book.id
+  setActiveLedgerBookId(book.id)
+  await loadBooksAndOverview()
+}
 
 const pushUndoSnapshot = () => {
   const snap = {
     layout: JSON.parse(JSON.stringify(layout.value)),
-    customTheme: customTheme.value ? JSON.parse(JSON.stringify(customTheme.value)) : null,
-  };
-  undoStack.value = [...undoStack.value.slice(-14), snap];
-};
+    customTheme: customTheme.value ? JSON.parse(JSON.stringify(customTheme.value)) : null
+  }
+  undoStack.value = [...undoStack.value.slice(-14), snap]
+}
 
 const handleUndo = () => {
-  if (!undoStack.value.length) return;
-  const last = undoStack.value[undoStack.value.length - 1];
-  undoStack.value = undoStack.value.slice(0, -1);
+  if (!undoStack.value.length) return
+  const last = undoStack.value[undoStack.value.length - 1]
+  undoStack.value = undoStack.value.slice(0, -1)
   if (last?.layout) {
-    persistHomeLayout(last.layout);
+    persistHomeLayout(last.layout)
   }
   if (last?.customTheme) {
-    saveCustomTheme(last.customTheme);
-    api.auth.updateCustomTheme(JSON.stringify(last.customTheme)).catch(() => {});
+    saveCustomTheme(last.customTheme)
+    api.auth.updateCustomTheme(JSON.stringify(last.customTheme)).catch(() => {})
   }
   if (selectedCardUid.value && !layout.value.cards.some((c) => c.uid === selectedCardUid.value)) {
-    selectedCardUid.value = "";
+    selectedCardUid.value = ''
   }
-  triggerHaptic("light");
-  uni.showToast({ title: "已撤销上一步", icon: "none" });
-};
+  triggerHaptic('light')
+  uni.showToast({ title: '已撤销上一步', icon: 'none' })
+}
 
 const shortSpanLabel = (spanKey) => {
-  const m = getSpanMeta(spanKey);
-  return (m?.label || "半宽")
-    .replace("小方卡", "")
-    .replace("中方卡", "")
-    .replace("横卡", "")
-    .replace("大画报", "2×2")
-    .replace("大卡", "大")
-    .trim();
-};
+  const m = getSpanMeta(spanKey)
+  return (m?.label || '半宽').replace('小方卡', '').replace('中方卡', '').replace('横卡', '').replace('大画报', '2×2').replace('大卡', '大').trim()
+}
 
 const onPageBlankTap = () => {
   if (editMode.value && selectedCardUid.value) {
-    selectedCardUid.value = "";
+    selectedCardUid.value = ''
   }
-};
+}
 
 const enterEditMode = () => {
-  fabMenuOpen.value = false;
-  quickPadVisible.value = false;
-  selectedCardUid.value = "";
-  editMode.value = true;
-};
+  fabMenuOpen.value = false
+  quickPadVisible.value = false
+  selectedCardUid.value = ''
+  editMode.value = true
+}
 
 const exitEditMode = () => {
   if (cloudSyncTimer) {
-    clearTimeout(cloudSyncTimer);
-    cloudSyncTimer = null;
-    api.auth.updateHomeLayout(JSON.stringify(layout.value)).catch(() => {});
+    clearTimeout(cloudSyncTimer)
+    cloudSyncTimer = null
+    api.auth.updateHomeLayout(JSON.stringify(layout.value)).catch(() => {})
   }
   if (inlineThemeSyncTimer) {
-    clearTimeout(inlineThemeSyncTimer);
-    inlineThemeSyncTimer = null;
+    clearTimeout(inlineThemeSyncTimer)
+    inlineThemeSyncTimer = null
     if (customTheme.value) {
-      api.auth.updateCustomTheme(JSON.stringify(customTheme.value), true).catch(() => {});
+      api.auth.updateCustomTheme(JSON.stringify(customTheme.value), true).catch(() => {})
     }
   }
-  editMode.value = false;
-  selectedCardUid.value = "";
-  dragIndex.value = -1;
-  dragOverIndex.value = -1;
-  isDragHandleTouching.value = false;
-  previewCustomTheme.value = null;
-  editingThemeContext.value = null;
-  undoStack.value = [];
-  uni.showToast({ title: "专属首页已保存并同步", icon: "none" });
-};
+  editMode.value = false
+  selectedCardUid.value = ''
+  dragIndex.value = -1
+  dragOverIndex.value = -1
+  isDragHandleTouching.value = false
+  previewCustomTheme.value = null
+  editingThemeContext.value = null
+  undoStack.value = []
+  uni.showToast({ title: '专属首页已保存并同步', icon: 'none' })
+}
 
 const openSaveThemeModal = () => {
-  const target = saveTargetSavedTheme.value;
+  const target = saveTargetSavedTheme.value
   if (target) {
-    saveThemeMode.value = "update";
-    saveThemeName.value = target.name || "";
+    saveThemeMode.value = 'update'
+    saveThemeName.value = target.name || ''
   } else {
-    saveThemeMode.value = "create";
-    saveThemeName.value = "";
+    saveThemeMode.value = 'create'
+    saveThemeName.value = ''
   }
-  saveThemeIncludeLayout.value = true;
-  saveThemeModalVisible.value = true;
-};
+  saveThemeIncludeLayout.value = true
+  saveThemeModalVisible.value = true
+}
 
 const switchSaveThemeMode = (mode) => {
-  saveThemeMode.value = mode;
-  if (mode === "update" && saveTargetSavedTheme.value) {
-    saveThemeName.value = saveTargetSavedTheme.value.name || "";
-  } else if (mode === "create") {
-    saveThemeName.value = "";
+  saveThemeMode.value = mode
+  if (mode === 'update' && saveTargetSavedTheme.value) {
+    saveThemeName.value = saveTargetSavedTheme.value.name || ''
+  } else if (mode === 'create') {
+    saveThemeName.value = ''
   }
-};
+}
 
 const handleSubmitSaveThemePack = async () => {
-  if (savingThemePack.value) return;
+  if (savingThemePack.value) return
   if (isSaveThemeQuotaFull.value) {
-    const limit = entitlements.value.maxSlots || MAX_SAVED_CUSTOM_THEMES;
+    const limit = entitlements.value.maxSlots || MAX_SAVED_CUSTOM_THEMES
     uni.showToast({
-      title: !entitlements.value.unlimited && limit < entitlements.value.capSlots
-        ? `我的主题位置已满（${limit}套），邀新好友可免费加一套位置`
-        : `最多可保存 ${limit} 套主题，请先删除旧主题`,
-      icon: "none",
-    });
-    return;
+      title:
+        !entitlements.value.unlimited && limit < entitlements.value.capSlots
+          ? `我的主题位置已满（${limit}套），邀新好友可免费加 1 套位置`
+          : `最多可保存 ${limit} 套主题，请先删除旧主题`,
+      icon: 'none'
+    })
+    return
   }
-  savingThemePack.value = true;
+  savingThemePack.value = true
   try {
-    const cur = effectiveTheme.value;
-    const isCustomBase = themeKey.value === "custom";
-    const bgColor = isCustomBase
-      ? (customTheme.value?.bgColor || cur?.navBg || "#FFEAF2")
-      : (cur?.navBg || cur?.swatches?.[0] || "#FFEAF2");
-    const bgMode = isCustomBase ? (customTheme.value?.bgMode || "soft-gradient") : "soft-gradient";
-    const accentColor = isCustomBase
-      ? (customTheme.value?.accentColor || cur?.accentSolid || "#FF4D8D")
-      : (cur?.accentSolid || "#FF4D8D");
-    const bgImage = isCustomBase ? (customTheme.value?.bgImage || "") : "";
-    const bgMask = isCustomBase ? (customTheme.value?.bgMask ?? 15) : 15;
+    const cur = effectiveTheme.value
+    const isCustomBase = themeKey.value === 'custom'
+    const bgColor = isCustomBase ? customTheme.value?.bgColor || cur?.navBg || '#FFEAF2' : cur?.navBg || cur?.swatches?.[0] || '#FFEAF2'
+    const bgMode = isCustomBase ? customTheme.value?.bgMode || 'soft-gradient' : 'soft-gradient'
+    const accentColor = isCustomBase ? customTheme.value?.accentColor || cur?.accentSolid || '#FF4D8D' : cur?.accentSolid || '#FF4D8D'
+    const bgImage = isCustomBase ? customTheme.value?.bgImage || '' : ''
+    const bgMask = isCustomBase ? (customTheme.value?.bgMask ?? 15) : 15
 
-    const isUpdate = saveThemeMode.value === "update" && Boolean(saveTargetSavedTheme.value?.savedId);
-    const includeLayout = Boolean(saveThemeIncludeLayout.value);
-    const homeLayoutJson = includeLayout ? JSON.stringify(layout.value) : "";
-    const coverImage = includeLayout ? extractCoverImageFromHomeLayout(layout.value) : bgImage;
+    const isUpdate = saveThemeMode.value === 'update' && Boolean(saveTargetSavedTheme.value?.savedId)
+    const includeLayout = Boolean(saveThemeIncludeLayout.value)
+    const homeLayoutJson = includeLayout ? JSON.stringify(layout.value) : ''
+    const coverImage = includeLayout ? extractCoverImageFromHomeLayout(layout.value) : bgImage
 
     const { saved } = await upsertSavedCustomTheme(
       {
-        id: isUpdate ? saveTargetSavedTheme.value.savedId : "",
-        name: String(saveThemeName.value || "").trim(),
+        id: isUpdate ? saveTargetSavedTheme.value.savedId : '',
+        name: String(saveThemeName.value || '').trim(),
         bgColor,
         bgMode,
         accentColor,
@@ -2842,215 +2561,207 @@ const handleSubmitSaveThemePack = async () => {
         bgMask,
         includeHomeLayout: includeLayout,
         homeLayoutJson,
-        coverImage,
+        coverImage
       },
       (payload) => api.customThemes.upsert(payload),
       { includeTabBar: true, activate: true }
-    );
-    editingThemeContext.value = { id: saved.id, name: saved.name };
-    saveThemeModalVisible.value = false;
-    triggerHaptic("medium");
+    )
+    editingThemeContext.value = { id: saved.id, name: saved.name }
+    saveThemeModalVisible.value = false
+    triggerHaptic('medium')
     uni.showToast({
       title: isUpdate ? `已更新「${saved.name}」` : `已存入我的个性主题「${saved.name}」`,
-      icon: "none",
-    });
+      icon: 'none'
+    })
   } finally {
-    savingThemePack.value = false;
+    savingThemePack.value = false
   }
-};
+}
 
 const openColorPicker = () => {
-  fabMenuOpen.value = false;
-  colorPickerVisible.value = true;
-};
+  fabMenuOpen.value = false
+  colorPickerVisible.value = true
+}
 
 const handlePreviewCustomTheme = (draftObj) => {
   if (!draftObj) {
-    previewCustomTheme.value = null;
-    return;
+    previewCustomTheme.value = null
+    return
   }
-  const now = Date.now();
-  if (now - liveThemeThrottleTs < 64) return;
-  liveThemeThrottleTs = now;
-  previewCustomTheme.value = { ...draftObj };
-};
+  const now = Date.now()
+  if (now - liveThemeThrottleTs < 64) return
+  liveThemeThrottleTs = now
+  previewCustomTheme.value = { ...draftObj }
+}
 
 const handleCloseColorPicker = () => {
-  colorPickerVisible.value = false;
-  previewCustomTheme.value = null;
-};
+  colorPickerVisible.value = false
+  previewCustomTheme.value = null
+}
 
 const handleConfirmCustomTheme = async (customObj) => {
-  pushUndoSnapshot();
-  themeSaving.value = true;
+  pushUndoSnapshot()
+  themeSaving.value = true
   try {
-    await saveCustomTheme(
-      customObj,
-      (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
-      { includeTabBar: true, activate: true }
-    );
-    previewCustomTheme.value = null;
-    colorPickerVisible.value = false;
-    activeSuiteKey.value = "";
-    uni.showToast({ title: "已应用全局背景色", icon: "none" });
+    await saveCustomTheme(customObj, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: true, activate: true })
+    previewCustomTheme.value = null
+    colorPickerVisible.value = false
+    activeSuiteKey.value = ''
+    uni.showToast({ title: '已应用全局背景色', icon: 'none' })
   } finally {
-    themeSaving.value = false;
+    themeSaving.value = false
   }
-};
+}
 
 // 装扮抽屉内嵌全局背景色：轻点/松手即刻生效，无需单独「应用」确认栏，统一在首页顶部点「完成」保存
-let inlineThemeSyncTimer = null;
+let inlineThemeSyncTimer = null
 const handleCommitInlineCustomTheme = (customObj) => {
-  if (!customObj) return;
-  pushUndoSnapshot();
-  previewCustomTheme.value = null;
-  activeSuiteKey.value = "";
-  saveCustomTheme(customObj, null, { includeTabBar: true, activate: true });
-  if (inlineThemeSyncTimer) clearTimeout(inlineThemeSyncTimer);
+  if (!customObj) return
+  pushUndoSnapshot()
+  previewCustomTheme.value = null
+  activeSuiteKey.value = ''
+  saveCustomTheme(customObj, null, { includeTabBar: true, activate: true })
+  if (inlineThemeSyncTimer) clearTimeout(inlineThemeSyncTimer)
   inlineThemeSyncTimer = setTimeout(() => {
-    api.auth.updateCustomTheme(JSON.stringify(customObj), true).catch(() => {});
-  }, 320);
-};
+    api.auth.updateCustomTheme(JSON.stringify(customObj), true).catch(() => {})
+  }, 320)
+}
 
 const handleApplyStyleSuite = async (suite) => {
-  if (!suite) return;
-  pushUndoSnapshot();
-  clearLiveCardOverride();
-  activeSuiteKey.value = suite.key;
-  const templateCards = buildTemplateCards(suite.templateKey);
-  const hadImages = (layout.value.cards || []).some((c) => Boolean(c?.bgImage));
-  const cards = applyLayoutPreservingVisuals(layout.value.cards || [], templateCards);
-  persistHomeLayout({ ...layout.value, cards });
-  triggerHaptic("light");
+  if (!suite) return
+  pushUndoSnapshot()
+  clearLiveCardOverride()
+  activeSuiteKey.value = suite.key
+  const templateCards = buildTemplateCards(suite.templateKey)
+  const hadImages = (layout.value.cards || []).some((c) => Boolean(c?.bgImage))
+  const cards = applyLayoutPreservingVisuals(layout.value.cards || [], templateCards)
+  persistHomeLayout({ ...layout.value, cards })
+  triggerHaptic('light')
   uni.showToast({
     title: hadImages ? `已切换「${suite.name}」并保留原背景图 ✨` : `已换上「${suite.name}」布局`,
-    icon: "none",
-  });
-};
+    icon: 'none'
+  })
+}
 
 const applyOfficialPackDirectly = async (packOrKey) => {
-  const bundle = buildOfficialThemeBundle(packOrKey?.key || packOrKey);
-  if (!bundle) return;
-  pushUndoSnapshot();
-  activeSuiteKey.value = "";
-  await saveCustomTheme(
-    bundle.customTheme,
-    (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
-    { includeTabBar: true, activate: true }
-  );
-  persistHomeLayout(bundle.homeLayout);
-  triggerHaptic("medium");
-  uni.showToast({ title: `已换上整套「${bundle.pack.name}」✨`, icon: "none" });
-};
+  const bundle = buildOfficialThemeBundle(packOrKey?.key || packOrKey)
+  if (!bundle) return
+  pushUndoSnapshot()
+  activeSuiteKey.value = ''
+  await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: true, activate: true })
+  persistHomeLayout(bundle.homeLayout)
+  triggerHaptic('medium')
+  uni.showToast({ title: `已换上整套「${bundle.pack.name}」✨`, icon: 'none' })
+}
 
 const handleApplyOfficialPack = async (pack) => {
-  if (!pack) return;
+  if (!pack) return
   if (!checkPackUnlocked(pack)) {
-    pendingUnlockPack.value = pack;
-    return;
+    pendingUnlockPack.value = pack
+    return
   }
-  await applyOfficialPackDirectly(pack);
-};
+  await applyOfficialPackDirectly(pack)
+}
 
 const confirmUnlockDockPack = async () => {
-  const target = pendingUnlockPack.value;
-  if (!target || unlockingPack.value) return;
-  unlockingPack.value = true;
+  const target = pendingUnlockPack.value
+  if (!target || unlockingPack.value) return
+  unlockingPack.value = true
   try {
-    const nextEnt = await api.themeEntitlements.unlock(target.key);
-    hydrateThemeEntitlements(nextEnt, { persist: true });
-    pendingUnlockPack.value = null;
-    await applyOfficialPackDirectly(target);
-  } catch (_) {} finally {
-    unlockingPack.value = false;
+    const nextEnt = await api.themeEntitlements.unlock(target.key)
+    hydrateThemeEntitlements(nextEnt, { persist: true })
+    pendingUnlockPack.value = null
+    await applyOfficialPackDirectly(target)
+  } catch (_) {
+  } finally {
+    unlockingPack.value = false
   }
-};
+}
 
 const claimWelcomeSharedPack = async () => {
-  const target = welcomeSharedPack.value;
-  if (!target || unlockingPack.value) return;
-  unlockingPack.value = true;
+  const target = welcomeSharedPack.value
+  if (!target || unlockingPack.value) return
+  unlockingPack.value = true
   try {
     if (!checkPackUnlocked(target)) {
-      const nextEnt = await api.themeEntitlements.unlock(target.key);
-      hydrateThemeEntitlements(nextEnt, { persist: true });
+      const nextEnt = await api.themeEntitlements.unlock(target.key)
+      hydrateThemeEntitlements(nextEnt, { persist: true })
     }
-    referralWelcomeModal.value = null;
-    await applyOfficialPackDirectly(target);
-  } catch (_) {} finally {
-    unlockingPack.value = false;
+    referralWelcomeModal.value = null
+    await applyOfficialPackDirectly(target)
+  } catch (_) {
+  } finally {
+    unlockingPack.value = false
   }
-};
+}
 
 const goPickThemeFromWelcome = () => {
-  referralWelcomeModal.value = null;
-  uni.navigateTo({ url: "/subpackages/manage/theme/index" });
-};
+  referralWelcomeModal.value = null
+  uni.navigateTo({ url: '/subpackages/manage/theme/index' })
+}
 
 const openThemeStoreFromDock = () => {
-  uni.navigateTo({ url: "/subpackages/manage/theme/index" });
-};
+  uni.navigateTo({ url: '/subpackages/manage/theme/index' })
+}
 
 const handleApplyThemeAsset = (asset) => {
-  if (!selectedCard.value || !asset?.url) return;
+  if (!selectedCard.value || !asset?.url) return
   if (asset.themeKey) {
-    const ownerPack = getOfficialThemePackByKey(asset.themeKey);
+    const ownerPack = getOfficialThemePackByKey(asset.themeKey)
     if (ownerPack && !checkPackUnlocked(ownerPack)) {
-      pendingUnlockPack.value =
-        officialThemePreviews.value.find((p) => p.key === ownerPack.key) || ownerPack;
-      return;
+      pendingUnlockPack.value = officialThemePreviews.value.find((p) => p.key === ownerPack.key) || ownerPack
+      return
     }
   }
-  const card = selectedCard.value;
-  if (asset.fit === "sticker") {
+  const card = selectedCard.value
+  if (asset.fit === 'sticker') {
     handlePatchSelectedCard({
       bgImage: asset.url,
-      bgFit: "sticker",
+      bgFit: 'sticker',
       bgPosX: 94,
       bgPosY: 92,
       bgScale: 56,
       bgRadius: asset.isCircle ? 999 : 0,
-      bgImageOpacity: 96,
-    });
+      bgImageOpacity: 96
+    })
   } else {
-    const isPoster = card.type === "poster";
+    const isPoster = card.type === 'poster'
     handlePatchSelectedCard({
       bgImage: asset.url,
-      bgFit: "cover",
+      bgFit: 'cover',
       bgPosX: 50,
       bgPosY: 50,
       bgScale: 100,
       bgMask: isPoster ? 0 : (asset.suggestedMask ?? 12),
-      bgImageOpacity: isPoster ? 100 : (asset.suggestedOpacity ?? 94),
-    });
+      bgImageOpacity: isPoster ? 100 : (asset.suggestedOpacity ?? 94)
+    })
   }
-  triggerHaptic("light");
+  triggerHaptic('light')
   uni.showToast({
     title: asset.isGif ? `已应用「${asset.label}」GIF 动图 ✨` : `已应用「${asset.label}」`,
-    icon: "none",
-  });
-};
+    icon: 'none'
+  })
+}
 
 const handleAddStickerAsset = (asset) => {
-  if (!selectedCard.value || !asset?.url) return;
+  if (!selectedCard.value || !asset?.url) return
   if (asset.themeKey) {
-    const ownerPack = getOfficialThemePackByKey(asset.themeKey);
+    const ownerPack = getOfficialThemePackByKey(asset.themeKey)
     if (ownerPack && !checkPackUnlocked(ownerPack)) {
-      pendingUnlockPack.value =
-        officialThemePreviews.value.find((p) => p.key === ownerPack.key) || ownerPack;
-      return;
+      pendingUnlockPack.value = officialThemePreviews.value.find((p) => p.key === ownerPack.key) || ownerPack
+      return
     }
   }
-  const card = selectedCard.value;
-  const slides = cardSlides(card);
-  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
-  const eff = resolveEffectiveSlideCard(card, slideKey) || card;
-  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : [];
+  const card = selectedCard.value
+  const slides = cardSlides(card)
+  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : ''
+  const eff = resolveEffectiveSlideCard(card, slideKey) || card
+  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : []
   if (curStickers.length >= MAX_CARD_STICKERS) {
-    uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: "none" });
-    return;
+    uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: 'none' })
+    return
   }
-  const anchor = pickNextStickerAnchor(curStickers);
+  const anchor = pickNextStickerAnchor(curStickers)
   const nextSticker = {
     id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     url: asset.url,
@@ -3058,317 +2769,310 @@ const handleAddStickerAsset = (asset) => {
     y: anchor.y,
     scale: 48,
     radius: asset.isCircle ? 999 : 0,
-    opacity: 100,
-  };
-  const nextStickers = [...curStickers, nextSticker];
-  handlePatchSelectedCard({ stickers: nextStickers });
-  triggerHaptic("light");
+    opacity: 100
+  }
+  const nextStickers = [...curStickers, nextSticker]
+  handlePatchSelectedCard({ stickers: nextStickers })
+  triggerHaptic('light')
   uni.showToast({
     title: `已叠加第 ${nextStickers.length} 张贴纸 ✨`,
-    icon: "none",
-  });
-};
+    icon: 'none'
+  })
+}
 
 const handleRemoveCardSticker = (stickerId) => {
-  const rawCard = selectedCard.value;
-  if (!rawCard || !stickerId) return;
-  clearLiveCardOverride();
-  const slides = cardSlides(rawCard);
-  const slideKey = slides.length > 1 ? activeCardSlide(rawCard)?.key : "";
-  const eff = resolveEffectiveSlideCard(rawCard, slideKey) || rawCard;
-  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : [];
-  const target = curStickers.find((s) => s.id === stickerId);
-  if (!target) return;
-  pushUndoSnapshot();
-  const nextStickers = curStickers.filter((s) => s.id !== stickerId);
-  const updated = patchCardSlideStyle(rawCard, slideKey, { stickers: nextStickers }, slides.length);
-  const nextCards = layout.value.cards.map((c) => (c.uid === rawCard.uid ? updated : c));
-  const nextLayout = { ...layout.value, cards: nextCards };
-  persistHomeLayout(nextLayout);
+  const rawCard = selectedCard.value
+  if (!rawCard || !stickerId) return
+  clearLiveCardOverride()
+  const slides = cardSlides(rawCard)
+  const slideKey = slides.length > 1 ? activeCardSlide(rawCard)?.key : ''
+  const eff = resolveEffectiveSlideCard(rawCard, slideKey) || rawCard
+  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : []
+  const target = curStickers.find((s) => s.id === stickerId)
+  if (!target) return
+  pushUndoSnapshot()
+  const nextStickers = curStickers.filter((s) => s.id !== stickerId)
+  const updated = patchCardSlideStyle(rawCard, slideKey, { stickers: nextStickers }, slides.length)
+  const nextCards = layout.value.cards.map((c) => (c.uid === rawCard.uid ? updated : c))
+  const nextLayout = { ...layout.value, cards: nextCards }
+  persistHomeLayout(nextLayout)
   if (target.url) {
-    const stillReferenced =
-      collectLayoutImageUrls(nextLayout).includes(target.url) ||
-      isImageReferencedBySavedThemes(target.url);
+    const stillReferenced = collectLayoutImageUrls(nextLayout).includes(target.url) || isImageReferencedBySavedThemes(target.url)
     if (!stillReferenced) {
-      deleteFromCloud(target.url);
+      deleteFromCloud(target.url)
     }
   }
-  triggerHaptic("light");
-  uni.showToast({ title: "已移除贴纸", icon: "none" });
-};
+  triggerHaptic('light')
+  uni.showToast({ title: '已移除贴纸', icon: 'none' })
+}
 
 const handleSelectSelectedCardSlide = (idx) => {
-  if (!selectedCard.value) return;
-  setCardSlideIndex(selectedCard.value, idx);
-};
+  if (!selectedCard.value) return
+  setCardSlideIndex(selectedCard.value, idx)
+}
 
 const handlePatchSelectedCard = (patch) => {
-  if (!selectedCard.value || !patch) return;
-  clearLiveCardOverride();
-  pushUndoSnapshot();
-  const card = selectedCard.value;
-  const slides = cardSlides(card);
-  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
-  const updated = patchCardSlideStyle(card, slideKey, patch, slides.length);
-  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? updated : c));
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-};
+  if (!selectedCard.value || !patch) return
+  clearLiveCardOverride()
+  pushUndoSnapshot()
+  const card = selectedCard.value
+  const slides = cardSlides(card)
+  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : ''
+  const updated = patchCardSlideStyle(card, slideKey, patch, slides.length)
+  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? updated : c))
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+}
 
 const handleLivePatchSelectedCard = (patch) => {
-  if (!selectedCard.value || !patch) return;
-  const now = Date.now();
-  if (now - livePatchThrottleTs < 56) return;
-  livePatchThrottleTs = now;
-  const card = selectedCard.value;
-  const slides = cardSlides(card);
-  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
-  const prev = liveCardOverride.value && liveCardOverride.value.uid === card.uid && liveCardOverride.value.slideKey === slideKey
-    ? liveCardOverride.value.patch
-    : {};
+  if (!selectedCard.value || !patch) return
+  const now = Date.now()
+  if (now - livePatchThrottleTs < 56) return
+  livePatchThrottleTs = now
+  const card = selectedCard.value
+  const slides = cardSlides(card)
+  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : ''
+  const prev =
+    liveCardOverride.value && liveCardOverride.value.uid === card.uid && liveCardOverride.value.slideKey === slideKey ? liveCardOverride.value.patch : {}
   liveCardOverride.value = {
     uid: card.uid,
     slideKey,
-    patch: { ...prev, ...patch },
-  };
-};
+    patch: { ...prev, ...patch }
+  }
+}
 
 const handleSyncStyleToAll = (card) => {
-  const src = card || selectedCardEffective.value || selectedCard.value;
-  if (!src) return;
-  clearLiveCardOverride();
-  pushUndoSnapshot();
-  const nextCards = applyStyleToAllCards(layout.value.cards, src);
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  triggerHaptic("light");
-  uni.showToast({ title: "已将配色同步到全部卡片", icon: "none" });
-};
+  const src = card || selectedCardEffective.value || selectedCard.value
+  if (!src) return
+  clearLiveCardOverride()
+  pushUndoSnapshot()
+  const nextCards = applyStyleToAllCards(layout.value.cards, src)
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  triggerHaptic('light')
+  uni.showToast({ title: '已将配色同步到全部卡片', icon: 'none' })
+}
 
 const handleSetCardSpan = ({ card, span } = {}) => {
-  const target = card || selectedCard.value;
-  if (!target || !span || target.span === span) return;
-  clearLiveCardOverride();
-  pushUndoSnapshot();
-  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, span } : c));
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  triggerHaptic("light");
-  scrollCardIntoViewAboveDock(target.uid);
-};
+  const target = card || selectedCard.value
+  if (!target || !span || target.span === span) return
+  clearLiveCardOverride()
+  pushUndoSnapshot()
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, span } : c))
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  triggerHaptic('light')
+  scrollCardIntoViewAboveDock(target.uid)
+}
 
 const handlePatchSelectedCardCfg = (cfgPatch) => {
-  const target = selectedCard.value;
-  if (!target || !cfgPatch) return;
-  clearLiveCardOverride();
-  pushUndoSnapshot();
-  const nextCards = layout.value.cards.map((c) =>
-    c.uid === target.uid ? { ...c, cfg: { ...(c.cfg || {}), ...cfgPatch } } : c
-  );
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  triggerHaptic("light");
-};
+  const target = selectedCard.value
+  if (!target || !cfgPatch) return
+  clearLiveCardOverride()
+  pushUndoSnapshot()
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, cfg: { ...(c.cfg || {}), ...cfgPatch } } : c))
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  triggerHaptic('light')
+}
 
 const handleChangeCardType = ({ card, type } = {}) => {
-  const target = card || selectedCard.value;
-  if (!target || !type || target.type === type) return;
-  clearLiveCardOverride();
-  pushUndoSnapshot();
+  const target = card || selectedCard.value
+  if (!target || !type || target.type === type) return
+  clearLiveCardOverride()
+  pushUndoSnapshot()
   const converted = convertCardType(target, type, {
     wallets: overview.value?.wallets || [],
     categories: overview.value?.categories || [],
-    calculators: overview.value?.calculators || [],
-  });
-  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? converted : c));
-  cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [target.uid]: 0 };
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  triggerHaptic("medium");
-  const nextMeta = CARD_TYPE_CATALOG.find((x) => x.type === type);
+    calculators: overview.value?.calculators || []
+  })
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? converted : c))
+  cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [target.uid]: 0 }
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  triggerHaptic('medium')
+  const nextMeta = CARD_TYPE_CATALOG.find((x) => x.type === type)
   uni.showToast({
-    title: target.bgImage
-      ? `已换为「${nextMeta?.name || "新卡片"}」并保留原图 ✨`
-      : `已换为「${nextMeta?.name || "新卡片"}」`,
-    icon: "none",
-  });
-  scrollCardIntoViewAboveDock(target.uid);
-};
+    title: target.bgImage ? `已换为「${nextMeta?.name || '新卡片'}」并保留原图 ✨` : `已换为「${nextMeta?.name || '新卡片'}」`,
+    icon: 'none'
+  })
+  scrollCardIntoViewAboveDock(target.uid)
+}
 
 const handleDuplicateSelectedCard = (card) => {
-  const target = card || selectedCard.value;
-  if (!target) return;
+  const target = card || selectedCard.value
+  if (!target) return
   if (layout.value.cards.length >= 24) {
-    uni.showToast({ title: "首页最多放 24 张卡片哦", icon: "none" });
-    return;
+    uni.showToast({ title: '首页最多放 24 张卡片哦', icon: 'none' })
+    return
   }
-  pushUndoSnapshot();
+  pushUndoSnapshot()
   const clone = createCardInstance(target.type, {
     ...JSON.parse(JSON.stringify(target)),
-    uid: undefined,
-  });
-  const idx = layout.value.cards.findIndex((c) => c.uid === target.uid);
-  const nextCards = [...layout.value.cards];
-  nextCards.splice(idx >= 0 ? idx + 1 : nextCards.length, 0, clone);
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  selectedCardUid.value = clone.uid;
-  triggerHaptic("light");
-  uni.showToast({ title: "已复制一张卡片", icon: "none" });
-  scrollCardIntoViewAboveDock(clone.uid);
-};
+    uid: undefined
+  })
+  const idx = layout.value.cards.findIndex((c) => c.uid === target.uid)
+  const nextCards = [...layout.value.cards]
+  nextCards.splice(idx >= 0 ? idx + 1 : nextCards.length, 0, clone)
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  selectedCardUid.value = clone.uid
+  triggerHaptic('light')
+  uni.showToast({ title: '已复制一张卡片', icon: 'none' })
+  scrollCardIntoViewAboveDock(clone.uid)
+}
 
 const openCardSizePicker = (card) => {
-  if (!card) return;
-  selectedCardUid.value = card.uid;
+  if (!card) return
+  selectedCardUid.value = card.uid
   nextTick(() => {
-    dressDockRef.value?.openPanel?.("size");
-    scrollCardIntoViewAboveDock(card.uid);
-  });
-};
+    dressDockRef.value?.openPanel?.('size')
+    scrollCardIntoViewAboveDock(card.uid)
+  })
+}
 
 const quickDeleteCard = (card) => {
-  if (!card) return;
+  if (!card) return
   if (layout.value.cards.length <= 1) {
-    uni.showToast({ title: "至少保留 1 张首页卡片哦", icon: "none" });
-    return;
+    uni.showToast({ title: '至少保留 1 张首页卡片哦', icon: 'none' })
+    return
   }
-  pushUndoSnapshot();
-  const nextCards = layout.value.cards.filter((c) => c.uid !== card.uid);
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  if (selectedCardUid.value === card.uid) selectedCardUid.value = "";
-  uni.showToast({ title: "已移除，点右上角可撤销", icon: "none" });
-};
+  pushUndoSnapshot()
+  const nextCards = layout.value.cards.filter((c) => c.uid !== card.uid)
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  if (selectedCardUid.value === card.uid) selectedCardUid.value = ''
+  uni.showToast({ title: '已移除，点右上角可撤销', icon: 'none' })
+}
 
 const handleClearCardImage = (card) => {
-  const rawCard = layout.value.cards.find((c) => c.uid === (card?.uid || selectedCardUid.value)) || selectedCard.value;
-  if (!rawCard) return;
-  const slides = cardSlides(rawCard);
-  const slideKey = slides.length > 1 ? activeCardSlide(rawCard)?.key : "";
-  const eff = resolveEffectiveSlideCard(rawCard, slideKey) || rawCard;
-  const oldImg = eff?.bgImage;
-  if (!oldImg) return;
-  pushUndoSnapshot();
-  const updated = patchCardSlideStyle(rawCard, slideKey, { bgImage: "" }, slides.length);
-  const nextCards = layout.value.cards.map((c) => (c.uid === rawCard.uid ? updated : c));
-  const nextLayout = { ...layout.value, cards: nextCards };
-  persistHomeLayout(nextLayout);
-  const stillReferenced = collectLayoutImageUrls(nextLayout).includes(oldImg) || isImageReferencedBySavedThemes(oldImg);
+  const rawCard = layout.value.cards.find((c) => c.uid === (card?.uid || selectedCardUid.value)) || selectedCard.value
+  if (!rawCard) return
+  const slides = cardSlides(rawCard)
+  const slideKey = slides.length > 1 ? activeCardSlide(rawCard)?.key : ''
+  const eff = resolveEffectiveSlideCard(rawCard, slideKey) || rawCard
+  const oldImg = eff?.bgImage
+  if (!oldImg) return
+  pushUndoSnapshot()
+  const updated = patchCardSlideStyle(rawCard, slideKey, { bgImage: '' }, slides.length)
+  const nextCards = layout.value.cards.map((c) => (c.uid === rawCard.uid ? updated : c))
+  const nextLayout = { ...layout.value, cards: nextCards }
+  persistHomeLayout(nextLayout)
+  const stillReferenced = collectLayoutImageUrls(nextLayout).includes(oldImg) || isImageReferencedBySavedThemes(oldImg)
   if (!stillReferenced) {
-    deleteFromCloud(oldImg);
+    deleteFromCloud(oldImg)
   }
-  uni.showToast({ title: "已清除图片", icon: "none" });
-};
+  uni.showToast({ title: '已清除图片', icon: 'none' })
+}
 
 const handleApplyExtractedAll = async (pal) => {
-  if (!pal) return;
-  pushUndoSnapshot();
+  if (!pal) return
+  pushUndoSnapshot()
   const customObj = {
     bgColor: pal.bgColor,
     accentColor: pal.accentColor,
-    bgMode: pal.bgMode || "soft-gradient",
-  };
-  saveCustomTheme(customObj, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate));
+    bgMode: pal.bgMode || 'soft-gradient'
+  }
+  saveCustomTheme(customObj, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate))
   const nextCards = layout.value.cards.map((c) => {
-    if (c.uid === selectedCardUid.value) return c;
-    return { ...c, bgColor: "", textColor: "" };
-  });
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  triggerHaptic("medium");
-  uni.showToast({ title: "已按图片配色一键统一全屏", icon: "none" });
-};
+    if (c.uid === selectedCardUid.value) return c
+    return { ...c, bgColor: '', textColor: '' }
+  })
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  triggerHaptic('medium')
+  uni.showToast({ title: '已按图片配色一键统一全屏', icon: 'none' })
+}
 
 const handleApplyExtractedPart = ({ part, palette }) => {
-  if (!palette) return;
-  pushUndoSnapshot();
-  if (part === "bg") {
-    const next = { ...(customTheme.value || {}), bgColor: palette.bgColor, bgMode: "soft-gradient" };
-    saveCustomTheme(next, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate));
-  } else if (part === "accent") {
-    const next = { ...(customTheme.value || {}), accentColor: palette.accentColor };
-    saveCustomTheme(next, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate));
-  } else if (part === "card" && selectedCard.value) {
-    handlePatchSelectedCard({ bgColor: palette.cardBg });
-  } else if (part === "softCard" && selectedCard.value) {
-    handlePatchSelectedCard({ bgColor: palette.softCardBg });
+  if (!palette) return
+  pushUndoSnapshot()
+  if (part === 'bg') {
+    const next = { ...(customTheme.value || {}), bgColor: palette.bgColor, bgMode: 'soft-gradient' }
+    saveCustomTheme(next, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate))
+  } else if (part === 'accent') {
+    const next = { ...(customTheme.value || {}), accentColor: palette.accentColor }
+    saveCustomTheme(next, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate))
+  } else if (part === 'card' && selectedCard.value) {
+    handlePatchSelectedCard({ bgColor: palette.cardBg })
+  } else if (part === 'softCard' && selectedCard.value) {
+    handlePatchSelectedCard({ bgColor: palette.softCardBg })
   }
-};
+}
 
 // 日常高频 2 秒原地快记（分类小卡）与荷包存钱
 const openCategoryDrilldown = (card) => {
-  if (!card?.cfg?.categoryKey) return;
-  const visual = categoryVisual(card);
+  if (!card?.cfg?.categoryKey) return
+  const visual = categoryVisual(card)
   categoryDrilldownMeta.value = {
     categoryKey: card.cfg.categoryKey,
-    entryType: card.cfg.entryType === "INCOME" ? "INCOME" : "EXPENSE",
-    period: card.cfg.period || "month",
+    entryType: card.cfg.entryType === 'INCOME' ? 'INCOME' : 'EXPENSE',
+    period: card.cfg.period || 'month',
     title: shortCategoryName(card),
     iconName: visual.icon,
     iconColor: visual.color,
     iconBg: visual.bg,
-    card,
-  };
-  categoryDrilldownVisible.value = true;
-};
+    card
+  }
+  categoryDrilldownVisible.value = true
+}
 
 const handleCategoryDrilldownQuickAdd = () => {
-  const card = categoryDrilldownMeta.value.card;
-  categoryDrilldownVisible.value = false;
-  if (card) openCategoryQuickPad(card);
-};
+  const card = categoryDrilldownMeta.value.card
+  categoryDrilldownVisible.value = false
+  if (card) openCategoryQuickPad(card)
+}
 
 const openCategoryQuickPad = (card) => {
-  const visual = categoryVisual(card);
-  const isIncome = card?.cfg?.entryType === "INCOME";
+  const visual = categoryVisual(card)
+  const isIncome = card?.cfg?.entryType === 'INCOME'
   quickPadMeta.value = {
-    mode: "category",
+    mode: 'category',
     title: shortCategoryName(card),
-    subtitle: `${currentBook.value?.name || "个人账本"} · 2秒原地入账`,
+    subtitle: `${currentBook.value?.name || '个人账本'} · 2秒原地入账`,
     iconName: visual.icon,
     iconColor: visual.color,
     iconBg: visual.bg,
     isIncome,
     card,
-    walletId: null,
-  };
-  quickPadVisible.value = true;
-};
+    walletId: null
+  }
+  quickPadVisible.value = true
+}
 
 const openWalletQuickPad = (card) => {
-  const info = walletCardInfo(card);
-  if (!info.walletId) return;
+  const info = walletCardInfo(card)
+  if (!info.walletId) return
   quickPadMeta.value = {
-    mode: "wallet",
+    mode: 'wallet',
     title: info.title,
-    subtitle: "直接存一笔到该攒钱荷包",
-    iconName: "piggy-bank",
+    subtitle: '直接存一笔到该攒钱荷包',
+    iconName: 'piggy-bank',
     iconColor: effectiveTheme.value.accentSolid,
-    iconBg: effectiveTheme.value.badgeBg || "#fff0f6",
+    iconBg: effectiveTheme.value.badgeBg || '#fff0f6',
     isIncome: false,
     card,
-    walletId: info.walletId,
-  };
-  quickPadVisible.value = true;
-};
+    walletId: info.walletId
+  }
+  quickPadVisible.value = true
+}
 
 const handleQuickPadSubmit = async ({ amount, note }) => {
-  if (quickPadSubmitting.value) return;
-  quickPadSubmitting.value = true;
+  if (quickPadSubmitting.value) return
+  quickPadSubmitting.value = true
   try {
-    const todayIso = formatDateISO(new Date());
-    if (quickPadMeta.value.mode === "wallet" && quickPadMeta.value.walletId) {
+    const todayIso = formatDateISO(new Date())
+    if (quickPadMeta.value.mode === 'wallet' && quickPadMeta.value.walletId) {
       await api.ledger.depositWallet(quickPadMeta.value.walletId, {
         amount,
-        sourceType: "DIRECT",
+        sourceType: 'DIRECT',
         txDate: todayIso,
-        title: note || "首页快捷存入",
-        note: "",
-      });
-      quickPadVisible.value = false;
-      triggerHaptic("light");
-      uni.showToast({ title: `已存入 ¥${amount}`, icon: "success" });
-      await loadBooksAndOverview();
-      return;
+        title: note || '首页快捷存入',
+        note: ''
+      })
+      quickPadVisible.value = false
+      triggerHaptic('light')
+      uni.showToast({ title: `已存入 ¥${amount}`, icon: 'success' })
+      await loadBooksAndOverview()
+      return
     }
 
-    const card = quickPadMeta.value.card;
-    const catKey = card?.cfg?.categoryKey || "dining";
-    const catName = shortCategoryName(card);
-    const entryType = card?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
+    const card = quickPadMeta.value.card
+    const catKey = card?.cfg?.categoryKey || 'dining'
+    const catName = shortCategoryName(card)
+    const entryType = card?.cfg?.entryType === 'INCOME' ? 'INCOME' : 'EXPENSE'
     await api.ledger.createBatch(
       [
         {
@@ -3377,49 +3081,47 @@ const handleQuickPadSubmit = async ({ amount, note }) => {
           categoryKey: catKey,
           categoryName: catName,
           title: note || catName,
-          note: note || "",
+          note: note || '',
           entryDate: todayIso,
-          paymentMethod: "微信支付",
-          sourceType: "MANUAL",
-        },
+          paymentMethod: '微信支付',
+          sourceType: 'MANUAL'
+        }
       ],
       activeBookId.value
-    );
-    quickPadVisible.value = false;
-    triggerHaptic("light");
-    uni.showToast({ title: `已秒记 ${catName} ¥${amount}`, icon: "success" });
-    await loadBooksAndOverview();
+    )
+    quickPadVisible.value = false
+    triggerHaptic('light')
+    uni.showToast({ title: `已秒记 ${catName} ¥${amount}`, icon: 'success' })
+    await loadBooksAndOverview()
   } catch (_) {
   } finally {
-    quickPadSubmitting.value = false;
+    quickPadSubmitting.value = false
   }
-};
+}
 
 const openBudgetModal = (card = null) => {
-  const targetCard = card || layout.value.cards.find((c) => c.type === "budget") || null;
-  const slide = targetCard ? activeBudgetSlide(targetCard) : null;
-  const isAggSlide = slide?.kind === "all" || slide?.kind === "all_shared" || slide?.kind === "empty_shared";
-  budgetModalCardUid.value = targetCard?.uid || "";
-  budgetModalBookFilter.value = String(targetCard?.cfg?.bookFilter || "all");
-  budgetModalSelectedSlides.value = Array.isArray(targetCard?.cfg?.budgetSlides)
-    ? [...targetCard.cfg.budgetSlides]
-    : [];
-  budgetModalOpenedFromAll.value = Boolean(isAggSlide);
-  budgetModalTargetBookId.value = slide?.bookId != null ? slide.bookId : activeBookId.value;
-  budgetModalVisible.value = true;
-};
+  const targetCard = card || layout.value.cards.find((c) => c.type === 'budget') || null
+  const slide = targetCard ? activeBudgetSlide(targetCard) : null
+  const isAggSlide = slide?.kind === 'all' || slide?.kind === 'all_shared' || slide?.kind === 'empty_shared'
+  budgetModalCardUid.value = targetCard?.uid || ''
+  budgetModalBookFilter.value = String(targetCard?.cfg?.bookFilter || 'all')
+  budgetModalSelectedSlides.value = Array.isArray(targetCard?.cfg?.budgetSlides) ? [...targetCard.cfg.budgetSlides] : []
+  budgetModalOpenedFromAll.value = Boolean(isAggSlide)
+  budgetModalTargetBookId.value = slide?.bookId != null ? slide.bookId : activeBookId.value
+  budgetModalVisible.value = true
+}
 
 const handleSaveBudget = async (payload) => {
-  budgetSaving.value = true;
+  budgetSaving.value = true
   try {
     if (payload.cardUid) {
-      const targetCard = layout.value.cards.find((c) => c.uid === payload.cardUid);
+      const targetCard = layout.value.cards.find((c) => c.uid === payload.cardUid)
       if (targetCard) {
-        const nextBudgetSlides = Array.isArray(payload.budgetSlides) ? payload.budgetSlides : null;
-        const nextFilter = payload.bookFilter || targetCard.cfg?.bookFilter || "all";
-        const prevSlidesJson = JSON.stringify(targetCard.cfg?.budgetSlides || []);
-        const nextSlidesJson = JSON.stringify(nextBudgetSlides || []);
-        if ((targetCard.cfg?.bookFilter || "all") !== nextFilter || prevSlidesJson !== nextSlidesJson) {
+        const nextBudgetSlides = Array.isArray(payload.budgetSlides) ? payload.budgetSlides : null
+        const nextFilter = payload.bookFilter || targetCard.cfg?.bookFilter || 'all'
+        const prevSlidesJson = JSON.stringify(targetCard.cfg?.budgetSlides || [])
+        const nextSlidesJson = JSON.stringify(nextBudgetSlides || [])
+        if ((targetCard.cfg?.bookFilter || 'all') !== nextFilter || prevSlidesJson !== nextSlidesJson) {
           const nextCards = layout.value.cards.map((c) =>
             c.uid === payload.cardUid
               ? {
@@ -3427,649 +3129,647 @@ const handleSaveBudget = async (payload) => {
                   cfg: {
                     ...(c.cfg || {}),
                     bookFilter: nextFilter,
-                    budgetSlides: nextBudgetSlides || [],
-                  },
+                    budgetSlides: nextBudgetSlides || []
+                  }
                 }
               : c
-          );
-          persistHomeLayout({ ...layout.value, cards: nextCards });
-          cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [payload.cardUid]: 0 };
+          )
+          persistHomeLayout({ ...layout.value, cards: nextCards })
+          cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [payload.cardUid]: 0 }
         }
       }
     }
-    const targetBookId = payload.bookId != null ? payload.bookId : activeBookId.value;
+    const targetBookId = payload.bookId != null ? payload.bookId : activeBookId.value
     if (targetBookId != null) {
       await api.ledger.saveBudgets({
         bookId: targetBookId,
         monthlyBudget: payload.monthlyBudget,
         personalMonthlyBudget: payload.personalMonthlyBudget,
-        scope: payload.scope,
-      });
+        scope: payload.scope
+      })
     }
-    budgetModalVisible.value = false;
-    uni.showToast({ title: "预算设置已保存", icon: "none" });
-    await loadBooksAndOverview();
-  } catch (_) {} finally {
-    budgetSaving.value = false;
+    budgetModalVisible.value = false
+    uni.showToast({ title: '预算设置已保存', icon: 'none' })
+    await loadBooksAndOverview()
+  } catch (_) {
+  } finally {
+    budgetSaving.value = false
   }
-};
+}
 
 const goLedger = () => {
-  uni.switchTab({ url: "/pages/ledger/index" });
-};
+  uni.switchTab({ url: '/pages/ledger/index' })
+}
 
 // 首页原地快捷记账弹窗状态（语音 / AI 一句话 / 手动明细 / 快捷模板，无需跳转到记账页）
-const todayISO = formatDateISO(new Date());
-const quickAiSheetRef = ref(null);
-const quickDraftSheetRef = ref(null);
-const quickManualSheetRef = ref(null);
+const todayISO = formatDateISO(new Date())
+const quickAiSheetRef = ref(null)
+const quickDraftSheetRef = ref(null)
+const quickManualSheetRef = ref(null)
 
-const quickAiModalVisible = ref(false);
-const quickAiInitialMode = ref("voice");
-const quickAiParsing = ref(false);
-const quickVoiceRecording = ref(false);
-const quickVoiceSeconds = ref(0);
-const quickVoiceRemaining = ref(VOICE_MAX_SECONDS);
-const quickDraftVoiceAppending = ref(false);
+const quickAiModalVisible = ref(false)
+const quickAiInitialMode = ref('voice')
+const quickAiParsing = ref(false)
+const quickVoiceRecording = ref(false)
+const quickVoiceSeconds = ref(0)
+const quickVoiceRemaining = ref(VOICE_MAX_SECONDS)
+const quickDraftVoiceAppending = ref(false)
 
-const quickDraftModalVisible = ref(false);
-const quickDraftTranscript = ref("");
-const quickDraftSummary = ref("");
-const quickInitialDrafts = ref([]);
+const quickDraftModalVisible = ref(false)
+const quickDraftTranscript = ref('')
+const quickDraftSummary = ref('')
+const quickInitialDrafts = ref([])
 
-const quickUpdateModalVisible = ref(false);
-const quickUpdateTranscript = ref("");
-const quickUpdateSummary = ref("");
-const quickUpdateProposals = ref([]);
+const quickUpdateModalVisible = ref(false)
+const quickUpdateTranscript = ref('')
+const quickUpdateSummary = ref('')
+const quickUpdateProposals = ref([])
 
-const quickManualModalVisible = ref(false);
-const quickTemplateModalVisible = ref(false);
-const quickCustomCatModalVisible = ref(false);
-const quickCustomCatInit = ref({ type: "EXPENSE", parentKey: "", level: "CATEGORY" });
+const quickManualModalVisible = ref(false)
+const quickTemplateModalVisible = ref(false)
+const quickCustomCatModalVisible = ref(false)
+const quickCustomCatInit = ref({ type: 'EXPENSE', parentKey: '', level: 'CATEGORY' })
 
-const quickExpenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES]);
-const quickIncomeCategories = ref([...DEFAULT_INCOME_CATEGORIES]);
-const quickExpenseGroups = ref([...DEFAULT_EXPENSE_GROUPS]);
-const quickIncomeGroups = ref([...DEFAULT_INCOME_GROUPS]);
-const quickPaymentMethods = ref([...DEFAULT_PAYMENT_METHODS]);
-const quickLedgerWallets = ref([]);
-const quickLedgerTemplates = ref([]);
+const quickExpenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES])
+const quickIncomeCategories = ref([...DEFAULT_INCOME_CATEGORIES])
+const quickExpenseGroups = ref([...DEFAULT_EXPENSE_GROUPS])
+const quickIncomeGroups = ref([...DEFAULT_INCOME_GROUPS])
+const quickPaymentMethods = ref([...DEFAULT_PAYMENT_METHODS])
+const quickLedgerWallets = ref([])
+const quickLedgerTemplates = ref([])
 
-let quickCategoriesBookId = null;
-let quickWalletsBookId = null;
-let quickVoiceRecorder = null;
+let quickCategoriesBookId = null
+let quickWalletsBookId = null
+let quickVoiceRecorder = null
 
-const hasLedgerOverlayOpen = computed(() =>
-  quickDraftModalVisible.value ||
-  quickUpdateModalVisible.value ||
-  quickManualModalVisible.value ||
-  quickTemplateModalVisible.value ||
-  quickCustomCatModalVisible.value
-);
+const hasLedgerOverlayOpen = computed(
+  () =>
+    quickDraftModalVisible.value ||
+    quickUpdateModalVisible.value ||
+    quickManualModalVisible.value ||
+    quickTemplateModalVisible.value ||
+    quickCustomCatModalVisible.value
+)
 
-const isQuickLedgerModalOpen = computed(() =>
-  quickAiModalVisible.value || hasLedgerOverlayOpen.value
-);
+const isQuickLedgerModalOpen = computed(() => quickAiModalVisible.value || hasLedgerOverlayOpen.value)
 
 const loadQuickLedgerCategories = async (force = false) => {
-  const bid = activeBookId.value;
-  if (!force && bid != null && String(quickCategoriesBookId) === String(bid)) return;
+  const bid = activeBookId.value
+  if (!force && bid != null && String(quickCategoriesBookId) === String(bid)) return
   try {
-    const res = await api.ledger.categories(bid);
-    if (res?.expense?.length) quickExpenseCategories.value = res.expense;
-    if (res?.income?.length) quickIncomeCategories.value = res.income;
-    quickExpenseGroups.value = res?.expenseGroups?.length ? res.expenseGroups : [...DEFAULT_EXPENSE_GROUPS];
-    quickIncomeGroups.value = res?.incomeGroups?.length ? res.incomeGroups : [...DEFAULT_INCOME_GROUPS];
-    if (res?.paymentMethods?.length) quickPaymentMethods.value = res.paymentMethods;
-    quickCategoriesBookId = bid;
+    const res = await api.ledger.categories(bid)
+    if (res?.expense?.length) quickExpenseCategories.value = res.expense
+    if (res?.income?.length) quickIncomeCategories.value = res.income
+    quickExpenseGroups.value = res?.expenseGroups?.length ? res.expenseGroups : [...DEFAULT_EXPENSE_GROUPS]
+    quickIncomeGroups.value = res?.incomeGroups?.length ? res.incomeGroups : [...DEFAULT_INCOME_GROUPS]
+    if (res?.paymentMethods?.length) quickPaymentMethods.value = res.paymentMethods
+    quickCategoriesBookId = bid
   } catch (_) {}
-};
+}
 
 const loadQuickLedgerWallets = async (force = false) => {
-  const bid = activeBookId.value;
-  if (!force && bid != null && String(quickWalletsBookId) === String(bid)) return;
+  const bid = activeBookId.value
+  if (!force && bid != null && String(quickWalletsBookId) === String(bid)) return
   try {
-    const res = await api.ledger.wallets({ bookId: bid });
-    quickLedgerWallets.value = Array.isArray(res?.wallets)
-      ? res.wallets
-      : (Array.isArray(overview.value?.wallets) ? overview.value.wallets : []);
-    quickWalletsBookId = bid;
+    const res = await api.ledger.wallets({ bookId: bid })
+    quickLedgerWallets.value = Array.isArray(res?.wallets) ? res.wallets : Array.isArray(overview.value?.wallets) ? overview.value.wallets : []
+    quickWalletsBookId = bid
   } catch (_) {
-    quickLedgerWallets.value = Array.isArray(overview.value?.wallets) ? overview.value.wallets : [];
+    quickLedgerWallets.value = Array.isArray(overview.value?.wallets) ? overview.value.wallets : []
   }
-};
+}
 
 const loadQuickLedgerTemplates = async (force = false) => {
-  if (!force && quickLedgerTemplates.value.length && quickTemplateModalVisible.value) return;
+  if (!force && quickLedgerTemplates.value.length && quickTemplateModalVisible.value) return
   try {
     const res = await api.ledger.templates({
       bookId: activeBookId.value,
       year: currentYear.value,
-      month: currentMonth.value,
-    });
-    quickLedgerTemplates.value = Array.isArray(res?.templates) ? res.templates : [];
+      month: currentMonth.value
+    })
+    quickLedgerTemplates.value = Array.isArray(res?.templates) ? res.templates : []
   } catch (_) {
-    quickLedgerTemplates.value = [];
+    quickLedgerTemplates.value = []
   }
-};
+}
 
 const presentQuickAiParseResult = (result, append = false) => {
-  if (result?.action === "UPDATE" && Array.isArray(result.updates) && result.updates.length) {
-    quickAiModalVisible.value = false;
-    quickUpdateTranscript.value = result.transcript || "";
-    quickUpdateSummary.value = result.summary || `已为你识别 ${result.updates.length} 条修改`;
+  if (result?.action === 'UPDATE' && Array.isArray(result.updates) && result.updates.length) {
+    quickAiModalVisible.value = false
+    quickUpdateTranscript.value = result.transcript || ''
+    quickUpdateSummary.value = result.summary || `已为你识别 ${result.updates.length} 条修改`
     quickUpdateProposals.value = result.updates.map((u) => ({
       ...u,
       before: { ...u.before },
       after: {
         ...u.after,
-        amount: String(Number(u.after?.amount || 0).toFixed(2)),
-      },
-    }));
-    quickUpdateModalVisible.value = true;
-    return;
+        amount: String(Number(u.after?.amount || 0).toFixed(2))
+      }
+    }))
+    quickUpdateModalVisible.value = true
+    return
   }
   if (!result?.entries?.length) {
-    uni.showToast({ title: "未识别到消费或修改指令，请重试", icon: "none" });
-    return;
+    uni.showToast({ title: '未识别到消费或修改指令，请重试', icon: 'none' })
+    return
   }
   const normalized = result.entries.map((item) => ({
     ...item,
-    amount: String(Number(item.amount || 0).toFixed(2)),
-  }));
+    amount: String(Number(item.amount || 0).toFixed(2))
+  }))
   if (append && quickDraftModalVisible.value) {
-    quickDraftSheetRef.value?.appendDrafts(normalized, result.transcript || "");
-    uni.showToast({ title: `已补充 ${normalized.length} 笔`, icon: "success" });
-    return;
+    quickDraftSheetRef.value?.appendDrafts(normalized, result.transcript || '')
+    uni.showToast({ title: `已补充 ${normalized.length} 笔`, icon: 'success' })
+    return
   }
-  quickAiModalVisible.value = false;
-  quickAiSheetRef.value?.clearText?.();
-  quickDraftTranscript.value = result.transcript || "";
-  quickDraftSummary.value = result.summary || `共识别 ${result.entries.length} 笔`;
-  quickInitialDrafts.value = normalized;
-  quickDraftModalVisible.value = true;
-};
+  quickAiModalVisible.value = false
+  quickAiSheetRef.value?.clearText?.()
+  quickDraftTranscript.value = result.transcript || ''
+  quickDraftSummary.value = result.summary || `共识别 ${result.entries.length} 笔`
+  quickInitialDrafts.value = normalized
+  quickDraftModalVisible.value = true
+}
 
 const ensureQuickVoiceRecorder = () => {
-  if (quickVoiceRecorder) return quickVoiceRecorder;
+  if (quickVoiceRecorder) return quickVoiceRecorder
   quickVoiceRecorder = createVoiceRecorder({
     onStart: () => {
-      quickVoiceRecording.value = true;
-      quickVoiceSeconds.value = 0;
-      quickVoiceRemaining.value = VOICE_MAX_SECONDS;
+      quickVoiceRecording.value = true
+      quickVoiceSeconds.value = 0
+      quickVoiceRemaining.value = VOICE_MAX_SECONDS
     },
     onTick: (sec, remaining) => {
-      quickVoiceSeconds.value = sec;
-      quickVoiceRemaining.value = remaining ?? Math.max(0, VOICE_MAX_SECONDS - sec);
+      quickVoiceSeconds.value = sec
+      quickVoiceRemaining.value = remaining ?? Math.max(0, VOICE_MAX_SECONDS - sec)
     },
     onStop: async (tempFilePath) => {
-      const appending = quickDraftVoiceAppending.value;
-      quickDraftVoiceAppending.value = false;
-      quickVoiceRecording.value = false;
-      quickAiParsing.value = true;
+      const appending = quickDraftVoiceAppending.value
+      quickDraftVoiceAppending.value = false
+      quickVoiceRecording.value = false
+      quickAiParsing.value = true
       try {
-        await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()]);
+        await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
         const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, {
           year: currentYear.value,
-          month: currentMonth.value,
-        });
-        presentQuickAiParseResult(result, appending);
+          month: currentMonth.value
+        })
+        presentQuickAiParseResult(result, appending)
       } catch (_) {
       } finally {
-        quickAiParsing.value = false;
+        quickAiParsing.value = false
       }
     },
     onError: (err) => {
-      quickVoiceRecording.value = false;
-      quickDraftVoiceAppending.value = false;
-      quickAiParsing.value = false;
-      uni.showToast({ title: err?.message || "录音失败，请重试", icon: "none" });
-    },
-  });
-  return quickVoiceRecorder;
-};
+      quickVoiceRecording.value = false
+      quickDraftVoiceAppending.value = false
+      quickAiParsing.value = false
+      uni.showToast({ title: err?.message || '录音失败，请重试', icon: 'none' })
+    }
+  })
+  return quickVoiceRecorder
+}
 
 const startQuickAiVoice = async () => {
-  if (quickAiParsing.value) return;
-  quickDraftVoiceAppending.value = false;
+  if (quickAiParsing.value) return
+  quickDraftVoiceAppending.value = false
   try {
-    await ensureQuickVoiceRecorder().start();
+    await ensureQuickVoiceRecorder().start()
   } catch (err) {
-    quickVoiceRecording.value = false;
-    if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+    quickVoiceRecording.value = false
+    if (err?.message) uni.showToast({ title: err.message, icon: 'none' })
   }
-};
+}
 
 const startQuickDraftVoiceAppend = async () => {
-  if (quickAiParsing.value) return;
-  quickDraftVoiceAppending.value = true;
+  if (quickAiParsing.value) return
+  quickDraftVoiceAppending.value = true
   try {
-    await ensureQuickVoiceRecorder().start();
+    await ensureQuickVoiceRecorder().start()
   } catch (err) {
-    quickVoiceRecording.value = false;
-    quickDraftVoiceAppending.value = false;
-    if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+    quickVoiceRecording.value = false
+    quickDraftVoiceAppending.value = false
+    if (err?.message) uni.showToast({ title: err.message, icon: 'none' })
   }
-};
+}
 
 const stopQuickAiVoice = () => {
-  quickVoiceRecorder?.stop();
-};
+  quickVoiceRecorder?.stop()
+}
 
 const cancelQuickAiVoice = () => {
-  quickVoiceRecorder?.cancel();
-  quickVoiceRecording.value = false;
-  quickDraftVoiceAppending.value = false;
-};
+  quickVoiceRecorder?.cancel()
+  quickVoiceRecording.value = false
+  quickDraftVoiceAppending.value = false
+}
 
 const closeQuickAiModal = () => {
-  cancelQuickAiVoice();
-  quickAiModalVisible.value = false;
-};
+  cancelQuickAiVoice()
+  quickAiModalVisible.value = false
+}
 
 const handleQuickSheetBookChange = async (bookId) => {
-  if (bookId == null || String(bookId) === String(activeBookId.value)) return;
-  activeBookId.value = bookId;
-  setActiveLedgerBookId(bookId);
-  quickCategoriesBookId = null;
-  quickWalletsBookId = null;
-  await Promise.all([loadQuickLedgerCategories(true), loadQuickLedgerWallets(true)]);
-};
+  if (bookId == null || String(bookId) === String(activeBookId.value)) return
+  activeBookId.value = bookId
+  setActiveLedgerBookId(bookId)
+  quickCategoriesBookId = null
+  quickWalletsBookId = null
+  await Promise.all([loadQuickLedgerCategories(true), loadQuickLedgerWallets(true)])
+}
 
 const submitQuickAiText = async (text) => {
-  if (quickAiParsing.value || !text) return;
-  quickAiParsing.value = true;
+  if (quickAiParsing.value || !text) return
+  quickAiParsing.value = true
   try {
-    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()]);
+    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
     const result = await api.ai.parseLedger({
       text,
       referenceDate: todayISO,
-      sourceType: "TEXT",
+      sourceType: 'TEXT',
       bookId: activeBookId.value,
       year: currentYear.value,
-      month: currentMonth.value,
-    });
-    presentQuickAiParseResult(result, false);
+      month: currentMonth.value
+    })
+    presentQuickAiParseResult(result, false)
   } catch (_) {
   } finally {
-    quickAiParsing.value = false;
+    quickAiParsing.value = false
   }
-};
+}
 
 const syncBookAfterQuickSave = async (targetBookId) => {
   if (targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
-    activeBookId.value = targetBookId;
-    setActiveLedgerBookId(targetBookId);
-    quickCategoriesBookId = null;
+    activeBookId.value = targetBookId
+    setActiveLedgerBookId(targetBookId)
+    quickCategoriesBookId = null
   }
-  quickWalletsBookId = null;
-  triggerHaptic("light");
-  await loadBooksAndOverview();
-};
+  quickWalletsBookId = null
+  triggerHaptic('light')
+  await loadBooksAndOverview()
+}
 
 const onQuickManualSaved = async ({ targetBookId } = {}) => {
-  quickManualModalVisible.value = false;
-  await syncBookAfterQuickSave(targetBookId);
-};
+  quickManualModalVisible.value = false
+  await syncBookAfterQuickSave(targetBookId)
+}
 
 const onQuickDraftsSaved = async ({ targetBookId } = {}) => {
-  quickDraftModalVisible.value = false;
-  await syncBookAfterQuickSave(targetBookId);
-};
+  quickDraftModalVisible.value = false
+  await syncBookAfterQuickSave(targetBookId)
+}
 
 const onQuickUpdatesSaved = async () => {
-  quickUpdateModalVisible.value = false;
-  quickWalletsBookId = null;
-  triggerHaptic("light");
-  await loadBooksAndOverview();
-};
+  quickUpdateModalVisible.value = false
+  quickWalletsBookId = null
+  triggerHaptic('light')
+  await loadBooksAndOverview()
+}
 
 const onQuickTemplatesApplied = async () => {
-  quickTemplateModalVisible.value = false;
-  quickWalletsBookId = null;
-  triggerHaptic("light");
-  await Promise.all([loadQuickLedgerTemplates(true), loadBooksAndOverview()]);
-};
+  quickTemplateModalVisible.value = false
+  quickWalletsBookId = null
+  triggerHaptic('light')
+  await Promise.all([loadQuickLedgerTemplates(true), loadBooksAndOverview()])
+}
 
 const openQuickCustomCategoryModal = (opts = null) => {
-  const isCustomOpts = opts && typeof opts === "object" && !opts.currentTarget && !opts.detail;
+  const isCustomOpts = opts && typeof opts === 'object' && !opts.currentTarget && !opts.detail
   quickCustomCatInit.value = {
-    type: isCustomOpts && opts.type === "INCOME" ? "INCOME" : "EXPENSE",
-    parentKey: isCustomOpts && typeof opts.parentKey === "string" ? opts.parentKey : "",
-    level: isCustomOpts && opts.level === "GROUP" ? "GROUP" : "CATEGORY",
-  };
-  quickCustomCatModalVisible.value = true;
-};
+    type: isCustomOpts && opts.type === 'INCOME' ? 'INCOME' : 'EXPENSE',
+    parentKey: isCustomOpts && typeof opts.parentKey === 'string' ? opts.parentKey : '',
+    level: isCustomOpts && opts.level === 'GROUP' ? 'GROUP' : 'CATEGORY'
+  }
+  quickCustomCatModalVisible.value = true
+}
 
 const onQuickCustomCategoryCreated = async ({ created, isGroup, type, name }) => {
-  await loadQuickLedgerCategories(true);
+  await loadQuickLedgerCategories(true)
   if (quickManualModalVisible.value) {
-    quickManualSheetRef.value?.applyNewCustomCategory?.(created, isGroup, type, name);
+    quickManualSheetRef.value?.applyNewCustomCategory?.(created, isGroup, type, name)
   }
-};
+}
 
 const switchQuickAiToManual = () => {
-  closeQuickAiModal();
-  triggerLedgerAction("manual");
-};
+  closeQuickAiModal()
+  triggerLedgerAction('manual')
+}
 
 const goLedgerFromQuickSheet = () => {
-  closeQuickAiModal();
-  goLedger();
-};
+  closeQuickAiModal()
+  goLedger()
+}
 
 const triggerLedgerAction = async (action) => {
-  fabMenuOpen.value = false;
-  if (action === "voice" || action === "text") {
-    quickAiInitialMode.value = action === "text" ? "text" : "voice";
-    quickAiModalVisible.value = true;
-    loadQuickLedgerCategories();
-    loadQuickLedgerWallets();
-    return;
+  fabMenuOpen.value = false
+  if (action === 'voice' || action === 'text') {
+    quickAiInitialMode.value = action === 'text' ? 'text' : 'voice'
+    quickAiModalVisible.value = true
+    loadQuickLedgerCategories()
+    loadQuickLedgerWallets()
+    return
   }
-  if (action === "manual") {
-    quickManualModalVisible.value = true;
-    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()]);
-    return;
+  if (action === 'manual') {
+    quickManualModalVisible.value = true
+    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
+    return
   }
-  if (action === "template") {
-    quickTemplateModalVisible.value = true;
-    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerTemplates(true)]);
-    return;
+  if (action === 'template') {
+    quickTemplateModalVisible.value = true
+    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerTemplates(true)])
+    return
   }
-  setPendingLedgerAction(action);
-  uni.switchTab({ url: "/pages/ledger/index" });
-};
+  setPendingLedgerAction(action)
+  uni.switchTab({ url: '/pages/ledger/index' })
+}
 
 const onFabLongPress = () => {
-  triggerHaptic("medium");
-  triggerLedgerAction("voice");
-};
+  triggerHaptic('medium')
+  triggerLedgerAction('voice')
+}
 
 onHide(() => {
-  cancelQuickAiVoice();
-});
+  cancelQuickAiVoice()
+})
 
 onUnmounted(() => {
-  quickVoiceRecorder?.destroy();
-  quickVoiceRecorder = null;
-});
+  quickVoiceRecorder?.destroy()
+  quickVoiceRecorder = null
+})
 
 const openCardEditor = (card) => {
-  const raw = layout.value.cards.find((c) => c.uid === card?.uid) || card;
-  editingCard.value = JSON.parse(JSON.stringify(raw));
-  editingCardSlideIndex.value = cardSlideIndex(raw);
-  previewingCard.value = null;
-  cardEditorVisible.value = true;
-};
+  const raw = layout.value.cards.find((c) => c.uid === card?.uid) || card
+  editingCard.value = JSON.parse(JSON.stringify(raw))
+  editingCardSlideIndex.value = cardSlideIndex(raw)
+  previewingCard.value = null
+  cardEditorVisible.value = true
+}
 
 const handleEditorSlideChange = ({ cardUid, index }) => {
-  if (!cardUid || !Number.isFinite(Number(index))) return;
-  cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [cardUid]: Math.max(0, Number(index)) };
-};
+  if (!cardUid || !Number.isFinite(Number(index))) return
+  cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [cardUid]: Math.max(0, Number(index)) }
+}
 
 const handlePreviewCard = (draftCard) => {
-  previewingCard.value = draftCard ? { ...draftCard } : null;
-};
+  previewingCard.value = draftCard ? { ...draftCard } : null
+}
 
 const handleCloseCardEditor = () => {
-  cardEditorVisible.value = false;
-  previewingCard.value = null;
-};
+  cardEditorVisible.value = false
+  previewingCard.value = null
+}
 
 const isSummarySlideForCurrentBook = (card) => {
-  const sl = activeSummarySlide(card);
-  if (!sl) return true;
-  if (sl.key === "all") return false;
+  const sl = activeSummarySlide(card)
+  if (!sl) return true
+  if (sl.key === 'all') return false
   if (sl.bookId != null && activeBookId.value != null) {
-    return String(sl.bookId) === String(activeBookId.value);
+    return String(sl.bookId) === String(activeBookId.value)
   }
-  return true;
-};
+  return true
+}
 
 const onCardTap = (card) => {
-  if (dragIndex.value !== -1) return;
+  if (dragIndex.value !== -1) return
   if (editMode.value) {
-    clearLiveCardOverride();
-    const nextUid = selectedCardUid.value === card.uid ? "" : card.uid;
-    selectedCardUid.value = nextUid;
-    if (nextUid) scrollCardIntoViewAboveDock(nextUid);
-    return;
+    clearLiveCardOverride()
+    const nextUid = selectedCardUid.value === card.uid ? '' : card.uid
+    selectedCardUid.value = nextUid
+    if (nextUid) scrollCardIntoViewAboveDock(nextUid)
+    return
   }
-  if (Date.now() - cardJustSwipedAt < 260) return;
-  if (card.type === "summary") {
+  if (Date.now() - cardJustSwipedAt < 260) return
+  if (card.type === 'summary') {
     if (isSummarySlideForCurrentBook(card)) {
-      goLedger();
+      goLedger()
     }
-  } else if (card.type === "recent") {
-    goLedger();
-  } else if (card.type === "budget") {
-    openBudgetModal(card);
-  } else if (card.type === "category") {
-    openCategoryDrilldown(card);
-  } else if (card.type === "period") {
-    uni.switchTab({ url: "/pages/statistics/index" });
-  } else if (card.type === "wallet") {
-    const info = walletCardInfo(card);
-    const wallets = Array.isArray(overview.value?.wallets) ? overview.value.wallets : [];
-    const fallbackWallet = wallets.find((w) => w && !w.archived) || wallets[0] || null;
-    const targetWalletId = info.walletId || fallbackWallet?.id || null;
-    const bId = activeBookId.value || "";
+  } else if (card.type === 'recent') {
+    goLedger()
+  } else if (card.type === 'budget') {
+    openBudgetModal(card)
+  } else if (card.type === 'category') {
+    openCategoryDrilldown(card)
+  } else if (card.type === 'period') {
+    uni.switchTab({ url: '/pages/statistics/index' })
+  } else if (card.type === 'wallet') {
+    const info = walletCardInfo(card)
+    const wallets = Array.isArray(overview.value?.wallets) ? overview.value.wallets : []
+    const fallbackWallet = wallets.find((w) => w && !w.archived) || wallets[0] || null
+    const targetWalletId = info.walletId || fallbackWallet?.id || null
+    const bId = activeBookId.value || ''
     if (targetWalletId) {
       uni.navigateTo({
-        url: `/subpackages/manage/wallet/detail?id=${targetWalletId}&walletId=${targetWalletId}&bookId=${bId}`,
-      });
+        url: `/subpackages/manage/wallet/detail?id=${targetWalletId}&walletId=${targetWalletId}&bookId=${bId}`
+      })
     } else {
       uni.navigateTo({
-        url: `/subpackages/manage/wallet/detail?mode=create&bookId=${bId}`,
-      });
+        url: `/subpackages/manage/wallet/detail?mode=create&bookId=${bId}`
+      })
     }
-  } else if (card.type === "calculator") {
-    openCalculatorCard(card);
+  } else if (card.type === 'calculator') {
+    openCalculatorCard(card)
   }
-};
+}
 
 // 拖拽排序（支持编辑模式手柄直接拖动 + 长按任意卡片直接进入装扮/拖动）
 const measureCards = () =>
   new Promise((resolve) => {
-    const query = uni.createSelectorQuery().in(instance?.proxy);
+    const query = uni.createSelectorQuery().in(instance?.proxy)
     query
-      .selectAll(".bento-card")
+      .selectAll('.bento-card')
       .boundingClientRect((rects) => {
-        resolve(Array.isArray(rects) ? rects : []);
+        resolve(Array.isArray(rects) ? rects : [])
       })
-      .exec();
-  });
+      .exec()
+  })
 
 const clearPendingHandleDrag = () => {
   if (pendingHandleTimer) {
-    clearTimeout(pendingHandleTimer);
-    pendingHandleTimer = null;
+    clearTimeout(pendingHandleTimer)
+    pendingHandleTimer = null
   }
-  pendingHandleDrag = null;
-};
+  pendingHandleDrag = null
+}
 
 const startDragAt = async (idx, touch) => {
-  const token = ++dragSessionToken;
+  const token = ++dragSessionToken
   // 立即同步进入拖拽态并锁定底层 scroll-view，避免等待异步测量期间手指滑动触发页面滚动
-  isDragHandleTouching.value = true;
-  dragIndex.value = idx;
-  dragOverIndex.value = idx;
+  isDragHandleTouching.value = true
+  dragIndex.value = idx
+  dragOverIndex.value = idx
   if (touch) {
-    dragGhostX.value = Math.max(16, touch.clientX - 70);
-    dragGhostY.value = Math.max(60, touch.clientY - 36);
+    dragGhostX.value = Math.max(16, touch.clientX - 70)
+    dragGhostY.value = Math.max(60, touch.clientY - 36)
   }
-  triggerHaptic("medium");
-  const rects = await measureCards();
+  triggerHaptic('medium')
+  const rects = await measureCards()
   // 若松手发生在测量完成之前，直接丢弃本次测量结果
-  if (token !== dragSessionToken || dragIndex.value !== idx) return;
-  cachedCardRects = rects;
-};
+  if (token !== dragSessionToken || dragIndex.value !== idx) return
+  cachedCardRects = rects
+}
 
 const selectCardFromHandle = (card) => {
-  if (!editMode.value || dragIndex.value !== -1 || !card) return;
-  clearLiveCardOverride();
-  selectedCardUid.value = card.uid;
-  scrollCardIntoViewAboveDock(card.uid);
-};
+  if (!editMode.value || dragIndex.value !== -1 || !card) return
+  clearLiveCardOverride()
+  selectedCardUid.value = card.uid
+  scrollCardIntoViewAboveDock(card.uid)
+}
 
 const onDragHandleTouchStart = (idx, event) => {
-  if (!editMode.value) return;
-  const touch = event?.touches?.[0] || event?.changedTouches?.[0];
-  clearPendingHandleDrag();
+  if (!editMode.value) return
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0]
+  clearPendingHandleDrag()
   // 手指落到手柄上立刻锁定页面滚动，杜绝真机 iOS 在首帧 touchmove 时接管为页面滚动
-  isDragHandleTouching.value = true;
+  isDragHandleTouching.value = true
   pendingHandleDrag = {
     idx,
     startX: touch?.clientX || 0,
     startY: touch?.clientY || 0,
     touch,
-    started: false,
-  };
+    started: false
+  }
   // 按住手柄 140ms 或拖动超过 6px 才激活拖拽，轻点不抖动、不误触发拖拽
   pendingHandleTimer = setTimeout(() => {
     if (pendingHandleDrag && !pendingHandleDrag.started) {
-      pendingHandleDrag.started = true;
-      startDragAt(pendingHandleDrag.idx, pendingHandleDrag.touch);
+      pendingHandleDrag.started = true
+      startDragAt(pendingHandleDrag.idx, pendingHandleDrag.touch)
     }
-  }, 140);
-};
+  }, 140)
+}
 
 const onDragHandleTouchMove = (event) => {
-  const touch = event?.touches?.[0];
+  const touch = event?.touches?.[0]
   if (pendingHandleDrag && !pendingHandleDrag.started && touch) {
-    const dx = Math.abs(touch.clientX - pendingHandleDrag.startX);
-    const dy = Math.abs(touch.clientY - pendingHandleDrag.startY);
-    pendingHandleDrag.touch = touch;
+    const dx = Math.abs(touch.clientX - pendingHandleDrag.startX)
+    const dy = Math.abs(touch.clientY - pendingHandleDrag.startY)
+    pendingHandleDrag.touch = touch
     if (dx > 6 || dy > 6) {
       if (pendingHandleTimer) {
-        clearTimeout(pendingHandleTimer);
-        pendingHandleTimer = null;
+        clearTimeout(pendingHandleTimer)
+        pendingHandleTimer = null
       }
-      pendingHandleDrag.started = true;
-      startDragAt(pendingHandleDrag.idx, touch);
+      pendingHandleDrag.started = true
+      startDragAt(pendingHandleDrag.idx, touch)
     }
   }
   if (dragIndex.value !== -1) {
-    onGridTouchMove(event);
+    onGridTouchMove(event)
   }
-};
+}
 
 const onDragHandleTouchEnd = () => {
-  const wasPending = Boolean(pendingHandleDrag);
-  clearPendingHandleDrag();
-  isDragHandleTouching.value = false;
+  const wasPending = Boolean(pendingHandleDrag)
+  clearPendingHandleDrag()
+  isDragHandleTouching.value = false
   if (dragIndex.value !== -1) {
-    onGridTouchEnd();
+    onGridTouchEnd()
   } else if (wasPending) {
     // 取消可能仍在异步 measureCards 中的过期会话
-    dragSessionToken++;
+    dragSessionToken++
   }
-};
+}
 
 const onCardLongPress = (idx, event) => {
-  const card = layout.value.cards[idx];
-  const touch = event?.touches?.[0] || event?.changedTouches?.[0];
+  const card = layout.value.cards[idx]
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0]
   if (!editMode.value) {
-    editMode.value = true;
-    fabMenuOpen.value = false;
-    quickPadVisible.value = false;
-    selectedCardUid.value = card?.uid || "";
-    triggerHaptic("medium");
-    uni.showToast({ title: "已选中卡片，按住左上角手柄拖动或用下方装扮栏", icon: "none" });
-    return;
+    editMode.value = true
+    fabMenuOpen.value = false
+    quickPadVisible.value = false
+    selectedCardUid.value = card?.uid || ''
+    triggerHaptic('medium')
+    uni.showToast({ title: '已选中卡片，按住左上角手柄拖动或用下方装扮栏', icon: 'none' })
+    return
   }
-  selectedCardUid.value = card?.uid || "";
-  startDragAt(idx, touch);
-};
+  selectedCardUid.value = card?.uid || ''
+  startDragAt(idx, touch)
+}
 
 const onGridTouchMove = (event) => {
-  if (dragIndex.value === -1) return;
-  const touch = event?.touches?.[0];
-  if (!touch) return;
-  const x = touch.clientX;
-  const y = touch.clientY;
-  dragGhostX.value = Math.max(12, x - 70);
-  dragGhostY.value = Math.max(54, y - 36);
+  if (dragIndex.value === -1) return
+  const touch = event?.touches?.[0]
+  if (!touch) return
+  const x = touch.clientX
+  const y = touch.clientY
+  dragGhostX.value = Math.max(12, x - 70)
+  dragGhostY.value = Math.max(54, y - 36)
   for (let i = 0; i < cachedCardRects.length; i++) {
-    const r = cachedCardRects[i];
+    const r = cachedCardRects[i]
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
       if (dragOverIndex.value !== i) {
-        dragOverIndex.value = i;
-        triggerHaptic("light");
+        dragOverIndex.value = i
+        triggerHaptic('light')
       }
-      break;
+      break
     }
   }
-};
+}
 
 const onGridTouchEnd = () => {
-  clearPendingHandleDrag();
-  isDragHandleTouching.value = false;
-  dragSessionToken++;
-  if (dragIndex.value === -1) return;
-  const from = dragIndex.value;
-  const to = dragOverIndex.value;
-  dragIndex.value = -1;
-  dragOverIndex.value = -1;
-  cachedCardRects = [];
+  clearPendingHandleDrag()
+  isDragHandleTouching.value = false
+  dragSessionToken++
+  if (dragIndex.value === -1) return
+  const from = dragIndex.value
+  const to = dragOverIndex.value
+  dragIndex.value = -1
+  dragOverIndex.value = -1
+  cachedCardRects = []
   if (from !== to && to >= 0) {
-    pushUndoSnapshot();
-    const reordered = reorderCards(layout.value.cards, from, to);
-    persistHomeLayout({ ...layout.value, cards: reordered });
+    pushUndoSnapshot()
+    const reordered = reorderCards(layout.value.cards, from, to)
+    persistHomeLayout({ ...layout.value, cards: reordered })
   }
-};
+}
 
 // 卡片增删改查
 const handleSaveCard = (updated) => {
-  pushUndoSnapshot();
-  const prev = layout.value.cards.find((c) => c.uid === updated.uid);
-  const prevImgs = prev ? collectLayoutImageUrls({ cards: [prev] }) : [];
-  const nextCards = layout.value.cards.map((c) => (c.uid === updated.uid ? updated : c));
-  const nextLayout = { ...layout.value, cards: nextCards };
-  persistHomeLayout(nextLayout);
+  pushUndoSnapshot()
+  const prev = layout.value.cards.find((c) => c.uid === updated.uid)
+  const prevImgs = prev ? collectLayoutImageUrls({ cards: [prev] }) : []
+  const nextCards = layout.value.cards.map((c) => (c.uid === updated.uid ? updated : c))
+  const nextLayout = { ...layout.value, cards: nextCards }
+  persistHomeLayout(nextLayout)
   // 回收被清除且不再被引用的旧图（含每张子页独立背景图）
-  const nextAllImgs = new Set(collectLayoutImageUrls(nextLayout));
+  const nextAllImgs = new Set(collectLayoutImageUrls(nextLayout))
   for (const img of prevImgs) {
     if (!nextAllImgs.has(img) && !isImageReferencedBySavedThemes(img)) {
-      deleteFromCloud(img);
+      deleteFromCloud(img)
     }
   }
-  cardEditorVisible.value = false;
-  previewingCard.value = null;
-  uni.showToast({ title: "卡片已更新", icon: "none" });
-};
+  cardEditorVisible.value = false
+  previewingCard.value = null
+  uni.showToast({ title: '卡片已更新', icon: 'none' })
+}
 
 const handleDeleteCard = () => {
-  if (!editingCard.value) return;
+  if (!editingCard.value) return
   if (layout.value.cards.length <= 1) {
-    uni.showToast({ title: "至少保留 1 张首页卡片哦", icon: "none" });
-    return;
+    uni.showToast({ title: '至少保留 1 张首页卡片哦', icon: 'none' })
+    return
   }
-  pushUndoSnapshot();
-  const target = editingCard.value;
-  const targetImgs = collectLayoutImageUrls({ cards: [target] });
-  const nextCards = layout.value.cards.filter((c) => c.uid !== target.uid);
-  const nextLayout = { ...layout.value, cards: nextCards };
-  persistHomeLayout(nextLayout);
-  if (selectedCardUid.value === target.uid) selectedCardUid.value = "";
-  const nextAllImgs = new Set(collectLayoutImageUrls(nextLayout));
+  pushUndoSnapshot()
+  const target = editingCard.value
+  const targetImgs = collectLayoutImageUrls({ cards: [target] })
+  const nextCards = layout.value.cards.filter((c) => c.uid !== target.uid)
+  const nextLayout = { ...layout.value, cards: nextCards }
+  persistHomeLayout(nextLayout)
+  if (selectedCardUid.value === target.uid) selectedCardUid.value = ''
+  const nextAllImgs = new Set(collectLayoutImageUrls(nextLayout))
   for (const img of targetImgs) {
     if (!nextAllImgs.has(img) && !isImageReferencedBySavedThemes(img)) {
-      deleteFromCloud(img);
+      deleteFromCloud(img)
     }
   }
-  cardEditorVisible.value = false;
-  previewingCard.value = null;
-};
+  cardEditorVisible.value = false
+  previewingCard.value = null
+}
 
 const handleDuplicateCard = () => {
-  if (!editingCard.value) return;
+  if (!editingCard.value) return
   if (layout.value.cards.length >= 24) {
-    uni.showToast({ title: "最多添加 24 张卡片", icon: "none" });
-    return;
+    uni.showToast({ title: '最多添加 24 张卡片', icon: 'none' })
+    return
   }
-  const src = editingCard.value;
+  const src = editingCard.value
   const copy = createCardInstance(src.type, {
     span: src.span,
     bgColor: src.bgColor,
@@ -4079,203 +3779,196 @@ const handleDuplicateCard = () => {
     bgMask: src.bgMask,
     textColor: src.textColor,
     slideStyles: JSON.parse(JSON.stringify(src.slideStyles || {})),
-    cfg: JSON.parse(JSON.stringify(src.cfg || {})),
-  });
-  const idx = layout.value.cards.findIndex((c) => c.uid === src.uid);
-  const nextCards = [...layout.value.cards];
-  nextCards.splice(idx >= 0 ? idx + 1 : nextCards.length, 0, copy);
-  persistHomeLayout({ ...layout.value, cards: nextCards });
-  cardEditorVisible.value = false;
-  uni.showToast({ title: "已复制一张", icon: "none" });
-};
+    cfg: JSON.parse(JSON.stringify(src.cfg || {}))
+  })
+  const idx = layout.value.cards.findIndex((c) => c.uid === src.uid)
+  const nextCards = [...layout.value.cards]
+  nextCards.splice(idx >= 0 ? idx + 1 : nextCards.length, 0, copy)
+  persistHomeLayout({ ...layout.value, cards: nextCards })
+  cardEditorVisible.value = false
+  uni.showToast({ title: '已复制一张', icon: 'none' })
+}
 
 const handleMoveCard = (delta) => {
-  if (!editingCard.value) return;
-  const idx = layout.value.cards.findIndex((c) => c.uid === editingCard.value.uid);
-  const targetIdx = idx + delta;
-  if (idx < 0 || targetIdx < 0 || targetIdx >= layout.value.cards.length) return;
-  const reordered = reorderCards(layout.value.cards, idx, targetIdx);
-  persistHomeLayout({ ...layout.value, cards: reordered });
-};
+  if (!editingCard.value) return
+  const idx = layout.value.cards.findIndex((c) => c.uid === editingCard.value.uid)
+  const targetIdx = idx + delta
+  if (idx < 0 || targetIdx < 0 || targetIdx >= layout.value.cards.length) return
+  const reordered = reorderCards(layout.value.cards, idx, targetIdx)
+  persistHomeLayout({ ...layout.value, cards: reordered })
+}
 
 const handleAddCard = (type) => {
   if (layout.value.cards.length >= 24) {
-    uni.showToast({ title: "最多添加 24 张卡片", icon: "none" });
-    return;
+    uni.showToast({ title: '最多添加 24 张卡片', icon: 'none' })
+    return
   }
-  pushUndoSnapshot();
-  const card = createCardInstance(type);
-  persistHomeLayout({ ...layout.value, cards: [...layout.value.cards, card] });
-  addSheetVisible.value = false;
-  selectedCardUid.value = card.uid;
-  scrollCardIntoViewAboveDock(card.uid);
-  uni.showToast({ title: "已添加并选中，可直接原地调整", icon: "none" });
-};
+  pushUndoSnapshot()
+  const card = createCardInstance(type)
+  persistHomeLayout({ ...layout.value, cards: [...layout.value.cards, card] })
+  addSheetVisible.value = false
+  selectedCardUid.value = card.uid
+  scrollCardIntoViewAboveDock(card.uid)
+  uni.showToast({ title: '已添加并选中，可直接原地调整', icon: 'none' })
+}
 
 const handleApplyTemplate = (templateKey) => {
-  pushUndoSnapshot();
-  const cards = buildTemplateCards(templateKey);
-  persistHomeLayout({ ...layout.value, cards });
-  selectedCardUid.value = "";
-  addSheetVisible.value = false;
-  uni.showToast({ title: "已切换排布，点右上角可撤销", icon: "none" });
-};
+  pushUndoSnapshot()
+  const cards = buildTemplateCards(templateKey)
+  persistHomeLayout({ ...layout.value, cards })
+  selectedCardUid.value = ''
+  addSheetVisible.value = false
+  uni.showToast({ title: '已切换排布，点右上角可撤销', icon: 'none' })
+}
 
 const cleanupUnusedFabImage = (oldImg, nextLayout = layout.value) => {
-  if (!oldImg) return;
-  const stillUsed = collectLayoutImageUrls(nextLayout).includes(oldImg);
+  if (!oldImg) return
+  const stillUsed = collectLayoutImageUrls(nextLayout).includes(oldImg)
   if (!stillUsed && !isImageReferencedBySavedThemes(oldImg)) {
-    deleteFromCloud(oldImg);
+    deleteFromCloud(oldImg)
   }
-};
+}
 
 const handleChangeFabStyle = (fabStyle) => {
-  persistHomeLayout({ ...layout.value, fabStyle });
-};
+  persistHomeLayout({ ...layout.value, fabStyle })
+}
 
 const handleChangeFabIcon = (fabIcon) => {
-  const oldImg = layout.value.fabImage;
-  const next = { ...layout.value, fabIcon, fabImage: "" };
-  persistHomeLayout(next);
-  if (oldImg) cleanupUnusedFabImage(oldImg, next);
-};
+  const oldImg = layout.value.fabImage
+  const next = { ...layout.value, fabIcon, fabImage: '' }
+  persistHomeLayout(next)
+  if (oldImg) cleanupUnusedFabImage(oldImg, next)
+}
 
 const handleChangeFabImageFit = (fabImageFit) => {
-  persistHomeLayout({ ...layout.value, fabImageFit: fabImageFit === "sticker" ? "sticker" : "circle" });
-};
+  persistHomeLayout({ ...layout.value, fabImageFit: fabImageFit === 'sticker' ? 'sticker' : 'circle' })
+}
 
 const handleClearFabImage = () => {
-  const oldImg = layout.value.fabImage;
-  const next = { ...layout.value, fabImage: "" };
-  persistHomeLayout(next);
-  if (oldImg) cleanupUnusedFabImage(oldImg, next);
-  uni.showToast({ title: "已恢复默认图标", icon: "none" });
-};
+  const oldImg = layout.value.fabImage
+  const next = { ...layout.value, fabImage: '' }
+  persistHomeLayout(next)
+  if (oldImg) cleanupUnusedFabImage(oldImg, next)
+  uni.showToast({ title: '已恢复默认图标', icon: 'none' })
+}
 
 const handlePickFabImage = () => {
-  addSheetVisible.value = false;
-  const isPill = layout.value?.fabStyle === "pill";
+  addSheetVisible.value = false
+  const isPill = layout.value?.fabStyle === 'pill'
   chooseCardBackground({
-    cardType: "__fab_icon__",
+    cardType: '__fab_icon__',
     cropWidth: isPill ? 520 : 320,
     cropHeight: isPill ? 220 : 320,
-    onDirectSelected: (tempFilePath) => setCardBackground(tempFilePath, "__fab_icon__"),
-  });
-};
+    onDirectSelected: (tempFilePath) => setCardBackground(tempFilePath, '__fab_icon__')
+  })
+}
 
 // 卡片背景图选择 & 裁剪页回调（支持多页卡片按子页 slideKey 独立上传背景图）
-const handlePickCardImage = (payloadCard, explicitSlideKey = "") => {
-  const isWrapped = payloadCard && payloadCard.card && !payloadCard.uid;
-  const draftCard = isWrapped ? payloadCard.card : payloadCard;
-  if (!draftCard?.uid) return;
-  const storedRaw = layout.value.cards.find((c) => c.uid === draftCard.uid);
-  const cardToSync = isWrapped ? draftCard : (storedRaw || draftCard);
-  const slides = cardSlides(cardToSync);
-  const resolvedSlideKey = String(
-    (isWrapped ? payloadCard.slideKey : explicitSlideKey) ||
-    (slides.length > 1 ? activeCardSlide(cardToSync)?.key : "")
-  );
+const handlePickCardImage = (payloadCard, explicitSlideKey = '') => {
+  const isWrapped = payloadCard && payloadCard.card && !payloadCard.uid
+  const draftCard = isWrapped ? payloadCard.card : payloadCard
+  if (!draftCard?.uid) return
+  const storedRaw = layout.value.cards.find((c) => c.uid === draftCard.uid)
+  const cardToSync = isWrapped ? draftCard : storedRaw || draftCard
+  const slides = cardSlides(cardToSync)
+  const resolvedSlideKey = String((isWrapped ? payloadCard.slideKey : explicitSlideKey) || (slides.length > 1 ? activeCardSlide(cardToSync)?.key : ''))
   if (isWrapped) {
-    const nextCards = layout.value.cards.map((c) => (c.uid === draftCard.uid ? { ...draftCard } : c));
-    layout.value = normalizeHomeLayout({ ...layout.value, cards: nextCards });
-    editingCard.value = { ...draftCard };
+    const nextCards = layout.value.cards.map((c) => (c.uid === draftCard.uid ? { ...draftCard } : c))
+    layout.value = normalizeHomeLayout({ ...layout.value, cards: nextCards })
+    editingCard.value = { ...draftCard }
   }
-  const spanMeta = getSpanMeta(cardToSync.span);
-  const targetToken = resolvedSlideKey ? `${cardToSync.uid}::${resolvedSlideKey}` : cardToSync.uid;
+  const spanMeta = getSpanMeta(cardToSync.span)
+  const targetToken = resolvedSlideKey ? `${cardToSync.uid}::${resolvedSlideKey}` : cardToSync.uid
   chooseCardBackground({
     cardType: targetToken,
     cropWidth: spanMeta.cropWidth || 480,
     cropHeight: spanMeta.cropHeight || 360,
-    onDirectSelected: (tempFilePath, token) => setCardBackground(tempFilePath, token),
-  });
-};
+    onDirectSelected: (tempFilePath, token) => setCardBackground(tempFilePath, token)
+  })
+}
 
 // 为卡片追加一张相册叠加贴纸（最多 3 张，支持透明 PNG / GIF / 卡通图）
 const handlePickCardSticker = (payloadCard) => {
-  const rawCard =
-    layout.value.cards.find((c) => c.uid === (payloadCard?.uid || selectedCardUid.value)) ||
-    selectedCard.value;
-  if (!rawCard?.uid) return;
-  const slides = cardSlides(rawCard);
-  const resolvedSlideKey = slides.length > 1 ? String(activeCardSlide(rawCard)?.key || "") : "";
-  const eff = resolveEffectiveSlideCard(rawCard, resolvedSlideKey) || rawCard;
-  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : [];
+  const rawCard = layout.value.cards.find((c) => c.uid === (payloadCard?.uid || selectedCardUid.value)) || selectedCard.value
+  if (!rawCard?.uid) return
+  const slides = cardSlides(rawCard)
+  const resolvedSlideKey = slides.length > 1 ? String(activeCardSlide(rawCard)?.key || '') : ''
+  const eff = resolveEffectiveSlideCard(rawCard, resolvedSlideKey) || rawCard
+  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : []
   if (curStickers.length >= MAX_CARD_STICKERS) {
-    uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: "none" });
-    return;
+    uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: 'none' })
+    return
   }
-  const targetToken = `__sticker__::${rawCard.uid}::${resolvedSlideKey}`;
+  const targetToken = `__sticker__::${rawCard.uid}::${resolvedSlideKey}`
   chooseCardBackground({
     cardType: targetToken,
     cropWidth: 360,
     cropHeight: 360,
-    onDirectSelected: (tempFilePath, token) => setCardBackground(tempFilePath, token),
-  });
-};
+    onDirectSelected: (tempFilePath, token) => setCardBackground(tempFilePath, token)
+  })
+}
 
 const setCardBackground = async (tempFilePath, cardToken) => {
-  if (!tempFilePath || !cardToken) return;
-  if (cardToken === "__fab_icon__") {
+  if (!tempFilePath || !cardToken) return
+  if (cardToken === '__fab_icon__') {
     try {
-      const isPill = layout.value?.fabStyle === "pill";
-      const uploadSlot = isPill ? "home-span-6" : "avatar";
+      const isPill = layout.value?.fabStyle === 'pill'
+      const uploadSlot = isPill ? 'home-span-6' : 'avatar'
       const uploaded = await uploadImageWithCompress(tempFilePath, {
-        folder: "home-card-backgrounds",
+        folder: 'home-card-backgrounds',
         slot: uploadSlot,
-        needCompress: true,
-      });
-      const fileID = uploaded?.fileID;
-      if (!fileID) return;
-      pushUndoSnapshot();
-      const tempUrl = await resolveCloudImageUrl(fileID, { slot: uploadSlot });
+        needCompress: true
+      })
+      const fileID = uploaded?.fileID
+      if (!fileID) return
+      pushUndoSnapshot()
+      const tempUrl = await resolveCloudImageUrl(fileID, { slot: uploadSlot })
       if (tempUrl) {
-        cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
+        cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl }
       }
-      const oldFab = layout.value.fabImage;
-      const isPngLike = /\.png$|\.webp$/i.test(String(tempFilePath).split("?")[0]);
+      const oldFab = layout.value.fabImage
+      const isPngLike = /\.png$|\.webp$/i.test(String(tempFilePath).split('?')[0])
       const nextLayout = {
         ...layout.value,
-        fabStyle: isPill ? "pill" : "circle",
+        fabStyle: isPill ? 'pill' : 'circle',
         fabImage: fileID,
-        fabImageFit: isPill
-          ? "circle"
-          : (layout.value.fabImage ? layout.value.fabImageFit : (isPngLike ? "sticker" : "circle")),
-      };
-      persistHomeLayout(nextLayout);
-      if (oldFab && oldFab !== fileID) cleanupUnusedFabImage(oldFab, nextLayout);
-      triggerHaptic("light");
-      uni.showToast({ title: isPill ? "已换上药丸背景图 ✨" : "已换上自定义记账钮 ✨", icon: "none" });
+        fabImageFit: isPill ? 'circle' : layout.value.fabImage ? layout.value.fabImageFit : isPngLike ? 'sticker' : 'circle'
+      }
+      persistHomeLayout(nextLayout)
+      if (oldFab && oldFab !== fileID) cleanupUnusedFabImage(oldFab, nextLayout)
+      triggerHaptic('light')
+      uni.showToast({ title: isPill ? '已换上药丸背景图 ✨' : '已换上自定义记账钮 ✨', icon: 'none' })
     } catch (_) {}
-    return;
+    return
   }
-  if (String(cardToken).startsWith("__sticker__::")) {
+  if (String(cardToken).startsWith('__sticker__::')) {
     try {
-      const rest = String(cardToken).slice("__sticker__::".length);
-      const sepIdx = rest.indexOf("::");
-      const cardUid = sepIdx >= 0 ? rest.slice(0, sepIdx) : rest;
-      const slideKey = sepIdx >= 0 ? rest.slice(sepIdx + 2) : "";
-      const targetCard = layout.value.cards.find((c) => c.uid === cardUid);
-      if (!targetCard) return;
-      const slides = cardSlides(targetCard);
-      const effTarget = resolveEffectiveSlideCard(targetCard, slideKey) || targetCard;
-      const curStickers = Array.isArray(effTarget?.stickers) ? effTarget.stickers : [];
+      const rest = String(cardToken).slice('__sticker__::'.length)
+      const sepIdx = rest.indexOf('::')
+      const cardUid = sepIdx >= 0 ? rest.slice(0, sepIdx) : rest
+      const slideKey = sepIdx >= 0 ? rest.slice(sepIdx + 2) : ''
+      const targetCard = layout.value.cards.find((c) => c.uid === cardUid)
+      if (!targetCard) return
+      const slides = cardSlides(targetCard)
+      const effTarget = resolveEffectiveSlideCard(targetCard, slideKey) || targetCard
+      const curStickers = Array.isArray(effTarget?.stickers) ? effTarget.stickers : []
       if (curStickers.length >= MAX_CARD_STICKERS) {
-        uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: "none" });
-        return;
+        uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: 'none' })
+        return
       }
       const uploaded = await uploadImageWithCompress(tempFilePath, {
-        folder: "home-card-backgrounds",
-        slot: "home-sticker",
-        needCompress: true,
-      });
-      const fileID = uploaded?.fileID;
-      if (!fileID) return;
-      pushUndoSnapshot();
-      const tempUrl = await resolveCloudImageUrl(fileID, { slot: "home-sticker" });
+        folder: 'home-card-backgrounds',
+        slot: 'home-sticker',
+        needCompress: true
+      })
+      const fileID = uploaded?.fileID
+      if (!fileID) return
+      pushUndoSnapshot()
+      const tempUrl = await resolveCloudImageUrl(fileID, { slot: 'home-sticker' })
       if (tempUrl) {
-        cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
+        cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl }
       }
-      const anchor = pickNextStickerAnchor(curStickers);
+      const anchor = pickNextStickerAnchor(curStickers)
       const nextSticker = {
         id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         url: fileID,
@@ -4283,91 +3976,91 @@ const setCardBackground = async (tempFilePath, cardToken) => {
         y: anchor.y,
         scale: 48,
         radius: 0,
-        opacity: 100,
-      };
-      const nextStickers = [...curStickers, nextSticker];
-      const updatedCard = patchCardSlideStyle(targetCard, slideKey, { stickers: nextStickers }, slides.length);
-      const nextCards = layout.value.cards.map((c) => (c.uid === cardUid ? updatedCard : c));
-      persistHomeLayout({ ...layout.value, cards: nextCards });
-      selectedCardUid.value = cardUid;
-      if (editingCard.value && editingCard.value.uid === cardUid) {
-        editingCard.value = JSON.parse(JSON.stringify(updatedCard));
+        opacity: 100
       }
-      triggerHaptic("light");
-      uni.showToast({ title: `已叠加第 ${nextStickers.length} 张贴纸 ✨`, icon: "none" });
+      const nextStickers = [...curStickers, nextSticker]
+      const updatedCard = patchCardSlideStyle(targetCard, slideKey, { stickers: nextStickers }, slides.length)
+      const nextCards = layout.value.cards.map((c) => (c.uid === cardUid ? updatedCard : c))
+      persistHomeLayout({ ...layout.value, cards: nextCards })
+      selectedCardUid.value = cardUid
+      if (editingCard.value && editingCard.value.uid === cardUid) {
+        editingCard.value = JSON.parse(JSON.stringify(updatedCard))
+      }
+      triggerHaptic('light')
+      uni.showToast({ title: `已叠加第 ${nextStickers.length} 张贴纸 ✨`, icon: 'none' })
     } catch (_) {}
-    return;
+    return
   }
   try {
-    const rawStr = String(cardToken);
-    const sepIdx = rawStr.indexOf("::");
-    const cardUid = sepIdx >= 0 ? rawStr.slice(0, sepIdx) : rawStr;
-    const slideKey = sepIdx >= 0 ? rawStr.slice(sepIdx + 2) : "";
-    const targetCard = layout.value.cards.find((c) => c.uid === cardUid);
-    if (!targetCard) return;
-    const slides = cardSlides(targetCard);
-    const effTarget = resolveEffectiveSlideCard(targetCard, slideKey) || targetCard;
-    const isSticker = effTarget?.bgFit === "sticker" || String(effTarget?.bgFit || "").startsWith("sticker");
-    const slot = getHomeCardImageSlot(targetCard?.span, isSticker);
+    const rawStr = String(cardToken)
+    const sepIdx = rawStr.indexOf('::')
+    const cardUid = sepIdx >= 0 ? rawStr.slice(0, sepIdx) : rawStr
+    const slideKey = sepIdx >= 0 ? rawStr.slice(sepIdx + 2) : ''
+    const targetCard = layout.value.cards.find((c) => c.uid === cardUid)
+    if (!targetCard) return
+    const slides = cardSlides(targetCard)
+    const effTarget = resolveEffectiveSlideCard(targetCard, slideKey) || targetCard
+    const isSticker = effTarget?.bgFit === 'sticker' || String(effTarget?.bgFit || '').startsWith('sticker')
+    const slot = getHomeCardImageSlot(targetCard?.span, isSticker)
     const [uploaded, palette] = await Promise.all([
       uploadImageWithCompress(tempFilePath, {
-        folder: "home-card-backgrounds",
+        folder: 'home-card-backgrounds',
         slot,
-        needCompress: true,
+        needCompress: true
       }),
-      extractPaletteFromImagePath(tempFilePath).catch(() => null),
-    ]);
-    const fileID = uploaded?.fileID;
-    if (!fileID) return;
-    pushUndoSnapshot();
-    const tempUrl = await resolveCloudImageUrl(fileID, { slot });
+      extractPaletteFromImagePath(tempFilePath).catch(() => null)
+    ])
+    const fileID = uploaded?.fileID
+    if (!fileID) return
+    pushUndoSnapshot()
+    const tempUrl = await resolveCloudImageUrl(fileID, { slot })
     if (tempUrl) {
-      cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
+      cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl }
     }
-    const oldImg = effTarget?.bgImage || "";
-    const updatedCard = patchCardSlideStyle(targetCard, slideKey, { bgImage: fileID }, slides.length);
-    const nextCards = layout.value.cards.map((c) => (c.uid === cardUid ? updatedCard : c));
-    const nextLayout = { ...layout.value, cards: nextCards };
-    persistHomeLayout(nextLayout);
-    selectedCardUid.value = cardUid;
+    const oldImg = effTarget?.bgImage || ''
+    const updatedCard = patchCardSlideStyle(targetCard, slideKey, { bgImage: fileID }, slides.length)
+    const nextCards = layout.value.cards.map((c) => (c.uid === cardUid ? updatedCard : c))
+    const nextLayout = { ...layout.value, cards: nextCards }
+    persistHomeLayout(nextLayout)
+    selectedCardUid.value = cardUid
     if (editingCard.value && editingCard.value.uid === cardUid) {
-      editingCard.value = JSON.parse(JSON.stringify(updatedCard));
+      editingCard.value = JSON.parse(JSON.stringify(updatedCard))
     }
     if (palette) {
-      extractedPalette.value = palette;
-      uni.showToast({ title: "换图成功，下方已自动提取配色 ✨", icon: "none" });
+      extractedPalette.value = palette
+      uni.showToast({ title: '换图成功，下方已自动提取配色 ✨', icon: 'none' })
     } else {
-      uni.showToast({ title: slideKey && slides.length > 1 ? "当前页背景图已更换 ✨" : "卡片背景已更换", icon: "none" });
+      uni.showToast({ title: slideKey && slides.length > 1 ? '当前页背景图已更换 ✨' : '卡片背景已更换', icon: 'none' })
     }
     if (oldImg && oldImg !== fileID) {
-      const stillUsed = collectLayoutImageUrls(nextLayout).includes(oldImg) || isImageReferencedBySavedThemes(oldImg);
-      if (!stillUsed) deleteFromCloud(oldImg);
+      const stillUsed = collectLayoutImageUrls(nextLayout).includes(oldImg) || isImageReferencedBySavedThemes(oldImg)
+      if (!stillUsed) deleteFromCloud(oldImg)
     }
   } catch (_) {}
-};
+}
 
-defineExpose({ setCardBackground, onCarouselSlideCommit });
+defineExpose({ setCardBackground, onCarouselSlideCommit })
 
 onShareAppMessage((event) => {
-  const ds = event?.target?.dataset || {};
-  const packKey = ds.packKey || pendingUnlockPack.value?.key || activeOfficialThemeKey.value || "";
-  const pack = packKey ? (officialThemePreviews.value.find((p) => p.key === packKey) || getOfficialThemePackByKey(packKey)) : null;
+  const ds = event?.target?.dataset || {}
+  const packKey = ds.packKey || pendingUnlockPack.value?.key || activeOfficialThemeKey.value || ''
+  const pack = packKey ? officialThemePreviews.value.find((p) => p.key === packKey) || getOfficialThemePackByKey(packKey) : null
   if (pack) {
     return {
       title: `送你一套「${pack.name}」记账首页，点开领同款 ✨`,
-      path: buildInviteSharePath("/pages/overview/index", { scene: "theme", packKey: pack.key }),
-      imageUrl: pack.posterThumb || pack.posterUrl || "",
-    };
+      path: buildInviteSharePath('/pages/overview/index', { scene: 'theme', packKey: pack.key }),
+      imageUrl: pack.posterThumb || pack.posterUrl || ''
+    }
   }
   return {
-    title: "送你 1 张精品记账首页装扮券，点开搭出专属首页 ✨",
-    path: buildInviteSharePath("/pages/overview/index", { scene: ds.shareScene || "share" }),
-  };
-});
+    title: '送你一张精品记账首页装扮券，点开搭出专属首页 ✨',
+    path: buildInviteSharePath('/pages/overview/index', { scene: ds.shareScene || 'share' })
+  }
+})
 
 onShareTimeline(() => ({
-  title: "小脑瓜记账分账 · 搭出你的专属记账首页",
-}));
+  title: '小脑瓜记账分账 · 搭出你的专属记账首页'
+}))
 </script>
 
 <style lang="scss" scoped>
@@ -4869,7 +4562,10 @@ onShareTimeline(() => ({
   box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.05);
   overflow: hidden;
   box-sizing: border-box;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
 }
 
 .card-carousel-viewport {
@@ -4893,16 +4589,36 @@ onShareTimeline(() => ({
   -webkit-backface-visibility: hidden;
 }
 
-.card-carousel-track.slides-1 { width: 100%; }
-.card-carousel-track.slides-2 { width: 200%; }
-.card-carousel-track.slides-3 { width: 300%; }
-.card-carousel-track.slides-4 { width: 400%; }
-.card-carousel-track.slides-5 { width: 500%; }
-.card-carousel-track.slides-6 { width: 600%; }
-.card-carousel-track.slides-7 { width: 700%; }
-.card-carousel-track.slides-8 { width: 800%; }
-.card-carousel-track.slides-9 { width: 900%; }
-.card-carousel-track.slides-10 { width: 1000%; }
+.card-carousel-track.slides-1 {
+  width: 100%;
+}
+.card-carousel-track.slides-2 {
+  width: 200%;
+}
+.card-carousel-track.slides-3 {
+  width: 300%;
+}
+.card-carousel-track.slides-4 {
+  width: 400%;
+}
+.card-carousel-track.slides-5 {
+  width: 500%;
+}
+.card-carousel-track.slides-6 {
+  width: 600%;
+}
+.card-carousel-track.slides-7 {
+  width: 700%;
+}
+.card-carousel-track.slides-8 {
+  width: 800%;
+}
+.card-carousel-track.slides-9 {
+  width: 900%;
+}
+.card-carousel-track.slides-10 {
+  width: 1000%;
+}
 
 .card-carousel-slide {
   position: relative;
@@ -4961,7 +4677,9 @@ onShareTimeline(() => ({
 
 .bento-card.is-selected {
   border: 2rpx solid var(--theme-accent-solid, #ff5c93);
-  box-shadow: 0 0 0 3rpx var(--theme-accent-solid, #ff5c93), 0 12rpx 28rpx rgba(15, 23, 42, 0.14);
+  box-shadow:
+    0 0 0 3rpx var(--theme-accent-solid, #ff5c93),
+    0 12rpx 28rpx rgba(15, 23, 42, 0.14);
   z-index: 12;
 }
 
@@ -5083,7 +4801,7 @@ onShareTimeline(() => ({
 }
 
 .card-drag-handle::after {
-  content: "";
+  content: '';
   position: absolute;
   inset: -14rpx;
 }
@@ -5143,7 +4861,9 @@ onShareTimeline(() => ({
   height: 8rpx;
   border-radius: 999rpx;
   background: rgba(148, 163, 184, 0.56);
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease;
+  transition:
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.24s ease;
 }
 
 .card-mini-dot.active {
@@ -5183,24 +4903,48 @@ onShareTimeline(() => ({
 }
 
 /* 卡片字号缩放档位（小/标准/大/特大，支持多页卡每页独立字号） */
-.card-carousel-slide.fs-sm .sum-big { font-size: 42rpx; }
-.card-carousel-slide.fs-lg .sum-big { font-size: 60rpx; }
-.card-carousel-slide.fs-xl .sum-big { font-size: 68rpx; }
+.card-carousel-slide.fs-sm .sum-big {
+  font-size: 42rpx;
+}
+.card-carousel-slide.fs-lg .sum-big {
+  font-size: 60rpx;
+}
+.card-carousel-slide.fs-xl .sum-big {
+  font-size: 68rpx;
+}
 .card-carousel-slide.fs-sm .cat-amt,
-.card-carousel-slide.fs-sm .wal-amt { font-size: 24rpx; }
+.card-carousel-slide.fs-sm .wal-amt {
+  font-size: 24rpx;
+}
 .card-carousel-slide.fs-lg .cat-amt,
-.card-carousel-slide.fs-lg .wal-amt { font-size: 36rpx; }
+.card-carousel-slide.fs-lg .wal-amt {
+  font-size: 36rpx;
+}
 .card-carousel-slide.fs-xl .cat-amt,
-.card-carousel-slide.fs-xl .wal-amt { font-size: 42rpx; }
-.card-carousel-slide.fs-sm .cd-headline { font-size: 30rpx; }
-.card-carousel-slide.fs-lg .cd-headline { font-size: 44rpx; }
-.card-carousel-slide.fs-xl .cd-headline { font-size: 52rpx; }
+.card-carousel-slide.fs-xl .wal-amt {
+  font-size: 42rpx;
+}
+.card-carousel-slide.fs-sm .cd-headline {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-lg .cd-headline {
+  font-size: 44rpx;
+}
+.card-carousel-slide.fs-xl .cd-headline {
+  font-size: 52rpx;
+}
 .card-carousel-slide.fs-sm .card-kicker,
-.card-carousel-slide.fs-sm .cat-name { font-size: 20rpx; }
+.card-carousel-slide.fs-sm .cat-name {
+  font-size: 20rpx;
+}
 .card-carousel-slide.fs-lg .card-kicker,
-.card-carousel-slide.fs-lg .cat-name { font-size: 27rpx; }
+.card-carousel-slide.fs-lg .cat-name {
+  font-size: 27rpx;
+}
 .card-carousel-slide.fs-xl .card-kicker,
-.card-carousel-slide.fs-xl .cat-name { font-size: 31rpx; }
+.card-carousel-slide.fs-xl .cat-name {
+  font-size: 31rpx;
+}
 
 .card-kicker {
   font-size: 23rpx;
@@ -5505,7 +5249,9 @@ onShareTimeline(() => ({
   height: 10rpx;
   border-radius: 999rpx;
   background: rgba(148, 163, 184, 0.36);
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease;
+  transition:
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.24s ease;
 }
 
 .bud-pager-dot.active {
@@ -6212,7 +5958,10 @@ onShareTimeline(() => ({
   box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.22);
   overflow: hidden;
   box-sizing: border-box;
-  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    transform 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .fab-circle.is-open {
@@ -6241,19 +5990,14 @@ onShareTimeline(() => ({
 }
 
 .fab-circle.is-sticker::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 6rpx;
   right: 6rpx;
   top: 12rpx;
   bottom: 0;
   border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(15, 23, 42, 0.16) 0%,
-    rgba(15, 23, 42, 0.06) 52%,
-    rgba(15, 23, 42, 0) 74%
-  );
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.16) 0%, rgba(15, 23, 42, 0.06) 52%, rgba(15, 23, 42, 0) 74%);
   pointer-events: none;
   z-index: 0;
 }
@@ -6389,7 +6133,9 @@ onShareTimeline(() => ({
   border-radius: 34rpx;
   background: var(--theme-card-bg, rgba(255, 255, 255, 0.94));
   border: 2rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.88));
-  box-shadow: 0 22rpx 56rpx rgba(15, 23, 42, 0.18), 0 4rpx 14rpx rgba(15, 23, 42, 0.06);
+  box-shadow:
+    0 22rpx 56rpx rgba(15, 23, 42, 0.18),
+    0 4rpx 14rpx rgba(15, 23, 42, 0.06);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
   overflow: hidden;
@@ -6399,7 +6145,9 @@ onShareTimeline(() => ({
 }
 
 .fab-menu-pop.is-dark {
-  box-shadow: 0 24rpx 60rpx rgba(0, 0, 0, 0.48), 0 0 0 1rpx rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 24rpx 60rpx rgba(0, 0, 0, 0.48),
+    0 0 0 1rpx rgba(255, 255, 255, 0.08);
 }
 
 @keyframes fabMenuPopIn {
@@ -6511,7 +6259,9 @@ onShareTimeline(() => ({
   border-radius: 24rpx;
   background: var(--theme-accent, linear-gradient(135deg, #ff6b9d 0%, #ff9ab8 100%));
   box-shadow: 0 10rpx 24rpx rgba(15, 23, 42, 0.14);
-  transition: transform 0.14s ease, opacity 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    opacity 0.14s ease;
 }
 
 .fab-hero-btn:active {
@@ -6605,7 +6355,9 @@ onShareTimeline(() => ({
   border-radius: 22rpx;
   background: var(--theme-surface-soft, #f7fafd);
   border: 1.5rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
-  transition: transform 0.14s ease, background 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    background 0.14s ease;
 }
 
 .fab-tile:active {

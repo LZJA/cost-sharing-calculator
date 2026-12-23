@@ -6,13 +6,7 @@
     <view class="current-banner">
       <view class="cb-left">
         <view class="cb-preview-dot" :style="{ background: theme.bg }">
-          <image
-            v-if="activeOfficialPreview?.posterThumb"
-            class="cb-preview-img"
-            :src="activeOfficialPreview.posterThumb"
-            mode="aspectFill"
-            webp
-          />
+          <image v-if="activeOfficialPreview?.posterThumb" class="cb-preview-img" :src="activeOfficialPreview.posterThumb" mode="aspectFill" webp />
           <view class="cb-inner-dot" :style="{ background: theme.accentSolid }"></view>
         </view>
         <view class="cb-copy">
@@ -20,7 +14,9 @@
             <text class="cb-title">{{ theme.name }}</text>
             <text class="cb-mode-tag">{{ currentThemeBadge }}</text>
           </view>
-          <text class="cb-sub">{{ activeOfficialPreview ? `${activeOfficialPreview.tagline} · 已同步首页整套装扮` : `${theme.tagline} · 已开启云端与本地双缓存` }}</text>
+          <text class="cb-sub">{{
+            activeOfficialPreview ? `${activeOfficialPreview.tagline} · 已同步首页整套装扮` : `${theme.tagline} · 已开启云端与本地双缓存`
+          }}</text>
         </view>
       </view>
       <view v-if="activeOfficialPreview" class="cb-go-home" @tap="goHomePreview">
@@ -41,23 +37,19 @@
           {{
             entitlements.unlimited
               ? `全站主题畅享 · 已邀 ${entitlements.invitedCount} 位新好友 ›`
-              : (entitlements.invitedCount > 0
+              : entitlements.invitedCount > 0
                 ? `已邀 ${entitlements.invitedCount} 位新好友（点击看记录）›`
-                : "送好友 1 张装扮券，对方首登你得 1 券 + 一套我的主题位置")
+                : '送好友 1 张装扮券，对方首登你得 1 券 + 1 套我的主题位置'
           }}
         </text>
       </view>
       <button class="ent-share-btn" open-type="share" data-share-scene="theme">
-        {{ entitlements.unlimited ? "送好友装扮券" : "邀好友领券" }}
+        {{ entitlements.unlimited ? '送好友装扮券' : '邀好友领券' }}
       </button>
     </view>
 
     <!-- DIY 个性化主题入口卡（跳首页实时装扮，满意后一键存为主题） -->
-    <view
-      class="custom-theme-card"
-      :class="{ active: themeKey === 'custom' }"
-      @tap="goHomeDressUp"
-    >
+    <view class="custom-theme-card" :class="{ active: themeKey === 'custom' }" @tap="goHomeDressUp">
       <view class="ct-left">
         <view class="ct-swatch-box" :style="{ background: customPreview.bg }">
           <view class="ct-swatch-accent" :style="{ background: customPreview.accentSolid }"></view>
@@ -71,7 +63,7 @@
             {{
               entitlements.unlimited
                 ? `去首页自由调色、换贴图与排布局，可存 ${entitlements.maxSlots} 套`
-                : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次加一套我的主题位置（封顶 ${entitlements.capSlots} 套）`
+                : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次加 1 套我的主题位置（封顶 ${entitlements.capSlots} 套）`
             }}
           </text>
         </view>
@@ -113,7 +105,9 @@
           class="section-expand-btn"
           open-type="share"
           data-share-scene="theme"
-        >+1 主题位置</button>
+        >
+          +1 主题位置
+        </button>
       </view>
     </view>
 
@@ -146,8 +140,8 @@
       <view class="ce-ic">
         <AppIcon name="sparkles" :color="theme.accentSolid" :size="44" />
       </view>
-      <text class="ce-title">{{ maintenanceMode ? "精品装扮装修升级中" : "该类目暂未上架装扮" }}</text>
-      <text class="ce-sub">{{ maintenanceMode ? maintenanceMessage : "可以先去「纯净皮肤」挑选配色，或去首页 DIY 专属装扮" }}</text>
+      <text class="ce-title">{{ maintenanceMode ? '精品装扮装修升级中' : '该类目暂未上架装扮' }}</text>
+      <text class="ce-sub">{{ maintenanceMode ? maintenanceMessage : '可以先去「纯净皮肤」挑选配色，或去首页 DIY 专属装扮' }}</text>
       <view class="ce-btn" @tap="selectSectionMode('skin')">
         <text>看看纯净皮肤 ›</text>
       </view>
@@ -177,39 +171,19 @@
       >
         <!-- 官方原创精品主题：真实画报封面 + 专属卡通浮钮缩略图 + 一键整套标识 -->
         <view v-if="item.isOfficialPack" class="tile-official-stage" :style="{ background: item.bg }">
-          <image
-            class="tile-official-poster"
-            :src="item.posterThumb"
-            mode="aspectFill"
-            lazy-load
-            webp
-          />
+          <image class="tile-official-poster" :src="item.posterThumb" mode="aspectFill" lazy-load webp />
           <view class="tile-official-scrim"></view>
           <view class="tile-top-row tile-official-top">
             <view class="tile-official-cat" :style="{ background: item.cardBg, color: item.textMain }">
               <text>{{ item.category }}</text>
             </view>
-            <view
-              v-if="isThemeItemActive(item)"
-              class="tile-using-tag"
-              :style="{ background: item.accent, color: item.accentText }"
-            >使用中</view>
-            <view
-              v-else-if="!checkPackUnlocked(item)"
-              class="tile-lock-tag"
-            >🔒 1券解锁</view>
-            <view
-              v-else
-              class="tile-custom-tag"
-              :style="{ background: item.accent, color: item.accentText }"
-            >{{ item.unlockMode === "FREE" ? "免费" : (entitlements.unlimited ? (item.badge || "免限") : "已解锁") }}</view>
+            <view v-if="isThemeItemActive(item)" class="tile-using-tag" :style="{ background: item.accent, color: item.accentText }">使用中</view>
+            <view v-else-if="!checkPackUnlocked(item)" class="tile-lock-tag">🔒 1券解锁</view>
+            <view v-else class="tile-custom-tag" :style="{ background: item.accent, color: item.accentText }">{{
+              item.unlockMode === 'FREE' ? '免费' : entitlements.unlimited ? item.badge || '免限' : '已解锁'
+            }}</view>
           </view>
-          <button
-            class="tile-gift-btn"
-            open-type="share"
-            :data-pack-key="item.key"
-            @tap.stop
-          >送同款</button>
+          <button class="tile-gift-btn" open-type="share" :data-pack-key="item.key" @tap.stop>送同款</button>
           <view class="tile-official-fab" :style="{ background: item.cardSolid }">
             <image class="tile-official-fab-img" :src="item.fabThumb" mode="aspectFit" lazy-load webp />
           </view>
@@ -222,23 +196,17 @@
               <view class="tile-dot" :style="{ background: item.accentSolid }"></view>
               <text>两人小家</text>
             </view>
-            <view
-              v-if="isThemeItemActive(item)"
-              class="tile-using-tag"
-              :style="{ background: item.accent, color: item.accentText }"
-            >使用中</view>
-            <view
-              v-else-if="item.isCustomSaved"
-              class="tile-custom-tag"
-              :style="{ background: item.cardBg, color: item.accentSolid }"
-            >{{ item.includeHomeLayout ? "整套" : "个性" }}</view>
+            <view v-if="isThemeItemActive(item)" class="tile-using-tag" :style="{ background: item.accent, color: item.accentText }">使用中</view>
+            <view v-else-if="item.isCustomSaved" class="tile-custom-tag" :style="{ background: item.cardBg, color: item.accentSolid }">{{
+              item.includeHomeLayout ? '整套' : '个性'
+            }}</view>
           </view>
 
           <view
             class="tile-mini-card"
             :style="{
               background: item.cardBg,
-              borderColor: item.cardBorder,
+              borderColor: item.cardBorder
             }"
           >
             <text class="tile-mini-label" :style="{ color: item.textMuted }">本月支出</text>
@@ -273,12 +241,7 @@
             </view>
           </view>
           <view v-else class="tile-swatches">
-            <view
-              v-for="(c, idx) in item.swatches"
-              :key="idx"
-              class="tile-sw"
-              :style="{ background: c }"
-            ></view>
+            <view v-for="(c, idx) in item.swatches" :key="idx" class="tile-sw" :style="{ background: c }"></view>
           </view>
         </view>
       </view>
@@ -286,18 +249,9 @@
 
     <!-- 精品主题解锁 / 送同款弹层（内置可滚动迷你首页实景预览，强化想拥有的冲动） -->
     <view v-if="pendingUnlockPack" class="skin-modal-mask">
-      <view
-        class="skin-modal-backdrop"
-        @tap="pendingUnlockPack = null"
-        @touchmove.stop.prevent
-      ></view>
+      <view class="skin-modal-backdrop" @tap="pendingUnlockPack = null" @touchmove.stop.prevent></view>
       <view class="skin-modal unlock-modal" @tap.stop>
-        <ThemeHomePreview
-          :pack-key="pendingUnlockPack.key"
-          :category-label="pendingUnlockPack.category"
-          lock-badge="🔒 1张券永久解锁"
-          :height="520"
-        />
+        <ThemeHomePreview :pack-key="pendingUnlockPack.key" :category-label="pendingUnlockPack.category" lock-badge="🔒 1张券永久解锁" :height="520" />
         <text class="um-name">{{ pendingUnlockPack.name }}</text>
         <text class="um-tagline">{{ pendingUnlockPack.tagline }} · 含专属首页卡片排布与灵动贴图</text>
 
@@ -319,7 +273,7 @@
             :data-pack-key="pendingUnlockPack.key"
           >
             <text class="sm-btn-title">送好友同款装扮 · 双方各得 1 张券</text>
-            <text class="sm-btn-desc">好友作为新用户进入即可领券，同时你获赠 1 张装扮券 + 一套我的主题位置</text>
+            <text class="sm-btn-desc">好友作为新用户进入即可领券，同时你获赠 1 张装扮券 + 1 套我的主题位置</text>
           </button>
           <view class="sm-cancel" @tap="pendingUnlockPack = null">
             <text>先看看别的</text>
@@ -329,12 +283,7 @@
     </view>
 
     <!-- 我的邀请记录轻弹层 -->
-    <view
-      v-if="referralListVisible"
-      class="skin-modal-mask"
-      @tap="referralListVisible = false"
-      @touchmove.stop.prevent
-    >
+    <view v-if="referralListVisible" class="skin-modal-mask" @tap="referralListVisible = false" @touchmove.stop.prevent>
       <view class="skin-modal ref-modal" @tap.stop>
         <view class="ref-head">
           <view>
@@ -351,10 +300,10 @@
         <scroll-view v-if="referralRecords.length" class="ref-list" scroll-y>
           <view v-for="(rec, rIdx) in referralRecords" :key="rIdx" class="ref-row">
             <view class="ref-row-left">
-              <text class="ref-name">{{ rec.inviteeName || "新好友" }}</text>
+              <text class="ref-name">{{ rec.inviteeName || '新好友' }}</text>
               <text class="ref-meta">{{ formatReferralScene(rec.scene) }} · {{ formatReferralTime(rec.createdAt) }}</text>
             </view>
-            <text class="ref-reward">{{ entitlements.unlimited ? "好友已领 1 券" : `+${rec.ticketsGranted}券 +${rec.slotsGranted}位置` }}</text>
+            <text class="ref-reward">{{ entitlements.unlimited ? '好友已领 1 券' : `+${rec.ticketsGranted}券 +${rec.slotsGranted}位置` }}</text>
           </view>
         </scroll-view>
         <view v-else class="ref-empty">
@@ -362,7 +311,7 @@
         </view>
         <view class="sm-actions">
           <button class="sm-btn primary um-native-btn" open-type="share" data-share-scene="theme">
-            <text class="sm-btn-title">{{ entitlements.unlimited ? "送好友 1 张精品装扮券" : "邀新好友体验 · 双方各得 1 券" }}</text>
+            <text class="sm-btn-title">{{ entitlements.unlimited ? '送好友 1 张精品装扮券' : '邀新好友体验 · 双方各得 1 券' }}</text>
           </button>
           <view class="sm-cancel" @tap="referralListVisible = false">
             <text>关闭</text>
@@ -372,12 +321,7 @@
     </view>
 
     <!-- 从带背景图的装扮切换至纯净皮肤时的确认弹层（布局排布不动，仅确认是否保留背景图） -->
-    <view
-      v-if="pendingSkinTarget"
-      class="skin-modal-mask"
-      @tap="pendingSkinTarget = null"
-      @touchmove.stop.prevent
-    >
+    <view v-if="pendingSkinTarget" class="skin-modal-mask" @tap="pendingSkinTarget = null" @touchmove.stop.prevent>
       <view class="skin-modal" @tap.stop>
         <view class="sm-head">
           <view class="sm-swatch" :style="{ background: pendingSkinTarget.bg }">
@@ -407,34 +351,17 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
-import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
-import api from "@/api/costSharingApi.js";
-import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
-import ThemeHomePreview from "@/components/ThemeHomePreview/ThemeHomePreview.vue";
-import { useScrollCenter } from "@/utils/scrollCenter.js";
-import {
-  getStoredHomeLayout,
-  hasHomeLayoutBackgroundImages,
-  setStoredHomeLayout,
-  stripHomeLayoutBackgrounds,
-} from "@/utils/homeLayout.js";
-import {
-  buildOfficialThemeBundle,
-  isOfficialThemeKey,
-  useOfficialThemeCatalog,
-} from "@/utils/officialThemes.js";
-import {
-  buildInviteSharePath,
-  consumeNewInviteArrivalDelta,
-  useThemeEntitlements,
-} from "@/utils/referral.js";
-import {
-  APP_THEMES,
-  buildCustomThemeDefinition,
-  useAppTheme,
-} from "@/utils/theme.js";
+import { computed, ref, watch } from 'vue'
+import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import api from '@/api/costSharingApi.js'
+import AppIcon from '@/components/AppIcon/AppIcon.vue'
+import CustomHeader from '@/components/CustomHeader/CustomHeader.vue'
+import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
+import { useScrollCenter } from '@/utils/scrollCenter.js'
+import { getStoredHomeLayout, hasHomeLayoutBackgroundImages, setStoredHomeLayout, stripHomeLayoutBackgrounds } from '@/utils/homeLayout.js'
+import { buildOfficialThemeBundle, isOfficialThemeKey, useOfficialThemeCatalog } from '@/utils/officialThemes.js'
+import { buildInviteSharePath, consumeNewInviteArrivalDelta, useThemeEntitlements } from '@/utils/referral.js'
+import { APP_THEMES, buildCustomThemeDefinition, useAppTheme } from '@/utils/theme.js'
 
 const {
   theme,
@@ -449,396 +376,363 @@ const {
   saveCustomTheme,
   syncSavedCustomThemes,
   applySavedCustomTheme,
-  deleteSavedCustomTheme,
-} = useAppTheme();
+  deleteSavedCustomTheme
+} = useAppTheme()
 
-const {
-  categories: officialCategories,
-  previews: officialThemes,
-  maintenanceMode,
-  maintenanceMessage,
-  syncOfficialThemeCatalog,
-} = useOfficialThemeCatalog();
+const { categories: officialCategories, previews: officialThemes, maintenanceMode, maintenanceMessage, syncOfficialThemeCatalog } = useOfficialThemeCatalog()
 
-const {
-  entitlements,
-  checkPackUnlocked,
-  syncThemeEntitlements,
-  hydrateThemeEntitlements,
-} = useThemeEntitlements();
+const { entitlements, checkPackUnlocked, syncThemeEntitlements, hydrateThemeEntitlements } = useThemeEntitlements()
 
-const pendingUnlockPack = ref(null);
-const unlockingPack = ref(false);
-const referralListVisible = ref(false);
-const referralRecords = ref([]);
+const pendingUnlockPack = ref(null)
+const unlockingPack = ref(false)
+const referralListVisible = ref(false)
+const referralRecords = ref([])
 
-const {
-  scrollLeft: filterScrollLeft,
-  onScroll: onFilterScroll,
-  centerById: centerFilterTab,
-} = useScrollCenter(".filter-bar-scroll");
+const { scrollLeft: filterScrollLeft, onScroll: onFilterScroll, centerById: centerFilterTab } = useScrollCenter('.filter-bar-scroll')
 
-const customPreview = computed(() => buildCustomThemeDefinition(customTheme.value));
+const customPreview = computed(() => buildCustomThemeDefinition(customTheme.value))
 
 const activeOfficialPreview = computed(() => {
-  if (themeKey.value !== "custom" || !isOfficialThemeKey(activeSavedThemeId.value)) return null;
-  return officialThemes.value.find((o) => o.key === activeSavedThemeId.value) || null;
-});
+  if (themeKey.value !== 'custom' || !isOfficialThemeKey(activeSavedThemeId.value)) return null
+  return officialThemes.value.find((o) => o.key === activeSavedThemeId.value) || null
+})
 
 const currentThemeBadge = computed(() => {
-  if (activeOfficialPreview.value) return activeOfficialPreview.value.category || "风格主题";
-  if (themeKey.value === "custom") {
-    return activeSavedThemeId.value ? "我的个性" : "自由调色";
+  if (activeOfficialPreview.value) return activeOfficialPreview.value.category || '风格主题'
+  if (themeKey.value === 'custom') {
+    return activeSavedThemeId.value ? '我的个性' : '自由调色'
   }
-  return theme.value.isDark ? "暗夜玻璃" : "浅色意境";
-});
+  return theme.value.isDark ? '暗夜玻璃' : '浅色意境'
+})
 
 const goHomePreview = () => {
-  uni.switchTab({ url: "/pages/overview/index" });
-};
+  uni.switchTab({ url: '/pages/overview/index' })
+}
 
 const goHomeDressUp = () => {
   try {
-    uni.removeStorageSync("overview_pending_edit_theme_v1");
-    uni.setStorageSync("overview_pending_dress_v1", "1");
+    uni.removeStorageSync('overview_pending_edit_theme_v1')
+    uni.setStorageSync('overview_pending_dress_v1', '1')
   } catch (_) {}
-  uni.switchTab({ url: "/pages/overview/index" });
-};
+  uni.switchTab({ url: '/pages/overview/index' })
+}
 
 const editCustomThemeOnHome = async (item) => {
-  if (!item?.savedId) return;
-  const res = await applySavedCustomTheme(
-    item.savedId,
-    (uid, applyLayout) => api.customThemes.activate(uid, applyLayout),
-    { includeTabBar: false, applyLayout: true }
-  );
+  if (!item?.savedId) return
+  const res = await applySavedCustomTheme(item.savedId, (uid, applyLayout) => api.customThemes.activate(uid, applyLayout), {
+    includeTabBar: false,
+    applyLayout: true
+  })
   if (res?.homeLayoutJson) {
     try {
-      setStoredHomeLayout(JSON.parse(res.homeLayoutJson));
+      setStoredHomeLayout(JSON.parse(res.homeLayoutJson))
     } catch (_) {}
   }
   try {
-    uni.setStorageSync(
-      "overview_pending_edit_theme_v1",
-      JSON.stringify({ id: item.savedId, name: item.name || "我的主题" })
-    );
-    uni.setStorageSync("overview_pending_dress_v1", "1");
+    uni.setStorageSync('overview_pending_edit_theme_v1', JSON.stringify({ id: item.savedId, name: item.name || '我的主题' }))
+    uni.setStorageSync('overview_pending_dress_v1', '1')
   } catch (_) {}
-  uni.switchTab({ url: "/pages/overview/index" });
-};
+  uni.switchTab({ url: '/pages/overview/index' })
+}
 
 const confirmDeleteCustomTheme = (item) => {
-  if (!item?.savedId) return;
+  if (!item?.savedId) return
   uni.showModal({
-    title: "删除个性化主题",
+    title: '删除个性化主题',
     content: `确认删除「${item.name}」吗？删除后无法恢复。`,
-    confirmColor: "#ef4444",
+    confirmColor: '#ef4444',
     success: async (res) => {
-      if (!res.confirm) return;
-      await deleteSavedCustomTheme(
-        item.savedId,
-        (uid) => api.customThemes.remove(uid),
-        { includeTabBar: false }
-      );
-      uni.showToast({ title: "已删除", icon: "none" });
-    },
-  });
-};
+      if (!res.confirm) return
+      await deleteSavedCustomTheme(item.savedId, (uid) => api.customThemes.remove(uid), { includeTabBar: false })
+      uni.showToast({ title: '已删除', icon: 'none' })
+    }
+  })
+}
 
-const sectionMode = ref("official");
-const officialCategoryFilter = ref("all");
-const skinSubFilter = ref("all");
-const userPickedSection = ref(false);
-const pendingSkinTarget = ref(null);
-const lightCount = APP_THEMES.filter((t) => !t.isDark).length;
-const darkCount = APP_THEMES.filter((t) => t.isDark).length;
+const sectionMode = ref('official')
+const officialCategoryFilter = ref('all')
+const skinSubFilter = ref('all')
+const userPickedSection = ref(false)
+const pendingSkinTarget = ref(null)
+const lightCount = APP_THEMES.filter((t) => !t.isDark).length
+const darkCount = APP_THEMES.filter((t) => t.isDark).length
 
-const styleCategoryKeys = computed(() => new Set(officialCategories.value.map((c) => c.key)));
+const styleCategoryKeys = computed(() => new Set(officialCategories.value.map((c) => c.key)))
 
 watch(styleCategoryKeys, (keys) => {
-  if (officialCategoryFilter.value !== "all" && !keys.has(officialCategoryFilter.value)) {
-    officialCategoryFilter.value = "all";
+  if (officialCategoryFilter.value !== 'all' && !keys.has(officialCategoryFilter.value)) {
+    officialCategoryFilter.value = 'all'
   }
-});
+})
 
 watch(maintenanceMode, (inMaintenance) => {
-  if (inMaintenance && !userPickedSection.value && sectionMode.value === "official") {
-    sectionMode.value = "skin";
+  if (inMaintenance && !userPickedSection.value && sectionMode.value === 'official') {
+    sectionMode.value = 'skin'
   }
-});
+})
 
 const resolveInitialSection = () => {
-  if (userPickedSection.value) return;
+  if (userPickedSection.value) return
   if (maintenanceMode.value || !officialThemes.value.length) {
-    sectionMode.value = themeKey.value === "custom" && activeSavedThemeId.value && !isOfficialThemeKey(activeSavedThemeId.value)
-      ? "mine"
-      : "skin";
-    return;
+    sectionMode.value = themeKey.value === 'custom' && activeSavedThemeId.value && !isOfficialThemeKey(activeSavedThemeId.value) ? 'mine' : 'skin'
+    return
   }
   if (activeOfficialPreview.value) {
-    sectionMode.value = "official";
-  } else if (themeKey.value === "custom" && activeSavedThemeId.value) {
-    sectionMode.value = "mine";
-  } else if (themeKey.value !== "custom") {
-    sectionMode.value = "skin";
+    sectionMode.value = 'official'
+  } else if (themeKey.value === 'custom' && activeSavedThemeId.value) {
+    sectionMode.value = 'mine'
+  } else if (themeKey.value !== 'custom') {
+    sectionMode.value = 'skin'
   } else {
-    sectionMode.value = "official";
+    sectionMode.value = 'official'
   }
-};
+}
 
 const sectionTabs = computed(() => [
-  { value: "official", label: "精品装扮", count: officialThemes.value.length },
-  { value: "skin", label: "纯净皮肤", count: APP_THEMES.length },
-  { value: "mine", label: "我的主题", count: savedCustomThemes.value.length },
-]);
+  { value: 'official', label: '精品装扮', count: officialThemes.value.length },
+  { value: 'skin', label: '纯净皮肤', count: APP_THEMES.length },
+  { value: 'mine', label: '我的主题', count: savedCustomThemes.value.length }
+])
 
 const currentSectionHint = computed(() => {
-  if (sectionMode.value === "official") {
+  if (sectionMode.value === 'official') {
     return entitlements.value.unlimited
-      ? "含专属首页卡片排布与贴图 · 你已开启免限畅享，也可点「送同款」赠好友体验"
-      : "含专属首页卡片排布与贴图 · 标有「免费」直接用，其余 1 张券永久解锁";
+      ? '含专属首页卡片排布与贴图 · 你已开启免限畅享，也可点「送同款」赠好友体验'
+      : '含专属首页卡片排布与贴图 · 标有「免费」直接用，其余 1 张券永久解锁'
   }
-  if (sectionMode.value === "skin") {
-    return "仅切换全站配色与卡片质感，保留你的首页布局排布";
+  if (sectionMode.value === 'skin') {
+    return '仅切换全站配色与卡片质感，保留你的首页布局排布'
   }
   if (entitlements.value.unlimited) {
-    return `专属免限可存 ${entitlements.value.maxSlots} 套个性主题，删除旧主题可释放名额`;
+    return `专属免限可存 ${entitlements.value.maxSlots} 套个性主题，删除旧主题可释放名额`
   }
-  return `免费 ${entitlements.value.freeSlots} 套，每邀 1 位新好友加一套我的主题位置（封顶 ${entitlements.value.capSlots} 套）`;
-});
+  return `免费 ${entitlements.value.freeSlots} 套，每邀 1 位新好友加 1 套我的主题位置（封顶 ${entitlements.value.capSlots} 套）`
+})
 
 const subFilterTabs = computed(() => {
-  if (sectionMode.value === "official") {
-    if (!officialThemes.value.length) return [];
+  if (sectionMode.value === 'official') {
+    if (!officialThemes.value.length) return []
     return [
-      { value: "all", label: `全部 ${officialThemes.value.length}` },
+      { value: 'all', label: `全部 ${officialThemes.value.length}` },
       ...officialCategories.value.map((cat) => {
-        const count = officialThemes.value.filter((o) => o.categoryKey === cat.key).length;
+        const count = officialThemes.value.filter((o) => o.categoryKey === cat.key).length
         return {
           value: cat.key,
-          label: count > 0 ? `${cat.label} ${count}` : cat.label,
-        };
-      }),
-    ];
+          label: count > 0 ? `${cat.label} ${count}` : cat.label
+        }
+      })
+    ]
   }
-  if (sectionMode.value === "skin") {
+  if (sectionMode.value === 'skin') {
     return [
-      { value: "all", label: `全部 ${APP_THEMES.length}` },
-      { value: "light", label: `浅色意境 ${lightCount}` },
-      { value: "dark", label: `暗夜玻璃 ${darkCount}` },
-    ];
+      { value: 'all', label: `全部 ${APP_THEMES.length}` },
+      { value: 'light', label: `浅色意境 ${lightCount}` },
+      { value: 'dark', label: `暗夜玻璃 ${darkCount}` }
+    ]
   }
-  return [];
-});
+  return []
+})
 
-const activeSubFilter = computed(() =>
-  sectionMode.value === "official" ? officialCategoryFilter.value : skinSubFilter.value
-);
+const activeSubFilter = computed(() => (sectionMode.value === 'official' ? officialCategoryFilter.value : skinSubFilter.value))
 
 const selectSectionMode = (mode) => {
-  userPickedSection.value = true;
-  sectionMode.value = mode;
-  const targetSub = mode === "official" ? officialCategoryFilter.value : skinSubFilter.value;
-  if (mode !== "mine") {
-    centerFilterTab(`theme-filter-${targetSub}`);
+  userPickedSection.value = true
+  sectionMode.value = mode
+  const targetSub = mode === 'official' ? officialCategoryFilter.value : skinSubFilter.value
+  if (mode !== 'mine') {
+    centerFilterTab(`theme-filter-${targetSub}`)
   }
-};
+}
 
 const selectSubFilter = (val) => {
-  if (sectionMode.value === "official") {
-    officialCategoryFilter.value = val;
-  } else if (sectionMode.value === "skin") {
-    skinSubFilter.value = val;
+  if (sectionMode.value === 'official') {
+    officialCategoryFilter.value = val
+  } else if (sectionMode.value === 'skin') {
+    skinSubFilter.value = val
   }
-  centerFilterTab(`theme-filter-${val}`);
-};
+  centerFilterTab(`theme-filter-${val}`)
+}
 
 const filteredThemes = computed(() => {
-  if (sectionMode.value === "official") {
-    if (officialCategoryFilter.value === "all") return officialThemes.value;
-    return officialThemes.value.filter((o) => o.categoryKey === officialCategoryFilter.value);
+  if (sectionMode.value === 'official') {
+    if (officialCategoryFilter.value === 'all') return officialThemes.value
+    return officialThemes.value.filter((o) => o.categoryKey === officialCategoryFilter.value)
   }
-  if (sectionMode.value === "mine") {
-    return savedCustomThemes.value;
+  if (sectionMode.value === 'mine') {
+    return savedCustomThemes.value
   }
-  if (skinSubFilter.value === "light") return APP_THEMES.filter((t) => !t.isDark);
-  if (skinSubFilter.value === "dark") return APP_THEMES.filter((t) => t.isDark);
-  return APP_THEMES;
-});
+  if (skinSubFilter.value === 'light') return APP_THEMES.filter((t) => !t.isDark)
+  if (skinSubFilter.value === 'dark') return APP_THEMES.filter((t) => t.isDark)
+  return APP_THEMES
+})
 
 const isThemeItemActive = (item) => {
-  if (!item) return false;
+  if (!item) return false
   if (item.isOfficialPack) {
-    return themeKey.value === "custom" && activeSavedThemeId.value === item.key;
+    return themeKey.value === 'custom' && activeSavedThemeId.value === item.key
   }
   if (item.isCustomSaved) {
-    return themeKey.value === "custom" && activeSavedThemeId.value === item.savedId;
+    return themeKey.value === 'custom' && activeSavedThemeId.value === item.savedId
   }
-  return item.key === themeKey.value;
-};
+  return item.key === themeKey.value
+}
 
 const applyPureSkinDirect = async (item, { clearBackgrounds = false } = {}) => {
-  if (!item) return;
+  if (!item) return
   if (clearBackgrounds) {
-    const cleanedLayout = stripHomeLayoutBackgrounds(getStoredHomeLayout());
-    setStoredHomeLayout(cleanedLayout);
-    api.auth.updateHomeLayout(JSON.stringify(cleanedLayout)).catch(() => {});
+    const cleanedLayout = stripHomeLayoutBackgrounds(getStoredHomeLayout())
+    setStoredHomeLayout(cleanedLayout)
+    api.auth.updateHomeLayout(JSON.stringify(cleanedLayout)).catch(() => {})
   }
-  await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: false });
+  await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: false })
   uni.showToast({
-    title: clearBackgrounds
-      ? `已切换「${item.name}」并清除背景图`
-      : `已切换「${item.name}」`,
-    icon: "none",
-  });
-};
+    title: clearBackgrounds ? `已切换「${item.name}」并清除背景图` : `已切换「${item.name}」`,
+    icon: 'none'
+  })
+}
 
 const confirmSwitchPureSkin = async (keepBackgrounds) => {
-  const target = pendingSkinTarget.value;
-  pendingSkinTarget.value = null;
-  if (!target) return;
-  await applyPureSkinDirect(target, { clearBackgrounds: !keepBackgrounds });
-};
+  const target = pendingSkinTarget.value
+  pendingSkinTarget.value = null
+  if (!target) return
+  await applyPureSkinDirect(target, { clearBackgrounds: !keepBackgrounds })
+}
 
 const applyOfficialPackBundle = async (item, alreadyActive = false) => {
-  const bundle = buildOfficialThemeBundle(item.key);
-  if (!bundle) return;
-  await saveCustomTheme(
-    bundle.customTheme,
-    (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
-    { includeTabBar: false, activate: true }
-  );
-  const normalizedLayout = setStoredHomeLayout(bundle.homeLayout);
-  api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {});
+  const bundle = buildOfficialThemeBundle(item.key)
+  if (!bundle) return
+  await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: false, activate: true })
+  const normalizedLayout = setStoredHomeLayout(bundle.homeLayout)
+  api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {})
   uni.showToast({
     title: alreadyActive ? `已刷新「${item.name}」最新装扮 ✨` : `已换上整套「${item.name}」✨`,
-    icon: "none",
-  });
-};
+    icon: 'none'
+  })
+}
 
 const confirmUnlockAndApplyPack = async () => {
-  const target = pendingUnlockPack.value;
-  if (!target || unlockingPack.value) return;
-  unlockingPack.value = true;
+  const target = pendingUnlockPack.value
+  if (!target || unlockingPack.value) return
+  unlockingPack.value = true
   try {
-    const nextEnt = await api.themeEntitlements.unlock(target.key);
-    hydrateThemeEntitlements(nextEnt, { persist: true });
-    pendingUnlockPack.value = null;
-    await applyOfficialPackBundle(target, false);
-  } catch (_) {} finally {
-    unlockingPack.value = false;
+    const nextEnt = await api.themeEntitlements.unlock(target.key)
+    hydrateThemeEntitlements(nextEnt, { persist: true })
+    pendingUnlockPack.value = null
+    await applyOfficialPackBundle(target, false)
+  } catch (_) {
+  } finally {
+    unlockingPack.value = false
   }
-};
+}
 
 const openReferralModal = async () => {
-  referralListVisible.value = true;
+  referralListVisible.value = true
   try {
-    const list = await api.themeEntitlements.referrals();
-    referralRecords.value = Array.isArray(list) ? list : [];
+    const list = await api.themeEntitlements.referrals()
+    referralRecords.value = Array.isArray(list) ? list : []
   } catch (_) {
-    referralRecords.value = [];
+    referralRecords.value = []
   }
-};
+}
 
 const formatReferralScene = (scene) => {
-  if (scene === "theme") return "通过同款装扮加入";
-  if (scene === "book") return "通过共享账本加入";
-  if (scene === "calculator") return "通过分账邀请加入";
-  return "通过好友分享加入";
-};
+  if (scene === 'theme') return '通过同款装扮加入'
+  if (scene === 'book') return '通过共享账本加入'
+  if (scene === 'calculator') return '通过分账邀请加入'
+  return '通过好友分享加入'
+}
 
 const formatReferralTime = (ts) => {
-  if (!ts) return "";
-  const d = new Date(Number(ts));
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-};
+  if (!ts) return ''
+  const d = new Date(Number(ts))
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getMonth() + 1}/${d.getDate()}`
+}
 
 const onPickTheme = async (item) => {
-  if (!item) return;
-  const alreadyActive = isThemeItemActive(item);
+  if (!item) return
+  const alreadyActive = isThemeItemActive(item)
   if (item.isOfficialPack) {
     if (!checkPackUnlocked(item)) {
-      pendingUnlockPack.value = item;
-      return;
+      pendingUnlockPack.value = item
+      return
     }
-    await applyOfficialPackBundle(item, alreadyActive);
-    return;
+    await applyOfficialPackBundle(item, alreadyActive)
+    return
   }
-  if (alreadyActive) return;
+  if (alreadyActive) return
   if (item.isCustomSaved && item.savedId) {
-    const res = await applySavedCustomTheme(
-      item.savedId,
-      (uid, applyLayout) => api.customThemes.activate(uid, applyLayout),
-      { includeTabBar: false, applyLayout: true }
-    );
+    const res = await applySavedCustomTheme(item.savedId, (uid, applyLayout) => api.customThemes.activate(uid, applyLayout), {
+      includeTabBar: false,
+      applyLayout: true
+    })
     if (res?.homeLayoutJson) {
       try {
-        setStoredHomeLayout(JSON.parse(res.homeLayoutJson));
+        setStoredHomeLayout(JSON.parse(res.homeLayoutJson))
       } catch (_) {}
     }
     if (res?.applied) {
       uni.showToast({
         title: res.homeLayoutJson ? `已切换整套主题「${res.applied.name}」` : `已切换「${res.applied.name}」`,
-        icon: "none",
-      });
+        icon: 'none'
+      })
     }
-    return;
+    return
   }
   // 切换至纯净皮肤：若当前首页布局带有背景图（如从精品装扮或带贴图布局切回），
   // 首页布局和排布不动，仅弹窗请用户确认是否保留背景图
   if (hasHomeLayoutBackgroundImages(getStoredHomeLayout())) {
-    pendingSkinTarget.value = item;
-    return;
+    pendingSkinTarget.value = item
+    return
   }
-  await applyPureSkinDirect(item, { clearBackgrounds: false });
-};
+  await applyPureSkinDirect(item, { clearBackgrounds: false })
+}
 
 onShow(async () => {
-  syncChrome(false);
-  resolveInitialSection();
-  if (sectionMode.value !== "mine") {
-    centerFilterTab(`theme-filter-${activeSubFilter.value}`);
+  syncChrome(false)
+  resolveInitialSection()
+  if (sectionMode.value !== 'mine') {
+    centerFilterTab(`theme-filter-${activeSubFilter.value}`)
   }
   await Promise.all([
     syncSavedCustomThemes(() => api.customThemes.listSilent()),
     syncOfficialThemeCatalog(() => api.officialThemes.catalog()),
-    syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true }),
-  ]);
-  resolveInitialSection();
-  const newInvites = consumeNewInviteArrivalDelta(entitlements.value);
+    syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true })
+  ])
+  resolveInitialSection()
+  const newInvites = consumeNewInviteArrivalDelta(entitlements.value)
   if (newInvites > 0) {
     uni.showToast({
       title: entitlements.value.unlimited
         ? `🎉 ${newInvites} 位新好友已加入并领券！`
         : `🎉 ${newInvites} 位新好友已加入！+${newInvites} 张装扮券，多 ${newInvites} 套我的主题位置`,
-      icon: "none",
-      duration: 2600,
-    });
+      icon: 'none',
+      duration: 2600
+    })
   }
-});
+})
 
 onShareAppMessage((event) => {
-  const ds = event?.target?.dataset || {};
-  const packKey = ds.packKey || pendingUnlockPack.value?.key || "";
-  const matchedPack = packKey ? officialThemes.value.find((p) => p.key === packKey) : null;
+  const ds = event?.target?.dataset || {}
+  const packKey = ds.packKey || pendingUnlockPack.value?.key || ''
+  const matchedPack = packKey ? officialThemes.value.find((p) => p.key === packKey) : null
   if (matchedPack) {
     return {
       title: `送你一套「${matchedPack.name}」记账首页，点开领同款 ✨`,
-      path: buildInviteSharePath("/pages/overview/index", { scene: "theme", packKey: matchedPack.key }),
-      imageUrl: matchedPack.posterThumb || "",
-    };
+      path: buildInviteSharePath('/pages/overview/index', { scene: 'theme', packKey: matchedPack.key }),
+      imageUrl: matchedPack.posterThumb || ''
+    }
   }
   return {
-    title: "送你 1 张精品记账首页装扮券，点开领好看皮肤 ✨",
-    path: buildInviteSharePath("/pages/overview/index", { scene: "theme" }),
-    imageUrl: officialThemes.value[0]?.posterThumb || "",
-  };
-});
+    title: '送你一张精品记账首页装扮券，点开领好看皮肤 ✨',
+    path: buildInviteSharePath('/pages/overview/index', { scene: 'theme' }),
+    imageUrl: officialThemes.value[0]?.posterThumb || ''
+  }
+})
 
 onShareTimeline(() => ({
-  title: "小脑瓜记账分账 · 把记账首页装扮成喜欢的模样 ✨",
-}));
+  title: '小脑瓜记账分账 · 把记账首页装扮成喜欢的模样 ✨'
+}))
 </script>
 
 <style lang="scss" scoped>
@@ -1046,7 +940,9 @@ onShareTimeline(() => ({
   font-size: 25rpx;
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
-  transition: background 0.18s ease, color 0.18s ease;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
 }
 .section-seg-item.active {
   background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));

@@ -90,7 +90,7 @@ public class UserCustomThemeService {
             int maxAllowed = entitlementService.effectiveMaxSlots(account);
             if (currentCount >= maxAllowed) {
                 if (maxAllowed < MAX_THEMES_PER_ACCOUNT) {
-                    throw new AccessException(400, "我的主题位置已满（" + currentCount + "/" + maxAllowed + "），邀请 1 位新好友可免费加一套我的主题位置");
+                    throw new AccessException(400, "我的主题位置已满（" + currentCount + "/" + maxAllowed + "），邀请 1 位新好友可免费加 1 套我的主题位置");
                 }
                 throw new AccessException(400, "最多保存 " + MAX_THEMES_PER_ACCOUNT + " 套个性化主题，请先删除旧主题");
             }

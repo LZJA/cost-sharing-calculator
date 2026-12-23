@@ -22,7 +22,7 @@
       </view>
 
       <view class="name-row" @tap="openRenameModal">
-        <text class="hero-name">{{ account?.displayName || "微信用户" }}</text>
+        <text class="hero-name">{{ account?.displayName || '微信用户' }}</text>
         <view class="name-edit-ic">
           <AppIcon name="edit" :color="theme.textMuted" :size="22" />
         </view>
@@ -50,7 +50,11 @@
       </view>
 
       <text class="th-title">{{ theme.name }} · {{ themeModeLabel }}</text>
-      <text class="th-sub">{{ officialThemes.length }} 套风格整套 · {{ APP_THEMES.length }} 套预设皮肤{{ savedCustomThemes.length ? ` · ${savedCustomThemes.length} 套个性定制` : "" }}</text>
+      <text class="th-sub"
+        >{{ officialThemes.length }} 套风格整套 · {{ APP_THEMES.length }} 套预设皮肤{{
+          savedCustomThemes.length ? ` · ${savedCustomThemes.length} 套个性定制` : ''
+        }}</text
+      >
 
       <scroll-view
         class="th-swatch-scroll"
@@ -69,31 +73,17 @@
             class="th-swatch"
             :class="{
               active: isQuickThemeActive(item),
-              official: item.isOfficialPack,
+              official: item.isOfficialPack
             }"
             :style="{ background: item.bg }"
             @tap.stop="handleQuickSelectTheme(item, idx)"
           >
-            <image
-              v-if="item.isOfficialPack && item.posterThumb"
-              class="th-swatch-poster"
-              :src="item.posterThumb"
-              mode="aspectFill"
-              lazy-load
-              webp
-            />
-            <view
-              v-if="item.isOfficialPack"
-              class="th-swatch-badge"
-            >
+            <image v-if="item.isOfficialPack && item.posterThumb" class="th-swatch-poster" :src="item.posterThumb" mode="aspectFill" lazy-load webp />
+            <view v-if="item.isOfficialPack" class="th-swatch-badge">
               <text>精品</text>
             </view>
             <view v-else class="th-swatch-bar" :style="{ background: item.cardBg }"></view>
-            <view
-              v-if="isQuickThemeActive(item)"
-              class="th-swatch-check"
-              :style="{ background: theme.accentSolid }"
-            >
+            <view v-if="isQuickThemeActive(item)" class="th-swatch-check" :style="{ background: theme.accentSolid }">
               <AppIcon name="check" :color="theme.accentText || '#ffffff'" :size="15" raw-color />
             </view>
           </view>
@@ -102,7 +92,7 @@
           <view class="th-swatch th-swatch-more" @tap.stop="openThemeCenter">
             <AppIcon name="sparkles" :color="theme.accentSolid" :size="24" raw-color />
             <text class="th-swatch-more-txt">
-              {{ lockedOfficialCount > 0 ? `+${lockedOfficialCount} 精品 ›` : "更多主题 ›" }}
+              {{ lockedOfficialCount > 0 ? `+${lockedOfficialCount} 精品 ›` : '更多主题 ›' }}
             </text>
           </view>
         </view>
@@ -186,7 +176,7 @@
                     <text v-if="currentBook && String(currentBook.id) === String(b.id)" class="bm-cur">当前</text>
                   </view>
                   <text class="bm-meta">
-                    {{ b.personal ? "个人私密账本" : `${b.memberCount}人共记 · ${b.currentRole === "OWNER" ? "我创建的" : "受邀加入"}` }}
+                    {{ b.personal ? '个人私密账本' : `${b.memberCount}人共记 · ${b.currentRole === 'OWNER' ? '我创建的' : '受邀加入'}` }}
                   </text>
                 </view>
               </view>
@@ -228,29 +218,11 @@
             fallback="我"
           />
           <view class="avatar-actions">
-            <button
-              class="sheet-btn primary avatar-action-btn"
-              open-type="chooseAvatar"
-              :disabled="uploadingAvatar"
-              @chooseavatar="onWechatChooseAvatar"
-            >
+            <button class="sheet-btn primary avatar-action-btn" open-type="chooseAvatar" :disabled="uploadingAvatar" @chooseavatar="onWechatChooseAvatar">
               使用微信头像
             </button>
-            <button
-              class="sheet-btn secondary avatar-action-btn"
-              :disabled="uploadingAvatar"
-              @tap="pickAlbumAvatar"
-            >
-              从相册选图并裁剪
-            </button>
-            <button
-              v-if="account?.avatar"
-              class="avatar-clear-btn"
-              :disabled="uploadingAvatar"
-              @tap="clearUserAvatar"
-            >
-              恢复默认首字头像
-            </button>
+            <button class="sheet-btn secondary avatar-action-btn" :disabled="uploadingAvatar" @tap="pickAlbumAvatar">从相册选图并裁剪</button>
+            <button v-if="account?.avatar" class="avatar-clear-btn" :disabled="uploadingAvatar" @tap="clearUserAvatar">恢复默认首字头像</button>
           </view>
         </view>
       </view>
@@ -285,9 +257,7 @@
           </view>
           <view class="sheet-footer">
             <button class="sheet-btn secondary" @tap="renameVisible = false">取消</button>
-            <button class="sheet-btn primary" form-type="submit" :loading="savingName" :disabled="savingName">
-              保存名字
-            </button>
+            <button class="sheet-btn primary" form-type="submit" :loading="savingName" :disabled="savingName">保存名字</button>
           </view>
         </form>
       </view>
@@ -295,18 +265,9 @@
 
     <!-- 点击未解锁精品主题时的实景小窗预览与用券解锁/送同款引导 -->
     <view v-if="pendingUnlockPack" class="modal-mask ledger-sheet-root">
-      <view
-        class="modal-backdrop"
-        @tap.stop="pendingUnlockPack = null"
-        @touchmove.stop.prevent
-      ></view>
+      <view class="modal-backdrop" @tap.stop="pendingUnlockPack = null" @touchmove.stop.prevent></view>
       <view class="modal-sheet mine-unlock-sheet" @tap.stop>
-        <ThemeHomePreview
-          :pack-key="pendingUnlockPack.key"
-          :category-label="pendingUnlockPack.category"
-          lock-badge="🔒 1张券永久解锁"
-          :height="500"
-        />
+        <ThemeHomePreview :pack-key="pendingUnlockPack.key" :category-label="pendingUnlockPack.category" lock-badge="🔒 1张券永久解锁" :height="500" />
         <text class="mine-unlock-title">{{ pendingUnlockPack.name }}</text>
         <text class="mine-unlock-sub">{{ pendingUnlockPack.tagline }} · 含整套首页卡片布局与贴图</text>
         <view class="mine-unlock-actions">
@@ -316,13 +277,17 @@
             :loading="unlockingPack"
             :disabled="unlockingPack"
             @tap="confirmUnlockMinePack"
-          >使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）</button>
+          >
+            使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）
+          </button>
           <button
             class="sheet-btn mine-unlock-btn"
             :class="entitlements.tickets > 0 ? 'secondary' : 'primary'"
             open-type="share"
             :data-pack-key="pendingUnlockPack.key"
-          >送好友同款装扮 · 双方各得 1 张券</button>
+          >
+            送好友同款装扮 · 双方各得 1 张券
+          </button>
           <view class="mine-unlock-cancel" @tap="pendingUnlockPack = null">
             <text>先看看别的</text>
           </view>
@@ -333,37 +298,21 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
-import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
-import api from "@/api/costSharingApi.js";
-import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
-import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
-import ThemeHomePreview from "@/components/ThemeHomePreview/ThemeHomePreview.vue";
-import { navigationLayout } from "@/utils/navigation.js";
-import { buildInviteSharePath, useThemeEntitlements } from "@/utils/referral.js";
-import { useScrollCenter } from "@/utils/scrollCenter.js";
-import { setStoredHomeLayout } from "@/utils/homeLayout.js";
-import {
-  buildOfficialThemeBundle,
-  isOfficialThemeKey,
-  useOfficialThemeCatalog,
-} from "@/utils/officialThemes.js";
-import {
-  chooseCardBackground,
-  deleteFromCloud,
-  uploadImageWithCompress,
-} from "@/utils/uploadImage.js";
-import {
-  resolveActiveLedgerBook,
-  setActiveLedgerBookId,
-} from "@/utils/ledger.js";
-import {
-  APP_THEMES,
-  hexToRgb,
-  hydrateThemeFromAccount,
-  useAppTheme,
-} from "@/utils/theme.js";
+import { computed, onMounted, ref } from 'vue'
+import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import api from '@/api/costSharingApi.js'
+import AppAvatar from '@/components/AppAvatar/AppAvatar.vue'
+import AppIcon from '@/components/AppIcon/AppIcon.vue'
+import BookAvatar from '@/components/BookAvatar/BookAvatar.vue'
+import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
+import { navigationLayout } from '@/utils/navigation.js'
+import { buildInviteSharePath, useThemeEntitlements } from '@/utils/referral.js'
+import { useScrollCenter } from '@/utils/scrollCenter.js'
+import { setStoredHomeLayout } from '@/utils/homeLayout.js'
+import { buildOfficialThemeBundle, isOfficialThemeKey, useOfficialThemeCatalog } from '@/utils/officialThemes.js'
+import { chooseCardBackground, deleteFromCloud, uploadImageWithCompress } from '@/utils/uploadImage.js'
+import { resolveActiveLedgerBook, setActiveLedgerBookId } from '@/utils/ledger.js'
+import { APP_THEMES, hexToRgb, hydrateThemeFromAccount, useAppTheme } from '@/utils/theme.js'
 
 const {
   theme,
@@ -376,144 +325,131 @@ const {
   selectTheme,
   saveCustomTheme,
   syncSavedCustomThemes,
-  applySavedCustomTheme,
-} = useAppTheme();
+  applySavedCustomTheme
+} = useAppTheme()
 
-const { previews: officialThemes, syncOfficialThemeCatalog } = useOfficialThemeCatalog();
-const {
-  entitlements,
-  checkPackUnlocked,
-  syncThemeEntitlements,
-  hydrateThemeEntitlements,
-} = useThemeEntitlements();
+const { previews: officialThemes, syncOfficialThemeCatalog } = useOfficialThemeCatalog()
+const { entitlements, checkPackUnlocked, syncThemeEntitlements, hydrateThemeEntitlements } = useThemeEntitlements()
 
-const pendingUnlockPack = ref(null);
-const unlockingPack = ref(false);
+const pendingUnlockPack = ref(null)
+const unlockingPack = ref(false)
 
-const {
-  scrollLeft: themeScrollLeft,
-  onScroll: onThemeScroll,
-  centerById: centerThemeSwatchById,
-} = useScrollCenter(".th-swatch-scroll");
+const { scrollLeft: themeScrollLeft, onScroll: onThemeScroll, centerById: centerThemeSwatchById } = useScrollCenter('.th-swatch-scroll')
 
-const statusBarHeight = ref(20);
-const navHeight = ref(44);
+const statusBarHeight = ref(20)
+const navHeight = ref(44)
 
-const account = ref(null);
-const books = ref([]);
-const calculators = ref([]);
-const walletCount = ref(0);
+const account = ref(null)
+const books = ref([])
+const calculators = ref([])
+const walletCount = ref(0)
 
-const booksSheetVisible = ref(false);
-const renameVisible = ref(false);
-const renameDraft = ref("");
-const savingName = ref(false);
-const avatarSheetVisible = ref(false);
-const uploadingAvatar = ref(false);
+const booksSheetVisible = ref(false)
+const renameVisible = ref(false)
+const renameDraft = ref('')
+const savingName = ref(false)
+const avatarSheetVisible = ref(false)
+const uploadingAvatar = ref(false)
 
-const topSpacerHeight = computed(() => Math.max(24, Math.round(navHeight.value * 0.65)));
+const topSpacerHeight = computed(() => Math.max(24, Math.round(navHeight.value * 0.65)))
 
-const currentBook = computed(() => resolveActiveLedgerBook(books.value));
-const activeCalcCount = computed(() => (calculators.value || []).filter((c) => !c?.archived).length);
+const currentBook = computed(() => resolveActiveLedgerBook(books.value))
+const activeCalcCount = computed(() => (calculators.value || []).filter((c) => !c?.archived).length)
 
 const statsLineText = computed(() => {
-  if (!account.value?.id) return "同步记账数据中…";
-  const entries = Number(account.value.ledgerEntryCount || 0);
+  if (!account.value?.id) return '同步记账数据中…'
+  const entries = Number(account.value.ledgerEntryCount || 0)
   if (account.value.ledgerDaysCount != null) {
-    return `坚持 ${Number(account.value.ledgerDaysCount || 0)} 天 · 累计 ${entries} 笔`;
+    return `坚持 ${Number(account.value.ledgerDaysCount || 0)} 天 · 累计 ${entries} 笔`
   }
-  return `已累计记账 ${entries} 笔`;
-});
+  return `已累计记账 ${entries} 笔`
+})
 
 const themeModeLabel = computed(() => {
-  if (themeKey.value === "custom") {
-    const official = officialThemes.value.find((o) => o.key === activeSavedThemeId.value);
-    if (official) return official.category || "风格主题";
-    return activeSavedThemeId.value ? "我的个性" : "自由调色";
+  if (themeKey.value === 'custom') {
+    const official = officialThemes.value.find((o) => o.key === activeSavedThemeId.value)
+    if (official) return official.category || '风格主题'
+    return activeSavedThemeId.value ? '我的个性' : '自由调色'
   }
-  return theme.value?.isDark ? "暗夜玻璃" : "意境皮肤";
-});
+  return theme.value?.isDark ? '暗夜玻璃' : '意境皮肤'
+})
 
 const themeHeroCardStyle = computed(() => {
-  const { r, g, b } = hexToRgb(theme.value?.accentSolid || "#ff6b9d");
+  const { r, g, b } = hexToRgb(theme.value?.accentSolid || '#ff6b9d')
   if (theme.value?.isDark) {
     return {
-      background: `linear-gradient(145deg, rgba(${r}, ${g}, ${b}, 0.16) 0%, var(--theme-card-bg, rgba(22, 30, 50, 0.84)) 62%)`,
-    };
+      background: `linear-gradient(145deg, rgba(${r}, ${g}, ${b}, 0.16) 0%, var(--theme-card-bg, rgba(22, 30, 50, 0.84)) 62%)`
+    }
   }
   return {
-    background: `linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 55%, rgba(${r}, ${g}, ${b}, 0.11) 100%)`,
-  };
-});
+    background: `linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 55%, rgba(${r}, ${g}, ${b}, 0.11) 100%)`
+  }
+})
 
 const themeHeroGlow = computed(() => {
-  const { r, g, b } = hexToRgb(theme.value?.accentSolid || "#ff6b9d");
-  const alpha = theme.value?.isDark ? 0.22 : 0.14;
-  return `radial-gradient(circle, rgba(${r}, ${g}, ${b}, ${alpha}) 0%, rgba(${r}, ${g}, ${b}, 0) 70%)`;
-});
+  const { r, g, b } = hexToRgb(theme.value?.accentSolid || '#ff6b9d')
+  const alpha = theme.value?.isDark ? 0.22 : 0.14
+  return `radial-gradient(circle, rgba(${r}, ${g}, ${b}, ${alpha}) 0%, rgba(${r}, ${g}, ${b}, 0) 70%)`
+})
 
-const totalThemeCount = computed(() => officialThemes.value.length + APP_THEMES.length + savedCustomThemes.value.length);
+const totalThemeCount = computed(() => officialThemes.value.length + APP_THEMES.length + savedCustomThemes.value.length)
 
-const unlockedOfficialThemes = computed(() =>
-  (officialThemes.value || []).filter((item) => checkPackUnlocked(item))
-);
-const lockedOfficialCount = computed(() =>
-  Math.max(0, (officialThemes.value || []).length - unlockedOfficialThemes.value.length)
-);
+const unlockedOfficialThemes = computed(() => (officialThemes.value || []).filter((item) => checkPackUnlocked(item)))
+const lockedOfficialCount = computed(() => Math.max(0, (officialThemes.value || []).length - unlockedOfficialThemes.value.length))
 
 const quickThemes = computed(() => {
-  const saved = savedCustomThemes.value || [];
-  const availableOfficial = unlockedOfficialThemes.value;
-  if (themeKey.value === "custom" && !activeSavedThemeId.value && theme.value) {
-    return [theme.value, ...availableOfficial, ...saved, ...APP_THEMES];
+  const saved = savedCustomThemes.value || []
+  const availableOfficial = unlockedOfficialThemes.value
+  if (themeKey.value === 'custom' && !activeSavedThemeId.value && theme.value) {
+    return [theme.value, ...availableOfficial, ...saved, ...APP_THEMES]
   }
-  return [...availableOfficial, ...saved, ...APP_THEMES];
-});
+  return [...availableOfficial, ...saved, ...APP_THEMES]
+})
 
 const isQuickThemeActive = (item) => {
-  if (!item) return false;
+  if (!item) return false
   if (item.isOfficialPack) {
-    return themeKey.value === "custom" && activeSavedThemeId.value === item.key;
+    return themeKey.value === 'custom' && activeSavedThemeId.value === item.key
   }
   if (item.isCustomSaved) {
-    return themeKey.value === "custom" && activeSavedThemeId.value === item.savedId;
+    return themeKey.value === 'custom' && activeSavedThemeId.value === item.savedId
   }
-  return item.key === themeKey.value;
-};
+  return item.key === themeKey.value
+}
 
 const centerActiveThemeSwatch = () => {
-  const idx = quickThemes.value.findIndex((t) => isQuickThemeActive(t));
-  if (idx >= 0) centerThemeSwatchById(`th-sw-${idx}`);
-};
+  const idx = quickThemes.value.findIndex((t) => isQuickThemeActive(t))
+  if (idx >= 0) centerThemeSwatchById(`th-sw-${idx}`)
+}
 
 const booksSummaryText = computed(() => {
-  const count = books.value.length;
-  if (!count) return "个人与共享账本";
-  const curName = currentBook.value?.name || books.value[0]?.name || "个人账本";
-  return count > 1 ? `${curName}等 ${count} 本` : `${curName} · 1 本`;
-});
+  const count = books.value.length
+  if (!count) return '个人与共享账本'
+  const curName = currentBook.value?.name || books.value[0]?.name || '个人账本'
+  return count > 1 ? `${curName}等 ${count} 本` : `${curName} · 1 本`
+})
 
 const walletSummaryText = computed(() => {
-  if (walletCount.value > 0) return `${walletCount.value} 个目标荷包`;
-  return "创建专属存钱目标";
-});
+  if (walletCount.value > 0) return `${walletCount.value} 个目标荷包`
+  return '创建专属存钱目标'
+})
 
 const calcSummaryText = computed(() => {
-  if (activeCalcCount.value > 0) return `${activeCalcCount.value} 个分账记录`;
-  return "AA 账单与收款记录";
-});
+  if (activeCalcCount.value > 0) return `${activeCalcCount.value} 个分账记录`
+  return 'AA 账单与收款记录'
+})
 
 const TILE_PALETTES = {
-  violet: { lightBg: "#f3eefe", darkBg: "rgba(139, 92, 246, 0.22)" },
-  sky: { lightBg: "#e8f4fe", darkBg: "rgba(56, 189, 248, 0.2)" },
-  amber: { lightBg: "#fef5df", darkBg: "rgba(245, 158, 11, 0.2)" },
-  emerald: { lightBg: "#e6f8ef", darkBg: "rgba(16, 185, 129, 0.2)" },
-};
+  violet: { lightBg: '#f3eefe', darkBg: 'rgba(139, 92, 246, 0.22)' },
+  sky: { lightBg: '#e8f4fe', darkBg: 'rgba(56, 189, 248, 0.2)' },
+  amber: { lightBg: '#fef5df', darkBg: 'rgba(245, 158, 11, 0.2)' },
+  emerald: { lightBg: '#e6f8ef', darkBg: 'rgba(16, 185, 129, 0.2)' }
+}
 
 const tileIconStyle = (tone) => {
-  const p = TILE_PALETTES[tone] || TILE_PALETTES.violet;
-  return { background: theme.value?.isDark ? p.darkBg : p.lightBg };
-};
+  const p = TILE_PALETTES[tone] || TILE_PALETTES.violet
+  return { background: theme.value?.isDark ? p.darkBg : p.lightBg }
+}
 
 const refreshData = async () => {
   try {
@@ -521,296 +457,291 @@ const refreshData = async () => {
       api.auth.me().catch(() => null),
       api.ledger.books().catch(() => []),
       api.calculator.getAll().catch(() => []),
-      syncSavedCustomThemes(() => api.customThemes.listSilent()),
-    ]);
+      syncSavedCustomThemes(() => api.customThemes.listSilent())
+    ])
     if (me) {
-      account.value = me;
-      hydrateThemeFromAccount(me);
-      centerActiveThemeSwatch();
+      account.value = me
+      hydrateThemeFromAccount(me)
+      centerActiveThemeSwatch()
     }
-    books.value = Array.isArray(bookList) ? bookList : [];
-    calculators.value = Array.isArray(calcList) ? calcList : [];
-    const active = resolveActiveLedgerBook(books.value);
+    books.value = Array.isArray(bookList) ? bookList : []
+    calculators.value = Array.isArray(calcList) ? calcList : []
+    const active = resolveActiveLedgerBook(books.value)
     if (active?.id) {
-      const wRes = await api.ledger.wallets({ bookId: active.id, includeArchived: false }).catch(() => null);
-      walletCount.value = Array.isArray(wRes?.wallets) ? wRes.wallets.length : 0;
+      const wRes = await api.ledger.wallets({ bookId: active.id, includeArchived: false }).catch(() => null)
+      walletCount.value = Array.isArray(wRes?.wallets) ? wRes.wallets.length : 0
     } else {
-      walletCount.value = 0;
+      walletCount.value = 0
     }
   } catch (_) {}
-};
+}
 
 const applyOfficialPackBundle = async (item) => {
-  const bundle = buildOfficialThemeBundle(item.key);
-  if (!bundle) return;
-  await saveCustomTheme(
-    bundle.customTheme,
-    (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate),
-    { includeTabBar: true, activate: true }
-  );
-  const normalizedLayout = setStoredHomeLayout(bundle.homeLayout);
-  api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {});
-  uni.showToast({ title: `已换上整套「${item.name}」✨`, icon: "none" });
-};
+  const bundle = buildOfficialThemeBundle(item.key)
+  if (!bundle) return
+  await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: true, activate: true })
+  const normalizedLayout = setStoredHomeLayout(bundle.homeLayout)
+  api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {})
+  uni.showToast({ title: `已换上整套「${item.name}」✨`, icon: 'none' })
+}
 
 const confirmUnlockMinePack = async () => {
-  const target = pendingUnlockPack.value;
-  if (!target || unlockingPack.value) return;
-  unlockingPack.value = true;
+  const target = pendingUnlockPack.value
+  if (!target || unlockingPack.value) return
+  unlockingPack.value = true
   try {
-    const nextEnt = await api.themeEntitlements.unlock(target.key);
-    hydrateThemeEntitlements(nextEnt, { persist: true });
-    pendingUnlockPack.value = null;
-    await applyOfficialPackBundle(target);
+    const nextEnt = await api.themeEntitlements.unlock(target.key)
+    hydrateThemeEntitlements(nextEnt, { persist: true })
+    pendingUnlockPack.value = null
+    await applyOfficialPackBundle(target)
   } catch (_) {
   } finally {
-    unlockingPack.value = false;
+    unlockingPack.value = false
   }
-};
+}
 
 const handleQuickSelectTheme = async (item, idx) => {
-  if (!item) return;
-  if (typeof idx === "number") centerThemeSwatchById(`th-sw-${idx}`);
+  if (!item) return
+  if (typeof idx === 'number') centerThemeSwatchById(`th-sw-${idx}`)
   if (item.isOfficialPack) {
     if (!checkPackUnlocked(item)) {
-      pendingUnlockPack.value = item;
-      return;
+      pendingUnlockPack.value = item
+      return
     }
-    await applyOfficialPackBundle(item);
-    return;
+    await applyOfficialPackBundle(item)
+    return
   }
   if (item.isCustomSaved && item.savedId) {
-    const res = await applySavedCustomTheme(
-      item.savedId,
-      (uid, applyLayout) => api.customThemes.activate(uid, applyLayout),
-      { includeTabBar: true, applyLayout: true }
-    );
+    const res = await applySavedCustomTheme(item.savedId, (uid, applyLayout) => api.customThemes.activate(uid, applyLayout), {
+      includeTabBar: true,
+      applyLayout: true
+    })
     if (res?.homeLayoutJson) {
       try {
-        setStoredHomeLayout(JSON.parse(res.homeLayoutJson));
+        setStoredHomeLayout(JSON.parse(res.homeLayoutJson))
       } catch (_) {}
     }
     if (res?.applied) {
       uni.showToast({
         title: res.homeLayoutJson ? `已切换整套「${res.applied.name}」` : `已切换「${res.applied.name}」`,
-        icon: "none",
-      });
+        icon: 'none'
+      })
     }
-    return;
+    return
   }
-  if (item.key === "custom") {
-    openThemeCenter();
-    return;
+  if (item.key === 'custom') {
+    openThemeCenter()
+    return
   }
-  const applied = await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: true });
-  uni.showToast({ title: `已切换「${applied.name}」`, icon: "none" });
-};
+  const applied = await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: true })
+  uni.showToast({ title: `已切换「${applied.name}」`, icon: 'none' })
+}
 
 const openAvatarSheet = () => {
-  avatarSheetVisible.value = true;
-};
+  avatarSheetVisible.value = true
+}
 
 const uploadAndSaveUserAvatar = async (tempFilePath) => {
-  if (!tempFilePath || uploadingAvatar.value) return;
-  uploadingAvatar.value = true;
+  if (!tempFilePath || uploadingAvatar.value) return
+  uploadingAvatar.value = true
   try {
-    const oldAvatar = account.value?.avatar || "";
+    const oldAvatar = account.value?.avatar || ''
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
-      folder: "user-avatars",
-      slot: "avatar",
+      folder: 'user-avatars',
+      slot: 'avatar',
       quality: 78,
-      needCompress: true,
-    });
-    account.value = await api.auth.updateAvatar(fileID);
-    avatarSheetVisible.value = false;
+      needCompress: true
+    })
+    account.value = await api.auth.updateAvatar(fileID)
+    avatarSheetVisible.value = false
     if (oldAvatar && oldAvatar !== fileID) {
-      deleteFromCloud(oldAvatar).catch(() => {});
+      deleteFromCloud(oldAvatar).catch(() => {})
     }
-    uni.showToast({ title: "头像已更新", icon: "success" });
+    uni.showToast({ title: '头像已更新', icon: 'success' })
   } catch (err) {
-    console.error("更新个人头像失败", err);
-    uni.showToast({ title: err?.message || "更新头像失败，请重试", icon: "none" });
+    console.error('更新个人头像失败', err)
+    uni.showToast({ title: err?.message || '更新头像失败，请重试', icon: 'none' })
   } finally {
-    uploadingAvatar.value = false;
+    uploadingAvatar.value = false
   }
-};
+}
 
 const onWechatChooseAvatar = (e) => {
-  const url = e?.detail?.avatarUrl;
-  if (!url) return;
-  uploadAndSaveUserAvatar(url);
-};
+  const url = e?.detail?.avatarUrl
+  if (!url) return
+  uploadAndSaveUserAvatar(url)
+}
 
 const pickAlbumAvatar = () => {
-  avatarSheetVisible.value = false;
+  avatarSheetVisible.value = false
   chooseCardBackground({
-    cardType: "user-avatar",
+    cardType: 'user-avatar',
     cropWidth: 400,
     cropHeight: 400,
-    onDirectSelected: (tempPath) => uploadAndSaveUserAvatar(tempPath),
-  });
-};
+    onDirectSelected: (tempPath) => uploadAndSaveUserAvatar(tempPath)
+  })
+}
 
-const setCardBackground = async (tempFilePath, cardType = "") => {
-  if (!tempFilePath) return;
-  if (cardType === "user-avatar") {
-    await uploadAndSaveUserAvatar(tempFilePath);
+const setCardBackground = async (tempFilePath, cardType = '') => {
+  if (!tempFilePath) return
+  if (cardType === 'user-avatar') {
+    await uploadAndSaveUserAvatar(tempFilePath)
   }
-};
+}
 
 const clearUserAvatar = async () => {
-  if (uploadingAvatar.value) return;
-  uploadingAvatar.value = true;
+  if (uploadingAvatar.value) return
+  uploadingAvatar.value = true
   try {
-    const oldAvatar = account.value?.avatar || "";
-    account.value = await api.auth.updateAvatar("");
-    avatarSheetVisible.value = false;
+    const oldAvatar = account.value?.avatar || ''
+    account.value = await api.auth.updateAvatar('')
+    avatarSheetVisible.value = false
     if (oldAvatar) {
-      deleteFromCloud(oldAvatar).catch(() => {});
+      deleteFromCloud(oldAvatar).catch(() => {})
     }
-    uni.showToast({ title: "已恢复默认头像", icon: "success" });
+    uni.showToast({ title: '已恢复默认头像', icon: 'success' })
   } catch (err) {
-    uni.showToast({ title: err?.message || "操作失败", icon: "none" });
+    uni.showToast({ title: err?.message || '操作失败', icon: 'none' })
   } finally {
-    uploadingAvatar.value = false;
+    uploadingAvatar.value = false
   }
-};
+}
 
-defineExpose({ setCardBackground });
+defineExpose({ setCardBackground })
 
 const isDefaultWechatName = computed(() => {
-  if (!account.value) return false;
-  const name = (account.value.displayName || "").trim();
-  return !name || name === "微信用户";
-});
+  if (!account.value) return false
+  const name = (account.value.displayName || '').trim()
+  return !name || name === '微信用户'
+})
 
 const openRenameModal = () => {
-  const current = (account.value?.displayName || "").trim();
-  renameDraft.value = current === "微信用户" ? "" : current;
-  renameVisible.value = true;
-};
+  const current = (account.value?.displayName || '').trim()
+  renameDraft.value = current === '微信用户' ? '' : current
+  renameVisible.value = true
+}
 
 const onRenameNicknameSync = (e) => {
-  const value = e?.detail?.value;
-  if (typeof value === "string" && value !== renameDraft.value) {
-    renameDraft.value = value;
+  const value = e?.detail?.value
+  if (typeof value === 'string' && value !== renameDraft.value) {
+    renameDraft.value = value
   }
-};
+}
 
 const submitRename = async (e) => {
-  if (savingName.value) return;
-  const formValue = e?.detail?.value?.nickname;
-  if (typeof formValue === "string") {
-    renameDraft.value = formValue;
+  if (savingName.value) return
+  const formValue = e?.detail?.value?.nickname
+  if (typeof formValue === 'string') {
+    renameDraft.value = formValue
   }
-  const trimmed = renameDraft.value.trim();
+  const trimmed = renameDraft.value.trim()
   if (!trimmed) {
-    uni.showToast({ title: "请填写名字", icon: "none" });
-    return;
+    uni.showToast({ title: '请填写名字', icon: 'none' })
+    return
   }
-  savingName.value = true;
+  savingName.value = true
   try {
-    account.value = await api.auth.rename(trimmed);
-    renameVisible.value = false;
-    uni.showToast({ title: "已保存", icon: "success" });
+    account.value = await api.auth.rename(trimmed)
+    renameVisible.value = false
+    uni.showToast({ title: '已保存', icon: 'success' })
   } catch (_) {
   } finally {
-    savingName.value = false;
+    savingName.value = false
   }
-};
+}
 
-const openThemeCenter = () => uni.navigateTo({ url: "/subpackages/manage/theme/index" });
-const openBillHistory = () => uni.navigateTo({ url: "/subpackages/manage/billList/index" });
+const openThemeCenter = () => uni.navigateTo({ url: '/subpackages/manage/theme/index' })
+const openBillHistory = () => uni.navigateTo({ url: '/subpackages/manage/billList/index' })
 
 const openHomeDressUp = () => {
   try {
-    uni.setStorageSync("overview_pending_dress_v1", "1");
+    uni.setStorageSync('overview_pending_dress_v1', '1')
   } catch (_) {}
-  uni.switchTab({ url: "/pages/overview/index" });
-};
+  uni.switchTab({ url: '/pages/overview/index' })
+}
 
 const openBooksSheet = () => {
-  booksSheetVisible.value = true;
-};
+  booksSheetVisible.value = true
+}
 
 const openCurrentWallets = async () => {
-  const b = currentBook.value;
+  const b = currentBook.value
   if (!b?.id) {
-    uni.switchTab({ url: "/pages/ledger/index" });
-    return;
+    uni.switchTab({ url: '/pages/ledger/index' })
+    return
   }
   try {
-    const res = await api.ledger.wallets({ bookId: b.id, includeArchived: false });
-    const first = res?.wallets?.[0];
+    const res = await api.ledger.wallets({ bookId: b.id, includeArchived: false })
+    const first = res?.wallets?.[0]
     if (first?.id) {
-      uni.navigateTo({ url: `/subpackages/manage/wallet/detail?id=${first.id}&bookId=${b.id}` });
+      uni.navigateTo({ url: `/subpackages/manage/wallet/detail?id=${first.id}&bookId=${b.id}` })
     } else {
-      uni.navigateTo({ url: `/subpackages/manage/wallet/detail?mode=create&bookId=${b.id}` });
+      uni.navigateTo({ url: `/subpackages/manage/wallet/detail?mode=create&bookId=${b.id}` })
     }
   } catch (_) {
-    uni.navigateTo({ url: `/subpackages/manage/wallet/detail?mode=create&bookId=${b.id}` });
+    uni.navigateTo({ url: `/subpackages/manage/wallet/detail?mode=create&bookId=${b.id}` })
   }
-};
+}
 
 const switchAndOpenLedger = (b) => {
-  if (!b?.id) return;
-  booksSheetVisible.value = false;
-  setActiveLedgerBookId(b.id);
-  uni.switchTab({ url: "/pages/ledger/index" });
-};
+  if (!b?.id) return
+  booksSheetVisible.value = false
+  setActiveLedgerBookId(b.id)
+  uni.switchTab({ url: '/pages/ledger/index' })
+}
 
 const openBookManage = (bookId) => {
-  booksSheetVisible.value = false;
-  uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` });
-};
+  booksSheetVisible.value = false
+  uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` })
+}
 
 onMounted(() => {
   const applyLayout = (info) => {
-    let capsule;
-    const hasSystemMenu = typeof wx !== "undefined";
+    let capsule
+    const hasSystemMenu = typeof wx !== 'undefined'
     try {
-      if (typeof uni.getMenuButtonBoundingClientRect === "function") capsule = uni.getMenuButtonBoundingClientRect();
-      else if (hasSystemMenu && typeof wx.getMenuButtonBoundingClientRect === "function") capsule = wx.getMenuButtonBoundingClientRect();
+      if (typeof uni.getMenuButtonBoundingClientRect === 'function') capsule = uni.getMenuButtonBoundingClientRect()
+      else if (hasSystemMenu && typeof wx.getMenuButtonBoundingClientRect === 'function') capsule = wx.getMenuButtonBoundingClientRect()
     } catch (_) {}
-    const layout = navigationLayout(info, capsule, hasSystemMenu);
-    statusBarHeight.value = layout.statusBarHeight;
-    navHeight.value = layout.navHeight;
-  };
+    const layout = navigationLayout(info, capsule, hasSystemMenu)
+    statusBarHeight.value = layout.statusBarHeight
+    navHeight.value = layout.navHeight
+  }
   try {
-    if (typeof uni.getWindowInfo === "function") applyLayout(uni.getWindowInfo());
-    else uni.getSystemInfo({ success: applyLayout });
+    if (typeof uni.getWindowInfo === 'function') applyLayout(uni.getWindowInfo())
+    else uni.getSystemInfo({ success: applyLayout })
   } catch (_) {}
-});
+})
 
 onShow(() => {
-  syncChrome(true);
-  centerActiveThemeSwatch();
-  refreshData();
-  syncOfficialThemeCatalog(() => api.officialThemes.catalog());
-  syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true });
-});
+  syncChrome(true)
+  centerActiveThemeSwatch()
+  refreshData()
+  syncOfficialThemeCatalog(() => api.officialThemes.catalog())
+  syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true })
+})
 
 onShareAppMessage((event) => {
-  const ds = event?.target?.dataset || {};
-  const packKey = ds.packKey || pendingUnlockPack.value?.key || "";
-  const matchedPack = packKey ? officialThemes.value.find((p) => p.key === packKey) : null;
+  const ds = event?.target?.dataset || {}
+  const packKey = ds.packKey || pendingUnlockPack.value?.key || ''
+  const matchedPack = packKey ? officialThemes.value.find((p) => p.key === packKey) : null
   if (matchedPack) {
     return {
       title: `送你一套「${matchedPack.name}」记账首页，点开领同款 ✨`,
-      path: buildInviteSharePath("/pages/overview/index", { scene: "theme", packKey: matchedPack.key }),
-      imageUrl: matchedPack.posterThumb || "",
-    };
+      path: buildInviteSharePath('/pages/overview/index', { scene: 'theme', packKey: matchedPack.key }),
+      imageUrl: matchedPack.posterThumb || ''
+    }
   }
   return {
-    title: "小脑瓜共享记账分账 · 送你 1 张精品装扮券 ✨",
-    path: buildInviteSharePath("/pages/overview/index", { scene: "share" }),
-  };
-});
+    title: '小脑瓜共享记账分账 · 送你一张精品装扮券 ✨',
+    path: buildInviteSharePath('/pages/overview/index', { scene: 'share' })
+  }
+})
 
 onShareTimeline(() => ({
-  title: "小脑瓜共享记账分账 · 语音记账与多人分账",
-  query: "",
-}));
+  title: '小脑瓜共享记账分账 · 语音记账与多人分账',
+  query: ''
+}))
 </script>
 
 <style lang="scss" scoped>
