@@ -3622,7 +3622,7 @@ const onCardTap = (card) => {
   }
 }
 
-// 拖拽排序（支持编辑模式手柄直接拖动 + 长按任意卡片直接进入装扮/拖动 + 上下边缘缓慢自动滚屏）
+// 拖拽排序（编辑模式下仅支持按住左上角手柄拖动，避免卡片正文长按引发页面滚动冲突；非编辑态长按卡片进入装扮）
 const measureCards = () =>
   new Promise((resolve) => {
     const query = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery()
@@ -3814,9 +3814,8 @@ const onDragHandleTouchEnd = () => {
   }
 }
 
-const onCardLongPress = (idx, event) => {
+const onCardLongPress = (idx) => {
   const card = layout.value.cards[idx]
-  const touch = event?.touches?.[0] || event?.changedTouches?.[0]
   if (!editMode.value) {
     editMode.value = true
     fabMenuOpen.value = false
@@ -3826,8 +3825,12 @@ const onCardLongPress = (idx, event) => {
     uni.showToast({ title: '已选中卡片，按住左上角手柄拖动或用下方装扮栏', icon: 'none' })
     return
   }
-  selectedCardUid.value = card?.uid || ''
-  startDragAt(idx, touch)
+  // 编辑态下长按卡片不再触发拖拽（仅左上角拖拽手柄可拖动，避免与页面滚动手势冲突）
+  if (card?.uid && selectedCardUid.value !== card.uid) {
+    clearLiveCardOverride()
+    selectedCardUid.value = card.uid
+    scrollCardIntoViewAboveDock(card.uid)
+  }
 }
 
 const clearPendingDropTarget = () => {

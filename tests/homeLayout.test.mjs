@@ -1774,6 +1774,8 @@ test('统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.match(overviewSrc, /\.card-carousel-slide\.fs-sm \.cat-amt\s*\{[\s\S]*font-size:\s*20rpx;/)
   assert.doesNotMatch(overviewSrc, /card\?\.type !== 'budget'/)
   assert.match(layoutSrc, /当前预算卡含日均消费内容较满/)
+  // 10. 编辑态长按卡片不再进入拖拽，仅左上角拖拽手柄可触发 startDragAt
+  assert.doesNotMatch(overviewSrc, /const onCardLongPress[\s\S]{0,600}startDragAt/)
 })
 
 test('共享账本支持按成员筛选周期收支、收支核心与单分类卡片，且单分类支持日/周/月/年/总并平铺展示', () => {

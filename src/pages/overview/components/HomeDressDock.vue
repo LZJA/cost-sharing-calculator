@@ -2728,13 +2728,16 @@ defineExpose({ openPanel, closePanel, onDockDragStart, onDockSnapCommit });
 .dk-mode-switch-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
   background: var(--theme-surface-soft, #f3f7fb);
-  border: 1rpx solid var(--theme-accent-solid, #ff5c93);
+  border: 2rpx solid var(--theme-accent-solid, #ff5c93);
   color: var(--theme-accent-solid, #ff5c93);
   font-size: 22rpx;
   font-weight: 800;
+  line-height: 1.25;
+  box-sizing: border-box;
   flex-shrink: 0;
 }
 .dk-grab-zone {
@@ -2863,6 +2866,7 @@ defineExpose({ openPanel, closePanel, onDockDragStart, onDockSnapCommit });
   align-items: center;
   justify-content: space-between;
   gap: 12rpx;
+  padding: 4rpx 0;
   margin-bottom: 14rpx;
 }
 .dk-ov-identity {
@@ -2870,6 +2874,7 @@ defineExpose({ openPanel, closePanel, onDockDragStart, onDockSnapCommit });
   align-items: center;
   gap: 10rpx;
   min-width: 0;
+  overflow: visible;
 }
 .dk-ov-ic {
   width: 52rpx;
@@ -2890,13 +2895,18 @@ defineExpose({ openPanel, closePanel, onDockDragStart, onDockSnapCommit });
   text-overflow: ellipsis;
 }
 .dk-swap-type-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 6rpx 16rpx;
   border-radius: 999rpx;
   background: var(--theme-badge-bg, #fff0f6);
-  border: 1rpx solid var(--theme-accent-solid, #ff5c93);
+  border: 2rpx solid var(--theme-accent-solid, #ff5c93);
   color: var(--theme-accent-solid, #ff5c93);
   font-size: 22rpx;
   font-weight: 800;
+  line-height: 1.25;
+  box-sizing: border-box;
   flex-shrink: 0;
 }
 .dk-ov-tools {
