@@ -1,11 +1,22 @@
 <template>
-  <page-meta :page-style="dragIndex !== -1 ? 'overflow: hidden;' : ''" />
+  <page-meta :page-style="isDragScrollLocked ? 'overflow: hidden;' : ''" />
   <view
     class="ov-page"
-    :class="[effectiveThemeClass, { 'is-editing': editMode }]"
+    :class="[effectiveThemeClass, { 'is-editing': editMode, 'is-drag-locked': isDragScrollLocked }]"
     :style="effectiveThemeStyle"
     @tap="onPageBlankTap"
   >
+    <scroll-view
+      id="ov-main-scroll"
+      class="ov-scroll"
+      :scroll-y="!isDragScrollLocked"
+      :scroll-top="ovScrollTop"
+      :scroll-with-animation="true"
+      :enhanced="true"
+      :bounces="true"
+      :show-scrollbar="false"
+      @scroll="onOvScroll"
+    >
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
     <!-- 胶囊对齐顶部栏：左侧账本切换 + 右侧仅 1 颗精美彩绘调色盘「装扮」按钮 -->
@@ -446,6 +457,7 @@
                   <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
                     <view class="cat-top">
                       <text class="cat-name">{{ shortCategoryName(card) }}</text>
+                      <text v-if="cardMemberTag(card)" class="cat-member">·{{ cardMemberTag(card) }}</text>
                       <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
                     </view>
                     <view class="cat-bottom">
@@ -516,7 +528,10 @@
                     :class="{ compact: isNarrowSpan(card.span) }"
                     :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
                   >
-                    <view class="wal-top">
+                    <view
+                      class="wal-top"
+                      :class="{ 'has-quick': !editMode && Boolean(walletCardInfo(card, sl).walletId) }"
+                    >
                       <text class="wal-title">{{ walletCardTitle(card, sl) }}</text>
                       <view
                         v-if="!editMode && walletCardInfo(card, sl).walletId"
@@ -599,6 +614,9 @@
                   <view class="rec-head">
                     <view class="rec-head-left">
                       <text class="card-title">近期账单</text>
+                      <view v-if="cardMemberTag(card)" class="rec-filter-tag">
+                        <text>{{ cardMemberTag(card) }}</text>
+                      </view>
                       <view v-if="cardSlides(card).length > 1" class="rec-filter-tag">
                         <text>{{ sl.label }}</text>
                       </view>
@@ -712,6 +730,14 @@
       </view>
     </view>
 
+    <!-- 底部动态留白：装扮态随抽屉高度动态撑开，确保最底部卡片也能滚到抽屉上方完整预览 -->
+    <view
+      class="ov-bottom-spacer"
+      :class="{ 'has-dock': editMode }"
+      :style="editMode ? { height: `${Math.max(360, dockHeightPx + 180)}px` } : {}"
+    ></view>
+    </scroll-view>
+
     <!-- 拖拽中全屏手势锁定层（防止真机/模拟器拖拽时触发底层页面滚动回弹） -->
     <view
       v-if="dragIndex !== -1"
@@ -730,13 +756,6 @@
       <AppIcon name="grip" :color="effectiveTheme.accentText" :size="22" raw-color />
       <text>拖动中 · {{ dragCardName }}</text>
     </view>
-
-    <!-- 底部动态留白：装扮态随抽屉高度动态撑开，确保最底部卡片也能滚到抽屉上方完整预览 -->
-    <view
-      class="ov-bottom-spacer"
-      :class="{ 'has-dock': editMode }"
-      :style="editMode ? { height: `${Math.max(360, dockHeightPx + 180)}px` } : {}"
-    ></view>
 
     <!-- 沉浸装扮底部三档可拖拽多层级抽屉（多页卡自动支持按子页独立换图与配色） -->
     <view @tap.stop>
@@ -760,6 +779,8 @@
         :categories="overview.categories || []"
         :calculators="overview.calculators || []"
         :books="books"
+        :members="overview.memberBreakdowns || []"
+        :is-personal-book="isPersonalBook"
         :accent-color="effectiveTheme.accentSolid"
         :accent-text="effectiveTheme.accentText"
         :icon-muted="effectiveTheme.textSub"
@@ -1233,7 +1254,7 @@
               {{
                 entitlements.unlimited
                   ? `专属免限 · 已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套`
-                  : `已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套（邀新好友可多 1 套我的主题位置）`
+                  : `已保存 ${savedCustomThemes.length} / ${entitlements.maxSlots} 套（邀新好友可加一套我的主题位置）`
               }}
             </text>
           </view>
@@ -1299,7 +1320,7 @@
           <text>
             {{
               !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots
-                ? `我的主题位置已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费多 1 套我的主题位置并获赠 1 张装扮券，或删除旧主题后再新建。`
+                ? `我的主题位置已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费加一套我的主题位置并获赠 1 张装扮券，或删除旧主题后再新建。`
                 : `已达 ${entitlements.maxSlots} 套保存上限，请前往「我的 → 外观主题 → 我的主题」删除旧主题后再新建，或切换上方更新已有主题。`
             }}
           </text>
@@ -1308,7 +1329,7 @@
             class="stp-expand-btn"
             open-type="share"
             data-share-scene="theme"
-          >送好友装扮券 · 多 1 套我的主题位置</button>
+          >送好友装扮券 · 加一套我的主题位置</button>
         </view>
 
         <view class="stp-footer">
@@ -1479,6 +1500,7 @@ import {
   reorderCards,
   resolveBudgetSlideMetrics,
   resolveEffectiveSlideCard,
+  resolveOverviewMemberScope,
   setPendingLedgerAction,
   setStoredHomeLayout,
   shouldBleedPillFabImage,
@@ -1786,10 +1808,18 @@ const dragIndex = ref(-1);
 const dragOverIndex = ref(-1);
 const dragGhostX = ref(0);
 const dragGhostY = ref(0);
+const isDragHandleTouching = ref(false);
+const isDragScrollLocked = computed(() => dragIndex.value !== -1 || isDragHandleTouching.value);
+const ovScrollTop = ref(0);
+let lastScrollTopPx = 0;
 let cachedCardRects = [];
 let dragSessionToken = 0;
 let pendingHandleDrag = null;
 let pendingHandleTimer = null;
+
+const onOvScroll = (event) => {
+  lastScrollTopPx = Math.max(0, Number(event?.detail?.scrollTop || 0));
+};
 
 const dragCardName = computed(() => {
   const c = layout.value.cards[dragIndex.value];
@@ -2016,11 +2046,14 @@ const scrollCardIntoViewAboveDock = (cardUid) => {
       try {
         const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery();
         q.select(`#ov-card-${cardUid}`).boundingClientRect();
-        q.selectViewport().scrollOffset();
+        q.select("#ov-main-scroll").scrollOffset();
         q.exec((res) => {
           const rect = res?.[0];
-          const vp = res?.[1];
-          if (!rect || !vp) return;
+          const scrollMeta = res?.[1];
+          if (!rect) return;
+          const curScrollTop = Number.isFinite(Number(scrollMeta?.scrollTop))
+            ? Number(scrollMeta.scrollTop)
+            : lastScrollTopPx;
           const topSafe = statusBarHeight.value + navHeight.value + 54;
           const bottomSafe = windowHeightPx - Math.max(120, dockHeightPx.value) - 18;
           // 仅当卡片被底部装扮抽屉遮挡或顶出导航栏时才平滑滚入上半屏黄金预览区
@@ -2029,8 +2062,11 @@ const scrollCardIntoViewAboveDock = (cardUid) => {
             const desiredTop = rect.height < availH
               ? topSafe + Math.round((availH - rect.height) * 0.42)
               : topSafe + 8;
-            const targetScrollTop = Math.max(0, Math.round(vp.scrollTop + rect.top - desiredTop));
-            uni.pageScrollTo({ scrollTop: targetScrollTop, duration: 220 });
+            const targetScrollTop = Math.max(0, Math.round(curScrollTop + rect.top - desiredTop));
+            ovScrollTop.value = curScrollTop;
+            nextTick(() => {
+              ovScrollTop.value = targetScrollTop;
+            });
           }
         });
       } catch (_) {}
@@ -2414,11 +2450,18 @@ const toggleBudgetCardScope = (card, scope) => {
   persistHomeLayout({ ...layout.value, cards: nextCards });
 };
 
-// ③ Period 卡片计算（支持年/月/周/日自由组合，1项静态、多项左右滑动）
+const cardMemberTag = (card) => {
+  const scope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId);
+  return scope.scoped ? scope.shortName : "";
+};
+
+// ③ Period 卡片计算（支持年/月/周/日自由组合 + 共享账本按单成员查看，1项静态、多项左右滑动）
 const periodLabel = (card, slide = null) => {
   const sl = slide || activeCardSlide(card);
-  if (cardSlides(card).length > 1) return sl?.label || "本月";
-  return card.cfg?.customTitle || sl?.label || "本年";
+  const memberSuffix = sl?.memberName ? ` · ${sl.memberName}` : "";
+  if (cardSlides(card).length > 1) return `${sl?.label || "本月"}${memberSuffix}`;
+  if (card.cfg?.customTitle) return card.cfg.customTitle;
+  return `${sl?.label || "本年"}${memberSuffix}`;
 };
 
 const periodData = (card, slide = null) => {
@@ -2426,11 +2469,12 @@ const periodData = (card, slide = null) => {
   return { income: Number(sl?.income || 0), expense: Number(sl?.expense || 0) };
 };
 
-// ④ Category 卡片计算（支持轻点 (月) 标签原地切 月/年/总）
+// ④ Category 卡片计算（支持轻点标签原地切 日/周/月/年/总 + 共享账本按单成员查看）
 const cycleCategoryPeriod = (card) => {
   if (editMode.value || !card?.uid) return;
-  const order = ["month", "year", "total"];
-  const cur = card?.cfg?.period || "month";
+  const order = ["day", "week", "month", "year", "total"];
+  const rawCur = card?.cfg?.period || "month";
+  const cur = rawCur === "all" ? "total" : rawCur;
   const next = order[(order.indexOf(cur) + 1) % order.length];
   const nextCards = layout.value.cards.map((c) =>
     c.uid === card.uid ? { ...c, cfg: { ...(c.cfg || {}), period: next } } : c
@@ -2442,7 +2486,8 @@ const cycleCategoryPeriod = (card) => {
 const findCategoryStat = (card) => {
   const key = card?.cfg?.categoryKey;
   const wantType = card?.cfg?.entryType === "INCOME" ? "INCOME" : "EXPENSE";
-  const list = overview.value?.categories || [];
+  const memberScope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId);
+  const list = memberScope.source?.categories || overview.value?.categories || [];
   return list.find((c) => c.categoryKey === key && c.type === wantType)
     || list.find((c) => c.categoryKey === key)
     || null;
@@ -2458,8 +2503,10 @@ const shortCategoryName = (card) => {
 
 const categoryPeriodTag = (card) => {
   const p = card?.cfg?.period || "month";
+  if (p === "day") return "(日)";
+  if (p === "week") return "(周)";
   if (p === "year") return "(年)";
-  if (p === "total") return "(总)";
+  if (p === "total" || p === "all") return "(总)";
   return "(月)";
 };
 
@@ -2467,8 +2514,10 @@ const categoryAmount = (card) => {
   const stat = findCategoryStat(card);
   if (!stat) return 0;
   const p = card?.cfg?.period || "month";
+  if (p === "day") return Number(stat.dayAmount || 0);
+  if (p === "week") return Number(stat.weekAmount || 0);
   if (p === "year") return Number(stat.yearAmount || 0);
-  if (p === "total") return Number(stat.totalAmount || 0);
+  if (p === "total" || p === "all") return Number(stat.totalAmount || 0);
   return Number(stat.monthAmount || 0);
 };
 
@@ -2578,9 +2627,13 @@ const filteredRecentEntries = (card, slide = null) => {
   const list = Array.isArray(overview.value?.recentEntries) ? overview.value.recentEntries : [];
   const sl = slide || activeRecentSlide(card);
   const filter = sl?.filter || card?.cfg?.filter || "all";
+  const memberScope = resolveOverviewMemberScope(overview.value, card?.cfg?.memberId);
   const limit = Math.max(1, Math.min(5, Number(card?.cfg?.limit || 3)));
   return list
     .filter((e) => {
+      if (memberScope.scoped && memberScope.accountId != null) {
+        if (String(e.accountId) !== String(memberScope.accountId)) return false;
+      }
       if (filter === "expense") return e.type === "EXPENSE";
       if (filter === "mine") {
         if (e.accountId != null && currentAccountId.value != null) {
@@ -2718,6 +2771,7 @@ const exitEditMode = () => {
   selectedCardUid.value = "";
   dragIndex.value = -1;
   dragOverIndex.value = -1;
+  isDragHandleTouching.value = false;
   previewCustomTheme.value = null;
   editingThemeContext.value = null;
   undoStack.value = [];
@@ -2752,7 +2806,7 @@ const handleSubmitSaveThemePack = async () => {
     const limit = entitlements.value.maxSlots || MAX_SAVED_CUSTOM_THEMES;
     uni.showToast({
       title: !entitlements.value.unlimited && limit < entitlements.value.capSlots
-        ? `我的主题位置已满（${limit}套），邀新好友可免费多 1 套位置`
+        ? `我的主题位置已满（${limit}套），邀新好友可免费加一套位置`
         : `最多可保存 ${limit} 套主题，请先删除旧主题`,
       icon: "none",
     });
@@ -3837,10 +3891,8 @@ const clearPendingHandleDrag = () => {
 
 const startDragAt = async (idx, touch) => {
   const token = ++dragSessionToken;
-  const rects = await measureCards();
-  // 若松手发生在测量完成之前，直接丢弃本次启动，杜绝误触卡在拖拽态
-  if (token !== dragSessionToken) return;
-  cachedCardRects = rects;
+  // 立即同步进入拖拽态并锁定底层 scroll-view，避免等待异步测量期间手指滑动触发页面滚动
+  isDragHandleTouching.value = true;
   dragIndex.value = idx;
   dragOverIndex.value = idx;
   if (touch) {
@@ -3848,6 +3900,10 @@ const startDragAt = async (idx, touch) => {
     dragGhostY.value = Math.max(60, touch.clientY - 36);
   }
   triggerHaptic("medium");
+  const rects = await measureCards();
+  // 若松手发生在测量完成之前，直接丢弃本次测量结果
+  if (token !== dragSessionToken || dragIndex.value !== idx) return;
+  cachedCardRects = rects;
 };
 
 const selectCardFromHandle = (card) => {
@@ -3861,6 +3917,8 @@ const onDragHandleTouchStart = (idx, event) => {
   if (!editMode.value) return;
   const touch = event?.touches?.[0] || event?.changedTouches?.[0];
   clearPendingHandleDrag();
+  // 手指落到手柄上立刻锁定页面滚动，杜绝真机 iOS 在首帧 touchmove 时接管为页面滚动
+  isDragHandleTouching.value = true;
   pendingHandleDrag = {
     idx,
     startX: touch?.clientX || 0,
@@ -3900,6 +3958,7 @@ const onDragHandleTouchMove = (event) => {
 const onDragHandleTouchEnd = () => {
   const wasPending = Boolean(pendingHandleDrag);
   clearPendingHandleDrag();
+  isDragHandleTouching.value = false;
   if (dragIndex.value !== -1) {
     onGridTouchEnd();
   } else if (wasPending) {
@@ -3946,6 +4005,7 @@ const onGridTouchMove = (event) => {
 
 const onGridTouchEnd = () => {
   clearPendingHandleDrag();
+  isDragHandleTouching.value = false;
   dragSessionToken++;
   if (dragIndex.value === -1) return;
   const from = dragIndex.value;
@@ -4312,11 +4372,26 @@ onShareTimeline(() => ({
 
 <style lang="scss" scoped>
 .ov-page {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: var(--theme-bg, #f7f4ef);
   color: var(--theme-text-main, #2f4860);
   box-sizing: border-box;
-  padding-bottom: 12rpx;
+}
+
+.ov-scroll {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ov-page.is-drag-locked .ov-scroll,
+.ov-page.is-drag-locked .bento-grid {
+  touch-action: none;
 }
 
 .status-bar {
@@ -4994,15 +5069,23 @@ onShareTimeline(() => ({
 }
 
 .card-drag-handle {
+  position: relative;
   pointer-events: auto;
-  width: 42rpx;
-  height: 36rpx;
+  width: 44rpx;
+  height: 38rpx;
   border-radius: 12rpx;
   background: var(--theme-surface-soft, rgba(148, 163, 184, 0.16));
   border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  touch-action: none;
+}
+
+.card-drag-handle::after {
+  content: "";
+  position: absolute;
+  inset: -14rpx;
 }
 
 .card-drag-handle.selected {
@@ -5689,6 +5772,14 @@ onShareTimeline(() => ({
   white-space: nowrap;
 }
 
+.cat-member {
+  font-size: 18rpx;
+  font-weight: 700;
+  opacity: 0.72;
+  flex-shrink: 0;
+  margin-right: auto;
+}
+
 .cat-period {
   font-size: 18rpx;
   opacity: 0.62;
@@ -5856,9 +5947,22 @@ onShareTimeline(() => ({
   gap: 4rpx;
 }
 
+.wal-box.compact .wal-top.has-quick {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6rpx;
+}
+
 .wal-box.compact .wal-title {
   font-size: 24rpx;
   opacity: 1;
+}
+
+.wal-box.compact .wal-top.has-quick .wal-title {
+  width: 100%;
+  flex: none;
+  font-size: 22rpx;
+  line-height: 1.25;
 }
 
 .wal-box.compact .wal-sub {
@@ -5871,8 +5975,9 @@ onShareTimeline(() => ({
 }
 
 .wal-box.compact .wal-quick-btn {
-  padding: 2rpx 10rpx;
+  padding: 2rpx 12rpx;
   font-size: 18rpx;
+  line-height: 1.35;
   flex-shrink: 0;
 }
 

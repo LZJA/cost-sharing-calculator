@@ -140,6 +140,20 @@
             </view>
           </view>
         </view>
+        <view v-if="memberOptions.length > 1" class="dlp-block">
+          <text class="dlp-label">统计成员（共享账本）</text>
+          <view class="dlp-chips">
+            <view
+              v-for="m in memberOptions"
+              :key="m.key || 'all'"
+              class="dlp-chip"
+              :class="{ active: activeMemberId === m.key }"
+              @tap="patchCfg({ memberId: m.key })"
+            >
+              <text>{{ activeMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
+            </view>
+          </view>
+        </view>
       </template>
 
       <!-- ② 周期收支卡 -->
@@ -155,6 +169,20 @@
               @tap="togglePeriod(p.key)"
             >
               <text>{{ activePeriods.includes(p.key) ? "✓ " : "" }}{{ p.label }}</text>
+            </view>
+          </view>
+        </view>
+        <view v-if="memberOptions.length > 1" class="dlp-block">
+          <text class="dlp-label">统计成员（共享账本）</text>
+          <view class="dlp-chips">
+            <view
+              v-for="m in memberOptions"
+              :key="m.key || 'all'"
+              class="dlp-chip"
+              :class="{ active: activeMemberId === m.key }"
+              @tap="patchCfg({ memberId: m.key })"
+            >
+              <text>{{ activeMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
             </view>
           </view>
         </view>
@@ -180,15 +208,29 @@
               <text>收入分类</text>
             </view>
           </view>
-          <view class="dlp-grid-3" style="margin-top: 10rpx;">
+          <view class="dlp-chips" style="margin-top: 10rpx;">
             <view
               v-for="p in CAT_PERIOD_OPTIONS"
               :key="p.key"
-              class="dlp-chip center"
-              :class="{ active: (rawCard.cfg?.period || 'month') === p.key }"
+              class="dlp-chip"
+              :class="{ active: normalizedCatPeriod === p.key }"
               @tap="patchCfg({ period: p.key })"
             >
-              <text>{{ p.label }}</text>
+              <text>{{ normalizedCatPeriod === p.key ? "✓ " : "" }}{{ p.label }}</text>
+            </view>
+          </view>
+        </view>
+        <view v-if="memberOptions.length > 1" class="dlp-block">
+          <text class="dlp-label">统计成员（共享账本）</text>
+          <view class="dlp-chips">
+            <view
+              v-for="m in memberOptions"
+              :key="m.key || 'all'"
+              class="dlp-chip"
+              :class="{ active: activeMemberId === m.key }"
+              @tap="patchCfg({ memberId: m.key })"
+            >
+              <text>{{ activeMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
             </view>
           </view>
         </view>
@@ -415,6 +457,20 @@
             </view>
           </view>
         </view>
+        <view v-if="memberOptions.length > 1" class="dlp-block">
+          <text class="dlp-label">指定成员（共享账本）</text>
+          <view class="dlp-chips">
+            <view
+              v-for="m in memberOptions"
+              :key="m.key || 'all'"
+              class="dlp-chip"
+              :class="{ active: activeMemberId === m.key }"
+              @tap="patchCfg({ memberId: m.key })"
+            >
+              <text>{{ activeMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
+            </view>
+          </view>
+        </view>
       </template>
 
       <!-- ⑨ 贴纸 / 画报卡（1~5 页相册） -->
@@ -504,6 +560,8 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
   books: { type: Array, default: () => [] },
+  members: { type: Array, default: () => [] },
+  isPersonalBook: { type: Boolean, default: true },
   accentColor: { type: String, default: "#ff5c93" },
 });
 
@@ -549,10 +607,42 @@ const PERIOD_OPTIONS = [
 ];
 
 const CAT_PERIOD_OPTIONS = [
+  { key: "day", label: "今日" },
+  { key: "week", label: "本周" },
   { key: "month", label: "本月" },
   { key: "year", label: "今年" },
-  { key: "all", label: "累计" },
+  { key: "total", label: "累计" },
 ];
+
+const normalizedCatPeriod = computed(() => {
+  const p = String(props.rawCard?.cfg?.period || "month");
+  return p === "all" ? "total" : p;
+});
+
+const memberOptions = computed(() => {
+  if (props.isPersonalBook) return [];
+  const list = Array.isArray(props.members) ? props.members : [];
+  if (!list.length) return [];
+  const opts = [{ key: "", label: "全部成员" }];
+  for (const m of list) {
+    if (m?.accountId == null) continue;
+    const name = String(m.displayName || "成员").trim() || "成员";
+    opts.push({
+      key: m.currentUser ? "mine" : String(m.accountId),
+      label: m.currentUser ? `${name}(我)` : name,
+    });
+  }
+  return opts;
+});
+
+const activeMemberId = computed(() => {
+  const raw = String(props.rawCard?.cfg?.memberId ?? "").trim();
+  if (!raw || raw === "all") return "";
+  const list = Array.isArray(props.members) ? props.members : [];
+  const cur = list.find((m) => m?.currentUser);
+  if (cur && String(cur.accountId) === raw) return "mine";
+  return raw;
+});
 
 const BUDGET_PRESETS = [
   { key: "all", label: "所有账本" },

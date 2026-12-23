@@ -1574,9 +1574,58 @@ export function normalizeOverviewResponse(raw) {
       },
     ];
   }
-  const categories = Array.isArray(raw.categoryAmounts)
-    ? raw.categoryAmounts
-    : (Array.isArray(raw.categories) ? raw.categories : []);
+  const normalizeCatList = (arr) =>
+    (Array.isArray(arr) ? arr : [])
+      .filter((c) => c && typeof c === "object")
+      .map((c) => ({
+        ...c,
+        dayAmount: Number(c.dayAmount ?? 0) || 0,
+        weekAmount: Number(c.weekAmount ?? 0) || 0,
+        monthAmount: Number(c.monthAmount ?? 0) || 0,
+        yearAmount: Number(c.yearAmount ?? 0) || 0,
+        totalAmount: Number(c.totalAmount ?? 0) || 0,
+      }));
+  const categories = normalizeCatList(
+    Array.isArray(raw.categoryAmounts)
+      ? raw.categoryAmounts
+      : (Array.isArray(raw.categories) ? raw.categories : [])
+  );
+  const rawMembers = Array.isArray(raw.memberBreakdowns) ? raw.memberBreakdowns : [];
+  const memberBreakdowns = rawMembers
+    .filter((m) => m && typeof m === "object" && m.accountId != null)
+    .map((m) => {
+      const mms = m.monthSummary || {};
+      const mys = m.yearSummary || {};
+      const mws = m.weekSummary || {};
+      const mds = m.daySummary || {};
+      const mCats = normalizeCatList(m.categoryAmounts ?? m.categories);
+      return {
+        accountId: m.accountId,
+        displayName: String(m.displayName || "成员").trim() || "成员",
+        currentUser: Boolean(m.currentUser),
+        monthExpense: Number(mms.expense ?? m.monthExpense ?? 0) || 0,
+        monthIncome: Number(mms.income ?? m.monthIncome ?? 0) || 0,
+        monthBalance: Number(mms.balance ?? (Number(mms.income ?? 0) - Number(mms.expense ?? 0))) || 0,
+        monthEntryCount: Number(mms.entryCount ?? m.monthEntryCount ?? 0) || 0,
+        monthAvgDailyExpense: Number(mms.avgDailyExpense ?? m.monthAvgDailyExpense ?? 0) || 0,
+        yearExpense: Number(mys.expense ?? m.yearExpense ?? 0) || 0,
+        yearIncome: Number(mys.income ?? m.yearIncome ?? 0) || 0,
+        yearBalance: Number(mys.balance ?? (Number(mys.income ?? 0) - Number(mys.expense ?? 0))) || 0,
+        yearEntryCount: Number(mys.entryCount ?? m.yearEntryCount ?? 0) || 0,
+        yearAvgDailyExpense: Number(mys.avgDailyExpense ?? m.yearAvgDailyExpense ?? 0) || 0,
+        weekExpense: Number(mws.expense ?? m.weekExpense ?? 0) || 0,
+        weekIncome: Number(mws.income ?? m.weekIncome ?? 0) || 0,
+        weekBalance: Number(mws.balance ?? (Number(mws.income ?? 0) - Number(mws.expense ?? 0))) || 0,
+        weekEntryCount: Number(mws.entryCount ?? m.weekEntryCount ?? 0) || 0,
+        weekAvgDailyExpense: Number(mws.avgDailyExpense ?? m.weekAvgDailyExpense ?? 0) || 0,
+        dayExpense: Number(mds.expense ?? m.dayExpense ?? 0) || 0,
+        dayIncome: Number(mds.income ?? m.dayIncome ?? 0) || 0,
+        dayBalance: Number(mds.balance ?? (Number(mds.income ?? 0) - Number(mds.expense ?? 0))) || 0,
+        dayEntryCount: Number(mds.entryCount ?? m.dayEntryCount ?? 0) || 0,
+        categories: mCats,
+        categoryAmounts: mCats,
+      };
+    });
   const wallets = Array.isArray(raw.wallets) ? raw.wallets : [];
   const calculators = Array.isArray(raw.calculators) ? raw.calculators : [];
   const recentEntries = Array.isArray(raw.recentEntries) ? raw.recentEntries : [];
@@ -1610,10 +1659,57 @@ export function normalizeOverviewResponse(raw) {
     bookBudgets,
     categories,
     categoryAmounts: categories,
+    memberBreakdowns,
     wallets,
     calculators,
     recentEntries,
     quickTemplates,
+  };
+}
+
+/**
+ * 解析卡片的成员统计视角（仅共享账本生效；若目标成员不在当前账本内则优雅回退整本数据）。
+ * memberId 支持 "" / "all"（全部成员）、"mine"（只看当前登录人）、"<accountId>"（指定成员）。
+ */
+export function resolveOverviewMemberScope(overview = null, rawMemberId = "") {
+  const ov = overview || {};
+  const id = String(rawMemberId ?? "").trim();
+  const list = Array.isArray(ov.memberBreakdowns) ? ov.memberBreakdowns : [];
+  if (!id || id === "all" || ov.personal === true || !list.length) {
+    return {
+      scoped: false,
+      memberId: "",
+      accountId: null,
+      displayName: "",
+      shortName: "",
+      isMine: false,
+      source: ov,
+    };
+  }
+  const matched = id === "mine"
+    ? list.find((m) => m.currentUser)
+    : list.find((m) => String(m.accountId) === id);
+  if (!matched) {
+    return {
+      scoped: false,
+      memberId: "",
+      accountId: null,
+      displayName: "",
+      shortName: "",
+      isMine: false,
+      source: ov,
+    };
+  }
+  const displayName = String(matched.displayName || "成员").trim() || "成员";
+  const shortName = matched.currentUser ? "我" : (displayName.length > 4 ? displayName.slice(0, 4) : displayName);
+  return {
+    scoped: true,
+    memberId: matched.currentUser ? "mine" : String(matched.accountId),
+    accountId: matched.accountId,
+    displayName,
+    shortName,
+    isMine: Boolean(matched.currentUser),
+    source: matched,
   };
 }
 
@@ -1957,8 +2053,10 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
     return buildBudgetSlides(ov, cfg, nowInput);
   }
 
-  // ② 周期收支卡（年 / 月 / 周 / 日自由组合）
+  // ② 周期收支卡（年 / 月 / 周 / 日自由组合，共享账本支持按单成员查看）
   if (card.type === "period") {
+    const memberScope = resolveOverviewMemberScope(ov, cfg.memberId);
+    const src = memberScope.source;
     const rawList = Array.isArray(cfg.periods) && cfg.periods.length
       ? cfg.periods
       : [cfg.period || "year"];
@@ -1976,31 +2074,35 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
       let income = 0;
       let expense = 0;
       if (p === "day") {
-        income = Number(ov.dayIncome || 0);
-        expense = Number(ov.dayExpense || 0);
+        income = Number(src.dayIncome || 0);
+        expense = Number(src.dayExpense || 0);
       } else if (p === "week") {
-        income = Number(ov.weekIncome || 0);
-        expense = Number(ov.weekExpense || 0);
+        income = Number(src.weekIncome || 0);
+        expense = Number(src.weekExpense || 0);
       } else if (p === "month") {
-        income = Number(ov.monthIncome || 0);
-        expense = Number(ov.monthExpense || 0);
+        income = Number(src.monthIncome || 0);
+        expense = Number(src.monthExpense || 0);
       } else {
-        income = Number(ov.yearIncome || 0);
-        expense = Number(ov.yearExpense || 0);
+        income = Number(src.yearIncome || 0);
+        expense = Number(src.yearExpense || 0);
       }
       return {
         key: `period:${p}`,
         period: p,
         label: meta.label,
         shortTitle: meta.label,
+        memberName: memberScope.scoped ? memberScope.shortName : "",
         income,
         expense,
       };
     });
   }
 
-  // ③ 收支核心卡（支持按账本或多周期叠放滑动）
+  // ③ 收支核心卡（支持按账本或多周期叠放滑动，共享账本支持按单成员查看）
   if (card.type === "summary") {
+    const memberScope = resolveOverviewMemberScope(ov, cfg.memberId);
+    const src = memberScope.source;
+    const memberSuffix = memberScope.scoped ? ` · ${memberScope.shortName}` : "";
     const rawKeys = Array.isArray(cfg.summarySlides) && cfg.summarySlides.length
       ? cfg.summarySlides
       : ["current"];
@@ -2016,13 +2118,14 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
         slides.push({
           key: "current",
           shortTitle: `${curMonth}月`,
-          badgeText: ov.bookName || (ov.personal !== false ? "个人账本" : "共享账本"),
-          kickerPrefix: `${curMonth}月`,
-          expense: Number(ov.monthExpense || 0),
-          income: Number(ov.monthIncome || 0),
-          balance: Number(ov.monthBalance || 0),
-          count: Number(ov.monthEntryCount || 0),
-          avgDaily: Number(ov.monthAvgDailyExpense || 0),
+          badgeText: `${ov.bookName || (ov.personal !== false ? "个人账本" : "共享账本")}${memberSuffix}`,
+          kickerPrefix: `${curMonth}月${memberSuffix}`,
+          memberName: memberScope.scoped ? memberScope.shortName : "",
+          expense: Number(src.monthExpense || 0),
+          income: Number(src.monthIncome || 0),
+          balance: Number(src.monthBalance || 0),
+          count: Number(src.monthEntryCount || 0),
+          avgDaily: Number(src.monthAvgDailyExpense || 0),
         });
       } else if (k === "all") {
         const exp = roundMoney2(booksList.reduce((acc, b) => acc + Number(b.monthSummary?.expense || 0), 0));
@@ -2044,33 +2147,41 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
         const idStr = k.slice(5);
         const found = booksList.find((b) => String(b.bookId) === idStr);
         if (found) {
+          const isCurBook = ov.bookId != null && String(found.bookId) === String(ov.bookId);
+          const useMember = isCurBook && memberScope.scoped;
           const ms = found.monthSummary || {};
           slides.push({
             key: k,
             bookId: found.bookId,
             shortTitle: found.bookName,
-            badgeText: found.personal ? found.bookName : `${found.bookName} · 共享`,
-            kickerPrefix: `${curMonth}月 · ${found.bookName}`,
-            expense: Number(ms.expense || 0),
-            income: Number(ms.income || 0),
-            balance: Number(ms.balance ?? (Number(ms.income || 0) - Number(ms.expense || 0))),
-            count: Number(ms.entryCount || 0),
-            avgDaily: Number(ms.avgDailyExpense || 0),
+            badgeText: useMember
+              ? `${found.bookName}${memberSuffix}`
+              : (found.personal ? found.bookName : `${found.bookName} · 共享`),
+            kickerPrefix: useMember ? `${curMonth}月 · ${found.bookName}${memberSuffix}` : `${curMonth}月 · ${found.bookName}`,
+            memberName: useMember ? memberScope.shortName : "",
+            expense: useMember ? Number(src.monthExpense || 0) : Number(ms.expense || 0),
+            income: useMember ? Number(src.monthIncome || 0) : Number(ms.income || 0),
+            balance: useMember
+              ? Number(src.monthBalance || 0)
+              : Number(ms.balance ?? (Number(ms.income || 0) - Number(ms.expense || 0))),
+            count: useMember ? Number(src.monthEntryCount || 0) : Number(ms.entryCount || 0),
+            avgDaily: useMember ? Number(src.monthAvgDailyExpense || 0) : Number(ms.avgDailyExpense || 0),
           });
         }
       } else if (k === "period:year" || k === "period:week" || k === "period:day") {
         const p = k.slice(7);
         const meta = PERIOD_META_MAP[p];
-        const expense = p === "year" ? Number(ov.yearExpense || 0) : (p === "week" ? Number(ov.weekExpense || 0) : Number(ov.dayExpense || 0));
-        const income = p === "year" ? Number(ov.yearIncome || 0) : (p === "week" ? Number(ov.weekIncome || 0) : Number(ov.dayIncome || 0));
-        const balance = p === "year" ? Number(ov.yearBalance ?? (income - expense)) : (p === "week" ? Number(ov.weekBalance ?? (income - expense)) : Number(ov.dayBalance ?? (income - expense)));
-        const count = p === "year" ? Number(ov.yearEntryCount || 0) : (p === "week" ? Number(ov.weekEntryCount || 0) : Number(ov.dayEntryCount || 0));
-        const avgDaily = p === "year" ? Number(ov.yearAvgDailyExpense || 0) : (p === "week" ? Number(ov.weekAvgDailyExpense || 0) : expense);
+        const expense = p === "year" ? Number(src.yearExpense || 0) : (p === "week" ? Number(src.weekExpense || 0) : Number(src.dayExpense || 0));
+        const income = p === "year" ? Number(src.yearIncome || 0) : (p === "week" ? Number(src.weekIncome || 0) : Number(src.dayIncome || 0));
+        const balance = p === "year" ? Number(src.yearBalance ?? (income - expense)) : (p === "week" ? Number(src.weekBalance ?? (income - expense)) : Number(src.dayBalance ?? (income - expense)));
+        const count = p === "year" ? Number(src.yearEntryCount || 0) : (p === "week" ? Number(src.weekEntryCount || 0) : Number(src.dayEntryCount || 0));
+        const avgDaily = p === "year" ? Number(src.yearAvgDailyExpense || 0) : (p === "week" ? Number(src.weekAvgDailyExpense || 0) : expense);
         slides.push({
           key: k,
           shortTitle: meta.label,
-          badgeText: `${ov.bookName || "当前账本"} · ${meta.label}`,
-          kickerPrefix: meta.label,
+          badgeText: `${ov.bookName || "当前账本"} · ${meta.label}${memberSuffix}`,
+          kickerPrefix: `${meta.label}${memberSuffix}`,
+          memberName: memberScope.scoped ? memberScope.shortName : "",
           expense,
           income,
           balance,
@@ -2084,13 +2195,14 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
       {
         key: "current",
         shortTitle: `${curMonth}月`,
-        badgeText: ov.bookName || "当前账本",
-        kickerPrefix: `${curMonth}月`,
-        expense: Number(ov.monthExpense || 0),
-        income: Number(ov.monthIncome || 0),
-        balance: Number(ov.monthBalance || 0),
-        count: Number(ov.monthEntryCount || 0),
-        avgDaily: Number(ov.monthAvgDailyExpense || 0),
+        badgeText: `${ov.bookName || "当前账本"}${memberSuffix}`,
+        kickerPrefix: `${curMonth}月${memberSuffix}`,
+        memberName: memberScope.scoped ? memberScope.shortName : "",
+        expense: Number(src.monthExpense || 0),
+        income: Number(src.monthIncome || 0),
+        balance: Number(src.monthBalance || 0),
+        count: Number(src.monthEntryCount || 0),
+        avgDaily: Number(src.monthAvgDailyExpense || 0),
       },
     ];
   }

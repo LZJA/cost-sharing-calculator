@@ -69,9 +69,24 @@
                   <text>{{ (draft.cfg.fields || []).includes(f.key) ? "✓ " : "+ " }}{{ f.label }}</text>
                 </view>
               </view>
+
+              <template v-if="editorMemberOptions.length > 1">
+                <text class="ed-label">统计成员（共享账本）</text>
+                <view class="ed-chips">
+                  <view
+                    v-for="m in editorMemberOptions"
+                    :key="m.key || 'all'"
+                    class="ed-chip"
+                    :class="{ on: activeEditorMemberId === m.key }"
+                    @tap="draft.cfg.memberId = m.key"
+                  >
+                    <text>{{ activeEditorMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
+                  </view>
+                </view>
+              </template>
             </template>
 
-            <!-- ② 周期收支卡（年 / 月 / 周 / 日自由多选） -->
+            <!-- ② 周期收支卡（年 / 月 / 周 / 日自由多选 + 共享账本按成员查看） -->
             <template v-else-if="draft.type === 'period'">
               <text class="ed-label">勾选统计维度（选 1 项固定单卡，选 2～4 项可左右滑动切换；也可复制出多张分别放年、月日）</text>
               <view class="ed-chips">
@@ -85,6 +100,21 @@
                   <text>{{ activePeriods.includes(p.key) ? "✓ " : "+ " }}{{ p.label }}</text>
                 </view>
               </view>
+
+              <template v-if="editorMemberOptions.length > 1">
+                <text class="ed-label">统计成员（共享账本）</text>
+                <view class="ed-chips">
+                  <view
+                    v-for="m in editorMemberOptions"
+                    :key="m.key || 'all'"
+                    class="ed-chip"
+                    :class="{ on: activeEditorMemberId === m.key }"
+                    @tap="draft.cfg.memberId = m.key"
+                  >
+                    <text>{{ activeEditorMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
+                  </view>
+                </view>
+              </template>
             </template>
 
             <!-- ③ 单分类收支卡 -->
@@ -107,18 +137,33 @@
                 </view>
               </view>
 
-              <text class="ed-label">默认统计周期（首页轻点 (月) 标签也可原地轮切）</text>
-              <view class="ed-seg-3">
+              <text class="ed-label">默认统计周期（首页轻点周期标签也可原地轮切 日/周/月/年/总）</text>
+              <view class="ed-chips">
                 <view
                   v-for="p in CAT_PERIOD_OPTIONS"
                   :key="p.key"
-                  class="ed-seg"
-                  :class="{ active: draft.cfg.period === p.key }"
+                  class="ed-chip"
+                  :class="{ on: normalizedDraftCatPeriod === p.key }"
                   @tap="draft.cfg.period = p.key"
                 >
-                  <text>{{ p.label }}</text>
+                  <text>{{ normalizedDraftCatPeriod === p.key ? "✓ " : "" }}{{ p.label }}</text>
                 </view>
               </view>
+
+              <template v-if="editorMemberOptions.length > 1">
+                <text class="ed-label">统计成员（共享账本）</text>
+                <view class="ed-chips">
+                  <view
+                    v-for="m in editorMemberOptions"
+                    :key="m.key || 'all'"
+                    class="ed-chip"
+                    :class="{ on: activeEditorMemberId === m.key }"
+                    @tap="draft.cfg.memberId = m.key"
+                  >
+                    <text>{{ activeEditorMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
+                  </view>
+                </view>
+              </template>
 
               <text class="ed-label">选择分类</text>
               <view class="ed-chips">
@@ -345,6 +390,21 @@
                   <text>{{ activeRecentFilters.includes(opt.key) ? "✓ " : "+ " }}{{ opt.label }}</text>
                 </view>
               </view>
+
+              <template v-if="editorMemberOptions.length > 1">
+                <text class="ed-label">指定成员（共享账本）</text>
+                <view class="ed-chips">
+                  <view
+                    v-for="m in editorMemberOptions"
+                    :key="m.key || 'all'"
+                    class="ed-chip"
+                    :class="{ on: activeEditorMemberId === m.key }"
+                    @tap="draft.cfg.memberId = m.key"
+                  >
+                    <text>{{ activeEditorMemberId === m.key ? "✓ " : "" }}{{ m.label }}</text>
+                  </view>
+                </view>
+              </template>
             </template>
 
             <!-- ⑨ 贴纸 / 画报卡（支持 1～5 页变身手账相册） -->
@@ -650,10 +710,43 @@ const PERIOD_OPTIONS = [
 ];
 
 const CAT_PERIOD_OPTIONS = [
+  { key: "day", label: "今日 (日)" },
+  { key: "week", label: "本周 (周)" },
   { key: "month", label: "本月 (月)" },
   { key: "year", label: "本年 (年)" },
   { key: "total", label: "累计 (总)" },
 ];
+
+const normalizedDraftCatPeriod = computed(() => {
+  const p = String(draft.value?.cfg?.period || "month");
+  return p === "all" ? "total" : p;
+});
+
+const editorMemberOptions = computed(() => {
+  const ov = props.overview;
+  if (!ov || ov.personal === true) return [];
+  const list = Array.isArray(ov.memberBreakdowns) ? ov.memberBreakdowns : [];
+  if (!list.length) return [];
+  const opts = [{ key: "", label: "全部成员" }];
+  for (const m of list) {
+    if (m?.accountId == null) continue;
+    const name = String(m.displayName || "成员").trim() || "成员";
+    opts.push({
+      key: m.currentUser ? "mine" : String(m.accountId),
+      label: m.currentUser ? `${name}(我)` : name,
+    });
+  }
+  return opts;
+});
+
+const activeEditorMemberId = computed(() => {
+  const raw = String(draft.value?.cfg?.memberId ?? "").trim();
+  if (!raw || raw === "all") return "";
+  const list = Array.isArray(props.overview?.memberBreakdowns) ? props.overview.memberBreakdowns : [];
+  const cur = list.find((m) => m?.currentUser);
+  if (cur && String(cur.accountId) === raw) return "mine";
+  return raw;
+});
 
 const RECENT_FILTER_OPTIONS = [
   { key: "all", label: "全部收支" },

@@ -390,27 +390,41 @@
                   v-for="cp in CAT_PERIOD_QUICK"
                   :key="cp.key"
                   class="dk-mini-seg-item"
-                  :class="{ active: (rawCardObj.cfg?.period || 'month') === cp.key }"
+                  :class="{ active: normalizedQuickCatPeriod === cp.key }"
                   @tap="patchQuickCfg({ period: cp.key })"
                 >{{ cp.label }}</text>
               </view>
             </view>
-            <scroll-view class="dk-quick-scroll" scroll-x :show-scrollbar="false">
-              <view class="dk-quick-row">
+            <view class="dk-quick-wrap">
+              <view
+                v-for="cat in quickCategoryOptions"
+                :key="cat.categoryKey"
+                class="dk-q-chip compact"
+                :class="{ active: rawCardObj.cfg?.categoryKey === cat.categoryKey }"
+                @tap="patchQuickCfg({ categoryKey: cat.categoryKey, categoryName: cat.categoryName })"
+              >
+                <text>{{ cat.categoryName }}</text>
+              </view>
+            </view>
+            <template v-if="quickMemberOptions.length > 1">
+              <view class="dk-quick-head dk-member-head">
+                <text class="dk-quick-lbl">统计成员</text>
+              </view>
+              <view class="dk-quick-wrap">
                 <view
-                  v-for="cat in quickCategoryOptions"
-                  :key="cat.categoryKey"
-                  class="dk-q-chip"
-                  :class="{ active: rawCardObj.cfg?.categoryKey === cat.categoryKey }"
-                  @tap="patchQuickCfg({ categoryKey: cat.categoryKey, categoryName: cat.categoryName })"
+                  v-for="m in quickMemberOptions"
+                  :key="m.key || 'all'"
+                  class="dk-q-chip compact"
+                  :class="{ active: activeQuickMemberId === m.key }"
+                  @tap="patchQuickCfg({ memberId: m.key })"
                 >
-                  <text>{{ cat.categoryName }}</text>
+                  <text>{{ m.label }}</text>
                 </view>
               </view>
-            </scroll-view>
+            </template>
           </template>
 
-          <!-- ③ 周期收支：今日 / 本周 / 本月 / 今年 多选 -->
+          <!-- ③ 周期收支：今日 / 本周 / 本月 / 今年 多选 + 共享账本按成员查看 -->
           <template v-else-if="rawCardObj.type === 'period'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">统计维度（多选可左右滑动）</text>
@@ -427,6 +441,22 @@
                 <text>{{ activeQuickPeriods.includes(p.key) ? "✓ " : "" }}{{ p.label }}</text>
               </view>
             </view>
+            <template v-if="quickMemberOptions.length > 1">
+              <view class="dk-quick-head dk-member-head">
+                <text class="dk-quick-lbl">统计成员</text>
+              </view>
+              <view class="dk-quick-wrap">
+                <view
+                  v-for="m in quickMemberOptions"
+                  :key="m.key || 'all'"
+                  class="dk-q-chip compact"
+                  :class="{ active: activeQuickMemberId === m.key }"
+                  @tap="patchQuickCfg({ memberId: m.key })"
+                >
+                  <text>{{ m.label }}</text>
+                </view>
+              </view>
+            </template>
           </template>
 
           <!-- ④ 圆环预算：所有账本 / 个人 / 共享 快捷范围 -->
@@ -448,7 +478,7 @@
             </view>
           </template>
 
-          <!-- ⑤ 收支核心卡：展示指标 1 秒勾选 -->
+          <!-- ⑤ 收支核心卡：展示指标 1 秒勾选 + 共享账本按成员查看 -->
           <template v-else-if="rawCardObj.type === 'summary'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">卡片展示指标</text>
@@ -465,6 +495,22 @@
                 <text>{{ activeQuickSummaryFields.includes(sf.key) ? "✓ " : "" }}{{ sf.label }}</text>
               </view>
             </view>
+            <template v-if="quickMemberOptions.length > 1">
+              <view class="dk-quick-head dk-member-head">
+                <text class="dk-quick-lbl">统计成员</text>
+              </view>
+              <view class="dk-quick-wrap">
+                <view
+                  v-for="m in quickMemberOptions"
+                  :key="m.key || 'all'"
+                  class="dk-q-chip compact"
+                  :class="{ active: activeQuickMemberId === m.key }"
+                  @tap="patchQuickCfg({ memberId: m.key })"
+                >
+                  <text>{{ m.label }}</text>
+                </view>
+              </view>
+            </template>
           </template>
 
           <!-- ⑥ 纪念日 / 倒计时：快速切子条 + 新增管理 -->
@@ -538,6 +584,22 @@
                 <text>{{ rf.label }}</text>
               </view>
             </view>
+            <template v-if="quickMemberOptions.length > 1">
+              <view class="dk-quick-head dk-member-head">
+                <text class="dk-quick-lbl">指定成员</text>
+              </view>
+              <view class="dk-quick-wrap">
+                <view
+                  v-for="m in quickMemberOptions"
+                  :key="m.key || 'all'"
+                  class="dk-q-chip compact"
+                  :class="{ active: activeQuickMemberId === m.key }"
+                  @tap="patchQuickCfg({ memberId: m.key })"
+                >
+                  <text>{{ m.label }}</text>
+                </view>
+              </view>
+            </template>
           </template>
 
           <!-- ⑨ 贴纸 / 画报卡：纯图 / 标语快速切 + 编辑标语 -->
@@ -976,7 +1038,7 @@
 
                 <view
                   v-else
-                  class="dk-action-pill primary"
+                  class="dk-action-pill primary full"
                   @tap.stop="$emit('pick-sticker', selectedCard)"
                 >
                   <AppIcon name="plus" :color="accentText" :size="26" :stroke-width="2.4" raw-color />
@@ -1330,6 +1392,8 @@
           :categories="categories"
           :calculators="calculators"
           :books="books"
+          :members="members"
+          :is-personal-book="isPersonalBook"
           :accent-color="accentColor"
           @patch-card="(p) => $emit('patch-card', p)"
           @live-patch-card="(p) => $emit('live-patch-card', p)"
@@ -1526,6 +1590,8 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
   books: { type: Array, default: () => [] },
+  members: { type: Array, default: () => [] },
+  isPersonalBook: { type: Boolean, default: true },
   accentColor: { type: String, default: "#ff5c93" },
   accentText: { type: String, default: "#ffffff" },
   iconMuted: { type: String, default: "#5a7c9a" },
@@ -1602,10 +1668,42 @@ const STICKER_FINE_TABS = [
 ];
 
 const CAT_PERIOD_QUICK = [
+  { key: "day", label: "日" },
+  { key: "week", label: "周" },
   { key: "month", label: "月" },
   { key: "year", label: "年" },
-  { key: "all", label: "总" },
+  { key: "total", label: "总" },
 ];
+
+const normalizedQuickCatPeriod = computed(() => {
+  const p = String(rawCardObj.value?.cfg?.period || "month");
+  return p === "all" ? "total" : p;
+});
+
+const quickMemberOptions = computed(() => {
+  if (props.isPersonalBook) return [];
+  const list = Array.isArray(props.members) ? props.members : [];
+  if (!list.length) return [];
+  const opts = [{ key: "", label: "全部成员" }];
+  for (const m of list) {
+    if (m?.accountId == null) continue;
+    const name = String(m.displayName || "成员").trim() || "成员";
+    opts.push({
+      key: m.currentUser ? "mine" : String(m.accountId),
+      label: m.currentUser ? `${name}(我)` : name,
+    });
+  }
+  return opts;
+});
+
+const activeQuickMemberId = computed(() => {
+  const raw = String(rawCardObj.value?.cfg?.memberId ?? "").trim();
+  if (!raw || raw === "all") return "";
+  const list = Array.isArray(props.members) ? props.members : [];
+  const cur = list.find((m) => m?.currentUser);
+  if (cur && String(cur.accountId) === raw) return "mine";
+  return raw;
+});
 
 const PERIOD_QUICK_OPTIONS = [
   { key: "day", label: "今日" },
@@ -2658,6 +2756,9 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
   gap: 10rpx;
   margin-bottom: 12rpx;
 }
+.dk-member-head {
+  margin-top: 16rpx;
+}
 .dk-quick-lbl {
   font-size: 23rpx;
   font-weight: 700;
@@ -2675,6 +2776,11 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 }
 .dk-quick-row {
   display: inline-flex;
+  gap: 10rpx;
+}
+.dk-quick-wrap {
+  display: flex;
+  flex-wrap: wrap;
   gap: 10rpx;
 }
 .dk-quick-grid-3 {
@@ -2696,6 +2802,10 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
   flex-shrink: 0;
+}
+.dk-q-chip.compact {
+  padding: 10rpx 18rpx;
+  font-size: 23rpx;
 }
 .dk-q-chip.center {
   padding: 12rpx 8rpx;
@@ -3107,14 +3217,24 @@ defineExpose({ openPanel, closePanel, onDockSnapCommit });
 }
 .dk-action-pill {
   flex: 1;
-  height: 76rpx;
-  border-radius: 20rpx;
+  height: 82rpx;
+  min-height: 82rpx;
+  border-radius: 22rpx;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10rpx;
+  padding: 0 24rpx;
+  box-sizing: border-box;
   font-size: 25rpx;
   font-weight: 800;
+}
+.dk-action-pill.full {
+  flex: none;
+  width: 100%;
+  height: 84rpx;
+  min-height: 84rpx;
+  display: flex;
 }
 .dk-action-pill.primary {
   background: var(--theme-accent, #ff5c93);

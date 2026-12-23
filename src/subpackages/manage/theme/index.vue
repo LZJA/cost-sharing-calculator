@@ -43,7 +43,7 @@
               ? `全站主题畅享 · 已邀 ${entitlements.invitedCount} 位新好友 ›`
               : (entitlements.invitedCount > 0
                 ? `已邀 ${entitlements.invitedCount} 位新好友（点击看记录）›`
-                : "送好友 1 张装扮券，对方首登你得 1 券 + 多 1 套我的主题位置")
+                : "送好友 1 张装扮券，对方首登你得 1 券 + 一套我的主题位置")
           }}
         </text>
       </view>
@@ -71,7 +71,7 @@
             {{
               entitlements.unlimited
                 ? `去首页自由调色、换贴图与排布局，可存 ${entitlements.maxSlots} 套`
-                : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次多 1 套我的主题位置（封顶 ${entitlements.capSlots} 套）`
+                : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次加一套我的主题位置（封顶 ${entitlements.capSlots} 套）`
             }}
           </text>
         </view>
@@ -319,7 +319,7 @@
             :data-pack-key="pendingUnlockPack.key"
           >
             <text class="sm-btn-title">送好友同款装扮 · 双方各得 1 张券</text>
-            <text class="sm-btn-desc">好友作为新用户进入即可领券，同时你获赠 1 张装扮券 + 多 1 套我的主题位置</text>
+            <text class="sm-btn-desc">好友作为新用户进入即可领券，同时你获赠 1 张装扮券 + 一套我的主题位置</text>
           </button>
           <view class="sm-cancel" @tap="pendingUnlockPack = null">
             <text>先看看别的</text>
@@ -604,7 +604,7 @@ const currentSectionHint = computed(() => {
   if (entitlements.value.unlimited) {
     return `专属免限可存 ${entitlements.value.maxSlots} 套个性主题，删除旧主题可释放名额`;
   }
-  return `免费 ${entitlements.value.freeSlots} 套，每邀 1 位新好友多 1 套我的主题位置（封顶 ${entitlements.value.capSlots} 套）`;
+  return `免费 ${entitlements.value.freeSlots} 套，每邀 1 位新好友加一套我的主题位置（封顶 ${entitlements.value.capSlots} 套）`;
 });
 
 const subFilterTabs = computed(() => {

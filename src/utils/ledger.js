@@ -235,6 +235,10 @@ export function pad2(n) {
 }
 
 export function formatDateISO(year, month, day) {
+  if (year instanceof Date) {
+    if (Number.isNaN(year.getTime())) return "";
+    return `${year.getFullYear()}-${pad2(year.getMonth() + 1)}-${pad2(year.getDate())}`;
+  }
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 

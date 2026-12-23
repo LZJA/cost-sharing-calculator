@@ -5,6 +5,7 @@
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "首页",
+        "disableScroll": true,
         "enableShareAppMessage": true,
         "enableShareTimeline": true
       }

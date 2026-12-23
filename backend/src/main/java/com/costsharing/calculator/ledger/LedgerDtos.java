@@ -1101,9 +1101,34 @@ public final class LedgerDtos {
             String categoryName,
             String parentKey,
             String type,
+            BigDecimal dayAmount,
+            BigDecimal weekAmount,
             BigDecimal monthAmount,
             BigDecimal yearAmount,
             BigDecimal totalAmount
+    ) {
+        public OverviewCategoryAmount(
+                String categoryKey,
+                String categoryName,
+                String parentKey,
+                String type,
+                BigDecimal monthAmount,
+                BigDecimal yearAmount,
+                BigDecimal totalAmount) {
+            this(categoryKey, categoryName, parentKey, type,
+                    BigDecimal.ZERO, BigDecimal.ZERO, monthAmount, yearAmount, totalAmount);
+        }
+    }
+
+    public record OverviewMemberBreakdown(
+            Long accountId,
+            String displayName,
+            boolean currentUser,
+            PeriodTotals monthSummary,
+            PeriodTotals yearSummary,
+            PeriodTotals weekSummary,
+            PeriodTotals daySummary,
+            List<OverviewCategoryAmount> categoryAmounts
     ) {}
 
     public record OverviewRecentEntry(
@@ -1188,8 +1213,37 @@ public final class LedgerDtos {
             long ledgerEntryCount,
             long ledgerDaysCount,
             List<OverviewBookBudget> bookBudgets,
-            List<OverviewCalculatorItem> calculators
+            List<OverviewCalculatorItem> calculators,
+            List<OverviewMemberBreakdown> memberBreakdowns
     ) {
+        public OverviewResponse(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                int memberCount,
+                String currentRole,
+                int year,
+                int month,
+                PeriodTotals monthSummary,
+                PeriodTotals yearSummary,
+                PeriodTotals weekSummary,
+                PeriodTotals daySummary,
+                BudgetSummary budget,
+                List<OverviewCategoryAmount> categoryAmounts,
+                List<WalletSummary> wallets,
+                BigDecimal walletTotalBalance,
+                List<OverviewRecentEntry> recentEntries,
+                List<TemplateView> quickTemplates,
+                long ledgerEntryCount,
+                long ledgerDaysCount,
+                List<OverviewBookBudget> bookBudgets,
+                List<OverviewCalculatorItem> calculators) {
+            this(bookId, bookName, personal, memberCount, currentRole, year, month,
+                    monthSummary, yearSummary, weekSummary, daySummary, budget, categoryAmounts,
+                    wallets, walletTotalBalance, recentEntries, quickTemplates,
+                    ledgerEntryCount, ledgerDaysCount, bookBudgets, calculators, List.of());
+        }
+
         public OverviewResponse(
                 Long bookId,
                 String bookName,
@@ -1212,7 +1266,7 @@ public final class LedgerDtos {
             this(bookId, bookName, personal, memberCount, currentRole, year, month,
                     monthSummary, yearSummary, weekSummary, null, budget, categoryAmounts,
                     wallets, walletTotalBalance, recentEntries, quickTemplates,
-                    ledgerEntryCount, ledgerDaysCount, List.of(), List.of());
+                    ledgerEntryCount, ledgerDaysCount, List.of(), List.of(), List.of());
         }
     }
 }

@@ -17,6 +17,7 @@ import {
   computeAaSettlement,
   groupEntriesByDate,
   formatCompactMoney,
+  formatDateISO,
   formatExpenseComparison,
   inferSplitSyncCategory,
   resolveActiveLedgerBook,
@@ -1743,4 +1744,12 @@ test("全站 21 套主题引擎包含 12 浅色与 9 暗夜玻璃，支持本地
   } finally {
     globalThis.uni = prevUni;
   }
+});
+
+test("formatDateISO 同时支持 (year, month, day) 与 Date 实例，防止首页快捷记账生成非法日期", () => {
+  assert.equal(formatDateISO(2026, 12, 23), "2026-12-23");
+  assert.equal(formatDateISO(2026, 1, 5), "2026-01-05");
+  assert.equal(formatDateISO(new Date(2026, 11, 23, 12, 39, 24)), "2026-12-23");
+  assert.equal(formatDateISO(new Date(2026, 0, 5, 8, 0, 0)), "2026-01-05");
+  assert.equal(formatDateISO(new Date("invalid")), "");
 });

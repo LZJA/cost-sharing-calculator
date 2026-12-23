@@ -33,6 +33,7 @@ import {
   reorderCards,
   resolveBudgetSlideMetrics,
   resolveEffectiveSlideCard,
+  resolveOverviewMemberScope,
   setPendingLedgerAction,
   shouldBleedPillFabImage,
   stripHomeLayoutBackgrounds,
@@ -1680,4 +1681,122 @@ test("统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.doesNotMatch(layoutSrc, /保存配置/);
   assert.match(addSrc, /悬浮记账钮/);
   assert.match(overviewSrc, /handleCommitInlineCustomTheme/);
+});
+
+test("共享账本支持按成员筛选周期收支、收支核心与单分类卡片，且单分类支持日/周/月/年/总并平铺展示", () => {
+  const ov = normalizeOverviewResponse({
+    bookId: 2,
+    bookName: "温暖小窝",
+    personal: false,
+    memberCount: 2,
+    year: 2026,
+    month: 12,
+    monthSummary: { expense: 4458.88, income: 4.99, balance: -4453.89, entryCount: 20, avgDailyExpense: 193.86 },
+    yearSummary: { expense: 10000, income: 500, balance: -9500, entryCount: 80, avgDailyExpense: 27.4 },
+    weekSummary: { expense: 320, income: 0, balance: -320, entryCount: 6, avgDailyExpense: 106.67 },
+    daySummary: { expense: 45, income: 0, balance: -45, entryCount: 2, avgDailyExpense: 45 },
+    categoryAmounts: [
+      { categoryKey: "cat_food", categoryName: "餐饮美食", parentKey: "cat_food", type: "EXPENSE", dayAmount: 35, weekAmount: 180, monthAmount: 2384.36, yearAmount: 5000, totalAmount: 6000 },
+    ],
+    memberBreakdowns: [
+      {
+        accountId: 1,
+        displayName: "李子",
+        currentUser: true,
+        monthSummary: { expense: 2000, income: 4.99, balance: -1995.01, entryCount: 10, avgDailyExpense: 86.96 },
+        yearSummary: { expense: 5000, income: 500, balance: -4500, entryCount: 40, avgDailyExpense: 13.7 },
+        weekSummary: { expense: 120, income: 0, balance: -120, entryCount: 3, avgDailyExpense: 40 },
+        daySummary: { expense: 15, income: 0, balance: -15, entryCount: 1, avgDailyExpense: 15 },
+        categoryAmounts: [
+          { categoryKey: "cat_food", categoryName: "餐饮美食", parentKey: "cat_food", type: "EXPENSE", dayAmount: 15, weekAmount: 80, monthAmount: 1000, yearAmount: 2200, totalAmount: 2600 },
+        ],
+      },
+      {
+        accountId: 7,
+        displayName: "鸽子",
+        currentUser: false,
+        monthSummary: { expense: 2458.88, income: 0, balance: -2458.88, entryCount: 10, avgDailyExpense: 106.91 },
+        yearSummary: { expense: 5000, income: 0, balance: -5000, entryCount: 40, avgDailyExpense: 13.7 },
+        weekSummary: { expense: 200, income: 0, balance: -200, entryCount: 3, avgDailyExpense: 66.67 },
+        daySummary: { expense: 30, income: 0, balance: -30, entryCount: 1, avgDailyExpense: 30 },
+        categoryAmounts: [
+          { categoryKey: "cat_food", categoryName: "餐饮美食", parentKey: "cat_food", type: "EXPENSE", dayAmount: 20, weekAmount: 100, monthAmount: 1384.36, yearAmount: 2800, totalAmount: 3400 },
+        ],
+      },
+    ],
+  });
+
+  // 1. 成员解析：全部 / 我 / 指定同伴 / 不存在成员回退整本
+  assert.equal(resolveOverviewMemberScope(ov, "").scoped, false);
+  const mineScope = resolveOverviewMemberScope(ov, "mine");
+  assert.equal(mineScope.scoped, true);
+  assert.equal(mineScope.shortName, "我");
+  assert.equal(mineScope.source.dayExpense, 15);
+  assert.equal(mineScope.source.categories[0].dayAmount, 15);
+
+  const partnerScope = resolveOverviewMemberScope(ov, "7");
+  assert.equal(partnerScope.scoped, true);
+  assert.equal(partnerScope.shortName, "鸽子");
+  assert.equal(partnerScope.source.monthExpense, 2458.88);
+  assert.equal(partnerScope.source.categories[0].weekAmount, 100);
+
+  assert.equal(resolveOverviewMemberScope(ov, "999").scoped, false);
+
+  // 2. 周期收支卡绑定同伴后按同伴汇总
+  const periodSlides = buildCardSlides(
+    { type: "period", cfg: { periods: ["day", "month"], memberId: "7" } },
+    ov
+  );
+  assert.equal(periodSlides[0].expense, 30);
+  assert.equal(periodSlides[0].memberName, "鸽子");
+  assert.equal(periodSlides[1].expense, 2458.88);
+
+  // 3. 收支核心卡绑定「我」后按当前用户汇总并带后缀
+  const summarySlides = buildCardSlides(
+    { type: "summary", cfg: { summarySlides: ["current", "period:day"], memberId: "mine" } },
+    ov
+  );
+  assert.equal(summarySlides[0].expense, 2000);
+  assert.equal(summarySlides[0].kickerPrefix, "12月 · 我");
+  assert.equal(summarySlides[1].expense, 15);
+  assert.equal(summarySlides[1].kickerPrefix, "今日 · 我");
+
+  // 4. UI 校验：单分类含日/周维度且平铺展示，排版抽屉与编辑弹窗均支持统计成员
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  const layoutSrc = fs.readFileSync(path.resolve("src/pages/overview/components/DockLayoutPanel.vue"), "utf8");
+  const editorSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeCardEditorSheet.vue"), "utf8");
+  assert.match(dockSrc, /\{ key: "day", label: "日" \}/);
+  assert.match(dockSrc, /\{ key: "week", label: "周" \}/);
+  assert.match(dockSrc, /class="dk-quick-wrap"/);
+  assert.match(layoutSrc, /\{ key: "day", label: "今日" \}/);
+  assert.match(layoutSrc, /统计成员（共享账本）/);
+  assert.match(editorSrc, /\{ key: "day", label: "今日 \(日\)" \}/);
+  assert.match(editorSrc, /统计成员（共享账本）/);
+});
+
+test("首页装扮交互细节修复：贴纸新增按钮高度、拖拽锁滚动、窄荷包卡名称换行、邀新文案", () => {
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  const themeSrc = fs.readFileSync(path.resolve("src/subpackages/manage/theme/index.vue"), "utf8");
+  const pagesJson = JSON.parse(fs.readFileSync(path.resolve("src/pages.json"), "utf8"));
+
+  // 1. 添加相册贴纸按钮在纵向 flex 容器内不可被 flex: 1 压扁
+  assert.match(dockSrc, /class="dk-action-pill primary full"/);
+  assert.match(dockSrc, /\.dk-action-pill\.full\s*\{[\s\S]*flex:\s*none;[\s\S]*min-height:\s*84rpx;/);
+
+  // 2. 首页使用 disableScroll + 受控 scroll-view，拖动卡片时彻底锁定页面上下滚动
+  const ovPageCfg = pagesJson.pages.find((p) => p.path === "pages/overview/index");
+  assert.equal(ovPageCfg?.style?.disableScroll, true);
+  assert.match(overviewSrc, /:scroll-y="!isDragScrollLocked"/);
+  assert.match(overviewSrc, /isDragHandleTouching\.value\s*=\s*true/);
+
+  // 3. 1/4 窄荷包卡选中单个荷包时名称与「+存」分两行，避免名称只显示两字
+  assert.match(overviewSrc, /:class="\{\s*'has-quick':\s*!editMode && Boolean\(walletCardInfo\(card, sl\)\.walletId\)\s*\}"/);
+  assert.match(overviewSrc, /\.wal-box\.compact \.wal-top\.has-quick\s*\{[\s\S]*flex-direction:\s*column;/);
+
+  // 4. 邀新主题位置文案统一：不再出现「多 1 套 / 多1套」
+  assert.doesNotMatch(themeSrc, /多\s*1\s*套/);
+  assert.doesNotMatch(overviewSrc, /多\s*1\s*套/);
+  assert.match(themeSrc, /对方首登你得 1 券 \+ 一套我的主题位置/);
+  assert.match(themeSrc, /邀新好友每次加一套我的主题位置/);
 });

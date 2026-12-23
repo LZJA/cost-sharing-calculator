@@ -62,6 +62,28 @@ public class LedgerOverviewService {
         Map<String, CategoryBucket> bucketMap = new LinkedHashMap<>();
         seedKnownCategories(bucketMap, customs);
 
+        // 共享账本按成员聚合：零额外查库，顺带产出每人的日/周/月/年收支与分类统计
+        List<LedgerBookMember> bookMembers = book.isPersonal()
+                ? List.of()
+                : bookService.findBookMembers(resolvedBookId);
+        int memberCount = book.isPersonal() ? 1 : Math.max(1, bookMembers.size());
+        Map<Long, MemberAccumulator> memberAccumulators = new LinkedHashMap<>();
+        if (!book.isPersonal()) {
+            // 当前用户排第一，其余成员按加入顺序排列
+            if (currentUserId != null) {
+                for (LedgerBookMember m : bookMembers) {
+                    if (Objects.equals(m.getAccountId(), currentUserId)) {
+                        memberAccumulators.putIfAbsent(m.getAccountId(), new MemberAccumulator(m.getAccountId(), customs));
+                    }
+                }
+            }
+            for (LedgerBookMember m : bookMembers) {
+                if (m.getAccountId() != null) {
+                    memberAccumulators.putIfAbsent(m.getAccountId(), new MemberAccumulator(m.getAccountId(), customs));
+                }
+            }
+        }
+
         for (LedgerEntry e : allBookEntries) {
             LocalDate d = e.getEntryDate();
             if (d == null) continue;
@@ -107,18 +129,28 @@ public class LedgerOverviewService {
             CategoryBucket parentBucket = bucketMap.computeIfAbsent(
                     type + ":" + parent.key(),
                     k -> new CategoryBucket(parent.key(), parent.name(), parent.key(), type));
-            parentBucket.add(amt, inMonth, inYear);
+            parentBucket.add(amt, inDay, inWeek, inMonth, inYear);
 
             // 若子分类 key 不同于大类 key，也单独累计子分类
             String subKey = e.getCategoryKey();
+            String subName = null;
             if (subKey != null && !subKey.isBlank() && !subKey.equals(parent.key())) {
-                String subName = (e.getCategoryName() != null && !e.getCategoryName().isBlank())
+                final String resolvedSubName = (e.getCategoryName() != null && !e.getCategoryName().isBlank())
                         ? e.getCategoryName()
                         : LedgerCategoryCatalog.resolve(type, subKey, "", customs).name();
+                subName = resolvedSubName;
                 CategoryBucket subBucket = bucketMap.computeIfAbsent(
                         type + ":" + subKey,
-                        k -> new CategoryBucket(subKey, subName, parent.key(), type));
-                subBucket.add(amt, inMonth, inYear);
+                        k -> new CategoryBucket(subKey, resolvedSubName, parent.key(), type));
+                subBucket.add(amt, inDay, inWeek, inMonth, inYear);
+            }
+
+            // 共享账本同步累加到对应成员
+            if (!book.isPersonal() && e.getAccountId() != null) {
+                MemberAccumulator ma = memberAccumulators.computeIfAbsent(
+                        e.getAccountId(),
+                        accId -> new MemberAccumulator(accId, customs));
+                ma.addEntry(isExpense, amt, inDay, inWeek, inMonth, inYear, type, parent, subKey, subName);
             }
         }
 
@@ -140,11 +172,10 @@ public class LedgerOverviewService {
         LedgerDtos.WalletListResponse walletList = walletService.listWallets(resolvedBookId, false);
         LedgerDtos.TemplatesResponse templatesRes = templateService.listTemplates(resolvedBookId, targetYear, targetMonth);
 
-        // 近期流水（最多 8 条）
-        List<LedgerEntry> recentSlice = allBookEntries.size() > 8
-                ? allBookEntries.subList(0, 8)
-                : allBookEntries;
-        Set<Long> accIds = new HashSet<>();
+        // 近期流水：个人账本取前 8 条；共享账本兼顾整本前 8 条与每位成员各最多 5 条（总计上限 24 条），
+        // 确保首页近期流水卡按任一成员筛选时都能看到该成员最近几笔记录。
+        List<LedgerEntry> recentSlice = selectRecentEntries(allBookEntries, book.isPersonal());
+        Set<Long> accIds = new HashSet<>(memberAccumulators.keySet());
         for (LedgerEntry e : recentSlice) {
             if (e.getAccountId() != null) accIds.add(e.getAccountId());
         }
@@ -167,19 +198,24 @@ public class LedgerOverviewService {
             ));
         }
 
-        List<LedgerDtos.OverviewCategoryAmount> categoryAmounts = bucketMap.values().stream()
-                .map(b -> new LedgerDtos.OverviewCategoryAmount(
-                        b.categoryKey,
-                        b.categoryName,
-                        b.parentKey,
-                        b.type,
-                        LedgerSupport.scale(b.monthAmt),
-                        LedgerSupport.scale(b.yearAmt),
-                        LedgerSupport.scale(b.totalAmt)
-                ))
-                .toList();
+        List<LedgerDtos.OverviewCategoryAmount> categoryAmounts = toCategoryAmountDtos(bucketMap);
 
-        int memberCount = book.isPersonal() ? 1 : Math.max(1, bookService.findBookMembers(resolvedBookId).size());
+        List<LedgerDtos.OverviewMemberBreakdown> memberBreakdowns = new ArrayList<>();
+        if (!book.isPersonal()) {
+            for (MemberAccumulator ma : memberAccumulators.values()) {
+                memberBreakdowns.add(new LedgerDtos.OverviewMemberBreakdown(
+                        ma.accountId,
+                        names.getOrDefault(ma.accountId, "成员"),
+                        Objects.equals(ma.accountId, currentUserId),
+                        buildPeriodTotals(ma.monthExp, ma.monthInc, ma.monthCount, elapsedMonthDays),
+                        buildPeriodTotals(ma.yearExp, ma.yearInc, ma.yearCount, elapsedYearDays),
+                        buildPeriodTotals(ma.weekExp, ma.weekInc, ma.weekCount, elapsedWeekDays),
+                        buildPeriodTotals(ma.dayExp, ma.dayInc, ma.dayCount, 1),
+                        toCategoryAmountDtos(ma.bucketMap)
+                ));
+            }
+        }
+
         long userEntries = currentUserId != null ? entryRepository.countByAccountId(currentUserId) : 0L;
         long userDays = (currentUserId != null && userEntries > 0)
                 ? entryRepository.countDistinctEntryDateByAccountId(currentUserId)
@@ -210,7 +246,8 @@ public class LedgerOverviewService {
                 userEntries,
                 userDays,
                 bookBudgets,
-                calculators
+                calculators,
+                memberBreakdowns
         );
     }
 
@@ -382,6 +419,45 @@ public class LedgerOverviewService {
         }
     }
 
+    private List<LedgerEntry> selectRecentEntries(List<LedgerEntry> allBookEntries, boolean personal) {
+        if (allBookEntries == null || allBookEntries.isEmpty()) return List.of();
+        if (personal) {
+            return allBookEntries.size() > 8 ? allBookEntries.subList(0, 8) : allBookEntries;
+        }
+        // 共享账本：保留全本前 8 条 + 每位成员各自前 5 条，保持原始倒序，上限 24 条
+        List<LedgerEntry> picked = new ArrayList<>();
+        Map<Long, Integer> perMemberCount = new HashMap<>();
+        int totalCap = 24;
+        for (int i = 0; i < allBookEntries.size() && picked.size() < totalCap; i++) {
+            LedgerEntry e = allBookEntries.get(i);
+            Long accId = e.getAccountId();
+            int memberSeen = accId != null ? perMemberCount.getOrDefault(accId, 0) : 0;
+            if (i < 8 || (accId != null && memberSeen < 5)) {
+                picked.add(e);
+                if (accId != null) {
+                    perMemberCount.put(accId, memberSeen + 1);
+                }
+            }
+        }
+        return picked;
+    }
+
+    private List<LedgerDtos.OverviewCategoryAmount> toCategoryAmountDtos(Map<String, CategoryBucket> bucketMap) {
+        return bucketMap.values().stream()
+                .map(b -> new LedgerDtos.OverviewCategoryAmount(
+                        b.categoryKey,
+                        b.categoryName,
+                        b.parentKey,
+                        b.type,
+                        LedgerSupport.scale(b.dayAmt),
+                        LedgerSupport.scale(b.weekAmt),
+                        LedgerSupport.scale(b.monthAmt),
+                        LedgerSupport.scale(b.yearAmt),
+                        LedgerSupport.scale(b.totalAmt)
+                ))
+                .toList();
+    }
+
     private LedgerDtos.PeriodTotals buildPeriodTotals(BigDecimal exp, BigDecimal inc, int count, int elapsedDays) {
         BigDecimal sExp = LedgerSupport.scale(exp);
         BigDecimal sInc = LedgerSupport.scale(inc);
@@ -395,6 +471,8 @@ public class LedgerOverviewService {
         final String categoryName;
         final String parentKey;
         final String type;
+        BigDecimal dayAmt = BigDecimal.ZERO;
+        BigDecimal weekAmt = BigDecimal.ZERO;
         BigDecimal monthAmt = BigDecimal.ZERO;
         BigDecimal yearAmt = BigDecimal.ZERO;
         BigDecimal totalAmt = BigDecimal.ZERO;
@@ -406,10 +484,71 @@ public class LedgerOverviewService {
             this.type = type;
         }
 
-        void add(BigDecimal amount, boolean inMonth, boolean inYear) {
+        void add(BigDecimal amount, boolean inDay, boolean inWeek, boolean inMonth, boolean inYear) {
             totalAmt = totalAmt.add(amount);
             if (inYear) yearAmt = yearAmt.add(amount);
             if (inMonth) monthAmt = monthAmt.add(amount);
+            if (inWeek) weekAmt = weekAmt.add(amount);
+            if (inDay) dayAmt = dayAmt.add(amount);
+        }
+    }
+
+    private final class MemberAccumulator {
+        final Long accountId;
+        BigDecimal monthExp = BigDecimal.ZERO, monthInc = BigDecimal.ZERO;
+        BigDecimal yearExp = BigDecimal.ZERO, yearInc = BigDecimal.ZERO;
+        BigDecimal weekExp = BigDecimal.ZERO, weekInc = BigDecimal.ZERO;
+        BigDecimal dayExp = BigDecimal.ZERO, dayInc = BigDecimal.ZERO;
+        int monthCount = 0, yearCount = 0, weekCount = 0, dayCount = 0;
+        final Map<String, CategoryBucket> bucketMap = new LinkedHashMap<>();
+
+        MemberAccumulator(Long accountId, List<LedgerCustomCategory> customs) {
+            this.accountId = accountId;
+            seedKnownCategories(this.bucketMap, customs);
+        }
+
+        void addEntry(
+                boolean isExpense,
+                BigDecimal amt,
+                boolean inDay,
+                boolean inWeek,
+                boolean inMonth,
+                boolean inYear,
+                String type,
+                LedgerCategoryCatalog.ParentGroup parent,
+                String subKey,
+                String subName
+        ) {
+            if (inMonth) {
+                monthCount++;
+                if (isExpense) monthExp = monthExp.add(amt);
+                else monthInc = monthInc.add(amt);
+            }
+            if (inYear) {
+                yearCount++;
+                if (isExpense) yearExp = yearExp.add(amt);
+                else yearInc = yearInc.add(amt);
+            }
+            if (inWeek) {
+                weekCount++;
+                if (isExpense) weekExp = weekExp.add(amt);
+                else weekInc = weekInc.add(amt);
+            }
+            if (inDay) {
+                dayCount++;
+                if (isExpense) dayExp = dayExp.add(amt);
+                else dayInc = dayInc.add(amt);
+            }
+            CategoryBucket parentBucket = bucketMap.computeIfAbsent(
+                    type + ":" + parent.key(),
+                    k -> new CategoryBucket(parent.key(), parent.name(), parent.key(), type));
+            parentBucket.add(amt, inDay, inWeek, inMonth, inYear);
+            if (subKey != null && !subKey.isBlank() && !subKey.equals(parent.key()) && subName != null) {
+                CategoryBucket subBucket = bucketMap.computeIfAbsent(
+                        type + ":" + subKey,
+                        k -> new CategoryBucket(subKey, subName, parent.key(), type));
+                subBucket.add(amt, inDay, inWeek, inMonth, inYear);
+            }
         }
     }
 }

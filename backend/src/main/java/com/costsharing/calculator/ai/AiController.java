@@ -71,7 +71,7 @@ public class AiController {
     @PostMapping(value = "/ledger/voice-parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<AiDtos.LedgerParseResponse> voiceParseLedger(
             @RequestPart("file") MultipartFile file,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate referenceDate,
+            @RequestParam(required = false) String referenceDate,
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
@@ -80,10 +80,13 @@ public class AiController {
             if (file == null || file.isEmpty()) {
                 return ApiResponse.error("录音文件不能为空");
             }
+            LocalDate parsedReferenceDate = com.costsharing.calculator.config.LenientLocalDateConfig.parseLenient(referenceDate);
             rateLimiter.checkAudioSize(file.getSize());
             rateLimiter.checkAndAcquire("ledger_voice_parse");
             return ApiResponse.success(ledgerParserService.parseVoice(
-                    file.getBytes(), resolveMimeType(file), referenceDate, bookId, year, month, targetEntryId));
+                    file.getBytes(), resolveMimeType(file), parsedReferenceDate, bookId, year, month, targetEntryId));
+        } catch (java.time.format.DateTimeParseException e) {
+            return ApiResponse.error("参考日期格式不正确");
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResponse.error(e.getMessage());
         } catch (com.costsharing.calculator.auth.AccessException e) {
