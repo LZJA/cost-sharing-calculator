@@ -1,0 +1,47 @@
+src/pages/overview/components/dockDrag.wxs
+  s_20bea347f2ef1d::t_9c43fd31c5913e 1-3,6,21,24-31,55-56,94,96-100,115-122,146-148
+src/pages/overview/components/DockGlobalBgPanel.vue
+  s_20bea347f2ef1d::t_feb5cdb5218599 106,109
+src/pages/overview/components/DockAddPanel.vue
+  s_20bea347f2ef1d::t_2ddee90f77de90 148,161,168,172
+tests/homeLayout.test.mjs
+  s_75c1f520237c87::t_619a2bd84c74a9 960,1290-1293,1322
+  s_20bea347f2ef1d::t_495a87d00b5b12 1653,1656-1657,1661-1662
+  s_75c1f520237c87::t_6e7f0a16bc12a2 948-949,954-956,958-959,961-1029,1032-1056,1064
+src/pages/overview/components/DockLayoutPanel.vue
+  s_20bea347f2ef1d::t_7e8e2974391c26 516,520
+src/pages/overview/components/HomeDressDock.vue
+  s_20bea347f2ef1d::t_3427427c3dbd05 177,181-190,192-205,219,310,328,1332,1335,1659,1665,1667-1683,1687,1902-1931,1933-1945,1947-1951,1953-1956,2276,2287-2288,2314-2317,2323-2331,2406-2408
+  s_20bea347f2ef1d::t_5d5f5ce0ec2382 1946
+  s_20bea347f2ef1d::t_6b0813ba763168 2409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "54cad1c993e4a8e1777e7d9bf13e281cb53da436",
+  "prompts": {},
+  "sessions": {
+    "s_20bea347f2ef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6f4c808e-31eb-4fba-bf0d-a268a8b7f884",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_75c1f520237c87": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c56f3909-81b7-48be-be7d-5e8b538fb035",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
