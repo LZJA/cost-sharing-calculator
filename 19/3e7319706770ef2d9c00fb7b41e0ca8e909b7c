@@ -1,0 +1,36 @@
+src/pages/overview/components/DockLayoutPanel.vue
+  s_20bea347f2ef1d::t_8ba32ca1f353fe 1-1096
+src/pages/overview/index.vue
+  s_20bea347f2ef1d::t_f65ce368ecdca6 745,754-758,770-777,2848-2861,4052
+  s_20bea347f2ef1d::t_8f1d3584a29020 2706-2717
+src/pages/overview/components/DockGlobalBgPanel.vue
+  s_20bea347f2ef1d::t_c0d31f55845917 1-361
+src/pages/overview/components/DockAddPanel.vue
+  s_20bea347f2ef1d::t_b610ac1a66f361 1-423
+tests/homeLayout.test.mjs
+  s_20bea347f2ef1d::t_c1e46d053df80f 1621-1658
+src/pages/overview/components/dockDrag.wxs
+  s_20bea347f2ef1d::t_4a8509f2134288 21-23
+  s_20bea347f2ef1d::t_0ace0b652af431 1-20,24-169
+src/pages/overview/components/HomeDressDock.vue
+  s_20bea347f2ef1d::t_2a4124d56e4f11 2-19,29,31,33-42,52,59-62,64-74,76-82,84-85,106-336,404,423,442,461,474,485,534,553-567,569-570,572,925,1210,1216-1218,1220-1221,1223,1225-1246,1248-1260,1263,1265-1268,1270-1280,1307-1329,1390-1394,1396,1399,1424-1428,1430,1434-1438,1440,1448-1451,1456-1458,1496-1500,1515-1522,1636-1637,1639-1640,1648-1679,1891,2115-2139,2176,2192,2195-2203,2206-2222,2266,2282,2288-2290,2293,2296,2307,2310-2311,2313-2317,2319-2327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "193e7319706770ef2d9c00fb7b41e0ca8e909b7c",
+  "prompts": {},
+  "sessions": {
+    "s_20bea347f2ef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6f4c808e-31eb-4fba-bf0d-a268a8b7f884",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
