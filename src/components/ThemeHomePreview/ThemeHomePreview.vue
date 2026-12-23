@@ -62,6 +62,19 @@
               />
             </view>
 
+            <!-- 多张独立叠加贴纸（同步 0.55x 等比缩放位置与尺寸） -->
+            <view v-if="card.stickers && card.stickers.length" class="thp-sticker-stage">
+              <image
+                v-for="st in card.stickers"
+                :key="st.id"
+                class="thp-bg-sticker"
+                :src="st.src"
+                :mode="st.isCircle ? 'aspectFill' : 'aspectFit'"
+                :webp="!st.isGif"
+                :style="st.style"
+              />
+            </view>
+
             <!-- 卡片内容（高度还原首页各类卡片排布、比例与配色） -->
             <view
               class="thp-inner"
@@ -227,7 +240,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { computeCardImageStyles } from "@/utils/homeLayout.js";
+import { computeCardImageStyles, computeStickerItemStyle } from "@/utils/homeLayout.js";
 import { buildOptimizedImageUrl, isGifImageUrl } from "@/utils/imageOptimize.js";
 import { buildOfficialThemeBundle } from "@/utils/officialThemes.js";
 import { buildCustomThemeDefinition } from "@/utils/theme.js";
@@ -343,6 +356,24 @@ const previewCards = computed(() => {
       : "";
     const imgMeta = computeCardImageStyles(card);
     const imgStyle = imgMeta.mode === "sticker" ? scaleStickerStyle(imgMeta.style) : imgMeta.style;
+    const stickers = Array.isArray(card.stickers)
+      ? card.stickers
+          .filter((st) => st && st.url)
+          .map((st, sIdx) => {
+            const stGif = isGifImageUrl(st.url);
+            const stSrc = stGif
+              ? st.url
+              : buildOptimizedImageUrl(st.url, { width: 220, height: 220, mode: "lfit", quality: 80 });
+            const stMeta = computeStickerItemStyle(st, card.span || "span-6");
+            return {
+              id: st.id || `st_${sIdx}`,
+              src: stSrc,
+              isGif: stGif,
+              isCircle: stMeta.isCircle,
+              style: scaleStickerStyle(stMeta.style),
+            };
+          })
+      : [];
     const isDarkCard = isDarkHex(bgColor) || t.isDark;
     const alignClass = card.textAlign === "center"
       ? "align-center"
@@ -378,6 +409,7 @@ const previewCards = computed(() => {
       isStickerCircle: imgMeta.isCircle,
       bgSrc,
       isGif: gif,
+      stickers,
       maskRgba,
       isDarkCard,
       alignClass,
@@ -406,7 +438,9 @@ const previewCards = computed(() => {
 });
 
 const hasAnimatedAsset = computed(
-  () => fabIsGif.value || previewCards.value.some((c) => c.isGif)
+  () =>
+    fabIsGif.value ||
+    previewCards.value.some((c) => c.isGif || (c.stickers && c.stickers.some((s) => s.isGif)))
 );
 </script>
 

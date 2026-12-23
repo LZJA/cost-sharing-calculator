@@ -172,6 +172,23 @@
                 </view>
               </template>
 
+              <!-- 多张独立叠加贴纸层（最多 3 张，可与铺满底图同时叠加，各自独立角位/大小/圆角/透明） -->
+              <view
+                v-if="effCardForSlide(card, sl).stickers && effCardForSlide(card, sl).stickers.length"
+                class="card-sticker-stage"
+              >
+                <image
+                  v-for="st in resolvedCardStickers(effCardForSlide(card, sl), card.span)"
+                  :key="st.id"
+                  class="card-sticker-free"
+                  :src="st.src"
+                  :mode="st.isCircle ? 'aspectFill' : 'aspectFit'"
+                  lazy-load
+                  :webp="!st.isGif"
+                  :style="st.style"
+                />
+              </view>
+
               <!-- 卡片主体内容层（九宫格位置/对齐与每页独立文字底板） -->
               <view
                 class="card-inner"
@@ -733,6 +750,7 @@
         :active-suite-key="activeSuiteKey"
         :active-official-key="activeOfficialThemeKey"
         :extracted-palette="extractedPalette"
+        :image-url-map="cardImageUrlMap"
         :wallets="overview.wallets || []"
         :categories="overview.categories || []"
         :calculators="overview.calculators || []"
@@ -748,6 +766,9 @@
         @open-add-sheet="addSheetVisible = true"
         @pick-image="handlePickCardImage"
         @clear-image="handleClearCardImage"
+        @pick-sticker="handlePickCardSticker"
+        @add-sticker-asset="handleAddStickerAsset"
+        @remove-sticker="handleRemoveCardSticker"
         @patch-card="handlePatchSelectedCard"
         @patch-card-cfg="handlePatchSelectedCardCfg"
         @change-card-type="handleChangeCardType"
@@ -1425,6 +1446,7 @@ import {
 } from "@/utils/ledger.js";
 import {
   CARD_TYPE_CATALOG,
+  MAX_CARD_STICKERS,
   applyLayoutPreservingVisuals,
   applyStyleToAllCards,
   buildCardSlides,
@@ -1432,6 +1454,7 @@ import {
   collectLayoutImageUrls,
   computeCardImageStyles,
   computeCountdownDisplay,
+  computeStickerItemStyle,
   computeTextBackdropStyle,
   convertCardType,
   createCardInstance,
@@ -1442,6 +1465,7 @@ import {
   normalizeHomeLayout,
   normalizeOverviewResponse,
   patchCardSlideStyle,
+  pickNextStickerAnchor,
   reorderCards,
   resolveBudgetSlideMetrics,
   resolveEffectiveSlideCard,
@@ -1773,6 +1797,35 @@ const resolvedCardImage = (card) => {
     return url ? buildOptimizedImageUrl(url, { slot }) : "";
   }
   return buildOptimizedImageUrl(raw, { slot });
+};
+
+const resolvedStickerUrl = (raw) => {
+  const url = String(raw || "").trim();
+  if (!url) return "";
+  const resolved = url.startsWith("cloud://") ? (cardImageUrlMap.value[url] || "") : url;
+  if (!resolved) return "";
+  return isGifImageUrl(resolved) ? resolved : buildOptimizedImageUrl(resolved, { slot: "home-sticker" });
+};
+
+const resolvedCardStickers = (effCardObj, spanKey) => {
+  const list = effCardObj?.stickers;
+  if (!Array.isArray(list) || !list.length) return [];
+  const span = spanKey || effCardObj?.span || "span-6";
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const st = list[i];
+    const src = resolvedStickerUrl(st?.url);
+    if (!src) continue;
+    const meta = computeStickerItemStyle(st, span);
+    out.push({
+      id: st.id || `st_${i}`,
+      src,
+      isGif: isGifImageUrl(src),
+      isCircle: meta.isCircle,
+      style: meta.style,
+    });
+  }
+  return out;
 };
 
 const hydrateCardImages = async () => {
@@ -2889,6 +2942,72 @@ const handleApplyThemeAsset = (asset) => {
   });
 };
 
+const handleAddStickerAsset = (asset) => {
+  if (!selectedCard.value || !asset?.url) return;
+  if (asset.themeKey) {
+    const ownerPack = getOfficialThemePackByKey(asset.themeKey);
+    if (ownerPack && !checkPackUnlocked(ownerPack)) {
+      pendingUnlockPack.value =
+        officialThemePreviews.value.find((p) => p.key === ownerPack.key) || ownerPack;
+      return;
+    }
+  }
+  const card = selectedCard.value;
+  const slides = cardSlides(card);
+  const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
+  const eff = resolveEffectiveSlideCard(card, slideKey) || card;
+  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : [];
+  if (curStickers.length >= MAX_CARD_STICKERS) {
+    uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: "none" });
+    return;
+  }
+  const anchor = pickNextStickerAnchor(curStickers);
+  const nextSticker = {
+    id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    url: asset.url,
+    x: anchor.x,
+    y: anchor.y,
+    scale: 48,
+    radius: asset.isCircle ? 999 : 0,
+    opacity: 100,
+  };
+  const nextStickers = [...curStickers, nextSticker];
+  handlePatchSelectedCard({ stickers: nextStickers });
+  triggerHaptic("light");
+  uni.showToast({
+    title: `已叠加第 ${nextStickers.length} 张贴纸 ✨`,
+    icon: "none",
+  });
+};
+
+const handleRemoveCardSticker = (stickerId) => {
+  const rawCard = selectedCard.value;
+  if (!rawCard || !stickerId) return;
+  clearLiveCardOverride();
+  const slides = cardSlides(rawCard);
+  const slideKey = slides.length > 1 ? activeCardSlide(rawCard)?.key : "";
+  const eff = resolveEffectiveSlideCard(rawCard, slideKey) || rawCard;
+  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : [];
+  const target = curStickers.find((s) => s.id === stickerId);
+  if (!target) return;
+  pushUndoSnapshot();
+  const nextStickers = curStickers.filter((s) => s.id !== stickerId);
+  const updated = patchCardSlideStyle(rawCard, slideKey, { stickers: nextStickers }, slides.length);
+  const nextCards = layout.value.cards.map((c) => (c.uid === rawCard.uid ? updated : c));
+  const nextLayout = { ...layout.value, cards: nextCards };
+  persistHomeLayout(nextLayout);
+  if (target.url) {
+    const stillReferenced =
+      collectLayoutImageUrls(nextLayout).includes(target.url) ||
+      isImageReferencedBySavedThemes(target.url);
+    if (!stillReferenced) {
+      deleteFromCloud(target.url);
+    }
+  }
+  triggerHaptic("light");
+  uni.showToast({ title: "已移除贴纸", icon: "none" });
+};
+
 const handleSelectSelectedCardSlide = (idx) => {
   if (!selectedCard.value) return;
   setCardSlideIndex(selectedCard.value, idx);
@@ -3975,6 +4094,29 @@ const handlePickCardImage = (payloadCard, explicitSlideKey = "") => {
   });
 };
 
+// 为卡片追加一张相册叠加贴纸（最多 3 张，支持透明 PNG / GIF / 卡通图）
+const handlePickCardSticker = (payloadCard) => {
+  const rawCard =
+    layout.value.cards.find((c) => c.uid === (payloadCard?.uid || selectedCardUid.value)) ||
+    selectedCard.value;
+  if (!rawCard?.uid) return;
+  const slides = cardSlides(rawCard);
+  const resolvedSlideKey = slides.length > 1 ? String(activeCardSlide(rawCard)?.key || "") : "";
+  const eff = resolveEffectiveSlideCard(rawCard, resolvedSlideKey) || rawCard;
+  const curStickers = Array.isArray(eff?.stickers) ? eff.stickers : [];
+  if (curStickers.length >= MAX_CARD_STICKERS) {
+    uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: "none" });
+    return;
+  }
+  const targetToken = `__sticker__::${rawCard.uid}::${resolvedSlideKey}`;
+  chooseCardBackground({
+    cardType: targetToken,
+    cropWidth: 360,
+    cropHeight: 360,
+    onDirectSelected: (tempFilePath, token) => setCardBackground(tempFilePath, token),
+  });
+};
+
 const setCardBackground = async (tempFilePath, cardToken) => {
   if (!tempFilePath || !cardToken) return;
   if (cardToken === "__fab_icon__") {
@@ -4007,6 +4149,56 @@ const setCardBackground = async (tempFilePath, cardToken) => {
       if (oldFab && oldFab !== fileID) cleanupUnusedFabImage(oldFab, nextLayout);
       triggerHaptic("light");
       uni.showToast({ title: isPill ? "已换上药丸背景图 ✨" : "已换上自定义记账钮 ✨", icon: "none" });
+    } catch (_) {}
+    return;
+  }
+  if (String(cardToken).startsWith("__sticker__::")) {
+    try {
+      const rest = String(cardToken).slice("__sticker__::".length);
+      const sepIdx = rest.indexOf("::");
+      const cardUid = sepIdx >= 0 ? rest.slice(0, sepIdx) : rest;
+      const slideKey = sepIdx >= 0 ? rest.slice(sepIdx + 2) : "";
+      const targetCard = layout.value.cards.find((c) => c.uid === cardUid);
+      if (!targetCard) return;
+      const slides = cardSlides(targetCard);
+      const effTarget = resolveEffectiveSlideCard(targetCard, slideKey) || targetCard;
+      const curStickers = Array.isArray(effTarget?.stickers) ? effTarget.stickers : [];
+      if (curStickers.length >= MAX_CARD_STICKERS) {
+        uni.showToast({ title: `单张卡片最多叠加 ${MAX_CARD_STICKERS} 张贴纸`, icon: "none" });
+        return;
+      }
+      const uploaded = await uploadImageWithCompress(tempFilePath, {
+        folder: "home-card-backgrounds",
+        slot: "home-sticker",
+        needCompress: true,
+      });
+      const fileID = uploaded?.fileID;
+      if (!fileID) return;
+      pushUndoSnapshot();
+      const tempUrl = await resolveCloudImageUrl(fileID, { slot: "home-sticker" });
+      if (tempUrl) {
+        cardImageUrlMap.value = { ...cardImageUrlMap.value, [fileID]: tempUrl };
+      }
+      const anchor = pickNextStickerAnchor(curStickers);
+      const nextSticker = {
+        id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        url: fileID,
+        x: anchor.x,
+        y: anchor.y,
+        scale: 48,
+        radius: 0,
+        opacity: 100,
+      };
+      const nextStickers = [...curStickers, nextSticker];
+      const updatedCard = patchCardSlideStyle(targetCard, slideKey, { stickers: nextStickers }, slides.length);
+      const nextCards = layout.value.cards.map((c) => (c.uid === cardUid ? updatedCard : c));
+      persistHomeLayout({ ...layout.value, cards: nextCards });
+      selectedCardUid.value = cardUid;
+      if (editingCard.value && editingCard.value.uid === cardUid) {
+        editingCard.value = JSON.parse(JSON.stringify(updatedCard));
+      }
+      triggerHaptic("light");
+      uni.showToast({ title: `已叠加第 ${nextStickers.length} 张贴纸 ✨`, icon: "none" });
     } catch (_) {}
     return;
   }

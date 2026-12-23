@@ -152,6 +152,57 @@ export const STICKER_RADIUS_OPTIONS = [
   { key: 999, label: "圆形" },
 ];
 
+export const MAX_CARD_STICKERS = 3;
+
+const DEFAULT_STICKER_CORNERS = [
+  { x: 12, y: 14 }, // 左上
+  { x: 12, y: 88 }, // 左下
+  { x: 88, y: 88 }, // 右下
+  { x: 88, y: 14 }, // 右上
+  { x: 50, y: 50 }, // 居中
+];
+
+/**
+ * 规范化单张卡片上的多贴纸叠加列表（最多 3 张，每张独立控制位置/大小/圆角/透明度）
+ */
+export function normalizeCardStickers(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  for (let i = 0; i < rawList.length && out.length < MAX_CARD_STICKERS; i++) {
+    const item = rawList[i];
+    if (!item || typeof item !== "object") continue;
+    const url = typeof item.url === "string" ? item.url.trim().slice(0, 500) : "";
+    if (!url) continue;
+    const fallbackCorner = DEFAULT_STICKER_CORNERS[out.length % DEFAULT_STICKER_CORNERS.length];
+    out.push({
+      id: String(item.id || `st_${i + 1}_${Date.now().toString(36).slice(-4)}`).slice(0, 40),
+      url,
+      x: clampNum(item.x, 0, 100, fallbackCorner.x),
+      y: clampNum(item.y, 0, 100, fallbackCorner.y),
+      scale: clampNum(item.scale, 20, 96, 48),
+      radius: [0, 20, 999].includes(Number(item.radius))
+        ? Number(item.radius)
+        : clampNum(item.radius, 0, 999, 0),
+      opacity: clampNum(item.opacity, 15, 100, 100),
+    });
+  }
+  return out;
+}
+
+/**
+ * 为新添加的叠加贴纸挑选一个尚未被占用的角落，避免连续贴图直接叠在一起
+ */
+export function pickNextStickerAnchor(existingStickers = []) {
+  const list = Array.isArray(existingStickers) ? existingStickers : [];
+  for (const pt of DEFAULT_STICKER_CORNERS) {
+    const occupied = list.some(
+      (s) => Math.abs(Number(s?.x ?? 0) - pt.x) <= 18 && Math.abs(Number(s?.y ?? 0) - pt.y) <= 18
+    );
+    if (!occupied) return { ...pt };
+  }
+  return { ...DEFAULT_STICKER_CORNERS[list.length % DEFAULT_STICKER_CORNERS.length] };
+}
+
 function makeUid(prefix = "c") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -217,6 +268,16 @@ function adaptVisualFieldsForSpan(donor, targetCard) {
     }
   }
 
+  // 同步承接多张叠加贴纸，并按新卡尺寸安全适配贴纸比例
+  if (Array.isArray(donor.stickers) && donor.stickers.length) {
+    next.stickers = normalizeCardStickers(donor.stickers).map((st) => ({
+      ...st,
+      scale: isSmallTarget
+        ? Math.max(32, Math.min(58, Math.round(st.scale)))
+        : Math.max(36, Math.min(76, Math.round(st.scale))),
+    }));
+  }
+
   // 同类型卡片同时保留子页独立样式
   if (donor.type === targetCard.type && donor.slideStyles && Object.keys(donor.slideStyles).length) {
     const adaptedSlides = {};
@@ -252,6 +313,7 @@ export function applyLayoutPreservingVisuals(prevCards = [], nextCards = []) {
   const hasVisual = (c) =>
     Boolean(
       c?.bgImage ||
+        (Array.isArray(c?.stickers) && c.stickers.length > 0) ||
         c?.bgColor ||
         c?.textColor ||
         (c?.slideStyles && Object.keys(c.slideStyles).length > 0)
@@ -345,6 +407,7 @@ export const SLIDE_STYLE_FIELDS = [
   "bgImageOpacity",
   "bgRadius",
   "bgMask",
+  "stickers",
   "textColor",
   "fontScale",
   "textAlign",
@@ -399,6 +462,7 @@ export function createCardInstance(type, overrides = {}) {
     bgImageOpacity: overrides.bgImageOpacity ?? 100,
     bgRadius: overrides.bgRadius ?? 20,
     bgMask: overrides.bgMask ?? 10,
+    stickers: normalizeCardStickers(overrides.stickers),
     textColor: overrides.textColor ?? "",
     fontScale: overrides.fontScale || "md",
     textAlign: overrides.textAlign || (safeType === "countdown" ? "center" : "left"),
@@ -463,6 +527,7 @@ export function convertCardType(card, targetType, context = {}) {
     bgImageOpacity: card.bgImageOpacity,
     bgMask: card.bgMask,
     bgRadius: card.bgRadius,
+    stickers: normalizeCardStickers(card.stickers),
     textColor: card.textColor,
     fontScale: card.fontScale,
     textAlign: card.textAlign,
@@ -491,6 +556,7 @@ function normalizeSingleSlideStyle(raw) {
   if (raw.bgImageOpacity !== undefined) out.bgImageOpacity = clampNum(raw.bgImageOpacity, 15, 100, 100);
   if (raw.bgRadius !== undefined) out.bgRadius = [0, 20, 999].includes(Number(raw.bgRadius)) ? Number(raw.bgRadius) : clampNum(raw.bgRadius, 0, 999, 20);
   if (raw.bgMask !== undefined) out.bgMask = clampNum(raw.bgMask, 0, 75, 10);
+  if (raw.stickers !== undefined) out.stickers = normalizeCardStickers(raw.stickers);
   if (raw.textColor !== undefined) out.textColor = raw.textColor ? normalizeHexColor(raw.textColor, "") : "";
   if (raw.fontScale !== undefined && ["sm", "md", "lg", "xl"].includes(raw.fontScale)) out.fontScale = raw.fontScale;
   if (raw.textAlign !== undefined && ["left", "center", "right"].includes(raw.textAlign)) out.textAlign = raw.textAlign;
@@ -573,9 +639,19 @@ export function collectLayoutImageUrls(layoutObj) {
   const cards = Array.isArray(layoutObj.cards) ? layoutObj.cards : [];
   for (const c of cards) {
     if (c?.bgImage) urls.add(String(c.bgImage).trim());
+    if (Array.isArray(c?.stickers)) {
+      for (const st of c.stickers) {
+        if (st?.url) urls.add(String(st.url).trim());
+      }
+    }
     if (c?.slideStyles && typeof c.slideStyles === "object") {
       for (const s of Object.values(c.slideStyles)) {
         if (s?.bgImage) urls.add(String(s.bgImage).trim());
+        if (Array.isArray(s?.stickers)) {
+          for (const st of s.stickers) {
+            if (st?.url) urls.add(String(st.url).trim());
+          }
+        }
       }
     }
   }
@@ -669,6 +745,7 @@ export function normalizeCard(raw) {
     bgImageOpacity,
     bgRadius,
     bgMask,
+    stickers: normalizeCardStickers(raw.stickers),
     textColor,
     fontScale,
     textAlign,
@@ -693,6 +770,32 @@ const STICKER_SPAN_BASE_RPX = {
   "span-12": 152,
   "span-12x2": 320,
 };
+
+/**
+ * 计算单张叠加贴纸（stickers 数组项）的硬件加速样式，严格保持 1:1 正方形不拉伸变形
+ */
+export function computeStickerItemStyle(sticker = {}, spanKey = "span-6") {
+  const posX = Math.max(0, Math.min(100, Number(sticker?.x ?? 12)));
+  const posY = Math.max(0, Math.min(100, Number(sticker?.y ?? 14)));
+  const sizePct = Math.max(20, Math.min(96, Number(sticker?.scale ?? 48)));
+  const rad = Number(sticker?.radius ?? 0);
+  const opacity = Math.max(0.15, Math.min(1, Number(sticker?.opacity ?? 100) / 100));
+  const borderRadius = rad >= 500 ? "9999rpx" : `${Math.max(0, rad)}rpx`;
+  const baseSideRpx = STICKER_SPAN_BASE_RPX[spanKey] || 152;
+  const boxRpx = Math.max(36, Math.round((baseSideRpx * sizePct) / 100));
+  return {
+    style: {
+      left: `${posX}%`,
+      top: `${posY}%`,
+      width: `${boxRpx}rpx`,
+      height: `${boxRpx}rpx`,
+      transform: `translate(-${posX}%, -${posY}%)`,
+      borderRadius,
+      opacity: String(opacity),
+    },
+    isCircle: rad >= 500,
+  };
+}
 
 export function computeCardImageStyles(card = {}) {
   const fit = card?.bgFit === "sticker" || String(card?.bgFit || "").startsWith("sticker") ? "sticker" : "cover";
@@ -2204,10 +2307,12 @@ export function hasHomeLayoutBackgroundImages(layout) {
   for (const card of cards) {
     if (!card || typeof card !== "object") continue;
     if (typeof card.bgImage === "string" && card.bgImage.trim()) return true;
+    if (Array.isArray(card.stickers) && card.stickers.some((st) => st?.url)) return true;
     const styles = card.slideStyles;
     if (styles && typeof styles === "object") {
       for (const st of Object.values(styles)) {
         if (st && typeof st.bgImage === "string" && st.bgImage.trim()) return true;
+        if (st && Array.isArray(st.stickers) && st.stickers.some((x) => x?.url)) return true;
       }
     }
   }
@@ -2226,6 +2331,7 @@ export function stripHomeLayoutBackgrounds(layout) {
         if (!st || typeof st !== "object") continue;
         const cleaned = { ...st };
         delete cleaned.bgImage;
+        delete cleaned.stickers;
         delete cleaned.bgColor;
         delete cleaned.textColor;
         delete cleaned.textBgColor;
@@ -2237,6 +2343,7 @@ export function stripHomeLayoutBackgrounds(layout) {
     return {
       ...card,
       bgImage: "",
+      stickers: [],
       bgColor: "",
       textColor: "",
       textBgColor: "",

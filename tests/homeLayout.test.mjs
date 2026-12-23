@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   HOME_STYLE_SUITES,
   HOME_TEMPLATES,
+  MAX_CARD_STICKERS,
   aggregateBudgetItems,
   applyLayoutPreservingVisuals,
   applyStyleToAllCards,
@@ -16,6 +17,7 @@ import {
   collectLayoutImageUrls,
   computeCardImageStyles,
   computeCountdownDisplay,
+  computeStickerItemStyle,
   computeTextBackdropStyle,
   consumePendingLedgerAction,
   convertCardType,
@@ -23,9 +25,11 @@ import {
   hasHomeLayoutBackgroundImages,
   nextSpanKey,
   normalizeCard,
+  normalizeCardStickers,
   normalizeHomeLayout,
   normalizeOverviewResponse,
   patchCardSlideStyle,
+  pickNextStickerAnchor,
   reorderCards,
   resolveBudgetSlideMetrics,
   resolveEffectiveSlideCard,
@@ -1509,4 +1513,108 @@ test("原地换卡片类型保留原位置、尺寸与背景图，并自动初�
   assert.match(dockSrc, /toggleQuickWallet/);
   assert.match(overviewSrc, /@change-card-type="handleChangeCardType"/);
   assert.match(overviewSrc, /@patch-card-cfg="handlePatchSelectedCardCfg"/);
+});
+
+test("卡片支持叠加多张独立贴纸（最多3张）：智能避让角位、样式计算、URL全链路采集、换类型/换布局保留与UI回归", () => {
+  // 1. 最多 3 张裁剪与字段安全边界规范化
+  const normalized = normalizeCardStickers([
+    { id: "s1", url: "https://image.higheq.top/cost-sharing/st1.png", x: -10, y: 14, scale: 120, radius: 999, opacity: 5 },
+    { id: "", url: "   " },
+    { id: "s2", url: "https://image.higheq.top/cost-sharing/st2.png", x: 12, y: 88, scale: 48, radius: 20, opacity: 95 },
+    { id: "s3", url: "https://image.higheq.top/cost-sharing/st3.png", x: 88, y: 88, scale: 40, radius: 0, opacity: 100 },
+    { id: "s4_overflow", url: "https://image.higheq.top/cost-sharing/st4.png", x: 88, y: 14 },
+  ]);
+  assert.equal(normalized.length, MAX_CARD_STICKERS);
+  assert.equal(normalized[0].x, 0);
+  assert.equal(normalized[0].scale, 96);
+  assert.equal(normalized[0].radius, 999);
+  assert.equal(normalized[0].opacity, 15);
+  assert.equal(normalized[1].id, "s2");
+  assert.equal(normalized[2].id, "s3");
+
+  // 2. 智能避让角位：第 1 张左上 -> 第 2 张左下 -> 第 3 张右下
+  const a1 = pickNextStickerAnchor([]);
+  assert.deepEqual(a1, { x: 12, y: 14 });
+  const a2 = pickNextStickerAnchor([{ x: a1.x, y: a1.y }]);
+  assert.deepEqual(a2, { x: 12, y: 88 });
+  const a3 = pickNextStickerAnchor([
+    { x: a1.x, y: a1.y },
+    { x: a2.x, y: a2.y },
+  ]);
+  assert.deepEqual(a3, { x: 88, y: 88 });
+
+  // 3. 独立贴纸定位样式：正方形 rpx 盒 + 圆形判定
+  const metaCircle = computeStickerItemStyle(
+    { id: "s1", url: "https://image.higheq.top/st1.png", x: 12, y: 14, scale: 50, radius: 999, opacity: 80 },
+    "span-12"
+  );
+  assert.equal(metaCircle.isCircle, true);
+  assert.equal(metaCircle.style.left, "12%");
+  assert.equal(metaCircle.style.top, "14%");
+  assert.equal(metaCircle.style.width, metaCircle.style.height);
+  assert.equal(metaCircle.style.borderRadius, "9999rpx");
+  assert.equal(metaCircle.style.opacity, "0.8");
+
+  // 4. 铺满底图 + 2 张独立贴纸共存：URL 收集、主题检测、清空、换类型与换布局全部保留并适配
+  const multiCard = normalizeCard(
+    createCardInstance("wallet", {
+      uid: "wal_multi_st",
+      span: "span-12x2",
+      bgImage: "https://image.higheq.top/cost-sharing/bg.jpg",
+      stickers: [
+        { id: "st_lt", url: "https://image.higheq.top/cost-sharing/cat_lt.png", x: 12, y: 14, scale: 80, radius: 0, opacity: 100 },
+        { id: "st_lb", url: "https://image.higheq.top/cost-sharing/dog_lb.png", x: 12, y: 88, scale: 76, radius: 20, opacity: 92 },
+      ],
+    })
+  );
+  const layoutObj = normalizeHomeLayout({ cards: [multiCard] });
+  const urls = collectLayoutImageUrls(layoutObj);
+  assert.ok(urls.includes("https://image.higheq.top/cost-sharing/bg.jpg"));
+  assert.ok(urls.includes("https://image.higheq.top/cost-sharing/cat_lt.png"));
+  assert.ok(urls.includes("https://image.higheq.top/cost-sharing/dog_lb.png"));
+  assert.equal(hasHomeLayoutBackgroundImages({ cards: [{ uid: "only_st", type: "summary", span: "span-12", stickers: multiCard.stickers }] }), true);
+
+  // 换类型保留全部贴纸
+  const converted = convertCardType(multiCard, "summary");
+  assert.equal(converted.stickers.length, 2);
+  assert.equal(converted.stickers[0].url, "https://image.higheq.top/cost-sharing/cat_lt.png");
+  assert.equal(converted.stickers[1].y, 88);
+
+  // 切换布局时从大卡变小卡（span-3），自动保留 2 张贴纸并钳制缩放上限 <= 62%
+  const adapted = applyLayoutPreservingVisuals(
+    [multiCard],
+    [createCardInstance("wallet", { uid: "new_small_wal", span: "span-3" })]
+  );
+  assert.equal(adapted[0].stickers.length, 2);
+  assert.ok(adapted[0].stickers.every((s) => s.scale <= 62 && s.scale >= 30));
+
+  // 仅保存配色时剥离所有背景图与贴纸
+  const stripped = stripHomeLayoutBackgrounds(layoutObj);
+  assert.equal(stripped.cards[0].bgImage, "");
+  assert.deepEqual(stripped.cards[0].stickers, []);
+  assert.equal(hasHomeLayoutBackgroundImages(stripped), false);
+
+  // 5. 多页子卡独立贴纸支持
+  const multiSlideCard = createCardInstance("budget", { uid: "bud_s", cfg: { budgetSlides: ["book:1", "book:2"] } });
+  const patchedSlide = patchCardSlideStyle(
+    multiSlideCard,
+    "book:2",
+    { stickers: [{ id: "st_s2", url: "https://image.higheq.top/cost-sharing/s2.png", x: 12, y: 14 }] },
+    2
+  );
+  assert.equal(resolveEffectiveSlideCard(patchedSlide, "book:1").stickers.length, 0);
+  assert.equal(resolveEffectiveSlideCard(patchedSlide, "book:2").stickers.length, 1);
+
+  // 6. 页面、装扮抽屉与预览组件多贴纸回归
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  const previewSrc = fs.readFileSync(path.resolve("src/components/ThemeHomePreview/ThemeHomePreview.vue"), "utf8");
+  assert.match(dockSrc, /imageLayerTab === 'stickers'/);
+  assert.match(dockSrc, /subPage === 'sticker-fine'/);
+  assert.match(dockSrc, /\$emit\('pick-sticker'/);
+  assert.match(dockSrc, /\$emit\('add-sticker-asset'/);
+  assert.match(overviewSrc, /resolvedCardStickers/);
+  assert.match(overviewSrc, /__sticker__::/);
+  assert.match(overviewSrc, /handleRemoveCardSticker/);
+  assert.match(previewSrc, /computeStickerItemStyle/);
 });

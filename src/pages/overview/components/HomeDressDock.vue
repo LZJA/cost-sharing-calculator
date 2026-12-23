@@ -391,10 +391,130 @@
         </scroll-view>
       </template>
 
-      <!-- L2 换图（L2 选图/素材库/一键风格 → L3 独立画面精修专页） -->
+      <!-- L2 换图（支持「背景底图」与「叠加贴纸 最多3张」双层装扮 → L3 独立精修专页） -->
       <template v-else-if="selectedCard && activeTab === 'image'">
+        <!-- L3 独立贴纸精修专页 -->
+        <template v-if="subPage === 'sticker-fine' && activeSticker">
+          <view class="dk-panel-head">
+            <view class="dk-back-pill" @tap="exitSubPage">
+              <text>‹ 返回贴纸</text>
+            </view>
+            <text class="dk-panel-title">精修贴纸 {{ activeStickerIndex + 1 }}</text>
+            <text class="dk-panel-close" @tap="closePanel">收起</text>
+          </view>
+
+          <view class="dk-fine-tabs">
+            <view
+              v-for="ft in STICKER_FINE_TABS"
+              :key="ft.key"
+              class="dk-fine-tab"
+              :class="{ active: stickerFineTab === ft.key }"
+              @tap="stickerFineTab = ft.key"
+            >
+              <text>{{ ft.label }}</text>
+            </view>
+          </view>
+
+          <view class="dk-fine-body">
+            <template v-if="stickerFineTab === 'frame'">
+              <view class="dk-chip-row">
+                <view
+                  v-for="r in STICKER_RADIUS_OPTIONS"
+                  :key="r.key"
+                  class="dk-pill-chip"
+                  :class="{ active: Number(activeSticker.radius ?? 0) === r.key }"
+                  @tap="patchActiveSticker({ radius: r.key })"
+                >
+                  <text>{{ r.label }}</text>
+                </view>
+              </view>
+              <view class="dk-slider-box">
+                <view class="dk-slider-head">
+                  <text class="dk-slider-name">贴纸大小</text>
+                  <text class="dk-slider-val">{{ Math.round(Number(activeSticker.scale ?? 48)) }}%</text>
+                </view>
+                <slider
+                  class="dk-slider"
+                  :value="Math.round(Number(activeSticker.scale ?? 48))"
+                  :min="22"
+                  :max="96"
+                  :block-size="24"
+                  :activeColor="accentColor"
+                  @changing="(e) => livePatchActiveSticker({ scale: Number(e.detail.value) })"
+                  @change="(e) => patchActiveSticker({ scale: Number(e.detail.value) })"
+                />
+              </view>
+            </template>
+
+            <template v-else-if="stickerFineTab === 'pos'">
+              <view class="dk-chip-row">
+                <view
+                  v-for="a in MULTI_STICKER_ANCHORS"
+                  :key="a.key"
+                  class="dk-pill-chip"
+                  :class="{ active: isActiveStickerAnchor(a) }"
+                  @tap="patchActiveSticker({ x: a.x, y: a.y })"
+                >
+                  <text>{{ a.label }}</text>
+                </view>
+              </view>
+              <view class="dk-slider-box">
+                <view class="dk-slider-head">
+                  <text class="dk-slider-name">左右位置</text>
+                  <text class="dk-slider-val">{{ Math.round(Number(activeSticker.x ?? 12)) }}%</text>
+                </view>
+                <slider
+                  class="dk-slider"
+                  :value="Math.round(Number(activeSticker.x ?? 12))"
+                  :min="0"
+                  :max="100"
+                  :block-size="24"
+                  :activeColor="accentColor"
+                  @changing="(e) => livePatchActiveSticker({ x: Number(e.detail.value) })"
+                  @change="(e) => patchActiveSticker({ x: Number(e.detail.value) })"
+                />
+              </view>
+              <view class="dk-slider-box">
+                <view class="dk-slider-head">
+                  <text class="dk-slider-name">上下位置</text>
+                  <text class="dk-slider-val">{{ Math.round(Number(activeSticker.y ?? 14)) }}%</text>
+                </view>
+                <slider
+                  class="dk-slider"
+                  :value="Math.round(Number(activeSticker.y ?? 14))"
+                  :min="0"
+                  :max="100"
+                  :block-size="24"
+                  :activeColor="accentColor"
+                  @changing="(e) => livePatchActiveSticker({ y: Number(e.detail.value) })"
+                  @change="(e) => patchActiveSticker({ y: Number(e.detail.value) })"
+                />
+              </view>
+            </template>
+
+            <template v-else>
+              <view class="dk-slider-box">
+                <view class="dk-slider-head">
+                  <text class="dk-slider-name">贴纸不透明度</text>
+                  <text class="dk-slider-val">{{ Math.round(Number(activeSticker.opacity ?? 100)) }}%</text>
+                </view>
+                <slider
+                  class="dk-slider"
+                  :value="Math.round(Number(activeSticker.opacity ?? 100))"
+                  :min="20"
+                  :max="100"
+                  :block-size="24"
+                  :activeColor="accentColor"
+                  @changing="(e) => livePatchActiveSticker({ opacity: Number(e.detail.value) })"
+                  @change="(e) => patchActiveSticker({ opacity: Number(e.detail.value) })"
+                />
+              </view>
+            </template>
+          </view>
+        </template>
+
         <!-- L3 独立画面精修专页 -->
-        <template v-if="subPage === 'image-fine'">
+        <template v-else-if="subPage === 'image-fine'">
           <view class="dk-panel-head">
             <view class="dk-back-pill" @tap="exitSubPage">
               <text>‹ 返回换图</text>
@@ -627,8 +747,151 @@
             <text class="dk-panel-close" @tap="closePanel">收起</text>
           </view>
 
+          <!-- 双层图层切换：背景底图（铺满/单图） vs 叠加贴纸（最多 3 张独立角位） -->
+          <view class="dk-mode-seg dk-layer-seg">
+            <view
+              class="dk-mode-opt"
+              :class="{ active: imageLayerTab === 'bg' }"
+              @tap.stop="imageLayerTab = 'bg'"
+            >
+              <text>背景底图{{ selectedCard.bgImage ? " · 已设" : "" }}</text>
+            </view>
+            <view
+              class="dk-mode-opt"
+              :class="{ active: imageLayerTab === 'stickers' }"
+              @tap.stop="imageLayerTab = 'stickers'"
+            >
+              <text>叠加贴纸 ({{ currentStickers.length }}/{{ MAX_CARD_STICKERS }})</text>
+            </view>
+          </view>
+
           <scroll-view class="dk-panel-scroll" :class="'snap-' + snapLevel" scroll-y>
-            <view class="dk-panel-stack">
+            <!-- 叠加贴纸层（最多 3 张独立定位，支持相册上传 + 主题贴纸快选） -->
+            <view v-if="imageLayerTab === 'stickers'" class="dk-panel-stack">
+              <view class="dk-sticker-bar">
+                <scroll-view v-if="currentStickers.length" class="dk-sticker-chips-scroll" scroll-x :show-scrollbar="false">
+                  <view class="dk-sticker-chips-row">
+                    <view
+                      v-for="(st, idx) in currentStickers"
+                      :key="st.id"
+                      class="dk-st-chip"
+                      :class="{ active: activeSticker && activeSticker.id === st.id }"
+                      @tap.stop="activeStickerId = st.id"
+                    >
+                      <image
+                        class="dk-st-thumb"
+                        :src="stickerThumbUrl(st.url)"
+                        mode="aspectFit"
+                        :webp="!isGifUrl(st.url)"
+                      />
+                      <view class="dk-st-meta">
+                        <text class="dk-st-name">贴纸 {{ idx + 1 }}</text>
+                        <text class="dk-st-pos">{{ stickerCornerTag(st) }}</text>
+                      </view>
+                      <view class="dk-st-del" @tap.stop="handleRemoveSticker(st.id)">
+                        <text>×</text>
+                      </view>
+                    </view>
+
+                    <view
+                      v-if="currentStickers.length < MAX_CARD_STICKERS"
+                      class="dk-st-add-chip"
+                      @tap.stop="$emit('pick-sticker', selectedCard)"
+                    >
+                      <AppIcon name="plus" :color="accentColor" :size="26" :stroke-width="2.4" raw-color />
+                      <text>相册贴纸</text>
+                    </view>
+                  </view>
+                </scroll-view>
+
+                <view
+                  v-else
+                  class="dk-action-pill primary"
+                  @tap.stop="$emit('pick-sticker', selectedCard)"
+                >
+                  <AppIcon name="plus" :color="accentText" :size="26" :stroke-width="2.4" raw-color />
+                  <text>添加相册贴纸（可叠加 {{ MAX_CARD_STICKERS }} 张，含 GIF）</text>
+                </view>
+              </view>
+
+              <!-- 当前选中贴纸：5 角位 1 秒直点 + 钻入 L3 精修 -->
+              <template v-if="activeSticker">
+                <view class="dk-st-anchor-box">
+                  <view class="dk-st-anchor-head">
+                    <text class="dk-st-anchor-title">贴纸 {{ activeStickerIndex + 1 }} 停靠角位</text>
+                    <text class="dk-st-anchor-tip">可与背景底图同时叠加</text>
+                  </view>
+                  <view class="dk-st-anchor-grid">
+                    <view
+                      v-for="a in MULTI_STICKER_ANCHORS"
+                      :key="a.key"
+                      class="dk-mood-chip"
+                      :class="{ active: isActiveStickerAnchor(a) }"
+                      @tap.stop="patchActiveSticker({ x: a.x, y: a.y })"
+                    >
+                      <text>{{ a.label }}</text>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="dk-drill-row" @tap="openStickerFinePage">
+                  <view class="dk-drill-left">
+                    <AppIcon name="sliders" :color="accentColor" :size="26" raw-color />
+                    <text class="dk-drill-title">精细调整贴纸 {{ activeStickerIndex + 1 }}</text>
+                    <text class="dk-drill-sub">大小 · 位置 · 形状 · 透明</text>
+                  </view>
+                  <text class="dk-drill-arrow">›</text>
+                </view>
+              </template>
+
+              <!-- 主题贴纸库快选（点击直接叠加一张） -->
+              <view class="dk-lib-box">
+                <view class="dk-lib-head">
+                  <text class="dk-lib-title">点一下叠加主题贴纸</text>
+                  <text class="dk-lib-sub">{{ currentStickers.length }}/{{ MAX_CARD_STICKERS }} 张</text>
+                </view>
+                <scroll-view class="dk-lib-scroll" scroll-x :show-scrollbar="false">
+                  <view class="dk-lib-row">
+                    <view
+                      v-for="item in officialAssetLib.stickers"
+                      :key="'add-' + item.id"
+                      class="dk-lib-item is-sticker"
+                      :class="{ disabled: currentStickers.length >= MAX_CARD_STICKERS }"
+                      @tap.stop="$emit('add-sticker-asset', item)"
+                    >
+                      <view class="dk-lib-thumb-wrap is-sticker">
+                        <image
+                          class="dk-lib-thumb"
+                          :src="item.thumb"
+                          mode="aspectFit"
+                          :webp="!item.isGif"
+                          lazy-load
+                        />
+                        <view class="dk-lib-plus">
+                          <text>+</text>
+                        </view>
+                      </view>
+                      <text class="dk-lib-name">{{ item.label }}</text>
+                    </view>
+
+                    <view
+                      v-if="lockedOfficialCount > 0"
+                      class="dk-lib-item dk-lib-more"
+                      @tap.stop="$emit('open-theme-store')"
+                    >
+                      <view class="dk-lib-more-box">
+                        <AppIcon name="sparkles" :color="accentColor" :size="28" raw-color />
+                        <text class="dk-lib-more-txt">解锁更多</text>
+                      </view>
+                      <text class="dk-lib-name">+{{ lockedOfficialCount }}套主题 ›</text>
+                    </view>
+                  </view>
+                </scroll-view>
+              </view>
+            </view>
+
+            <!-- 背景底图层（原有铺满底图/素材库/风格预设体验） -->
+            <view v-else class="dk-panel-stack">
               <view v-if="extractedPalette" class="dk-extract-card">
                 <view class="dk-extract-top">
                   <view class="dk-extract-title-row">
@@ -961,7 +1224,7 @@
           <AppIcon name="image" :color="activeTab === 'image' ? accentColor : iconMuted" :size="34" />
         </view>
         <text class="dk-btn-txt">换图</text>
-        <text class="dk-btn-sub">{{ selectedCard.bgImage ? "已设图" : "无图" }}</text>
+        <text class="dk-btn-sub">{{ imageTabSubLabel }}</text>
       </view>
       <view
         class="dk-btn"
@@ -1045,11 +1308,13 @@ import {
   CARD_TYPE_CATALOG,
   GRID_SPANS,
   HOME_STYLE_SUITES,
+  MAX_CARD_STICKERS,
   QUICK_CARD_BG_COLORS,
   QUICK_CARD_TEXT_COLORS,
   STICKER_RADIUS_OPTIONS,
   getSpanMeta,
 } from "@/utils/homeLayout.js";
+import { buildOptimizedImageUrl, isGifImageUrl } from "@/utils/imageOptimize.js";
 import { listOfficialImageAssets, useOfficialThemeCatalog } from "@/utils/officialThemes.js";
 import { useThemeEntitlements } from "@/utils/referral.js";
 
@@ -1074,6 +1339,7 @@ const props = defineProps({
   activeSuiteKey: { type: String, default: "" },
   activeOfficialKey: { type: String, default: "" },
   extractedPalette: { type: Object, default: null },
+  imageUrlMap: { type: Object, default: () => ({}) },
   wallets: { type: Array, default: () => [] },
   categories: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
@@ -1092,6 +1358,9 @@ const emit = defineEmits([
   "open-add-sheet",
   "pick-image",
   "clear-image",
+  "pick-sticker",
+  "add-sticker-asset",
+  "remove-sticker",
   "patch-card",
   "patch-card-cfg",
   "change-card-type",
@@ -1129,6 +1398,20 @@ const STICKER_ANCHORS = [
   { key: "lb", label: "左下", x: 12, y: 88 },
   { key: "lt", label: "左上", x: 12, y: 14 },
   { key: "ct", label: "居中", x: 50, y: 50 },
+];
+
+const MULTI_STICKER_ANCHORS = [
+  { key: "lt", label: "左上", x: 12, y: 14 },
+  { key: "lb", label: "左下", x: 12, y: 88 },
+  { key: "rt", label: "右上", x: 88, y: 14 },
+  { key: "rb", label: "右下", x: 88, y: 88 },
+  { key: "ct", label: "居中", x: 50, y: 50 },
+];
+
+const STICKER_FINE_TABS = [
+  { key: "frame", label: "形状与大小" },
+  { key: "pos", label: "位置停靠" },
+  { key: "tone", label: "透明度" },
 ];
 
 const CAT_PERIOD_QUICK = [
@@ -1188,10 +1471,13 @@ const FALLBACK_INCOME_CATS = [
 const SNAP_ORDER = ["mini", "mid", "full"];
 
 const activeTab = ref(""); // "" | "official" | "suites" | "overview" | "type" | "image" | "color" | "size"
-const subPage = ref(""); // "" | "image-fine" | "color-custom"
+const subPage = ref(""); // "" | "image-fine" | "sticker-fine" | "color-custom"
 const snapLevel = ref("mid"); // "mini" | "mid" | "full"
+const imageLayerTab = ref("bg"); // "bg" | "stickers"
 const assetLibTab = ref("bg"); // "bg" | "sticker"
 const imageFineTab = ref("frame"); // "frame" | "pos" | "tone"
+const stickerFineTab = ref("frame"); // "frame" | "pos" | "tone"
+const activeStickerId = ref("");
 const colorRole = ref("bg"); // "bg" | "text"
 const cardHsvPadRef = ref(null);
 
@@ -1424,6 +1710,29 @@ watch(
       activeTab.value = "overview";
       snapLevel.value = "mini";
     }
+    const list = Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers : [];
+    activeStickerId.value = list[0]?.id || "";
+    imageLayerTab.value = !props.selectedCard?.bgImage && list.length > 0 ? "stickers" : "bg";
+  }
+);
+
+watch(
+  () => (Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers.map((s) => s.id).join(",") : ""),
+  (nextIds, prevIds) => {
+    const list = Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers : [];
+    const prevList = prevIds ? prevIds.split(",").filter(Boolean) : [];
+    if (!list.length) {
+      activeStickerId.value = "";
+      if (subPage.value === "sticker-fine") subPage.value = "";
+      return;
+    }
+    if (list.length > prevList.length) {
+      const added = list.find((s) => !prevList.includes(s.id)) || list[list.length - 1];
+      if (added?.id) activeStickerId.value = added.id;
+      if (activeTab.value === "image") imageLayerTab.value = "stickers";
+    } else if (!list.some((s) => s.id === activeStickerId.value)) {
+      activeStickerId.value = list[0].id;
+    }
   }
 );
 
@@ -1432,6 +1741,7 @@ watch(
   (pal) => {
     if (pal && props.selectedCard) {
       activeTab.value = "image";
+      imageLayerTab.value = "bg";
       subPage.value = "";
       snapLevel.value = "mid";
     }
@@ -1443,6 +1753,80 @@ const cardLabel = computed(() => {
   if (!c?.type) return "卡片";
   return c.cfg?.customTitle || cardTypeMeta.value?.name || "卡片";
 });
+
+const currentStickers = computed(() =>
+  Array.isArray(props.selectedCard?.stickers) ? props.selectedCard.stickers : []
+);
+
+const activeStickerIndex = computed(() => {
+  const list = currentStickers.value;
+  if (!list.length) return -1;
+  const idx = list.findIndex((s) => s.id === activeStickerId.value);
+  return idx >= 0 ? idx : 0;
+});
+
+const activeSticker = computed(() =>
+  activeStickerIndex.value >= 0 ? currentStickers.value[activeStickerIndex.value] : null
+);
+
+const imageTabSubLabel = computed(() => {
+  const hasBg = Boolean(props.selectedCard?.bgImage);
+  const stCount = currentStickers.value.length;
+  if (stCount > 0) return hasBg ? `底图+${stCount}贴` : `${stCount}张贴纸`;
+  return hasBg ? "已设图" : "无图";
+});
+
+const isGifUrl = (raw) => isGifImageUrl(raw);
+
+const stickerThumbUrl = (raw) => {
+  const u = String(raw || "").trim();
+  if (!u) return "";
+  const resolved = u.startsWith("cloud://") ? (props.imageUrlMap?.[u] || "") : u;
+  if (!resolved) return "";
+  return isGifImageUrl(resolved)
+    ? resolved
+    : buildOptimizedImageUrl(resolved, { width: 140, height: 140, mode: "lfit", quality: 80 });
+};
+
+const stickerCornerTag = (st) => {
+  const x = Number(st?.x ?? 50);
+  const y = Number(st?.y ?? 50);
+  const hit = MULTI_STICKER_ANCHORS.find((a) => Math.abs(x - a.x) <= 14 && Math.abs(y - a.y) <= 14);
+  return hit ? hit.label : "自定义";
+};
+
+const isActiveStickerAnchor = (a) => {
+  const st = activeSticker.value;
+  if (!st) return false;
+  return Math.abs(Number(st.x ?? 50) - a.x) <= 8 && Math.abs(Number(st.y ?? 50) - a.y) <= 8;
+};
+
+const buildPatchedStickers = (patch) => {
+  const target = activeSticker.value;
+  if (!target) return null;
+  return currentStickers.value.map((s) => (s.id === target.id ? { ...s, ...patch } : s));
+};
+
+const livePatchActiveSticker = (patch) => {
+  const next = buildPatchedStickers(patch);
+  if (next) emit("live-patch-card", { stickers: next });
+};
+
+const patchActiveSticker = (patch) => {
+  const next = buildPatchedStickers(patch);
+  if (next) emit("patch-card", { stickers: next });
+};
+
+const handleRemoveSticker = (stickerId) => {
+  emit("remove-sticker", stickerId);
+};
+
+const openStickerFinePage = () => {
+  if (!activeSticker.value) return;
+  stickerFineTab.value = "frame";
+  subPage.value = "sticker-fine";
+  snapLevel.value = "mini";
+};
 
 const isStickerMode = computed(() => {
   const fit = props.selectedCard?.bgFit || "cover";
@@ -2152,6 +2536,135 @@ defineExpose({ openPanel, closePanel });
 }
 
 /* 换图动作条 & 素材库 */
+.dk-layer-seg {
+  margin-bottom: 14rpx;
+}
+.dk-sticker-bar {
+  display: flex;
+  flex-direction: column;
+}
+.dk-sticker-chips-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.dk-sticker-chips-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 2rpx 4rpx;
+}
+.dk-st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 12rpx 10rpx 10rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  flex-shrink: 0;
+}
+.dk-st-chip.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-st-thumb {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 12rpx;
+  background: var(--theme-card-solid, #ffffff);
+  flex-shrink: 0;
+}
+.dk-st-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+.dk-st-name {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.dk-st-pos {
+  font-size: 19rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.dk-st-del {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--theme-text-sub, #5a7c9a);
+  margin-left: 2rpx;
+}
+.dk-st-add-chip {
+  height: 76rpx;
+  padding: 0 22rpx;
+  border-radius: 20rpx;
+  border: 2rpx dashed var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 23rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff5c93);
+  flex-shrink: 0;
+}
+.dk-st-anchor-box {
+  padding: 14rpx 16rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f6f9fc);
+}
+.dk-st-anchor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+.dk-st-anchor-title {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.dk-st-anchor-tip {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.dk-st-anchor-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8rpx;
+}
+.dk-lib-sub {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.dk-lib-item.disabled {
+  opacity: 0.45;
+}
+.dk-lib-plus {
+  position: absolute;
+  right: 6rpx;
+  bottom: 6rpx;
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  font-weight: 800;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.18);
+}
 .dk-img-actions {
   display: flex;
   gap: 12rpx;
