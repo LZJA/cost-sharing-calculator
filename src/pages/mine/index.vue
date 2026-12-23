@@ -70,7 +70,6 @@
             :class="{
               active: isQuickThemeActive(item),
               official: item.isOfficialPack,
-              locked: item.isOfficialPack && !checkPackUnlocked(item),
             }"
             :style="{ background: item.bg }"
             @tap.stop="handleQuickSelectTheme(item, idx)"
@@ -86,9 +85,8 @@
             <view
               v-if="item.isOfficialPack"
               class="th-swatch-badge"
-              :class="{ locked: !checkPackUnlocked(item) }"
             >
-              <text>{{ checkPackUnlocked(item) ? "精品" : "🔒 1券" }}</text>
+              <text>精品</text>
             </view>
             <view v-else class="th-swatch-bar" :style="{ background: item.cardBg }"></view>
             <view
@@ -98,6 +96,14 @@
             >
               <AppIcon name="check" :color="theme.accentText || '#ffffff'" :size="15" raw-color />
             </view>
+          </view>
+
+          <!-- 末尾轻引导：直达完整主题商店探索更多精品主题 -->
+          <view class="th-swatch th-swatch-more" @tap.stop="openThemeCenter">
+            <AppIcon name="sparkles" :color="theme.accentSolid" :size="24" raw-color />
+            <text class="th-swatch-more-txt">
+              {{ lockedOfficialCount > 0 ? `+${lockedOfficialCount} 精品 ›` : "更多主题 ›" }}
+            </text>
           </view>
         </view>
       </scroll-view>
@@ -448,12 +454,20 @@ const themeHeroGlow = computed(() => {
 
 const totalThemeCount = computed(() => officialThemes.value.length + APP_THEMES.length + savedCustomThemes.value.length);
 
+const unlockedOfficialThemes = computed(() =>
+  (officialThemes.value || []).filter((item) => checkPackUnlocked(item))
+);
+const lockedOfficialCount = computed(() =>
+  Math.max(0, (officialThemes.value || []).length - unlockedOfficialThemes.value.length)
+);
+
 const quickThemes = computed(() => {
   const saved = savedCustomThemes.value || [];
+  const availableOfficial = unlockedOfficialThemes.value;
   if (themeKey.value === "custom" && !activeSavedThemeId.value && theme.value) {
-    return [theme.value, ...officialThemes.value, ...saved, ...APP_THEMES];
+    return [theme.value, ...availableOfficial, ...saved, ...APP_THEMES];
   }
-  return [...officialThemes.value, ...saved, ...APP_THEMES];
+  return [...availableOfficial, ...saved, ...APP_THEMES];
 });
 
 const isQuickThemeActive = (item) => {
@@ -985,6 +999,20 @@ onShareTimeline(() => ({
 .th-swatch-badge.locked {
   background: rgba(15, 23, 42, 0.78);
   color: #fde68a;
+}
+.th-swatch-more {
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 0 14rpx;
+  border: 2rpx dashed var(--theme-accent-solid, #ff6b9d);
+  background: var(--theme-badge-bg, #fff0f6);
+  box-shadow: none;
+}
+.th-swatch-more-txt {
+  font-size: 20rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff6b9d);
 }
 .th-swatch-bar {
   width: 64%;

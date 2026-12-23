@@ -249,6 +249,19 @@ class ThemeEntitlementControllerTest {
                         .content(json.writeValueAsString(Map.of("homeLayoutJson", lockedLayoutJson))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value(ThemeEntitlementService.LOCKED_PACK_ERROR_MESSAGE));
+        mvc.perform(post("/themes/custom")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "name", "尝试夹带未解锁素材",
+                                "bgColor", "#101828",
+                                "accentColor", "#38bdf8",
+                                "includeHomeLayout", true,
+                                "homeLayoutJson", lockedLayoutJson,
+                                "activate", true
+                        ))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(ThemeEntitlementService.LOCKED_PACK_ERROR_MESSAGE));
 
         // 免费官方主题允许直接启用与保存布局
         String freeThemeJson = json.writeValueAsString(Map.of(

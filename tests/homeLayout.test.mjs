@@ -7,6 +7,7 @@ import {
   HOME_STYLE_SUITES,
   HOME_TEMPLATES,
   aggregateBudgetItems,
+  applyLayoutPreservingVisuals,
   applyStyleToAllCards,
   buildBudgetSlides,
   buildCardSlides,
@@ -17,6 +18,7 @@ import {
   computeCountdownDisplay,
   computeTextBackdropStyle,
   consumePendingLedgerAction,
+  convertCardType,
   createCardInstance,
   hasHomeLayoutBackgroundImages,
   nextSpanKey,
@@ -1246,14 +1248,57 @@ test("拉新邀请归因、同款分享链接拼装、白名单免限与精品�
   }
 });
 
-test("我的页面快捷切换精品主题必须校验解锁状态并弹出解锁预览窗", () => {
+test("我的页面与首页装扮风格主题仅展示当前有权使用的主题并提供主题商店轻引导", () => {
   const mineSrc = fs.readFileSync(path.resolve("src/pages/mine/index.vue"), "utf8");
   assert.match(mineSrc, /useThemeEntitlements/);
   assert.match(mineSrc, /syncThemeEntitlements\(\(\) => api\.themeEntitlements\.getSilent\(\), \{ force: true \}\)/);
+  assert.match(mineSrc, /unlockedOfficialThemes\s*=\s*computed\(\(\)\s*=>\s*\(officialThemes\.value \|\| \[\]\)\.filter\(\(item\) => checkPackUnlocked\(item\)\)/s);
+  assert.match(mineSrc, /th-swatch-more/);
   assert.match(mineSrc, /if \(item\.isOfficialPack\)\s*\{\s*if \(!checkPackUnlocked\(item\)\)\s*\{\s*pendingUnlockPack\.value = item;\s*return;\s*\}/s);
-  assert.match(mineSrc, /🔒 1券/);
   assert.match(mineSrc, /<ThemeHomePreview/);
   assert.match(mineSrc, /api\.themeEntitlements\.unlock\(target\.key\)/);
+
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  assert.match(dockSrc, /availableOfficialPacks\s*=\s*computed\(\(\)\s*=>\s*\(officialPacks\.value \|\| \[\]\)\.filter\(\(pack\) => checkPackUnlocked\(pack\)\)/s);
+  assert.match(dockSrc, /v-for="pack in availableOfficialPacks"/);
+  assert.match(dockSrc, /@tap="\$emit\('open-theme-store'\)"/);
+  assert.match(dockSrc, /dk-official-more/);
+
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  assert.match(overviewSrc, /@open-theme-store="openThemeStoreFromDock"/);
+  assert.match(overviewSrc, /const openThemeStoreFromDock = \(\) => \{\s*uni\.navigateTo\(\{ url: "\/subpackages\/manage\/theme\/index" \}\);/s);
+});
+
+test("首页装扮弹窗主题素材库仅列出免费与已解锁主题素材，不泄露未解锁主题素材", () => {
+  const normalEnt = hydrateThemeEntitlements({
+    unlimited: false,
+    gateEnabled: true,
+    tickets: 0,
+    unlockedPackKeys: ["official-xmas-ginger-bear"],
+  });
+  try {
+    const filtered = listOfficialImageAssets("", {
+      isPackUnlocked: (pack) => isOfficialPackUnlocked(pack, normalEnt),
+    });
+    const allThemeKeys = new Set([
+      ...filtered.backgrounds.map((item) => item.themeKey),
+      ...filtered.stickers.map((item) => item.themeKey),
+    ]);
+    // 免费主题与已解锁主题素材应在列
+    assert.ok(allThemeKeys.has("official-ink-jiangnan"));
+    assert.ok(allThemeKeys.has("official-xmas-ginger-bear"));
+    // 未解锁的需券主题素材必须被过滤
+    assert.equal(allThemeKeys.has("official-forest-pond-pups"), false);
+    assert.equal(allThemeKeys.has("official-cheese-peach-cp"), false);
+
+    // 确认 HomeDressDock 与 overview 首页均接入过滤与点击兜底校验
+    const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+    const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+    assert.match(dockSrc, /listOfficialImageAssets\(props\.activeOfficialKey,\s*\{\s*isPackUnlocked:/s);
+    assert.match(overviewSrc, /const ownerPack = getOfficialThemePackByKey\(asset\.themeKey\)/);
+  } finally {
+    resetThemeEntitlementsState();
+  }
 });
 
 test("双键药丸背景图铺满容器不露白底且官方圆形挂件自动出血裁边", () => {
@@ -1287,4 +1332,181 @@ test("双键药丸背景图铺满容器不露白底且官方圆形挂件自动�
   assert.match(overviewSrc, /\.fab-pill\.has-bg\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;/s);
   assert.match(overviewSrc, /\.fab-pill-bg\.is-sticker-bleed\s*\{[^}]*width:\s*130%;[^}]*height:\s*130%;/s);
   assert.match(overviewSrc, /:webp="!isGifImageUrl\(resolvedFabImage\)"/);
+});
+
+test("悬浮贴纸钮消除四角阴影且首页快捷记账改为原地弹窗", () => {
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  const previewSrc = fs.readFileSync(path.resolve("src/components/ThemeHomePreview/ThemeHomePreview.vue"), "utf8");
+  const quickAiSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeQuickAiSheet.vue"), "utf8");
+
+  // 1. 不再对 <image> 使用会导致 iOS 方形裁剪四角阴影的 filter: drop-shadow
+  assert.doesNotMatch(overviewSrc, /filter:\s*drop-shadow\(/);
+  assert.doesNotMatch(previewSrc, /filter:\s*drop-shadow\(/);
+  assert.match(overviewSrc, /\.fab-circle\.is-sticker::before\s*\{[^}]*radial-gradient\(/s);
+
+  // 2. 首页快捷记账 4 入口（语音 / AI 一句话 / 手动明细 / 快捷模板）全部原地弹窗入账
+  assert.match(overviewSrc, /<HomeQuickAiSheet/);
+  assert.match(overviewSrc, /<LedgerManualSheet/);
+  assert.match(overviewSrc, /<LedgerAiDraftSheet/);
+  assert.match(overviewSrc, /<LedgerTemplateSheet/);
+  assert.match(overviewSrc, /if \(action === "voice" \|\| action === "text"\)\s*\{[^}]*quickAiModalVisible\.value = true;/s);
+  assert.match(overviewSrc, /if \(action === "manual"\)\s*\{[^}]*quickManualModalVisible\.value = true;/s);
+  assert.match(overviewSrc, /if \(action === "template"\)\s*\{[^}]*quickTemplateModalVisible\.value = true;/s);
+  assert.match(quickAiSrc, /@touchstart\.prevent="onVoiceTouchStart"/);
+  assert.match(quickAiSrc, /handleSubmitText/);
+});
+
+test("切换布局自动保留并按新卡片尺寸比例智能适配背景图", () => {
+  const prevCards = [
+    createCardInstance("summary", {
+      uid: "old_sum",
+      span: "span-12",
+      bgImage: "https://image.higheq.top/cost-sharing/demo/sum.jpg",
+      bgFit: "cover",
+      bgPosX: 80,
+      bgPosY: 20,
+      bgScale: 145,
+      bgColor: "#FFF6CC",
+    }),
+    createCardInstance("category", {
+      uid: "old_food",
+      span: "span-6",
+      cfg: { categoryKey: "cat_food", categoryName: "餐饮", entryType: "EXPENSE", period: "month" },
+      bgImage: "https://image.higheq.top/cost-sharing/demo/food.jpg",
+      bgFit: "cover",
+      bgPosX: 64,
+      bgPosY: 36,
+      bgScale: 120,
+    }),
+    createCardInstance("poster", {
+      uid: "old_poster",
+      span: "span-6x2",
+      bgImage: "https://image.higheq.top/cost-sharing/demo/poster.jpg",
+      bgFit: "sticker",
+      bgScale: 84,
+      bgPosX: 88,
+      bgPosY: 88,
+    }),
+  ];
+
+  // 新布局：summary 变为 span-3（比例剧变）、餐饮变为 span-12x2（比例接近 span-6）、新增一张小卡承接剩余贴纸图
+  const nextTemplate = [
+    createCardInstance("summary", { uid: "new_sum", span: "span-3" }),
+    createCardInstance("category", {
+      uid: "new_food",
+      span: "span-12x2",
+      cfg: { categoryKey: "cat_food", categoryName: "餐饮", entryType: "EXPENSE", period: "month" },
+    }),
+    createCardInstance("wallet", { uid: "new_wal", span: "span-3" }),
+  ];
+
+  const adapted = applyLayoutPreservingVisuals(prevCards, nextTemplate);
+  assert.equal(adapted.length, 3);
+
+  // 1. summary 从横条变小方卡（比例变化大）：保留原背景图，自动居中归位缩放防裁偏
+  assert.equal(adapted[0].bgImage, "https://image.higheq.top/cost-sharing/demo/sum.jpg");
+  assert.equal(adapted[0].bgPosX, 50);
+  assert.equal(adapted[0].bgPosY, 50);
+  assert.equal(adapted[0].bgScale, 100);
+  assert.equal(adapted[0].bgColor, "#FFF6CC");
+
+  // 2. 餐饮卡从 span-6 变 span-12x2（比例非常接近）：保留原图且保留用户精调焦点与缩放
+  assert.equal(adapted[1].bgImage, "https://image.higheq.top/cost-sharing/demo/food.jpg");
+  assert.equal(adapted[1].bgPosX, 64);
+  assert.equal(adapted[1].bgPosY, 36);
+  assert.equal(adapted[1].bgScale, 120);
+
+  // 3. 新布局没有 poster，旧 poster 的贴纸图按比例承接到剩余小卡且自动缩放至小卡安全上限 <= 62%
+  assert.equal(adapted[2].bgImage, "https://image.higheq.top/cost-sharing/demo/poster.jpg");
+  assert.equal(adapted[2].bgFit, "sticker");
+  assert.ok(adapted[2].bgScale <= 62 && adapted[2].bgScale >= 36);
+});
+
+test("首页装扮重构：可视化格数选卡、三档可拖抽屉防遮挡、多层级钻取与WXS无卡顿色盘", () => {
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  const pickerSrc = fs.readFileSync(path.resolve("src/components/ColorPickerSheet/ColorPickerSheet.vue"), "utf8");
+  const hsvSrc = fs.readFileSync(path.resolve("src/components/HsvColorPad/HsvColorPad.vue"), "utf8");
+  const wxsSrc = fs.readFileSync(path.resolve("src/components/HsvColorPad/hsvDrag.wxs"), "utf8");
+  const editorSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeCardEditorSheet.vue"), "utf8");
+
+  // 1. 可视化格数直接选，首页右下角按钮也不再轮切
+  assert.match(dockSrc, /dk-span-grid/);
+  assert.match(dockSrc, /\$emit\('set-span'/);
+  assert.match(overviewSrc, /@tap\.stop="openCardSizePicker\(card\)"/);
+  assert.doesNotMatch(overviewSrc, /@tap\.stop="cycleCardSpan\(card\)"/);
+
+  // 2. 三档可拖抽屉 + 自动滚动露出被遮挡卡片 + 动态底部留白
+  assert.match(dockSrc, /dk-grab-zone/);
+  assert.match(dockSrc, /emit\("height-change"/);
+  assert.match(overviewSrc, /scrollCardIntoViewAboveDock/);
+  assert.match(overviewSrc, /dockHeightPx \+ 180/);
+
+  // 3. 多层级渐进式结构 + 精简重复内容弹窗
+  assert.match(dockSrc, /subPage === 'image-fine'/);
+  assert.match(dockSrc, /subPage === 'color-custom'/);
+  assert.match(pickerSrc, /v-if="inCustomPicker"/);
+  assert.doesNotMatch(editorSrc, /格数与外观/);
+
+  // 4. WXS 渲染层跟手色盘 + 轻量 liveCardOverride 防每帧重建 layout.cards
+  assert.match(hsvSrc, /hsvDrag\.wxs/);
+  assert.match(wxsSrc, /ownerInstance\.selectComponent\("\.hcp-sv-knob"\)/);
+  assert.match(overviewSrc, /const liveCardOverride = ref\(null\)/);
+  assert.match(overviewSrc, /applyLayoutPreservingVisuals/);
+});
+
+test("原地换卡片类型保留原位置、尺寸与背景图，并自动初始化目标类型配置", () => {
+  const walletCard = createCardInstance("wallet", {
+    uid: "wal_keep_1",
+    span: "span-4",
+    bgImage: "https://image.higheq.top/cost-sharing/official-themes/cream-cloud-sheep/card_3.jpg",
+    bgFit: "cover",
+    bgPosX: 42,
+    bgPosY: 60,
+    bgScale: 115,
+    bgColor: "#FFF6CC",
+    textColor: "#4A3628",
+    slideStyles: { "wallet:1": { bgImage: "https://image.higheq.top/cost-sharing/old.jpg" } },
+    cfg: { walletId: "1", walletIds: ["1"] },
+  });
+
+  // 1. 荷包卡原地换成「单分类收支卡」：保留 uid、span、背景图/焦点/缩放/配色，清空旧 slideStyles
+  const asCat = convertCardType(walletCard, "category", {
+    categories: [
+      { categoryKey: "cat_food", categoryName: "餐饮", type: "EXPENSE" },
+      { categoryKey: "salary", categoryName: "工资", type: "INCOME" },
+    ],
+  });
+  assert.equal(asCat.uid, "wal_keep_1");
+  assert.equal(asCat.type, "category");
+  assert.equal(asCat.span, "span-4");
+  assert.equal(asCat.bgImage, walletCard.bgImage);
+  assert.equal(asCat.bgPosX, 42);
+  assert.equal(asCat.bgPosY, 60);
+  assert.equal(asCat.bgScale, 115);
+  assert.equal(asCat.bgColor, "#FFF6CC");
+  assert.equal(asCat.textColor, "#4A3628");
+  assert.deepEqual(asCat.slideStyles, {});
+  assert.equal(asCat.cfg.categoryKey, "cat_food");
+
+  // 2. 再换回「攒钱荷包卡」：自动绑定首个可用荷包且背景图仍保留
+  const backWallet = convertCardType(asCat, "wallet", {
+    wallets: [{ id: 9, name: "旅游基金", archived: false }],
+  });
+  assert.equal(backWallet.type, "wallet");
+  assert.equal(backWallet.uid, "wal_keep_1");
+  assert.equal(backWallet.bgImage, walletCard.bgImage);
+  assert.equal(backWallet.cfg.walletId, "9");
+  assert.deepEqual(backWallet.cfg.walletIds, ["9"]);
+
+  // 3. 装扮抽屉具备 L1 卡片总览、9 种卡 1 秒快控与 L2 换卡片类型网格
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+  assert.match(dockSrc, /activeTab === 'overview'/);
+  assert.match(dockSrc, /换类型 ⇄/);
+  assert.match(dockSrc, /activeTab === 'type'/);
+  assert.match(dockSrc, /dk-type-grid/);
+  assert.match(dockSrc, /toggleQuickWallet/);
+  assert.match(overviewSrc, /@change-card-type="handleChangeCardType"/);
+  assert.match(overviewSrc, /@patch-card-cfg="handlePatchSelectedCardCfg"/);
 });

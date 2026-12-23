@@ -1,167 +1,171 @@
 <template>
   <view v-if="visible" class="cp-mask" :class="{ 'is-live': livePreview }" @touchmove.stop.prevent>
-    <view class="cp-backdrop" @tap="$emit('close')"></view>
-    <view class="cp-sheet">
-      <view class="cp-head">
-        <view>
-          <text class="cp-title">全局背景色</text>
-          <text class="cp-sub">{{
-            livePreview
-              ? "拖动色盘时上方首页实时预览 · 装扮满意后可点「存为主题」收藏"
-              : "全站 5 个页面统一生效 · 自动适配浅色/暗夜文字"
-          }}</text>
-        </view>
-        <view class="cp-close" @tap="$emit('close')">
-          <AppIcon name="x" color="#7a93aa" :size="28" />
-        </view>
+    <view class="cp-backdrop" @tap="handleCancel"></view>
+    <view class="cp-sheet" :class="{ compact: isCompactHeight }">
+      <!-- 顶部可拖拽 / 轻点切换高度握柄 -->
+      <view
+        class="cp-grab-zone"
+        @touchstart.stop="onGrabTouchStart"
+        @touchend.stop="onGrabTouchEnd"
+        @tap.stop="toggleSheetHeight"
+      >
+        <view class="cp-grab-bar"></view>
+        <text class="cp-grab-tip">{{ isCompactHeight ? "上拉展开更多" : "下拉收窄看首页" }}</text>
       </view>
 
-      <scroll-view class="cp-scroll" scroll-y>
-        <view class="cp-body">
-          <!-- 实时效果预览条（透视模式下由上方真实首页画布承担预览） -->
-          <view v-if="!livePreview" class="cp-preview" :style="previewBoxStyle">
-            <view class="cp-prev-card" :style="{ background: previewTheme.cardBg, borderColor: previewTheme.cardBorder }">
-              <view>
-                <text class="cp-prev-kicker" :style="{ color: previewTheme.textMuted }">当前调色预览</text>
-                <text class="cp-prev-amt" :style="{ color: previewTheme.textMain }">¥1,286.00</text>
+      <!-- L3 独立自由取色专页（禁止滚动，WXS 60fps 零卡顿，彻底杜绝滑页误触变色） -->
+      <template v-if="inCustomPicker">
+        <view class="cp-head">
+          <view class="cp-back-btn" @tap="cancelCustomPicker">
+            <text>‹ 取消</text>
+          </view>
+          <text class="cp-subpage-title">{{ colorTarget === "bg" ? "自由调背景色" : "自由调强调色" }}</text>
+          <view class="cp-apply-btn" @tap="applyCustomPicker">
+            <text>确定</text>
+          </view>
+        </view>
+
+        <view class="cp-picker-stage">
+          <HsvColorPad
+            ref="hsvPadRef"
+            :model-value="activeHex"
+            :fallback-hex="colorTarget === 'bg' ? '#FFEAF2' : '#FF4D8D'"
+            :title="colorTarget === 'bg' ? '拖动取色点实时看首页' : '拖动微调按钮与强调色'"
+            :compact="true"
+            :standalone="true"
+            :show-reset="false"
+            :show-close="false"
+            @changing="onCustomPadChanging"
+            @change="onCustomPadChange"
+          />
+          <text class="cp-picker-hint">点上方色值标签可手输 HEX · 取消会恢复原色</text>
+        </view>
+      </template>
+
+      <!-- L1 默认精选色卡页（无色盘阻断，畅快滑动 0 误触） -->
+      <template v-else>
+        <view class="cp-head">
+          <view class="cp-head-copy">
+            <text class="cp-title">全局背景色</text>
+            <text class="cp-sub">
+              {{ livePreview ? "轻点色卡实时看上方首页 · 满意后点底部应用" : "全站 5 个页面统一生效 · 自动适配浅色/暗夜文字" }}
+            </text>
+          </view>
+          <view class="cp-close" @tap="handleCancel">
+            <AppIcon name="x" color="#7a93aa" :size="28" />
+          </view>
+        </view>
+
+        <scroll-view class="cp-scroll" scroll-y>
+          <view class="cp-body">
+            <!-- 非透视场景（主题中心）的实时小预览 -->
+            <view v-if="!livePreview" class="cp-preview" :style="previewBoxStyle">
+              <view class="cp-prev-card" :style="{ background: previewTheme.cardBg, borderColor: previewTheme.cardBorder }">
+                <view>
+                  <text class="cp-prev-kicker" :style="{ color: previewTheme.textMuted }">当前调色预览</text>
+                  <text class="cp-prev-amt" :style="{ color: previewTheme.textMain }">¥1,286.00</text>
+                </view>
+                <view class="cp-prev-pill" :style="{ background: previewTheme.accent, color: previewTheme.accentText }">
+                  <text>{{ previewTheme.isDark ? "暗夜模式" : "浅色模式" }}</text>
+                </view>
               </view>
-              <view class="cp-prev-pill" :style="{ background: previewTheme.accent, color: previewTheme.accentText }">
-                <text>{{ previewTheme.isDark ? "暗夜模式" : "浅色模式" }}</text>
-              </view>
             </view>
-          </view>
 
-          <!-- 调色部位切换 -->
-          <view class="cp-seg-2">
-            <view
-              class="cp-seg-btn"
-              :class="{ active: colorTarget === 'bg' }"
-              @tap="switchTarget('bg')"
-            >
-              <view class="cp-seg-dot" :style="{ background: draft.bgColor }"></view>
-              <text>页面背景纯色</text>
-            </view>
-            <view
-              class="cp-seg-btn"
-              :class="{ active: colorTarget === 'accent' }"
-              @tap="switchTarget('accent')"
-            >
-              <view class="cp-seg-dot" :style="{ background: draft.accentColor }"></view>
-              <text>按钮 / 强调色</text>
-            </view>
-          </view>
-
-          <!-- 背景质感（仅在背景色模式展示） -->
-          <view v-if="colorTarget === 'bg'" class="cp-row-inline">
-            <text class="cp-label">背景质感</text>
-            <view class="cp-mini-tabs">
-              <text
-                class="cp-mini-tab"
-                :class="{ active: draft.bgMode === 'solid' }"
-                @tap="draft.bgMode = 'solid'"
-              >纯色平铺</text>
-              <text
-                class="cp-mini-tab"
-                :class="{ active: draft.bgMode === 'soft-gradient' }"
-                @tap="draft.bgMode = 'soft-gradient'"
-              >顶部柔光渐变</text>
-            </view>
-          </view>
-
-          <!-- 2D HSV 色盘 -->
-          <view class="cp-picker-section">
-            <view
-              id="cp-sv-plane"
-              class="cp-sv-plane"
-              :style="{ background: hueBgCss }"
-              @touchstart.stop.prevent="onPlaneTouchStart"
-              @touchmove.stop.prevent="onPlaneTouchMove"
-              @tap.stop="onPlaneTap"
-            >
-              <view class="cp-sv-white"></view>
-              <view class="cp-sv-black"></view>
+            <!-- 调色部位切换 -->
+            <view class="cp-seg-2">
               <view
-                class="cp-sv-knob"
-                :style="{
-                  left: `${Math.round(hsv.s * 100)}%`,
-                  top: `${Math.round((1 - hsv.v) * 100)}%`,
-                  background: activeHex,
-                }"
-              ></view>
-            </view>
-
-            <!-- 色相条 -->
-            <view class="cp-hue-wrap">
-              <view class="cp-hue-bar-bg"></view>
-              <slider
-                class="cp-hue-slider"
-                :value="hsv.h"
-                :min="0"
-                :max="360"
-                :block-size="22"
-                activeColor="transparent"
-                backgroundColor="transparent"
-                @changing="onHueChange"
-                @change="onHueChange"
-              />
-            </view>
-
-            <!-- Hex 手输 -->
-            <view class="cp-hex-row">
-              <view class="cp-hex-swatch" :style="{ background: activeHex }"></view>
-              <input
-                v-model="hexInput"
-                class="cp-hex-input"
-                maxlength="7"
-                placeholder="#FFEAF2"
-                @blur="applyHexInput"
-                @confirm="applyHexInput"
-              />
-              <view class="cp-hex-apply" @tap="applyHexInput">
-                <text>应用色值</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- 常用治愈/动漫/暗夜色卡 -->
-          <view class="cp-swatches-block">
-            <text class="cp-label">{{ colorTarget === "bg" ? "常用治愈系 / 动漫配套底色" : "常用高亮强调色" }}</text>
-            <view class="cp-swatches">
-              <view
-                v-for="item in currentQuickSwatches"
-                :key="item.hex"
-                class="cp-swatch-item"
-                :class="{ active: activeHex === item.hex }"
-                @tap="pickQuickHex(item.hex)"
+                class="cp-seg-btn"
+                :class="{ active: colorTarget === 'bg' }"
+                @tap="switchTarget('bg')"
               >
-                <view class="cp-swatch-dot" :style="{ background: item.hex }"></view>
-                <text class="cp-swatch-name">{{ item.name }}</text>
+                <view class="cp-seg-dot" :style="{ background: draft.bgColor }"></view>
+                <text>页面背景色</text>
+              </view>
+              <view
+                class="cp-seg-btn"
+                :class="{ active: colorTarget === 'accent' }"
+                @tap="switchTarget('accent')"
+              >
+                <view class="cp-seg-dot" :style="{ background: draft.accentColor }"></view>
+                <text>按钮强调色</text>
               </view>
             </view>
-          </view>
-        </view>
-      </scroll-view>
 
-      <view class="cp-footer">
-        <button class="cp-btn secondary" @tap="$emit('close')">取消</button>
-        <button class="cp-btn primary" :loading="saving" :disabled="saving" @tap="handleConfirm">
-          应用全局背景色
-        </button>
-      </view>
+            <!-- 背景质感（仅在背景色模式展示） -->
+            <view v-if="colorTarget === 'bg'" class="cp-row-inline">
+              <text class="cp-label">背景质感</text>
+              <view class="cp-mini-tabs">
+                <text
+                  class="cp-mini-tab"
+                  :class="{ active: draft.bgMode === 'solid' }"
+                  @tap="draft.bgMode = 'solid'"
+                >纯色平铺</text>
+                <text
+                  class="cp-mini-tab"
+                  :class="{ active: draft.bgMode === 'soft-gradient' }"
+                  @tap="draft.bgMode = 'soft-gradient'"
+                >柔光渐变</text>
+              </view>
+            </view>
+
+            <!-- 大圆点精选色卡（无色盘阻断，自由滑动 0 误触） -->
+            <view class="cp-swatches-block">
+              <view class="cp-sec-head">
+                <text class="cp-label">{{ colorTarget === "bg" ? "精选治愈 / 暗夜底色" : "精选高亮强调色" }}</text>
+                <text class="cp-hex-now">{{ activeHex }}</text>
+              </view>
+              <view class="cp-swatches">
+                <view
+                  v-for="item in currentQuickSwatches"
+                  :key="item.hex"
+                  class="cp-swatch-item"
+                  :class="{ active: activeHex === item.hex }"
+                  @tap="pickQuickHex(item.hex)"
+                >
+                  <view class="cp-swatch-dot" :style="{ background: item.hex }">
+                    <view v-if="activeHex === item.hex" class="cp-swatch-check">✓</view>
+                  </view>
+                  <text class="cp-swatch-name">{{ item.name }}</text>
+                </view>
+              </view>
+            </view>
+
+            <!-- 钻取入口：L3 独立自由取色器（避免直接铺在滚动区引起误触与卡顿） -->
+            <view class="cp-custom-entry" @tap="openCustomPicker">
+              <view class="cp-custom-entry-left">
+                <view class="cp-rainbow-badge">
+                  <AppIcon name="palette" color="#ffffff" :size="26" raw-color />
+                </view>
+                <view class="cp-custom-entry-copy">
+                  <text class="cp-custom-entry-title">自由取色器</text>
+                  <text class="cp-custom-entry-sub">精确微调任意色相、明暗或输入 HEX</text>
+                </view>
+              </view>
+              <text class="cp-custom-entry-arrow">›</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="cp-footer">
+          <button class="cp-btn secondary" @tap="handleCancel">取消</button>
+          <button class="cp-btn primary" :loading="saving" :disabled="saving" @tap="handleConfirm">
+            应用全局背景色
+          </button>
+        </view>
+      </template>
     </view>
   </view>
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import {
   buildCustomThemeDefinition,
-  hexToHsv,
-  hsvToHex,
   normalizeCustomTheme,
   normalizeHexColor,
 } from "@/utils/theme.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import HsvColorPad from "@/components/HsvColorPad/HsvColorPad.vue";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -173,13 +177,14 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "confirm", "preview"]);
 
-const instance = getCurrentInstance();
 const colorTarget = ref("bg"); // "bg" | "accent"
 const draft = ref(normalizeCustomTheme(props.initialCustom));
-const hsv = ref({ h: 340, s: 0.08, v: 1 });
-const hexInput = ref(draft.value.bgColor);
-let cachedRect = null;
+const inCustomPicker = ref(false);
+const isCompactHeight = ref(false);
+const hsvPadRef = ref(null);
+let customPickerBackupHex = "";
 let hydratingDraft = false;
+let grabStartY = 0;
 
 const BG_SWATCHES = [
   { name: "甜粉猫", hex: "#FFEAF2" },
@@ -213,17 +218,10 @@ const currentQuickSwatches = computed(() =>
   colorTarget.value === "bg" ? BG_SWATCHES : ACCENT_SWATCHES
 );
 
-const hueBgCss = computed(() => hsvToHex(hsv.value.h, 1, 1));
 const previewTheme = computed(() => buildCustomThemeDefinition(draft.value));
 const previewBoxStyle = computed(() => ({
   background: previewTheme.value.bg,
 }));
-
-const syncPickerFromActiveHex = () => {
-  const hex = activeHex.value;
-  hsv.value = hexToHsv(hex);
-  hexInput.value = hex;
-};
 
 watch(
   () => props.visible,
@@ -236,8 +234,8 @@ watch(
     }
     draft.value = base;
     colorTarget.value = "bg";
-    cachedRect = null;
-    syncPickerFromActiveHex();
+    inCustomPicker.value = false;
+    isCompactHeight.value = Boolean(props.livePreview);
     nextTick(() => {
       hydratingDraft = false;
     });
@@ -257,7 +255,6 @@ watch(
 
 const switchTarget = (t) => {
   colorTarget.value = t;
-  syncPickerFromActiveHex();
 };
 
 const writeActiveHex = (hex) => {
@@ -267,71 +264,65 @@ const writeActiveHex = (hex) => {
   } else {
     draft.value = { ...draft.value, accentColor: norm };
   }
-  hexInput.value = norm;
-};
-
-const measurePlane = () =>
-  new Promise((resolve) => {
-    try {
-      const q = uni.createSelectorQuery();
-      if (instance?.proxy) q.in(instance.proxy);
-      q.select("#cp-sv-plane")
-        .boundingClientRect((rect) => {
-          if (rect && rect.width > 0 && rect.height > 0) cachedRect = rect;
-          resolve(cachedRect);
-        })
-        .exec();
-    } catch (_) {
-      resolve(cachedRect);
-    }
-  });
-
-const applyTouchPoint = (touch, rect) => {
-  if (!touch || !rect || !rect.width || !rect.height) return;
-  const x = (touch.clientX ?? touch.pageX ?? touch.x ?? 0) - rect.left;
-  const y = (touch.clientY ?? touch.pageY ?? touch.y ?? 0) - rect.top;
-  const s = Math.max(0, Math.min(1, x / rect.width));
-  const v = Math.max(0, Math.min(1, 1 - y / rect.height));
-  hsv.value = { ...hsv.value, s, v };
-  writeActiveHex(hsvToHex(hsv.value.h, s, v));
-};
-
-const onPlaneTouchStart = async (e) => {
-  const rect = await measurePlane();
-  applyTouchPoint(e?.touches?.[0], rect);
-};
-
-const onPlaneTouchMove = (e) => {
-  if (!cachedRect) return;
-  applyTouchPoint(e?.touches?.[0], cachedRect);
-};
-
-const onPlaneTap = async (e) => {
-  const rect = await measurePlane();
-  const detail = e?.detail || {};
-  applyTouchPoint({ clientX: detail.x, clientY: detail.y }, rect);
-};
-
-const onHueChange = (e) => {
-  const h = Number(e?.detail?.value ?? 0);
-  hsv.value = { ...hsv.value, h };
-  writeActiveHex(hsvToHex(h, hsv.value.s, hsv.value.v));
 };
 
 const pickQuickHex = (hex) => {
   writeActiveHex(hex);
-  hsv.value = hexToHsv(hex);
 };
 
-const applyHexInput = () => {
-  const raw = String(hexInput.value || "").trim();
-  const cleaned = raw.startsWith("#") ? raw : `#${raw}`;
-  if (!/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(cleaned)) {
-    hexInput.value = activeHex.value;
-    uni.showToast({ title: "请输入合法的 6 位色值，如 #FFEAF2", icon: "none" });
-    return;
+const openCustomPicker = () => {
+  customPickerBackupHex = activeHex.value;
+  inCustomPicker.value = true;
+  if (props.livePreview) isCompactHeight.value = true;
+  nextTick(() => {
+    hsvPadRef.value?.refreshRect?.();
+    setTimeout(() => hsvPadRef.value?.refreshRect?.(), 220);
+  });
+};
+
+const cancelCustomPicker = () => {
+  if (customPickerBackupHex) {
+    writeActiveHex(customPickerBackupHex);
   }
-  pickQuickHex(normalizeHexColor(cleaned, activeHex.value));
+  inCustomPicker.value = false;
+};
+
+const applyCustomPicker = () => {
+  inCustomPicker.value = false;
+};
+
+const onCustomPadChanging = (hex) => {
+  if (hex) writeActiveHex(hex);
+};
+
+const onCustomPadChange = (hex) => {
+  if (hex) writeActiveHex(hex);
+};
+
+const toggleSheetHeight = () => {
+  isCompactHeight.value = !isCompactHeight.value;
+  if (inCustomPicker.value) {
+    nextTick(() => setTimeout(() => hsvPadRef.value?.refreshRect?.(), 180));
+  }
+};
+
+const onGrabTouchStart = (e) => {
+  grabStartY = Number(e?.touches?.[0]?.clientY || 0);
+};
+
+const onGrabTouchEnd = (e) => {
+  const endY = Number(e?.changedTouches?.[0]?.clientY || 0);
+  const dy = endY - grabStartY;
+  if (dy > 32) {
+    isCompactHeight.value = true;
+  } else if (dy < -32) {
+    isCompactHeight.value = false;
+  }
+};
+
+const handleCancel = () => {
+  inCustomPicker.value = false;
+  emit("close");
 };
 
 const handleConfirm = () => {
@@ -357,7 +348,7 @@ const handleConfirm = () => {
 .cp-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.42);
 }
 .cp-mask.is-live .cp-backdrop {
   background: rgba(15, 23, 42, 0.08);
@@ -365,39 +356,58 @@ const handleConfirm = () => {
 .cp-sheet {
   position: relative;
   z-index: 2;
-  max-height: 86vh;
+  max-height: 76vh;
   display: flex;
   flex-direction: column;
   background: var(--theme-card-solid, #ffffff);
   border-radius: 36rpx 36rpx 0 0;
   overflow: hidden;
-  padding-bottom: env(safe-area-inset-bottom);
-  box-shadow: 0 -10rpx 36rpx rgba(15, 23, 42, 0.14);
+  padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+  box-shadow: 0 -14rpx 40rpx rgba(15, 23, 42, 0.18);
+  transition: max-height 0.22s ease;
 }
-.cp-mask.is-live .cp-sheet {
-  max-height: 56vh;
-  padding-bottom: 0;
+.cp-sheet.compact {
+  max-height: 54vh;
 }
-.cp-mask.is-live .cp-scroll {
-  max-height: 36vh;
+.cp-grab-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14rpx 0 6rpx;
+}
+.cp-grab-bar {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: var(--theme-divider, rgba(148, 163, 184, 0.45));
+}
+.cp-grab-tip {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #8a9db2);
 }
 .cp-head {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  padding: 30rpx 30rpx 18rpx;
+  align-items: center;
+  gap: 16rpx;
+  padding: 12rpx 28rpx 16rpx;
   border-bottom: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+}
+.cp-head-copy {
+  flex: 1;
+  min-width: 0;
 }
 .cp-title {
   display: block;
   font-size: 32rpx;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--theme-text-main, #2f4860);
 }
 .cp-sub {
   display: block;
   margin-top: 4rpx;
-  font-size: 22rpx;
+  font-size: 23rpx;
   color: var(--theme-text-muted, #7a93aa);
 }
 .cp-close {
@@ -410,196 +420,144 @@ const handleConfirm = () => {
   background: var(--theme-surface-soft, #f5f9fc);
   flex-shrink: 0;
 }
+.cp-back-btn {
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.cp-subpage-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.cp-apply-btn {
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 25rpx;
+  font-weight: 800;
+}
+.cp-picker-stage {
+  padding: 18rpx 28rpx 20rpx;
+}
+.cp-picker-hint {
+  display: block;
+  margin-top: 12rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #8a9db2);
+}
 .cp-scroll {
   flex: 1;
   min-height: 0;
-  max-height: 62vh;
 }
 .cp-body {
-  padding: 22rpx 28rpx 26rpx;
+  padding: 20rpx 28rpx 24rpx;
   display: flex;
   flex-direction: column;
-  gap: 22rpx;
+  gap: 20rpx;
 }
 .cp-preview {
-  padding: 20rpx;
-  border-radius: 24rpx;
-  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+  border-radius: 26rpx;
+  padding: 22rpx;
+  border: 1rpx solid rgba(15, 23, 42, 0.08);
 }
 .cp-prev-card {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   padding: 20rpx 22rpx;
   border-radius: 20rpx;
   border: 1rpx solid transparent;
 }
 .cp-prev-kicker {
   display: block;
-  font-size: 21rpx;
+  font-size: 22rpx;
+  font-weight: 600;
 }
 .cp-prev-amt {
   display: block;
   margin-top: 4rpx;
-  font-size: 34rpx;
+  font-size: 36rpx;
   font-weight: 800;
 }
 .cp-prev-pill {
   padding: 10rpx 20rpx;
   border-radius: 999rpx;
-  font-size: 22rpx;
+  font-size: 23rpx;
   font-weight: 700;
 }
 .cp-seg-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14rpx;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+  padding: 6rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
 }
 .cp-seg-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10rpx;
-  padding: 16rpx 12rpx;
+  height: 74rpx;
   border-radius: 18rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
-  border: 2rpx solid transparent;
-  font-size: 25rpx;
-  font-weight: 600;
+  font-size: 26rpx;
+  font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
 }
 .cp-seg-btn.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
+  background: var(--theme-card-solid, #ffffff);
   color: var(--theme-text-main, #2f4860);
-  background: var(--theme-pill-bg, #fff5f9);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
 }
 .cp-seg-dot {
   width: 26rpx;
   height: 26rpx;
   border-radius: 50%;
-  border: 2rpx solid rgba(15, 23, 42, 0.18);
+  border: 2rpx solid rgba(15, 23, 42, 0.14);
 }
 .cp-row-inline {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12rpx;
+}
+.cp-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .cp-label {
-  display: block;
-  font-size: 24rpx;
-  font-weight: 600;
-  color: var(--theme-text-sub, #5a7c9a);
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.cp-hex-now {
+  font-size: 22rpx;
+  font-weight: 700;
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .cp-mini-tabs {
   display: flex;
   gap: 10rpx;
 }
 .cp-mini-tab {
-  padding: 8rpx 18rpx;
+  padding: 10rpx 20rpx;
   border-radius: 999rpx;
-  font-size: 22rpx;
-  font-weight: 600;
-  background: var(--theme-surface-soft, #f5f9fc);
-  color: var(--theme-text-muted, #7a93aa);
+  font-size: 23rpx;
+  font-weight: 700;
+  background: var(--theme-surface-soft, #f3f7fb);
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .cp-mini-tab.active {
   background: var(--theme-accent, #ff6b9d);
   color: var(--theme-accent-text, #ffffff);
-}
-.cp-picker-section {
-  display: flex;
-  flex-direction: column;
-  gap: 18rpx;
-}
-.cp-sv-plane {
-  position: relative;
-  width: 100%;
-  height: 240rpx;
-  border-radius: 22rpx;
-  overflow: hidden;
-  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.2));
-}
-.cp-sv-white {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to right, #ffffff, rgba(255, 255, 255, 0));
-}
-.cp-sv-black {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, #000000, rgba(0, 0, 0, 0));
-}
-.cp-sv-knob {
-  position: absolute;
-  width: 34rpx;
-  height: 34rpx;
-  border-radius: 50%;
-  border: 5rpx solid #ffffff;
-  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.35);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-.cp-hue-wrap {
-  position: relative;
-  height: 52rpx;
-  display: flex;
-  align-items: center;
-}
-.cp-hue-bar-bg {
-  position: absolute;
-  left: 8rpx;
-  right: 8rpx;
-  height: 22rpx;
-  border-radius: 999rpx;
-  background: linear-gradient(
-    to right,
-    #ff0000 0%,
-    #ffff00 17%,
-    #00ff00 33%,
-    #00ffff 50%,
-    #0000ff 67%,
-    #ff00ff 83%,
-    #ff0000 100%
-  );
-}
-.cp-hue-slider {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  margin: 0;
-}
-.cp-hex-row {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-}
-.cp-hex-swatch {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 16rpx;
-  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.16));
-  flex-shrink: 0;
-}
-.cp-hex-input {
-  flex: 1;
-  height: 68rpx;
-  padding: 0 20rpx;
-  border-radius: 16rpx;
-  background: var(--theme-input-bg, #f7fafd);
-  border: 1rpx solid var(--theme-input-border, #e2ebf2);
-  color: var(--theme-text-main, #2f4860);
-  font-size: 26rpx;
-  font-weight: 600;
-}
-.cp-hex-apply {
-  padding: 0 22rpx;
-  height: 68rpx;
-  line-height: 68rpx;
-  border-radius: 16rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
-  color: var(--theme-text-main, #2f4860);
-  font-size: 24rpx;
-  font-weight: 600;
 }
 .cp-swatches-block {
   display: flex;
@@ -609,51 +567,116 @@ const handleConfirm = () => {
 .cp-swatches {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 12rpx;
+  gap: 16rpx 10rpx;
 }
 .cp-swatch-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  padding: 12rpx 6rpx;
-  border-radius: 16rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
+  padding: 10rpx 6rpx;
+  border-radius: 18rpx;
   border: 2rpx solid transparent;
 }
 .cp-swatch-item.active {
   border-color: var(--theme-accent-solid, #ff6b9d);
+  background: var(--theme-pill-bg, #fff5f9);
 }
 .cp-swatch-dot {
-  width: 44rpx;
-  height: 44rpx;
+  width: 68rpx;
+  height: 68rpx;
   border-radius: 50%;
-  border: 2rpx solid rgba(15, 23, 42, 0.15);
+  border: 2rpx solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cp-swatch-check {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.56);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .cp-swatch-name {
-  font-size: 20rpx;
+  font-size: 22rpx;
+  font-weight: 600;
   color: var(--theme-text-sub, #5a7c9a);
 }
-.cp-footer {
-  display: grid;
-  grid-template-columns: 1fr 1.6fr;
+.cp-custom-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+}
+.cp-custom-entry-left {
+  display: flex;
+  align-items: center;
   gap: 16rpx;
-  padding: 18rpx 28rpx 22rpx;
-  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+  min-width: 0;
+}
+.cp-rainbow-badge {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #ff4d8d, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ff4d8d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.14);
+}
+.cp-custom-entry-copy {
+  min-width: 0;
+}
+.cp-custom-entry-title {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.cp-custom-entry-sub {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.cp-custom-entry-arrow {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #8a9db2);
+}
+.cp-footer {
+  display: flex;
+  gap: 14rpx;
+  padding: 16rpx 28rpx 8rpx;
+  border-top: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.12));
 }
 .cp-btn {
-  margin: 0;
-  height: 82rpx;
-  line-height: 82rpx;
-  border-radius: 22rpx;
+  flex: 1;
+  height: 86rpx;
+  line-height: 86rpx;
+  border-radius: 999rpx;
   font-size: 28rpx;
-  font-weight: 700;
+  font-weight: 800;
+  margin: 0;
+  padding: 0;
 }
 .cp-btn::after {
   border: none;
 }
 .cp-btn.secondary {
-  background: var(--theme-surface-soft, #f5f9fc);
+  background: var(--theme-surface-soft, #f3f7fb);
   color: var(--theme-text-sub, #5a7c9a);
 }
 .cp-btn.primary {

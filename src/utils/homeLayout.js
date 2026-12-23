@@ -160,6 +160,180 @@ export function getSpanMeta(spanKey) {
   return GRID_SPANS.find((s) => s.key === spanKey) || GRID_SPANS[2];
 }
 
+/**
+ * 估算各格数卡片在真机首页网格（702rpx 宽，12 列，行高 176rpx，间距 18rpx）上的真实宽高比，
+ * 用于切换布局时为已有背景图匹配最贴合比例的新卡片并判断是否重置焦点/缩放。
+ */
+export function getSpanAspectRatio(spanKey) {
+  const meta = getSpanMeta(spanKey);
+  const w = (702 - 18 * (12 / meta.cols - 1)) * (meta.cols / 12);
+  const h = meta.rows * 176 + (meta.rows - 1) * 18;
+  return Number((w / Math.max(1, h)).toFixed(3));
+}
+
+function adaptVisualFieldsForSpan(donor, targetCard) {
+  if (!donor) return targetCard;
+  const oldRatio = getSpanAspectRatio(donor.span);
+  const newRatio = getSpanAspectRatio(targetCard.span);
+  const ratioShift = Math.abs(Math.log(Math.max(0.1, newRatio) / Math.max(0.1, oldRatio)));
+  const isSmallTarget = targetCard.span === "span-3" || targetCard.span === "span-4";
+  const isSticker = donor.bgFit === "sticker";
+
+  const next = { ...targetCard };
+  // 继承颜色与文字可读性外观
+  if (donor.bgColor) next.bgColor = donor.bgColor;
+  if (donor.bgOpacity != null) next.bgOpacity = donor.bgOpacity;
+  if (donor.textColor) next.textColor = donor.textColor;
+  if (donor.textBgMode) next.textBgMode = donor.textBgMode;
+  if (donor.textBgColor) next.textBgColor = donor.textBgColor;
+  if (donor.textBgOpacity != null) next.textBgOpacity = donor.textBgOpacity;
+
+  // 继承背景图并根据新卡片比例智能适配焦点、缩放与贴纸尺寸
+  if (donor.bgImage) {
+    next.bgImage = donor.bgImage;
+    next.bgFit = donor.bgFit || "cover";
+    next.bgImageOpacity = donor.bgImageOpacity ?? 100;
+    next.bgRadius = donor.bgRadius ?? 20;
+
+    if (isSticker) {
+      const rawScale = Number(donor.bgScale ?? 52);
+      next.bgScale = isSmallTarget
+        ? Math.max(36, Math.min(62, Math.round(rawScale)))
+        : Math.max(42, Math.min(76, Math.round(rawScale)));
+      next.bgPosX = donor.bgPosX ?? 88;
+      next.bgPosY = donor.bgPosY ?? 88;
+      next.bgMask = donor.bgMask ?? 0;
+    } else if (ratioShift > 0.35) {
+      // 宽高比变化较大（如横条变竖卡或大卡变小方卡）：自动居中并归位缩放，避免原焦点裁偏
+      next.bgScale = 100;
+      next.bgPosX = 50;
+      next.bgPosY = 50;
+      next.bgMask = targetCard.type === "poster" ? 0 : Math.max(8, Number(donor.bgMask ?? 12));
+    } else {
+      next.bgScale = donor.bgScale ?? 100;
+      next.bgPosX = donor.bgPosX ?? 50;
+      next.bgPosY = donor.bgPosY ?? 50;
+      next.bgMask = donor.bgMask ?? 10;
+    }
+  }
+
+  // 同类型卡片同时保留子页独立样式
+  if (donor.type === targetCard.type && donor.slideStyles && Object.keys(donor.slideStyles).length) {
+    const adaptedSlides = {};
+    for (const [k, st] of Object.entries(donor.slideStyles)) {
+      if (!st || typeof st !== "object") continue;
+      if (st.bgImage && st.bgFit !== "sticker" && ratioShift > 0.35) {
+        adaptedSlides[k] = { ...st, bgScale: 100, bgPosX: 50, bgPosY: 50 };
+      } else {
+        adaptedSlides[k] = { ...st };
+      }
+    }
+    next.slideStyles = adaptedSlides;
+  }
+
+  return normalizeCard(next);
+}
+
+/**
+ * 切换布局模板时保留原布局已配置的背景图与配色，并按新卡片类型与宽高比自动智能适配：
+ * 1) 优先按同类型 + 同分类/周期精确承接；
+ * 2) 其次按同类型卡片承接；
+ * 3) 剩余未分配的带图旧卡按新卡片宽高比最接近原则匹配，避免辛苦配好的背景图丢失；
+ * 4) 若新卡片仍无背景图，则尽量沿用原布局统一卡片底色/字色风格。
+ */
+export function applyLayoutPreservingVisuals(prevCards = [], nextCards = []) {
+  const donors = Array.isArray(prevCards) ? prevCards.filter(Boolean) : [];
+  const targets = Array.isArray(nextCards) ? nextCards.filter(Boolean) : [];
+  if (!donors.length || !targets.length) return targets;
+
+  const usedDonorIdx = new Set();
+  const result = new Array(targets.length).fill(null);
+
+  const hasVisual = (c) =>
+    Boolean(
+      c?.bgImage ||
+        c?.bgColor ||
+        c?.textColor ||
+        (c?.slideStyles && Object.keys(c.slideStyles).length > 0)
+    );
+
+  // 第 1 轮：同类型 + 同细项（categoryKey / period）优先匹配有图的旧卡，再匹配有配色的旧卡
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let j = 0; j < donors.length; j++) {
+      if (usedDonorIdx.has(j)) continue;
+      const d = donors[j];
+      if (!hasVisual(d) || d.type !== t.type) continue;
+      let score = d.bgImage ? 100 : 20;
+      if (t.type === "category" && d.cfg?.categoryKey && d.cfg.categoryKey === t.cfg?.categoryKey) {
+        score += 50;
+      } else if (t.type === "period" && d.cfg?.period && d.cfg.period === t.cfg?.period) {
+        score += 40;
+      }
+      // 比例越相近得分越高
+      const diff = Math.abs(Math.log(getSpanAspectRatio(t.span) / getSpanAspectRatio(d.span)));
+      score -= diff * 10;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = j;
+      }
+    }
+    if (bestIdx >= 0) {
+      usedDonorIdx.add(bestIdx);
+      result[i] = adaptVisualFieldsForSpan(donors[bestIdx], t);
+    }
+  }
+
+  // 第 2 轮：把剩余仍带背景图的旧卡按最接近宽高比分配给尚未匹配到图片的新卡
+  const remainingImaged = [];
+  for (let j = 0; j < donors.length; j++) {
+    if (!usedDonorIdx.has(j) && donors[j]?.bgImage) {
+      remainingImaged.push(j);
+    }
+  }
+  for (const donorIdx of remainingImaged) {
+    const d = donors[donorIdx];
+    const donorRatio = getSpanAspectRatio(d.span);
+    let bestTargetIdx = -1;
+    let bestDiff = Infinity;
+    for (let i = 0; i < targets.length; i++) {
+      if (result[i]?.bgImage) continue;
+      const diff = Math.abs(Math.log(getSpanAspectRatio(targets[i].span) / donorRatio));
+      // 画报卡优先承接剩余美图
+      const bonus = targets[i].type === "poster" ? -0.25 : 0;
+      if (diff + bonus < bestDiff) {
+        bestDiff = diff + bonus;
+        bestTargetIdx = i;
+      }
+    }
+    if (bestTargetIdx >= 0) {
+      usedDonorIdx.add(donorIdx);
+      result[bestTargetIdx] = adaptVisualFieldsForSpan(d, result[bestTargetIdx] || targets[bestTargetIdx]);
+    }
+  }
+
+  // 第 3 轮：未匹配到的新卡补齐原卡，若旧布局有统一配色则沿用底色/字色风格
+  const fallbackColorDonor = donors.find((d) => d.bgColor || d.textColor) || null;
+  for (let i = 0; i < targets.length; i++) {
+    if (!result[i]) {
+      const base = targets[i];
+      if (fallbackColorDonor && !base.bgColor && !base.textColor) {
+        result[i] = normalizeCard({
+          ...base,
+          bgColor: fallbackColorDonor.bgColor || "",
+          bgOpacity: fallbackColorDonor.bgOpacity ?? base.bgOpacity,
+          textColor: fallbackColorDonor.textColor || "",
+        });
+      } else {
+        result[i] = base;
+      }
+    }
+  }
+  return result;
+}
+
 export const SLIDE_STYLE_FIELDS = [
   "bgColor",
   "bgOpacity",
@@ -234,6 +408,70 @@ export function createCardInstance(type, overrides = {}) {
     textBgOpacity: overrides.textBgOpacity ?? 84,
     slideStyles: overrides.slideStyles && typeof overrides.slideStyles === "object" ? overrides.slideStyles : {},
     cfg: { ...baseCfg, ...(overrides.cfg || {}) },
+  });
+}
+
+/**
+ * 原地切换卡片类型：保留当前卡片在网格中的位置（uid）、格数尺寸、背景图/裁切与配色排版，
+ * 仅按目标类型智能初始化业务配置 cfg 并清空旧类型的子页独立样式，避免“删卡重做丢图”。
+ */
+export function convertCardType(card, targetType, context = {}) {
+  if (!card || !VALID_CARD_TYPES.has(targetType) || card.type === targetType) {
+    return card;
+  }
+  const baseCfg = defaultCfgForType(targetType);
+  let nextCfg = { ...baseCfg };
+
+  if (targetType === "wallet") {
+    const wallets = Array.isArray(context.wallets) ? context.wallets.filter((w) => w && !w.archived) : [];
+    if (wallets.length) {
+      const firstId = String(wallets[0].id);
+      nextCfg = { ...nextCfg, walletId: firstId, walletIds: [firstId] };
+    }
+  } else if (targetType === "calculator") {
+    const calcs = Array.isArray(context.calculators) ? context.calculators.filter((c) => c && !c.archived) : [];
+    if (calcs.length) {
+      nextCfg = { ...nextCfg, calculatorIds: [String(calcs[0].id)] };
+    }
+  } else if (targetType === "category") {
+    const cats = Array.isArray(context.categories) ? context.categories : [];
+    const food = cats.find((c) => c?.categoryKey === "cat_food" || c?.categoryKey === "dining");
+    const firstExp = food || cats.find((c) => (c?.type || c?.entryType) !== "INCOME");
+    if (firstExp) {
+      nextCfg = {
+        ...nextCfg,
+        categoryKey: firstExp.categoryKey || firstExp.key || "cat_food",
+        categoryName: firstExp.categoryName || firstExp.name || "餐饮",
+        entryType: "EXPENSE",
+        period: "month",
+      };
+    }
+  } else if (targetType === "poster" && card.bgImage) {
+    nextCfg = { ...nextCfg, overlayMode: "slogan" };
+  }
+
+  return createCardInstance(targetType, {
+    uid: card.uid,
+    span: card.span,
+    bgColor: card.bgColor,
+    bgOpacity: card.bgOpacity,
+    bgImage: card.bgImage,
+    bgFit: card.bgFit,
+    bgPosX: card.bgPosX,
+    bgPosY: card.bgPosY,
+    bgScale: card.bgScale,
+    bgImageOpacity: card.bgImageOpacity,
+    bgMask: card.bgMask,
+    bgRadius: card.bgRadius,
+    textColor: card.textColor,
+    fontScale: card.fontScale,
+    textAlign: card.textAlign,
+    textVAlign: card.textVAlign,
+    textBgMode: card.textBgMode,
+    textBgColor: card.textBgColor,
+    textBgOpacity: card.textBgOpacity,
+    slideStyles: {},
+    cfg: nextCfg,
   });
 }
 

@@ -1,19 +1,35 @@
 <template>
-  <view v-if="visible" class="dk-wrap">
-    <view class="dk-handle"></view>
+  <view v-if="visible" class="dk-wrap" :class="'snap-' + snapLevel">
+    <!-- 顶部真·可上下拖拽握柄（支持手势拖动与轻点切换三档高度：精简 / 标准 / 展开） -->
+    <view
+      class="dk-grab-zone"
+      @touchstart.stop="onGrabTouchStart"
+      @touchend.stop="onGrabTouchEnd"
+      @tap.stop="cycleSnapLevel"
+    >
+      <view class="dk-handle"></view>
+      <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
+    </view>
 
-    <!-- 紧凑实时子面板（上半屏始终露出真实首页画布） -->
-    <view v-if="activeTab" class="dk-panel">
-      <!-- 画布态 ⓪：风格整套主题（一键套用配色 + 排布 + 专属贴纸与记账钮） -->
+    <!-- 多层级渐进式内容抽屉（L1 卡片总览 + 1秒专属快控 → L2 换类型/换图/配色/尺寸 → L3 精修/自由取色） -->
+    <view v-if="activeTab" class="dk-panel" :class="'snap-' + snapLevel">
+      <!-- ==================== 画布态（未选中卡片） ==================== -->
+
+      <!-- 画布态 ⓪：可用风格整套主题（仅展示免费与已解锁 + 去主题商店轻引导） -->
       <template v-if="!selectedCard && activeTab === 'official'">
         <view class="dk-panel-head">
-          <text class="dk-panel-title">风格整套主题 · 一键换肤（支持撤销）</text>
-          <text class="dk-panel-close" @tap="activeTab = ''">收起</text>
+          <text class="dk-panel-title">可用风格主题</text>
+          <view class="dk-panel-head-right">
+            <view class="dk-store-link" @tap="$emit('open-theme-store')">
+              <text>{{ lockedOfficialCount > 0 ? `主题商店 +${lockedOfficialCount}套 ›` : "主题商店 ›" }}</text>
+            </view>
+            <text class="dk-panel-close" @tap="closePanel">收起</text>
+          </view>
         </view>
         <scroll-view class="dk-suite-scroll" scroll-x :show-scrollbar="false">
           <view class="dk-suite-row">
             <view
-              v-for="pack in officialPacks"
+              v-for="pack in availableOfficialPacks"
               :key="pack.key"
               class="dk-official-card"
               :class="{ active: activeOfficialKey === pack.key }"
@@ -27,22 +43,32 @@
                 <view class="dk-official-cat">
                   <text>{{ pack.category }}</text>
                 </view>
-                <view v-if="!checkPackUnlocked(pack)" class="dk-official-lock">
-                  <text>🔒 1券</text>
-                </view>
               </view>
               <text class="dk-suite-name">{{ pack.name }}</text>
               <text class="dk-suite-tag">{{ pack.badge }}</text>
+            </view>
+
+            <view class="dk-official-card dk-official-more" @tap="$emit('open-theme-store')">
+              <view class="dk-official-more-box">
+                <AppIcon name="sparkles" :color="accentColor" :size="38" raw-color />
+                <text class="dk-official-more-title">去主题商店</text>
+                <text class="dk-official-more-sub">
+                  {{ lockedOfficialCount > 0 ? `还有 ${lockedOfficialCount} 套精品 ›` : "查看全部主题 ›" }}
+                </text>
+              </view>
             </view>
           </view>
         </scroll-view>
       </template>
 
-      <!-- 画布态 ①：纯个性布局推荐（不改变当前色系，点击自动滚动居中） -->
+      <!-- 画布态 ①：纯个性布局推荐（切换布局自动保留并按比例适配原背景图） -->
       <template v-else-if="!selectedCard && activeTab === 'suites'">
         <view class="dk-panel-head">
-          <text class="dk-panel-title">个性布局推荐 · 仅换排布不改色系</text>
-          <text class="dk-panel-close" @tap="activeTab = ''">收起</text>
+          <view class="dk-head-copy">
+            <text class="dk-panel-title">布局推荐</text>
+            <text class="dk-panel-sub">保留原背景图并自动适配尺寸</text>
+          </view>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
         </view>
         <scroll-view
           class="dk-suite-scroll"
@@ -70,7 +96,7 @@
                   :style="{
                     gridColumn: `span ${blk.cols}`,
                     gridRow: `span ${blk.rows}`,
-                    height: blk.rows > 1 ? '43rpx' : '19rpx',
+                    height: blk.rows > 1 ? '44rpx' : '20rpx',
                   }"
                 ></view>
               </view>
@@ -81,456 +107,834 @@
         </scroll-view>
       </template>
 
-      <!-- 单卡态 ①：贴图 & 自动取色魔法条 -->
-      <template v-else-if="selectedCard && activeTab === 'image'">
+      <!-- ==================== 单卡态（选中某张卡片） ==================== -->
+
+      <!-- L1 卡片总览：身份栏 + 原地换类型按钮 + 本卡专属 1 秒快控 -->
+      <template v-else-if="selectedCard && activeTab === 'overview'">
+        <view class="dk-ov-head">
+          <view class="dk-ov-identity">
+            <view class="dk-ov-ic">
+              <AppIcon :name="cardTypeMeta.icon" :color="accentColor" :size="28" raw-color />
+            </view>
+            <text class="dk-ov-name">{{ cardLabel }}</text>
+            <view class="dk-swap-type-btn" @tap="openTypePicker">
+              <text>换类型 ⇄</text>
+            </view>
+          </view>
+          <view class="dk-ov-tools">
+            <view class="dk-ov-tool-btn" @tap="$emit('duplicate-card', rawCardObj)">
+              <AppIcon name="copy" :color="iconMuted" :size="24" raw-color />
+            </view>
+            <view class="dk-ov-tool-btn danger" @tap="$emit('delete-card', rawCardObj)">
+              <AppIcon name="trash" color="#ef4444" :size="24" raw-color />
+            </view>
+            <text class="dk-panel-close" @tap="closePanel">收起</text>
+          </view>
+        </view>
+
+        <!-- 9 种卡片各自专属的 1 秒快控区（点一下立刻生效，无需进大弹窗） -->
+        <view class="dk-quick-box">
+          <!-- ① 攒钱荷包：直接勾选 1 个或多个荷包 -->
+          <template v-if="rawCardObj.type === 'wallet'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">选择展示荷包（多选可左右滑动）</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">更多设置 ›</text>
+            </view>
+            <scroll-view v-if="activeWalletList.length" class="dk-quick-scroll" scroll-x :show-scrollbar="false">
+              <view class="dk-quick-row">
+                <view
+                  class="dk-q-chip"
+                  :class="{ active: selectedWalletIds.includes('ALL') }"
+                  @tap="toggleQuickWallet('ALL')"
+                >
+                  <text>{{ selectedWalletIds.includes("ALL") ? "✓ " : "+ " }}全部荷包汇总</text>
+                </view>
+                <view
+                  v-for="w in activeWalletList"
+                  :key="w.id"
+                  class="dk-q-chip"
+                  :class="{ active: selectedWalletIds.includes(String(w.id)) }"
+                  @tap="toggleQuickWallet(String(w.id))"
+                >
+                  <text>{{ selectedWalletIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.name }}</text>
+                </view>
+              </view>
+            </scroll-view>
+            <text v-else class="dk-quick-empty">还没有荷包，可去「我的 → 攒钱荷包」新建，或点上方「换类型 ⇄」换成其他卡</text>
+          </template>
+
+          <!-- ② 单分类收支：支出/收入 + 常用分类 + 周期切换 -->
+          <template v-else-if="rawCardObj.type === 'category'">
+            <view class="dk-quick-head">
+              <view class="dk-mini-seg">
+                <text
+                  class="dk-mini-seg-item"
+                  :class="{ active: rawCardObj.cfg?.entryType !== 'INCOME' }"
+                  @tap="switchQuickCatEntryType('EXPENSE')"
+                >支出</text>
+                <text
+                  class="dk-mini-seg-item"
+                  :class="{ active: rawCardObj.cfg?.entryType === 'INCOME' }"
+                  @tap="switchQuickCatEntryType('INCOME')"
+                >收入</text>
+              </view>
+              <view class="dk-mini-seg">
+                <text
+                  v-for="cp in CAT_PERIOD_QUICK"
+                  :key="cp.key"
+                  class="dk-mini-seg-item"
+                  :class="{ active: (rawCardObj.cfg?.period || 'month') === cp.key }"
+                  @tap="patchQuickCfg({ period: cp.key })"
+                >{{ cp.label }}</text>
+              </view>
+            </view>
+            <scroll-view class="dk-quick-scroll" scroll-x :show-scrollbar="false">
+              <view class="dk-quick-row">
+                <view
+                  v-for="cat in quickCategoryOptions"
+                  :key="cat.categoryKey"
+                  class="dk-q-chip"
+                  :class="{ active: rawCardObj.cfg?.categoryKey === cat.categoryKey }"
+                  @tap="patchQuickCfg({ categoryKey: cat.categoryKey, categoryName: cat.categoryName })"
+                >
+                  <text>{{ cat.categoryName }}</text>
+                </view>
+              </view>
+            </scroll-view>
+          </template>
+
+          <!-- ③ 周期收支：今日 / 本周 / 本月 / 今年 多选 -->
+          <template v-else-if="rawCardObj.type === 'period'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">统计维度（多选可左右滑动）</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">更多设置 ›</text>
+            </view>
+            <view class="dk-quick-grid-4">
+              <view
+                v-for="p in PERIOD_QUICK_OPTIONS"
+                :key="p.key"
+                class="dk-q-chip center"
+                :class="{ active: activeQuickPeriods.includes(p.key) }"
+                @tap="toggleQuickPeriod(p.key)"
+              >
+                <text>{{ activeQuickPeriods.includes(p.key) ? "✓ " : "" }}{{ p.label }}</text>
+              </view>
+            </view>
+          </template>
+
+          <!-- ④ 圆环预算：所有账本 / 个人 / 共享 快捷范围 -->
+          <template v-else-if="rawCardObj.type === 'budget'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">预算统计范围</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">自选账本 ›</text>
+            </view>
+            <view class="dk-quick-grid-3">
+              <view
+                v-for="bp in BUDGET_QUICK_PRESETS"
+                :key="bp.key"
+                class="dk-q-chip center"
+                :class="{ active: !hasExplicitBudgetSlides && (rawCardObj.cfg?.bookFilter || 'all') === bp.key }"
+                @tap="patchQuickCfg({ bookFilter: bp.key, budgetSlides: [] })"
+              >
+                <text>{{ bp.label }}</text>
+              </view>
+            </view>
+          </template>
+
+          <!-- ⑤ 收支核心卡：展示指标 1 秒勾选 -->
+          <template v-else-if="rawCardObj.type === 'summary'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">卡片展示指标</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">多账本页 ›</text>
+            </view>
+            <view class="dk-quick-grid-4">
+              <view
+                v-for="sf in SUMMARY_QUICK_FIELDS"
+                :key="sf.key"
+                class="dk-q-chip center"
+                :class="{ active: activeQuickSummaryFields.includes(sf.key) }"
+                @tap="toggleQuickSummaryField(sf.key)"
+              >
+                <text>{{ activeQuickSummaryFields.includes(sf.key) ? "✓ " : "" }}{{ sf.label }}</text>
+              </view>
+            </view>
+          </template>
+
+          <!-- ⑥ 纪念日 / 倒计时：快速切子条 + 新增管理 -->
+          <template v-else-if="rawCardObj.type === 'countdown'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">倒计时 / 打卡条目</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">编辑日期与新增 ›</text>
+            </view>
+            <scroll-view class="dk-quick-scroll" scroll-x :show-scrollbar="false">
+              <view class="dk-quick-row">
+                <view
+                  v-for="(sl, sIdx) in selectedSlides"
+                  :key="sl.key || sIdx"
+                  class="dk-q-chip"
+                  :class="{ active: sIdx === activeSlideIndex }"
+                  @tap="$emit('select-slide', sIdx)"
+                >
+                  <text>{{ sl.shortTitle || sl.label || `条目 ${sIdx + 1}` }}</text>
+                </view>
+                <view class="dk-q-chip accent-dashed" @tap="$emit('open-content-editor', rawCardObj)">
+                  <text>+ 编辑 / 新增</text>
+                </view>
+              </view>
+            </scroll-view>
+          </template>
+
+          <!-- ⑦ 分账计算器：直接勾选计算器 -->
+          <template v-else-if="rawCardObj.type === 'calculator'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">绑定分账方案（多选可滑动）</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">更多设置 ›</text>
+            </view>
+            <scroll-view v-if="activeCalcList.length" class="dk-quick-scroll" scroll-x :show-scrollbar="false">
+              <view class="dk-quick-row">
+                <view
+                  v-for="c in activeCalcList"
+                  :key="c.id"
+                  class="dk-q-chip"
+                  :class="{ active: selectedCalcIds.includes(String(c.id)) }"
+                  @tap="toggleQuickCalc(String(c.id))"
+                >
+                  <text>{{ selectedCalcIds.includes(String(c.id)) ? "✓ " : "+ " }}{{ c.name }}</text>
+                </view>
+              </view>
+            </scroll-view>
+            <text v-else class="dk-quick-empty">暂无分账计算器，可点上方「换类型 ⇄」换为其他卡片</text>
+          </template>
+
+          <!-- ⑧ 近期账单：条数 + 筛选一键切 -->
+          <template v-else-if="rawCardObj.type === 'recent'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">近期账单展示</text>
+              <view class="dk-mini-seg">
+                <text
+                  v-for="lim in [2, 3, 5]"
+                  :key="lim"
+                  class="dk-mini-seg-item"
+                  :class="{ active: Number(rawCardObj.cfg?.limit || 3) === lim }"
+                  @tap="patchQuickCfg({ limit: lim })"
+                >{{ lim }}笔</text>
+              </view>
+            </view>
+            <view class="dk-quick-grid-3">
+              <view
+                v-for="rf in RECENT_QUICK_FILTERS"
+                :key="rf.key"
+                class="dk-q-chip center"
+                :class="{ active: (rawCardObj.cfg?.filter || 'all') === rf.key }"
+                @tap="patchQuickCfg({ filter: rf.key, filters: [rf.key] })"
+              >
+                <text>{{ rf.label }}</text>
+              </view>
+            </view>
+          </template>
+
+          <!-- ⑨ 贴纸 / 画报卡：纯图 / 标语快速切 + 编辑标语 -->
+          <template v-else-if="rawCardObj.type === 'poster'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">画报展示模式</text>
+              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">编辑标语/多页 ›</text>
+            </view>
+            <view class="dk-quick-grid-3">
+              <view
+                v-for="pm in POSTER_QUICK_MODES"
+                :key="pm.key"
+                class="dk-q-chip center"
+                :class="{ active: (rawCardObj.cfg?.overlayMode || 'slogan') === pm.key }"
+                @tap="patchQuickCfg({ overlayMode: pm.key })"
+              >
+                <text>{{ pm.label }}</text>
+              </view>
+            </view>
+          </template>
+        </view>
+      </template>
+
+      <!-- L2 原地切换卡片类型（保留当前位置、尺寸、背景图与配色！） -->
+      <template v-else-if="selectedCard && activeTab === 'type'">
         <view class="dk-panel-head">
-          <text class="dk-panel-title">「{{ cardLabel }}」背景图与智能取色</text>
-          <text class="dk-panel-close" @tap="activeTab = ''">收起</text>
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 返回总览</text>
+          </view>
+          <view class="dk-head-copy center">
+            <text class="dk-panel-title">切换卡片类型</text>
+            <text class="dk-panel-sub">保留原位置、尺寸与背景图</text>
+          </view>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
         </view>
 
-        <!-- 传图自动提取专属配色魔法条 -->
-        <view v-if="extractedPalette" class="dk-extract-card">
-          <view class="dk-extract-top">
-            <view class="dk-extract-title-row">
-              <AppIcon name="sparkles" :color="accentColor" :size="24" raw-color />
-              <text class="dk-extract-title">已从图片提取专属配色</text>
-            </view>
-            <view class="dk-extract-btn" @tap="$emit('apply-extracted-all', extractedPalette)">
-              <text>一键配全屏</text>
-            </view>
-          </view>
-          <view class="dk-extract-swatches">
+        <scroll-view class="dk-panel-scroll" :class="'snap-' + snapLevel" scroll-y>
+          <view class="dk-type-grid">
             <view
-              class="dk-ex-dot"
-              :style="{ background: extractedPalette.bgColor, color: extractedPalette.isDark ? '#fff' : '#334155' }"
-              @tap="$emit('apply-extracted-part', { part: 'bg', palette: extractedPalette })"
+              v-for="item in CARD_TYPE_CATALOG"
+              :key="item.type"
+              class="dk-type-card"
+              :class="{ active: rawCardObj.type === item.type }"
+              @tap="handlePickCardType(item.type)"
             >
-              <text>页背景</text>
-            </view>
-            <view
-              class="dk-ex-dot"
-              :style="{ background: extractedPalette.accentColor, color: '#fff' }"
-              @tap="$emit('apply-extracted-part', { part: 'accent', palette: extractedPalette })"
-            >
-              <text>强调色</text>
-            </view>
-            <view
-              class="dk-ex-dot"
-              :style="{ background: extractedPalette.cardBg, color: extractedPalette.isDark ? '#fff' : '#334155' }"
-              @tap="$emit('apply-extracted-part', { part: 'card', palette: extractedPalette })"
-            >
-              <text>卡底色</text>
-            </view>
-            <view
-              class="dk-ex-dot"
-              :style="{ background: extractedPalette.softCardBg, color: extractedPalette.isDark ? '#fff' : '#334155' }"
-              @tap="$emit('apply-extracted-part', { part: 'softCard', palette: extractedPalette })"
-            >
-              <text>高亮卡</text>
-            </view>
-          </view>
-        </view>
-
-        <view class="dk-img-actions">
-          <view class="dk-action-pill primary" @tap="$emit('pick-image', selectedCard)">
-            <AppIcon name="image" :color="accentText" :size="24" raw-color />
-            <text>{{ selectedCard.bgImage ? "相册换图（含GIF）" : "上传相册图（含GIF）" }}</text>
-          </view>
-          <view
-            v-if="selectedCard.bgImage"
-            class="dk-action-pill danger"
-            @tap="$emit('clear-image', selectedCard)"
-          >
-            <text>清除图</text>
-          </view>
-        </view>
-
-        <!-- 内置主题图库：一键为任意大卡/小卡套用图文背景、GIF动图或卡通贴纸 -->
-        <view class="dk-lib-box">
-          <view class="dk-lib-head">
-            <text class="dk-lib-title">主题素材库 · 一键套用</text>
-            <view class="dk-lib-tabs">
-              <view
-                class="dk-lib-tab"
-                :class="{ active: assetLibTab === 'bg' }"
-                @tap.stop="assetLibTab = 'bg'"
-              >
-                <text>图文背景</text>
+              <view class="dk-type-ic">
+                <AppIcon
+                  :name="item.icon"
+                  :color="rawCardObj.type === item.type ? accentColor : iconMuted"
+                  :size="32"
+                  raw-color
+                />
               </view>
-              <view
-                class="dk-lib-tab"
-                :class="{ active: assetLibTab === 'sticker' }"
-                @tap.stop="assetLibTab = 'sticker'"
-              >
-                <text>卡通贴纸</text>
-              </view>
+              <text class="dk-type-name">{{ item.name }}</text>
+              <text class="dk-type-tag">{{ rawCardObj.type === item.type ? "当前" : item.tag }}</text>
             </view>
           </view>
-          <scroll-view class="dk-lib-scroll" scroll-x :show-scrollbar="false">
-            <view class="dk-lib-row">
-              <view
-                v-for="item in activeLibItems"
-                :key="item.id"
-                class="dk-lib-item"
-                :class="{
-                  'is-sticker': assetLibTab === 'sticker',
-                  active: (selectedCard.bgImage || '') === item.url,
-                }"
-                @tap.stop="$emit('apply-theme-asset', item)"
-              >
-                <view class="dk-lib-thumb-wrap" :class="{ 'is-sticker': assetLibTab === 'sticker' }">
-                  <image
-                    class="dk-lib-thumb"
-                    :src="item.thumb"
-                    :mode="assetLibTab === 'sticker' ? 'aspectFit' : 'aspectFill'"
-                    :webp="!item.isGif"
-                    lazy-load
-                  />
-                  <view v-if="item.tag" class="dk-lib-badge" :class="{ gif: item.isGif }">
-                    <text>{{ item.tag }}</text>
+        </scroll-view>
+      </template>
+
+      <!-- L2 换图（L2 选图/素材库/一键风格 → L3 独立画面精修专页） -->
+      <template v-else-if="selectedCard && activeTab === 'image'">
+        <!-- L3 独立画面精修专页 -->
+        <template v-if="subPage === 'image-fine'">
+          <view class="dk-panel-head">
+            <view class="dk-back-pill" @tap="exitSubPage">
+              <text>‹ 返回换图</text>
+            </view>
+            <text class="dk-panel-title">画面精修</text>
+            <text class="dk-panel-close" @tap="closePanel">收起</text>
+          </view>
+
+          <view class="dk-fine-tabs">
+            <view
+              v-for="ft in imageFineTabs"
+              :key="ft.key"
+              class="dk-fine-tab"
+              :class="{ active: imageFineTab === ft.key }"
+              @tap="imageFineTab = ft.key"
+            >
+              <text>{{ ft.label }}</text>
+            </view>
+          </view>
+
+          <view class="dk-fine-body">
+            <template v-if="!isStickerMode">
+              <template v-if="imageFineTab === 'frame'">
+                <view class="dk-chip-row">
+                  <view
+                    v-for="a in COVER_ANCHORS"
+                    :key="a.key"
+                    class="dk-pill-chip"
+                    :class="{ active: isAnchorActive(a) }"
+                    @tap="applyAnchor(a)"
+                  >
+                    <text>{{ a.label }}</text>
                   </view>
                 </view>
-                <text class="dk-lib-name">{{ item.label }}</text>
-              </view>
-            </view>
-          </scroll-view>
-        </view>
-
-        <!-- 贴图摆法 & 精细图片工坊（支持铺满缩放平移 / 自由贴纸位置大小圆角透明度，实时预览） -->
-        <template v-if="selectedCard.bgImage">
-          <view class="dk-mode-seg">
-            <view
-              class="dk-mode-opt"
-              :class="{ active: !isStickerMode }"
-              @tap.stop="switchImageMode('cover')"
-            >
-              <text>铺满图文背景</text>
-            </view>
-            <view
-              class="dk-mode-opt"
-              :class="{ active: isStickerMode }"
-              @tap.stop="switchImageMode('sticker')"
-            >
-              <text>自由贴纸</text>
-            </view>
-          </view>
-
-          <scroll-view class="dk-img-studio-scroll" scroll-y>
-            <!-- 模式 A：整卡铺满（图文观感预设 + 焦点快捷锚点 + 缩放 + XY 平移 + 图片透明 + 文字遮罩） -->
-            <template v-if="!isStickerMode">
-              <view class="dk-mood-row">
-                <view
-                  v-for="m in COVER_MOOD_PRESETS"
-                  :key="m.key"
-                  class="dk-mood-chip"
-                  :class="{ active: isCoverMoodActive(m) }"
-                  @tap.stop="applyCoverMood(m)"
-                >
-                  <text>{{ m.label }}</text>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">画面缩放</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgScale ?? 100)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgScale ?? 100))"
+                    :min="100"
+                    :max="200"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgScale: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgScale: Number(e.detail.value) })"
+                  />
                 </view>
-              </view>
+              </template>
 
-              <view class="dk-anchor-row">
-                <view
-                  v-for="a in COVER_ANCHORS"
-                  :key="a.key"
-                  class="dk-anchor-chip"
-                  :class="{ active: isAnchorActive(a) }"
-                  @tap="applyAnchor(a)"
-                >
-                  <text>{{ a.label }}</text>
+              <template v-else-if="imageFineTab === 'pos'">
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">水平焦点</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgPosX ?? 50)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgPosX ?? 50))"
+                    :min="0"
+                    :max="100"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgPosX: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgPosX: Number(e.detail.value) })"
+                  />
                 </view>
-              </view>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">垂直焦点</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgPosY ?? 50)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgPosY ?? 50))"
+                    :min="0"
+                    :max="100"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgPosY: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgPosY: Number(e.detail.value) })"
+                  />
+                </view>
+              </template>
 
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">画面缩放 {{ Math.round(Number(selectedCard.bgScale ?? 100)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgScale ?? 100))"
-                  :min="100"
-                  :max="200"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgScale: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgScale: Number(e.detail.value) })"
-                />
-              </view>
-
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">水平焦点 {{ Math.round(Number(selectedCard.bgPosX ?? 50)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgPosX ?? 50))"
-                  :min="0"
-                  :max="100"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgPosX: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgPosX: Number(e.detail.value) })"
-                />
-              </view>
-
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">垂直焦点 {{ Math.round(Number(selectedCard.bgPosY ?? 50)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgPosY ?? 50))"
-                  :min="0"
-                  :max="100"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgPosY: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgPosY: Number(e.detail.value) })"
-                />
-              </view>
-
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">图片不透明 {{ Math.round(Number(selectedCard.bgImageOpacity ?? 100)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgImageOpacity ?? 100))"
-                  :min="20"
-                  :max="100"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgImageOpacity: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgImageOpacity: Number(e.detail.value) })"
-                />
-              </view>
-
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">文字清晰遮罩 {{ Math.round(Number(selectedCard.bgMask ?? 10)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgMask ?? 10))"
-                  :min="0"
-                  :max="75"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgMask: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgMask: Number(e.detail.value) })"
-                />
-              </view>
+              <template v-else>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">图片不透明度</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgImageOpacity ?? 100)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgImageOpacity ?? 100))"
+                    :min="20"
+                    :max="100"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgImageOpacity: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgImageOpacity: Number(e.detail.value) })"
+                  />
+                </view>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">文字清晰遮罩</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgMask ?? 10)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgMask ?? 10))"
+                    :min="0"
+                    :max="75"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgMask: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgMask: Number(e.detail.value) })"
+                  />
+                </view>
+              </template>
             </template>
 
-            <!-- 模式 B：自由贴纸（快捷停靠 + 圆角形状 + 贴纸大小 + XY 位置 + 透明度） -->
             <template v-else>
-              <view class="dk-anchor-row">
-                <view
-                  v-for="a in STICKER_ANCHORS"
-                  :key="a.key"
-                  class="dk-anchor-chip"
-                  :class="{ active: isAnchorActive(a) }"
-                  @tap="applyAnchor(a)"
-                >
-                  <text>{{ a.label }}</text>
-                </view>
-              </view>
-
-              <view class="dk-radius-row">
-                <text class="dk-mini-lbl">形状</text>
-                <view class="dk-radius-chips">
+              <template v-if="imageFineTab === 'frame'">
+                <view class="dk-chip-row">
                   <view
                     v-for="r in STICKER_RADIUS_OPTIONS"
                     :key="r.key"
-                    class="dk-anchor-chip"
+                    class="dk-pill-chip"
                     :class="{ active: Number(selectedCard.bgRadius ?? 20) === r.key }"
                     @tap="$emit('patch-card', { bgRadius: r.key })"
                   >
                     <text>{{ r.label }}</text>
                   </view>
                 </view>
-              </view>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">贴纸大小</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgScale ?? 52)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgScale ?? 52))"
+                    :min="22"
+                    :max="96"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgScale: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgScale: Number(e.detail.value) })"
+                  />
+                </view>
+              </template>
 
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">贴纸大小 {{ Math.round(Number(selectedCard.bgScale ?? 52)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgScale ?? 52))"
-                  :min="22"
-                  :max="96"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgScale: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgScale: Number(e.detail.value) })"
-                />
-              </view>
+              <template v-else-if="imageFineTab === 'pos'">
+                <view class="dk-chip-row">
+                  <view
+                    v-for="a in STICKER_ANCHORS"
+                    :key="a.key"
+                    class="dk-pill-chip"
+                    :class="{ active: isAnchorActive(a) }"
+                    @tap="applyAnchor(a)"
+                  >
+                    <text>{{ a.label }}</text>
+                  </view>
+                </view>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">左右位置</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgPosX ?? 86)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgPosX ?? 86))"
+                    :min="0"
+                    :max="100"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgPosX: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgPosX: Number(e.detail.value) })"
+                  />
+                </view>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">上下位置</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgPosY ?? 86)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgPosY ?? 86))"
+                    :min="0"
+                    :max="100"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgPosY: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgPosY: Number(e.detail.value) })"
+                  />
+                </view>
+              </template>
 
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">左右位置 {{ Math.round(Number(selectedCard.bgPosX ?? 86)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgPosX ?? 86))"
-                  :min="0"
-                  :max="100"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgPosX: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgPosX: Number(e.detail.value) })"
-                />
-              </view>
-
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">上下位置 {{ Math.round(Number(selectedCard.bgPosY ?? 86)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgPosY ?? 86))"
-                  :min="0"
-                  :max="100"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgPosY: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgPosY: Number(e.detail.value) })"
-                />
-              </view>
-
-              <view class="dk-slider-row">
-                <text class="dk-slider-lbl">贴纸不透明 {{ Math.round(Number(selectedCard.bgImageOpacity ?? 100)) }}%</text>
-                <slider
-                  class="dk-slider"
-                  :value="Math.round(Number(selectedCard.bgImageOpacity ?? 100))"
-                  :min="20"
-                  :max="100"
-                  :block-size="18"
-                  :activeColor="accentColor"
-                  @changing="(e) => $emit('live-patch-card', { bgImageOpacity: Number(e.detail.value) })"
-                  @change="(e) => $emit('patch-card', { bgImageOpacity: Number(e.detail.value) })"
-                />
-              </view>
+              <template v-else>
+                <view class="dk-slider-box">
+                  <view class="dk-slider-head">
+                    <text class="dk-slider-name">贴纸不透明度</text>
+                    <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgImageOpacity ?? 100)) }}%</text>
+                  </view>
+                  <slider
+                    class="dk-slider"
+                    :value="Math.round(Number(selectedCard.bgImageOpacity ?? 100))"
+                    :min="20"
+                    :max="100"
+                    :block-size="24"
+                    :activeColor="accentColor"
+                    @changing="(e) => $emit('live-patch-card', { bgImageOpacity: Number(e.detail.value) })"
+                    @change="(e) => $emit('patch-card', { bgImageOpacity: Number(e.detail.value) })"
+                  />
+                </view>
+              </template>
             </template>
+          </view>
+        </template>
+
+        <!-- L2 换图主界面 -->
+        <template v-else>
+          <view class="dk-panel-head">
+            <view class="dk-back-pill" @tap="backToOverview">
+              <text>‹ 总览</text>
+            </view>
+            <text class="dk-panel-title">换图 · {{ cardLabel }}</text>
+            <text class="dk-panel-close" @tap="closePanel">收起</text>
+          </view>
+
+          <scroll-view class="dk-panel-scroll" :class="'snap-' + snapLevel" scroll-y>
+            <view class="dk-panel-stack">
+              <view v-if="extractedPalette" class="dk-extract-card">
+                <view class="dk-extract-top">
+                  <view class="dk-extract-title-row">
+                    <AppIcon name="sparkles" :color="accentColor" :size="24" raw-color />
+                    <text class="dk-extract-title">已提取图片配色</text>
+                  </view>
+                  <view class="dk-extract-btn" @tap="$emit('apply-extracted-all', extractedPalette)">
+                    <text>一键配全屏</text>
+                  </view>
+                </view>
+                <view class="dk-extract-swatches">
+                  <view
+                    class="dk-ex-dot"
+                    :style="{ background: extractedPalette.bgColor, color: extractedPalette.isDark ? '#fff' : '#334155' }"
+                    @tap="$emit('apply-extracted-part', { part: 'bg', palette: extractedPalette })"
+                  >
+                    <text>页背景</text>
+                  </view>
+                  <view
+                    class="dk-ex-dot"
+                    :style="{ background: extractedPalette.accentColor, color: '#fff' }"
+                    @tap="$emit('apply-extracted-part', { part: 'accent', palette: extractedPalette })"
+                  >
+                    <text>强调色</text>
+                  </view>
+                  <view
+                    class="dk-ex-dot"
+                    :style="{ background: extractedPalette.cardBg, color: extractedPalette.isDark ? '#fff' : '#334155' }"
+                    @tap="$emit('apply-extracted-part', { part: 'card', palette: extractedPalette })"
+                  >
+                    <text>卡底色</text>
+                  </view>
+                  <view
+                    class="dk-ex-dot"
+                    :style="{ background: extractedPalette.softCardBg, color: extractedPalette.isDark ? '#fff' : '#334155' }"
+                    @tap="$emit('apply-extracted-part', { part: 'softCard', palette: extractedPalette })"
+                  >
+                    <text>高亮卡</text>
+                  </view>
+                </view>
+              </view>
+
+              <view class="dk-img-actions">
+                <view class="dk-action-pill primary" @tap="$emit('pick-image', selectedCard)">
+                  <AppIcon name="image" :color="accentText" :size="26" raw-color />
+                  <text>{{ selectedCard.bgImage ? "换相册图（含GIF）" : "选相册图（含GIF）" }}</text>
+                </view>
+                <view
+                  v-if="selectedCard.bgImage"
+                  class="dk-action-pill danger"
+                  @tap="$emit('clear-image', selectedCard)"
+                >
+                  <text>清除图</text>
+                </view>
+              </view>
+
+              <view class="dk-lib-box">
+                <view class="dk-lib-head">
+                  <text class="dk-lib-title">主题素材库</text>
+                  <view class="dk-lib-tabs">
+                    <view
+                      class="dk-lib-tab"
+                      :class="{ active: assetLibTab === 'bg' }"
+                      @tap.stop="assetLibTab = 'bg'"
+                    >
+                      <text>图文背景</text>
+                    </view>
+                    <view
+                      class="dk-lib-tab"
+                      :class="{ active: assetLibTab === 'sticker' }"
+                      @tap.stop="assetLibTab = 'sticker'"
+                    >
+                      <text>卡通贴纸</text>
+                    </view>
+                  </view>
+                </view>
+                <scroll-view class="dk-lib-scroll" scroll-x :show-scrollbar="false">
+                  <view class="dk-lib-row">
+                    <view
+                      v-for="item in activeLibItems"
+                      :key="item.id"
+                      class="dk-lib-item"
+                      :class="{
+                        'is-sticker': assetLibTab === 'sticker',
+                        active: (selectedCard.bgImage || '') === item.url,
+                      }"
+                      @tap.stop="$emit('apply-theme-asset', item)"
+                    >
+                      <view class="dk-lib-thumb-wrap" :class="{ 'is-sticker': assetLibTab === 'sticker' }">
+                        <image
+                          class="dk-lib-thumb"
+                          :src="item.thumb"
+                          :mode="assetLibTab === 'sticker' ? 'aspectFit' : 'aspectFill'"
+                          :webp="!item.isGif"
+                          lazy-load
+                        />
+                        <view v-if="item.tag" class="dk-lib-badge" :class="{ gif: item.isGif }">
+                          <text>{{ item.tag }}</text>
+                        </view>
+                      </view>
+                      <text class="dk-lib-name">{{ item.label }}</text>
+                    </view>
+
+                    <view
+                      v-if="lockedOfficialCount > 0"
+                      class="dk-lib-item dk-lib-more"
+                      @tap.stop="$emit('open-theme-store')"
+                    >
+                      <view class="dk-lib-more-box">
+                        <AppIcon name="sparkles" :color="accentColor" :size="28" raw-color />
+                        <text class="dk-lib-more-txt">解锁更多</text>
+                      </view>
+                      <text class="dk-lib-name">+{{ lockedOfficialCount }}套主题 ›</text>
+                    </view>
+                  </view>
+                </scroll-view>
+              </view>
+
+              <template v-if="selectedCard.bgImage">
+                <view class="dk-mode-seg">
+                  <view
+                    class="dk-mode-opt"
+                    :class="{ active: !isStickerMode }"
+                    @tap.stop="switchImageMode('cover')"
+                  >
+                    <text>铺满背景</text>
+                  </view>
+                  <view
+                    class="dk-mode-opt"
+                    :class="{ active: isStickerMode }"
+                    @tap.stop="switchImageMode('sticker')"
+                  >
+                    <text>自由贴纸</text>
+                  </view>
+                </view>
+
+                <view v-if="!isStickerMode" class="dk-mood-row">
+                  <view
+                    v-for="m in COVER_MOOD_PRESETS"
+                    :key="m.key"
+                    class="dk-mood-chip"
+                    :class="{ active: isCoverMoodActive(m) }"
+                    @tap.stop="applyCoverMood(m)"
+                  >
+                    <text>{{ m.label }}</text>
+                  </view>
+                </view>
+
+                <view class="dk-drill-row" @tap="openImageFinePage">
+                  <view class="dk-drill-left">
+                    <AppIcon name="sliders" :color="accentColor" :size="26" raw-color />
+                    <text class="dk-drill-title">精细调整画面</text>
+                    <text class="dk-drill-sub">{{ isStickerMode ? "大小 · 位置 · 形状" : "缩放 · 焦点 · 遮罩" }}</text>
+                  </view>
+                  <text class="dk-drill-arrow">›</text>
+                </view>
+              </template>
+            </view>
           </scroll-view>
         </template>
       </template>
 
-      <!-- 单卡态 ②：单卡配色 + 自由色盘自定义背景/文字色 + 一键同步到全部卡片 -->
+      <!-- L2 配色（L2 精选大色点 → L3 独立无卡顿自由取色专页） -->
       <template v-else-if="selectedCard && activeTab === 'color'">
-        <view class="dk-panel-head">
-          <text class="dk-panel-title">「{{ cardLabel }}」配色</text>
-          <view class="dk-sync-all-btn" @tap="$emit('sync-style-all', selectedCard)">
-            <AppIcon name="wand" :color="accentColor" :size="22" raw-color />
-            <text>同步配色到全部卡</text>
+        <template v-if="subPage === 'color-custom'">
+          <view class="dk-panel-head">
+            <view class="dk-back-pill" @tap="cancelCardCustomColor">
+              <text>‹ 取消</text>
+            </view>
+            <text class="dk-panel-title">{{ colorRole === "bg" ? "自由调卡底色" : "自由调卡字色" }}</text>
+            <view class="dk-confirm-pill" @tap="confirmCardCustomColor">
+              <text>确定</text>
+            </view>
           </view>
-        </view>
 
-        <view class="dk-sub-row first">
-          <text class="dk-mini-lbl">底色</text>
+          <view class="dk-custom-color-stage">
+            <HsvColorPad
+              ref="cardHsvPadRef"
+              :model-value="colorRole === 'bg' ? (selectedCard.bgColor || '') : (selectedCard.textColor || '')"
+              :fallback-hex="colorRole === 'bg' ? accentColor : '#2F4860'"
+              :title="colorRole === 'bg' ? '拖动实时预览卡片底色' : '拖动实时预览卡片文字色'"
+              :compact="true"
+              :standalone="true"
+              :show-reset="true"
+              :show-close="false"
+              @changing="onCardCustomColorChanging"
+              @change="onCardCustomColorChange"
+            />
+          </view>
+        </template>
+
+        <template v-else>
+          <view class="dk-panel-head">
+            <view class="dk-back-pill" @tap="backToOverview">
+              <text>‹ 总览</text>
+            </view>
+            <text class="dk-panel-title">配色 · {{ cardLabel }}</text>
+            <view class="dk-sync-all-btn" @tap="$emit('sync-style-all', selectedCard)">
+              <AppIcon name="wand" :color="accentColor" :size="22" raw-color />
+              <text>同步全部</text>
+            </view>
+          </view>
+
+          <view class="dk-mode-seg">
+            <view class="dk-mode-opt" :class="{ active: colorRole === 'bg' }" @tap="colorRole = 'bg'">
+              <text>卡片底色</text>
+            </view>
+            <view class="dk-mode-opt" :class="{ active: colorRole === 'text' }" @tap="colorRole = 'text'">
+              <text>卡片文字</text>
+            </view>
+          </view>
+
           <scroll-view
-            class="dk-color-scroll dk-bg-color-scroll flex1"
+            class="dk-color-scroll"
             scroll-x
             scroll-with-animation
-            :scroll-left="bgColorScrollLeft"
+            :scroll-left="colorRole === 'bg' ? bgColorScrollLeft : textColorScrollLeft"
             :show-scrollbar="false"
-            @scroll="onBgColorScroll"
+            @scroll="(e) => (colorRole === 'bg' ? onBgColorScroll(e) : onTextColorScroll(e))"
           >
             <view class="dk-swatch-row">
-              <!-- 自由色盘入口 -->
               <view
-                id="dk-bg-sw-custom"
                 class="dk-swatch rainbow"
-                :class="{ active: customColorTarget === 'bg' || isCustomCardBg }"
-                @tap.stop="toggleCustomColorPad('bg')"
+                :class="{ active: colorRole === 'bg' ? isCustomCardBg : isCustomCardText }"
+                @tap.stop="openCardCustomColor"
               >
                 <view
-                  v-if="isCustomCardBg"
+                  v-if="colorRole === 'bg' ? isCustomCardBg : isCustomCardText"
                   class="dk-rainbow-inner"
-                  :style="{ background: selectedCard.bgColor }"
+                  :style="{ background: colorRole === 'bg' ? selectedCard.bgColor : selectedCard.textColor }"
                 ></view>
-                <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
+                <AppIcon v-else name="palette" color="#ffffff" :size="28" raw-color />
               </view>
               <view
-                v-for="(hex, idx) in QUICK_CARD_BG_COLORS"
-                :key="hex || 'auto'"
-                :id="'dk-bg-sw-' + idx"
+                v-for="(hex, idx) in (colorRole === 'bg' ? QUICK_CARD_BG_COLORS : QUICK_CARD_TEXT_COLORS)"
+                :key="hex || ('auto-' + colorRole)"
+                :id="(colorRole === 'bg' ? 'dk-bg-sw-' : 'dk-tx-sw-') + idx"
                 class="dk-swatch"
-                :class="{ active: (selectedCard.bgColor || '') === hex, auto: !hex }"
+                :class="{
+                  active: ((colorRole === 'bg' ? selectedCard.bgColor : selectedCard.textColor) || '') === hex,
+                  auto: !hex,
+                }"
                 :style="hex ? { background: hex } : {}"
-                @tap.stop="pickPresetCardColor('bgColor', hex, idx)"
+                @tap.stop="pickPresetCardColor(colorRole === 'bg' ? 'bgColor' : 'textColor', hex, idx)"
               >
-                <text v-if="!hex" class="dk-auto-txt">默</text>
+                <text v-if="!hex" class="dk-auto-txt">{{ colorRole === "bg" ? "默认" : "自动" }}</text>
               </view>
             </view>
           </scroll-view>
+
+          <view v-if="colorRole === 'bg'" class="dk-slider-box compact-top">
+            <view class="dk-slider-head">
+              <text class="dk-slider-name">底色不透明度</text>
+              <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgOpacity ?? 94)) }}%</text>
+            </view>
+            <slider
+              class="dk-slider"
+              :value="Math.round(Number(selectedCard.bgOpacity ?? 94))"
+              :min="20"
+              :max="100"
+              :block-size="24"
+              :activeColor="accentColor"
+              @changing="(e) => $emit('live-patch-card', { bgOpacity: Number(e.detail.value) })"
+              @change="(e) => $emit('patch-card', { bgOpacity: Number(e.detail.value) })"
+            />
+          </view>
+        </template>
+      </template>
+
+      <!-- L2 可视化格数尺寸直接选 -->
+      <template v-else-if="selectedCard && activeTab === 'size'">
+        <view class="dk-panel-head">
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 总览</text>
+          </view>
+          <text class="dk-panel-title">尺寸 · {{ cardLabel }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
         </view>
 
-        <view class="dk-sub-row">
-          <text class="dk-mini-lbl">字色</text>
-          <scroll-view
-            class="dk-color-scroll dk-text-color-scroll flex1"
-            scroll-x
-            scroll-with-animation
-            :scroll-left="textColorScrollLeft"
-            :show-scrollbar="false"
-            @scroll="onTextColorScroll"
+        <view class="dk-span-grid">
+          <view
+            v-for="sp in GRID_SPANS"
+            :key="sp.key"
+            class="dk-span-card"
+            :class="{ active: selectedCard.span === sp.key }"
+            @tap="$emit('set-span', { card: selectedCard, span: sp.key })"
           >
-            <view class="dk-swatch-row compact">
-              <!-- 自由色盘入口 -->
+            <view class="dk-span-preview">
               <view
-                id="dk-tx-sw-custom"
-                class="dk-swatch sm rainbow"
-                :class="{ active: customColorTarget === 'text' || isCustomCardText }"
-                @tap.stop="toggleCustomColorPad('text')"
-              >
-                <view
-                  v-if="isCustomCardText"
-                  class="dk-rainbow-inner sm"
-                  :style="{ background: selectedCard.textColor }"
-                ></view>
-                <AppIcon v-else name="palette" color="#ffffff" :size="20" raw-color />
-              </view>
-              <view
-                v-for="(hex, idx) in QUICK_CARD_TEXT_COLORS"
-                :key="hex || 'auto-t'"
-                :id="'dk-tx-sw-' + idx"
-                class="dk-swatch sm"
-                :class="{ active: (selectedCard.textColor || '') === hex, auto: !hex }"
-                :style="hex ? { background: hex } : {}"
-                @tap.stop="pickPresetCardColor('textColor', hex, idx)"
-              >
-                <text v-if="!hex" class="dk-auto-txt">自</text>
-              </view>
+                class="dk-span-block"
+                :style="{
+                  width: `${Math.round((sp.cols / 12) * 100)}%`,
+                  height: sp.rows > 1 ? '44rpx' : '22rpx',
+                }"
+              ></view>
             </view>
-          </scroll-view>
-        </view>
-
-        <!-- 展开自由色盘（支持卡片背景色 / 文字色实时自定义） -->
-        <HsvColorPad
-          v-if="customColorTarget === 'bg'"
-          :model-value="selectedCard.bgColor || ''"
-          :fallback-hex="accentColor"
-          title="自定义卡片背景色"
-          @changing="(hex) => $emit('live-patch-card', { bgColor: hex })"
-          @change="(hex) => $emit('patch-card', { bgColor: hex })"
-          @close="customColorTarget = ''"
-        />
-        <HsvColorPad
-          v-else-if="customColorTarget === 'text'"
-          :model-value="selectedCard.textColor || ''"
-          fallback-hex="#2F4860"
-          title="自定义卡片文字色"
-          @changing="(hex) => $emit('live-patch-card', { textColor: hex })"
-          @change="(hex) => $emit('patch-card', { textColor: hex })"
-          @close="customColorTarget = ''"
-        />
-
-        <view v-if="!customColorTarget" class="dk-slider-row">
-          <text class="dk-slider-lbl">底色不透明 {{ Math.round(Number(selectedCard.bgOpacity ?? 94)) }}%</text>
-          <slider
-            class="dk-slider"
-            :value="Math.round(Number(selectedCard.bgOpacity ?? 94))"
-            :min="20"
-            :max="100"
-            :block-size="18"
-            :activeColor="accentColor"
-            @changing="(e) => $emit('live-patch-card', { bgOpacity: Number(e.detail.value) })"
-            @change="(e) => $emit('patch-card', { bgOpacity: Number(e.detail.value) })"
-          />
+            <text class="dk-span-name">{{ sp.label }}</text>
+            <text class="dk-span-desc">{{ sp.desc }}</text>
+          </view>
         </view>
       </template>
     </view>
 
     <!-- 多页卡片子页切换条（每页独立背景图与配色） -->
     <view v-if="selectedCard && selectedSlides.length > 1" class="dk-slide-strip">
-      <text class="dk-slide-lbl">装扮子页</text>
+      <text class="dk-slide-lbl">子页</text>
       <scroll-view class="dk-slide-scroll" scroll-x :show-scrollbar="false">
         <view class="dk-slide-row">
           <view
@@ -546,7 +950,7 @@
       </scroll-view>
     </view>
 
-    <!-- 底部主 Dock 栏：随是否选中卡片自动切换 -->
+    <!-- 底部主 Dock 栏：选中卡片时带状态小字预览，一眼清晰 -->
     <view v-if="selectedCard" class="dk-bar cols-4">
       <view
         class="dk-btn"
@@ -556,7 +960,8 @@
         <view class="dk-btn-ic">
           <AppIcon name="image" :color="activeTab === 'image' ? accentColor : iconMuted" :size="34" />
         </view>
-        <text class="dk-btn-txt">贴图取色</text>
+        <text class="dk-btn-txt">换图</text>
+        <text class="dk-btn-sub">{{ selectedCard.bgImage ? "已设图" : "无图" }}</text>
       </view>
       <view
         class="dk-btn"
@@ -564,21 +969,33 @@
         @tap="toggleTab('color')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="palette" :color="activeTab === 'color' ? accentColor : iconMuted" :size="34" />
+          <view
+            v-if="selectedCard.bgColor"
+            class="dk-btn-color-dot"
+            :style="{ background: selectedCard.bgColor }"
+          ></view>
+          <AppIcon v-else name="palette" :color="activeTab === 'color' ? accentColor : iconMuted" :size="34" />
         </view>
-        <text class="dk-btn-txt">卡配色</text>
+        <text class="dk-btn-txt">配色</text>
+        <text class="dk-btn-sub">{{ selectedCard.bgColor ? "自定义" : "随主题" }}</text>
       </view>
-      <view class="dk-btn" @tap="$emit('cycle-span', selectedCard)">
+      <view
+        class="dk-btn"
+        :class="{ active: activeTab === 'size' }"
+        @tap="toggleTab('size')"
+      >
         <view class="dk-btn-ic">
-          <AppIcon name="grid" :color="iconMuted" :size="34" />
+          <AppIcon name="grid" :color="activeTab === 'size' ? accentColor : iconMuted" :size="34" />
         </view>
-        <text class="dk-btn-txt">格数·{{ currentSpanShort }}</text>
+        <text class="dk-btn-txt">尺寸</text>
+        <text class="dk-btn-sub">{{ currentSpanShort }}</text>
       </view>
-      <view class="dk-btn" @tap="$emit('open-content-editor', selectedCard)">
+      <view class="dk-btn" @tap="$emit('open-content-editor', rawCardObj)">
         <view class="dk-btn-ic">
           <AppIcon name="sliders" :color="iconMuted" :size="34" />
         </view>
-        <text class="dk-btn-txt">卡内内容</text>
+        <text class="dk-btn-txt">排版</text>
+        <text class="dk-btn-sub">字号·位置</text>
       </view>
     </view>
 
@@ -589,7 +1006,7 @@
         @tap="toggleTab('official')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="sparkles" :color="activeTab === 'official' ? accentColor : iconMuted" :size="34" />
+          <AppIcon name="sparkles" :color="activeTab === 'official' ? accentColor : iconMuted" :size="36" />
         </view>
         <text class="dk-btn-txt">风格主题</text>
       </view>
@@ -599,19 +1016,19 @@
         @tap="toggleTab('suites')"
       >
         <view class="dk-btn-ic">
-          <AppIcon name="layout" :color="activeTab === 'suites' ? accentColor : iconMuted" :size="34" />
+          <AppIcon name="layout" :color="activeTab === 'suites' ? accentColor : iconMuted" :size="36" />
         </view>
         <text class="dk-btn-txt">布局推荐</text>
       </view>
       <view class="dk-btn" @tap="$emit('open-bg-picker')">
         <view class="dk-btn-ic">
-          <AppIcon name="palette" :color="accentColor" :size="34" />
+          <AppIcon name="palette" :color="accentColor" :size="36" />
         </view>
-        <text class="dk-btn-txt">全局背景色</text>
+        <text class="dk-btn-txt">全局背景</text>
       </view>
       <view class="dk-btn" @tap="$emit('open-add-sheet')">
         <view class="dk-btn-ic">
-          <AppIcon name="plus" :color="iconMuted" :size="34" :stroke-width="2.3" />
+          <AppIcon name="plus" :color="iconMuted" :size="36" :stroke-width="2.3" />
         </view>
         <text class="dk-btn-txt">加卡片/钮</text>
       </view>
@@ -626,6 +1043,7 @@ import HsvColorPad from "@/components/HsvColorPad/HsvColorPad.vue";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
   CARD_TYPE_CATALOG,
+  GRID_SPANS,
   HOME_STYLE_SUITES,
   QUICK_CARD_BG_COLORS,
   QUICK_CARD_TEXT_COLORS,
@@ -638,16 +1056,28 @@ import { useThemeEntitlements } from "@/utils/referral.js";
 const { previews: officialPacks } = useOfficialThemeCatalog();
 const { checkPackUnlocked } = useThemeEntitlements();
 
+const availableOfficialPacks = computed(() =>
+  (officialPacks.value || []).filter((pack) => checkPackUnlocked(pack))
+);
+const lockedOfficialCount = computed(() =>
+  Math.max(0, (officialPacks.value || []).length - availableOfficialPacks.value.length)
+);
+
 const instance = getCurrentInstance();
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   selectedCard: { type: Object, default: null },
+  rawSelectedCard: { type: Object, default: null },
   selectedSlides: { type: Array, default: () => [] },
   activeSlideIndex: { type: Number, default: 0 },
   activeSuiteKey: { type: String, default: "" },
   activeOfficialKey: { type: String, default: "" },
   extractedPalette: { type: Object, default: null },
+  wallets: { type: Array, default: () => [] },
+  categories: { type: Array, default: () => [] },
+  calculators: { type: Array, default: () => [] },
+  books: { type: Array, default: () => [] },
   accentColor: { type: String, default: "#ff5c93" },
   accentText: { type: String, default: "#ffffff" },
   iconMuted: { type: String, default: "#5a7c9a" },
@@ -656,35 +1086,388 @@ const props = defineProps({
 const emit = defineEmits([
   "apply-suite",
   "apply-official-pack",
+  "open-theme-store",
   "apply-theme-asset",
   "open-bg-picker",
   "open-add-sheet",
   "pick-image",
   "clear-image",
   "patch-card",
+  "patch-card-cfg",
+  "change-card-type",
+  "duplicate-card",
+  "delete-card",
   "live-patch-card",
+  "cancel-live-patch",
   "select-slide",
   "sync-style-all",
-  "cycle-span",
+  "set-span",
   "open-content-editor",
   "apply-extracted-all",
   "apply-extracted-part",
+  "height-change",
 ]);
 
 const COVER_MOOD_PRESETS = [
   { key: "vivid", label: "原图鲜明", opacity: 100, mask: 0 },
   { key: "soft", label: "柔光图文", opacity: 94, mask: 14 },
   { key: "watermark", label: "淡雅水印", opacity: 48, mask: 12 },
-  { key: "contrast", label: "护眼高对比", opacity: 90, mask: 38 },
+  { key: "contrast", label: "护眼对比", opacity: 90, mask: 38 },
 ];
 
+const COVER_ANCHORS = [
+  { key: "top", label: "偏上", x: 50, y: 18 },
+  { key: "center", label: "居中", x: 50, y: 50 },
+  { key: "bottom", label: "偏下", x: 50, y: 82 },
+  { key: "left", label: "偏左", x: 18, y: 50 },
+  { key: "right", label: "偏右", x: 82, y: 50 },
+];
+
+const STICKER_ANCHORS = [
+  { key: "rb", label: "右下", x: 88, y: 88 },
+  { key: "rt", label: "右上", x: 88, y: 14 },
+  { key: "lb", label: "左下", x: 12, y: 88 },
+  { key: "lt", label: "左上", x: 12, y: 14 },
+  { key: "ct", label: "居中", x: 50, y: 50 },
+];
+
+const CAT_PERIOD_QUICK = [
+  { key: "month", label: "月" },
+  { key: "year", label: "年" },
+  { key: "all", label: "总" },
+];
+
+const PERIOD_QUICK_OPTIONS = [
+  { key: "day", label: "今日" },
+  { key: "week", label: "本周" },
+  { key: "month", label: "本月" },
+  { key: "year", label: "今年" },
+];
+
+const BUDGET_QUICK_PRESETS = [
+  { key: "all", label: "所有账本" },
+  { key: "personal", label: "个人账本" },
+  { key: "shared", label: "共享账本" },
+];
+
+const SUMMARY_QUICK_FIELDS = [
+  { key: "expense", label: "支出" },
+  { key: "income", label: "收入" },
+  { key: "balance", label: "结余" },
+  { key: "count", label: "笔数" },
+];
+
+const RECENT_QUICK_FILTERS = [
+  { key: "all", label: "全部" },
+  { key: "expense", label: "仅支出" },
+  { key: "mine", label: "仅本人" },
+];
+
+const POSTER_QUICK_MODES = [
+  { key: "pure", label: "纯图画报" },
+  { key: "slogan", label: "带标语" },
+  { key: "date", label: "今日日期" },
+];
+
+const FALLBACK_EXPENSE_CATS = [
+  { categoryKey: "cat_food", categoryName: "餐饮" },
+  { categoryKey: "cat_travel", categoryName: "交通" },
+  { categoryKey: "cat_shopping", categoryName: "购物" },
+  { categoryKey: "cat_life", categoryName: "日常" },
+  { categoryKey: "cat_play", categoryName: "娱乐" },
+  { categoryKey: "cat_medical", categoryName: "医疗" },
+];
+
+const FALLBACK_INCOME_CATS = [
+  { categoryKey: "salary", categoryName: "工资" },
+  { categoryKey: "bonus", categoryName: "奖金" },
+  { categoryKey: "cat_asset_income", categoryName: "理财" },
+  { categoryKey: "refund", categoryName: "退款" },
+];
+
+const SNAP_ORDER = ["mini", "mid", "full"];
+
+const activeTab = ref(""); // "" | "official" | "suites" | "overview" | "type" | "image" | "color" | "size"
+const subPage = ref(""); // "" | "image-fine" | "color-custom"
+const snapLevel = ref("mid"); // "mini" | "mid" | "full"
 const assetLibTab = ref("bg"); // "bg" | "sticker"
-const officialAssetLib = computed(() => listOfficialImageAssets(props.activeOfficialKey));
+const imageFineTab = ref("frame"); // "frame" | "pos" | "tone"
+const colorRole = ref("bg"); // "bg" | "text"
+const cardHsvPadRef = ref(null);
+
+let grabStartY = 0;
+let cardCustomColorBackup = "";
+let cardCustomColorDraft = "";
+
+const rawCardObj = computed(() => props.rawSelectedCard || props.selectedCard || {});
+
+const cardTypeMeta = computed(() =>
+  CARD_TYPE_CATALOG.find((x) => x.type === rawCardObj.value?.type) || CARD_TYPE_CATALOG[0]
+);
+
+const snapHintText = computed(() => {
+  if (snapLevel.value === "mini") return "精简预览 · 上滑展开";
+  if (snapLevel.value === "full") return "展开态 · 下滑看首页";
+  return "上下拖握柄调高度";
+});
+
+const imageFineTabs = computed(() =>
+  isStickerMode.value
+    ? [
+        { key: "frame", label: "形状与大小" },
+        { key: "pos", label: "位置停靠" },
+        { key: "tone", label: "透明度" },
+      ]
+    : [
+        { key: "frame", label: "构图与缩放" },
+        { key: "pos", label: "画面焦点" },
+        { key: "tone", label: "透明与遮罩" },
+      ]
+);
+
+const officialAssetLib = computed(() =>
+  listOfficialImageAssets(props.activeOfficialKey, {
+    isPackUnlocked: (pack) => checkPackUnlocked(pack),
+  })
+);
 const activeLibItems = computed(() =>
   assetLibTab.value === "sticker"
     ? officialAssetLib.value.stickers
     : officialAssetLib.value.backgrounds
 );
+
+// ===== 9 种卡片 L1 1秒快控计算与处理 =====
+const activeWalletList = computed(() =>
+  (props.wallets || []).filter((w) => w && !w.archived)
+);
+const selectedWalletIds = computed(() => {
+  const list = rawCardObj.value?.cfg?.walletIds;
+  if (Array.isArray(list) && list.length) return list.map(String);
+  return [String(rawCardObj.value?.cfg?.walletId || "ALL")];
+});
+
+const activeCalcList = computed(() =>
+  (props.calculators || []).filter((c) => c && !c.archived)
+);
+const selectedCalcIds = computed(() => {
+  const list = rawCardObj.value?.cfg?.calculatorIds;
+  if (Array.isArray(list) && list.length) return list.map(String);
+  return activeCalcList.value.length ? [String(activeCalcList.value[0].id)] : [];
+});
+
+const quickCategoryOptions = computed(() => {
+  const isIncome = rawCardObj.value?.cfg?.entryType === "INCOME";
+  const fromOverview = (props.categories || []).filter((c) => {
+    const t = c?.type || c?.entryType || "EXPENSE";
+    return isIncome ? t === "INCOME" : t !== "INCOME";
+  });
+  const base = fromOverview.length
+    ? fromOverview.map((c) => ({
+        categoryKey: c.categoryKey || c.key,
+        categoryName: c.categoryName || c.name,
+      }))
+    : (isIncome ? FALLBACK_INCOME_CATS : FALLBACK_EXPENSE_CATS);
+  const seen = new Set();
+  return base.filter((x) => {
+    if (!x.categoryKey || seen.has(x.categoryKey)) return false;
+    seen.add(x.categoryKey);
+    return true;
+  });
+});
+
+const activeQuickPeriods = computed(() => {
+  const list = rawCardObj.value?.cfg?.periods;
+  if (Array.isArray(list) && list.length) return list;
+  return [rawCardObj.value?.cfg?.period || "year"];
+});
+
+const activeQuickSummaryFields = computed(() => {
+  const list = rawCardObj.value?.cfg?.fields;
+  if (Array.isArray(list) && list.length) return list;
+  return ["expense", "income", "balance"];
+});
+
+const hasExplicitBudgetSlides = computed(
+  () => Array.isArray(rawCardObj.value?.cfg?.budgetSlides) && rawCardObj.value.cfg.budgetSlides.length > 0
+);
+
+const patchQuickCfg = (cfgPatch) => {
+  emit("patch-card-cfg", cfgPatch);
+};
+
+const toggleQuickWallet = (idStr) => {
+  if (idStr === "ALL") {
+    patchQuickCfg({ walletId: "ALL", walletIds: [] });
+    return;
+  }
+  const cur = selectedWalletIds.value.filter((x) => x !== "ALL");
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(idStr);
+  }
+  patchQuickCfg({ walletId: cur[0] || "ALL", walletIds: cur });
+};
+
+const toggleQuickCalc = (idStr) => {
+  const cur = [...selectedCalcIds.value];
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(idStr);
+  }
+  patchQuickCfg({ calculatorIds: cur });
+};
+
+const switchQuickCatEntryType = (nextType) => {
+  const isInc = nextType === "INCOME";
+  const first = (isInc ? FALLBACK_INCOME_CATS : FALLBACK_EXPENSE_CATS)[0];
+  patchQuickCfg({
+    entryType: nextType,
+    categoryKey: first.categoryKey,
+    categoryName: first.categoryName,
+  });
+};
+
+const toggleQuickPeriod = (key) => {
+  const cur = [...activeQuickPeriods.value];
+  const idx = cur.indexOf(key);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(key);
+  }
+  patchQuickCfg({ periods: cur, period: cur[0] });
+};
+
+const toggleQuickSummaryField = (key) => {
+  const cur = [...activeQuickSummaryFields.value];
+  const idx = cur.indexOf(key);
+  if (idx >= 0) {
+    if (cur.length <= 1) return;
+    cur.splice(idx, 1);
+  } else {
+    cur.push(key);
+  }
+  patchQuickCfg({ fields: cur });
+};
+
+const {
+  scrollLeft: suiteScrollLeft,
+  onScroll: onSuiteScroll,
+  centerById: centerSuiteById,
+} = useScrollCenter(".dk-suite-scroll", instance);
+
+const {
+  scrollLeft: bgColorScrollLeft,
+  onScroll: onBgColorScroll,
+  centerById: centerBgColorById,
+} = useScrollCenter(".dk-color-scroll", instance);
+
+const {
+  scrollLeft: textColorScrollLeft,
+  onScroll: onTextColorScroll,
+  centerById: centerTextColorById,
+} = useScrollCenter(".dk-color-scroll", instance);
+
+const emitDockHeight = () => {
+  nextTick(() => {
+    setTimeout(() => {
+      try {
+        const q = uni.createSelectorQuery();
+        if (instance?.proxy) q.in(instance.proxy);
+        q.select(".dk-wrap")
+          .boundingClientRect((rect) => {
+            if (rect && rect.height > 0) {
+              emit("height-change", Math.round(rect.height));
+            }
+          })
+          .exec();
+      } catch (_) {}
+    }, 60);
+  });
+};
+
+watch(
+  () => [props.visible, activeTab.value, subPage.value, snapLevel.value, Boolean(props.selectedCard)],
+  ([vis]) => {
+    if (vis) emitDockHeight();
+  },
+  { immediate: true }
+);
+
+watch(
+  () => Boolean(props.selectedCard),
+  (hasCard) => {
+    subPage.value = "";
+    if (!hasCard && ["overview", "type", "image", "color", "size"].includes(activeTab.value)) {
+      activeTab.value = "";
+    }
+    if (hasCard) {
+      // 轻点任意卡片自动展开 L1 精简总览（身份 + 换类型 + 1秒专属快控），不挡上方卡片
+      activeTab.value = "overview";
+      snapLevel.value = "mini";
+    }
+  }
+);
+
+watch(
+  () => props.selectedCard?.uid,
+  (uid, prevUid) => {
+    subPage.value = "";
+    if (uid && uid !== prevUid && activeTab.value !== "size") {
+      activeTab.value = "overview";
+      snapLevel.value = "mini";
+    }
+  }
+);
+
+watch(
+  () => props.extractedPalette,
+  (pal) => {
+    if (pal && props.selectedCard) {
+      activeTab.value = "image";
+      subPage.value = "";
+      snapLevel.value = "mid";
+    }
+  }
+);
+
+const cardLabel = computed(() => {
+  const c = rawCardObj.value;
+  if (!c?.type) return "卡片";
+  return c.cfg?.customTitle || cardTypeMeta.value?.name || "卡片";
+});
+
+const isStickerMode = computed(() => {
+  const fit = props.selectedCard?.bgFit || "cover";
+  return fit === "sticker" || String(fit).startsWith("sticker");
+});
+
+const isCustomCardBg = computed(() => {
+  const c = String(props.selectedCard?.bgColor || "").trim().toUpperCase();
+  return Boolean(c) && !QUICK_CARD_BG_COLORS.some((x) => x.toUpperCase() === c);
+});
+
+const isCustomCardText = computed(() => {
+  const c = String(props.selectedCard?.textColor || "").trim().toUpperCase();
+  return Boolean(c) && !QUICK_CARD_TEXT_COLORS.some((x) => x.toUpperCase() === c);
+});
+
+const currentSpanShort = computed(() => {
+  const meta = getSpanMeta(props.selectedCard?.span);
+  if (meta.key === "span-3") return "1/4";
+  if (meta.key === "span-4") return "1/3";
+  if (meta.key === "span-6") return "半宽";
+  if (meta.key === "span-6x2") return "大画报";
+  if (meta.key === "span-12") return "整行";
+  return "大卡";
+});
 
 const isCoverMoodActive = (m) => {
   const op = Math.round(Number(props.selectedCard?.bgImageOpacity ?? 100));
@@ -696,187 +1479,174 @@ const applyCoverMood = (m) => {
   emit("patch-card", { bgImageOpacity: m.opacity, bgMask: m.mask });
 };
 
-const COVER_ANCHORS = [
-  { key: "center", label: "居中", x: 50, y: 50 },
-  { key: "top", label: "偏上", x: 50, y: 12 },
-  { key: "bottom", label: "偏下", x: 50, y: 88 },
-  { key: "left", label: "偏左", x: 12, y: 50 },
-  { key: "right", label: "偏右", x: 88, y: 50 },
-];
-
-const STICKER_ANCHORS = [
-  { key: "center", label: "居中", x: 50, y: 50 },
-  { key: "br", label: "右下", x: 94, y: 94 },
-  { key: "bl", label: "左下", x: 6, y: 94 },
-  { key: "tr", label: "右上", x: 94, y: 6 },
-  { key: "tl", label: "左上", x: 6, y: 6 },
-];
-
-const isStickerMode = computed(() => {
-  const fit = String(props.selectedCard?.bgFit || "cover");
-  return fit === "sticker" || fit.startsWith("sticker");
-});
-
 const switchImageMode = (mode) => {
   if (mode === "sticker") {
     emit("patch-card", {
       bgFit: "sticker",
-      bgScale: 52,
       bgPosX: 88,
       bgPosY: 88,
+      bgScale: 52,
       bgRadius: Number(props.selectedCard?.bgRadius ?? 20),
     });
   } else {
     emit("patch-card", {
       bgFit: "cover",
-      bgScale: 100,
       bgPosX: 50,
       bgPosY: 50,
+      bgScale: 100,
     });
   }
 };
 
 const isAnchorActive = (a) => {
-  const curX = Math.round(Number(props.selectedCard?.bgPosX ?? 50));
-  const curY = Math.round(Number(props.selectedCard?.bgPosY ?? 50));
-  return Math.abs(curX - a.x) <= 6 && Math.abs(curY - a.y) <= 6;
+  const cx = Math.round(Number(props.selectedCard?.bgPosX ?? (isStickerMode.value ? 88 : 50)));
+  const cy = Math.round(Number(props.selectedCard?.bgPosY ?? (isStickerMode.value ? 88 : 50)));
+  return Math.abs(cx - a.x) <= 8 && Math.abs(cy - a.y) <= 8;
 };
 
 const applyAnchor = (a) => {
   emit("patch-card", { bgPosX: a.x, bgPosY: a.y });
 };
 
-const activeTab = ref("suites");
-const customColorTarget = ref(""); // "" | "bg" | "text"
-const suiteScrollLeft = ref(0);
-let actualSuiteScrollLeft = 0;
-
-const isCustomCardBg = computed(() => {
-  const c = String(props.selectedCard?.bgColor || "");
-  return Boolean(c) && !QUICK_CARD_BG_COLORS.includes(c);
-});
-
-const isCustomCardText = computed(() => {
-  const c = String(props.selectedCard?.textColor || "");
-  return Boolean(c) && !QUICK_CARD_TEXT_COLORS.includes(c);
-});
-
-const {
-  scrollLeft: bgColorScrollLeft,
-  onScroll: onBgColorScroll,
-  centerById: centerBgColorSwatch,
-} = useScrollCenter(".dk-bg-color-scroll");
-
-const {
-  scrollLeft: textColorScrollLeft,
-  onScroll: onTextColorScroll,
-  centerById: centerTextColorSwatch,
-} = useScrollCenter(".dk-text-color-scroll");
-
-const toggleCustomColorPad = (target) => {
-  customColorTarget.value = customColorTarget.value === target ? "" : target;
-  if (target === "bg") centerBgColorSwatch("dk-bg-sw-custom");
-  if (target === "text") centerTextColorSwatch("dk-tx-sw-custom");
-};
-
-const pickPresetCardColor = (field, hex, idx) => {
-  customColorTarget.value = "";
-  if (typeof idx === "number") {
-    if (field === "bgColor") centerBgColorSwatch(`dk-bg-sw-${idx}`);
-    if (field === "textColor") centerTextColorSwatch(`dk-tx-sw-${idx}`);
+const toggleTab = (tab) => {
+  subPage.value = "";
+  const next = activeTab.value === tab ? (props.selectedCard ? "overview" : "") : tab;
+  activeTab.value = next;
+  if (next === "size" || next === "overview") {
+    snapLevel.value = "mini";
+  } else if (next) {
+    snapLevel.value = "mid";
   }
-  emit("patch-card", { [field]: hex });
+  if (next === "suites") {
+    nextTick(() => {
+      const idx = HOME_STYLE_SUITES.findIndex((s) => s.key === props.activeSuiteKey);
+      if (idx >= 0) centerSuiteById(`dk-suite-${idx}`);
+    });
+  }
 };
 
-const onSuiteScroll = (e) => {
-  actualSuiteScrollLeft = Number(e?.detail?.scrollLeft || 0);
+const backToOverview = () => {
+  if (subPage.value === "color-custom") {
+    cancelCardCustomColor();
+  }
+  subPage.value = "";
+  activeTab.value = props.selectedCard ? "overview" : "";
+  snapLevel.value = "mini";
 };
 
-const centerSuiteCard = (idx) => {
-  if (idx < 0) return;
+const openTypePicker = () => {
+  subPage.value = "";
+  activeTab.value = "type";
+  snapLevel.value = "mid";
+};
+
+const handlePickCardType = (targetType) => {
+  if (!rawCardObj.value?.uid) return;
+  if (rawCardObj.value.type !== targetType) {
+    emit("change-card-type", { card: rawCardObj.value, type: targetType });
+  }
+  activeTab.value = "overview";
+  snapLevel.value = "mini";
+};
+
+const closePanel = () => {
+  if (subPage.value === "color-custom") {
+    cancelCardCustomColor();
+  }
+  subPage.value = "";
+  activeTab.value = "";
+};
+
+const openImageFinePage = () => {
+  imageFineTab.value = "frame";
+  subPage.value = "image-fine";
+  snapLevel.value = "mini";
+};
+
+const exitSubPage = () => {
+  subPage.value = "";
+  snapLevel.value = "mid";
+};
+
+const openCardCustomColor = () => {
+  const field = colorRole.value === "bg" ? "bgColor" : "textColor";
+  cardCustomColorBackup = String(props.selectedCard?.[field] || "");
+  cardCustomColorDraft = cardCustomColorBackup;
+  subPage.value = "color-custom";
+  snapLevel.value = "mini";
   nextTick(() => {
-    try {
-      const query = uni.createSelectorQuery().in(instance?.proxy);
-      query.select(".dk-suite-scroll").boundingClientRect();
-      query.select(".dk-suite-scroll").scrollOffset();
-      query.select(`#dk-suite-${idx}`).boundingClientRect();
-      query.exec((res) => {
-        const sr = res?.[0];
-        const so = res?.[1];
-        const ir = res?.[2];
-        if (!sr || !ir) return;
-        const cur = so?.scrollLeft ?? actualSuiteScrollLeft;
-        const center = cur + (ir.left - sr.left) + ir.width / 2;
-        const target = Math.max(0, Math.round(center - sr.width / 2));
-        suiteScrollLeft.value = target === suiteScrollLeft.value ? target + 0.1 : target;
-      });
-    } catch (_) {}
+    cardHsvPadRef.value?.refreshRect?.();
+    setTimeout(() => cardHsvPadRef.value?.refreshRect?.(), 220);
   });
 };
 
-const centerActiveSuite = () => {
-  if (!props.activeSuiteKey) return;
-  const idx = HOME_STYLE_SUITES.findIndex((s) => s.key === props.activeSuiteKey);
-  if (idx >= 0) centerSuiteCard(idx);
+const onCardCustomColorChanging = (hex) => {
+  cardCustomColorDraft = hex;
+  const field = colorRole.value === "bg" ? "bgColor" : "textColor";
+  emit("live-patch-card", { [field]: hex });
+};
+
+const onCardCustomColorChange = (hex) => {
+  cardCustomColorDraft = hex;
+  const field = colorRole.value === "bg" ? "bgColor" : "textColor";
+  emit("live-patch-card", { [field]: hex });
+};
+
+const cancelCardCustomColor = () => {
+  emit("cancel-live-patch");
+  subPage.value = "";
+  snapLevel.value = "mid";
+};
+
+const confirmCardCustomColor = () => {
+  const field = colorRole.value === "bg" ? "bgColor" : "textColor";
+  emit("patch-card", { [field]: cardCustomColorDraft });
+  subPage.value = "";
+  snapLevel.value = "mid";
 };
 
 const handleSelectSuite = (suite, idx) => {
-  centerSuiteCard(idx);
+  centerSuiteById(`dk-suite-${idx}`);
   emit("apply-suite", suite);
 };
 
-watch(
-  () => props.visible,
-  (val) => {
-    if (val) {
-      activeTab.value = props.selectedCard ? "image" : "suites";
-      if (!props.selectedCard) centerActiveSuite();
-    }
-  }
-);
+const pickPresetCardColor = (field, hex, idx) => {
+  emit("patch-card", { [field]: hex });
+  if (field === "bgColor") centerBgColorById(`dk-bg-sw-${idx}`);
+  else centerTextColorById(`dk-tx-sw-${idx}`);
+};
 
-watch(
-  () => props.selectedCard?.uid,
-  (uid, prevUid) => {
-    customColorTarget.value = "";
-    if (!props.visible) return;
-    if (uid && !prevUid) {
-      // 从画布态刚点中卡片：切到卡片默认最常用操作（有刚提取的配色就留在贴图取色）
-      activeTab.value = props.extractedPalette ? "image" : "color";
-    } else if (!uid && prevUid) {
-      activeTab.value = "suites";
-      centerActiveSuite();
-    }
-  }
-);
+const onGrabTouchStart = (e) => {
+  grabStartY = Number(e?.touches?.[0]?.clientY || 0);
+};
 
-watch(
-  () => props.extractedPalette,
-  (pal) => {
-    if (pal && props.selectedCard) {
-      activeTab.value = "image";
-    }
-  }
-);
-
-const toggleTab = (tab) => {
-  customColorTarget.value = "";
-  activeTab.value = activeTab.value === tab ? "" : tab;
-  if (activeTab.value === "suites") {
-    centerActiveSuite();
+const onGrabTouchEnd = (e) => {
+  if (!activeTab.value) return;
+  const endY = Number(e?.changedTouches?.[0]?.clientY || 0);
+  const dy = endY - grabStartY;
+  const idx = SNAP_ORDER.indexOf(snapLevel.value);
+  if (dy > 34) {
+    if (idx > 0) snapLevel.value = SNAP_ORDER[idx - 1];
+    else closePanel();
+  } else if (dy < -34) {
+    if (idx < SNAP_ORDER.length - 1) snapLevel.value = SNAP_ORDER[idx + 1];
   }
 };
 
-const cardLabel = computed(() => {
-  if (!props.selectedCard) return "卡片";
-  const found = CARD_TYPE_CATALOG.find((c) => c.type === props.selectedCard.type);
-  return found?.name || "卡片";
-});
+const cycleSnapLevel = () => {
+  if (!activeTab.value) return;
+  const idx = SNAP_ORDER.indexOf(snapLevel.value);
+  snapLevel.value = SNAP_ORDER[(idx + 1) % SNAP_ORDER.length];
+};
 
-const currentSpanShort = computed(() => {
-  const m = getSpanMeta(props.selectedCard?.span);
-  return (m?.label || "半宽").replace("小方卡", "").replace("中方卡", "").replace("横卡", "").replace("大画报", "2×2").replace("大卡", "大").trim();
-});
+const openPanel = (tabName = "") => {
+  subPage.value = "";
+  activeTab.value = tabName;
+  if (tabName === "size" || tabName === "overview") snapLevel.value = "mini";
+  else if (tabName) snapLevel.value = "mid";
+};
+
+defineExpose({ openPanel, closePanel });
 </script>
 
 <style lang="scss" scoped>
@@ -885,64 +1655,52 @@ const currentSpanShort = computed(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 900;
-  background: var(--theme-card-solid, rgba(255, 255, 255, 0.96));
+  z-index: 1050;
+  background: var(--theme-card-solid, rgba(255, 255, 255, 0.98));
   border-top: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
   border-radius: 34rpx 34rpx 0 0;
-  padding: 12rpx 22rpx 18rpx;
-  box-shadow: 0 -12rpx 34rpx rgba(15, 23, 42, 0.14);
+  box-shadow: 0 -14rpx 40rpx rgba(15, 23, 42, 0.14);
+  padding: 6rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.dk-grab-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8rpx 0 10rpx;
 }
 .dk-handle {
-  width: 68rpx;
-  height: 7rpx;
+  width: 72rpx;
+  height: 8rpx;
   border-radius: 999rpx;
-  background: var(--theme-divider, rgba(148, 163, 184, 0.4));
-  margin: 0 auto 14rpx;
+  background: var(--theme-divider, rgba(148, 163, 184, 0.48));
 }
-.dk-slide-strip {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  margin-bottom: 12rpx;
-  padding: 8rpx 12rpx;
-  border-radius: 18rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
+.dk-grab-hint {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #8a9db2);
 }
-.dk-slide-lbl {
-  font-size: 20rpx;
-  font-weight: 800;
-  color: var(--theme-text-muted, #7a93aa);
-  flex-shrink: 0;
-}
-.dk-slide-scroll {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-}
-.dk-slide-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8rpx;
-}
-.dk-slide-chip {
-  padding: 6rpx 14rpx;
-  border-radius: 999rpx;
-  background: var(--theme-card-solid, #ffffff);
-  border: 1rpx solid var(--theme-divider, rgba(148, 163, 184, 0.2));
-  font-size: 20rpx;
-  font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
-  flex-shrink: 0;
-}
-.dk-slide-chip.active {
-  background: var(--theme-accent, #ff5c93);
-  border-color: transparent;
-  color: var(--theme-accent-text, #ffffff);
-}
+
 .dk-panel {
-  margin-bottom: 16rpx;
-  padding-bottom: 14rpx;
+  margin-bottom: 14rpx;
+  padding-bottom: 12rpx;
   border-bottom: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+}
+.dk-panel-scroll {
+  max-height: 36vh;
+}
+.dk-panel-scroll.snap-mini {
+  max-height: 22vh;
+}
+.dk-panel-scroll.snap-full {
+  max-height: 54vh;
+}
+.dk-panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-bottom: 6rpx;
 }
 .dk-panel-head {
   display: flex;
@@ -951,27 +1709,270 @@ const currentSpanShort = computed(() => {
   gap: 12rpx;
   margin-bottom: 14rpx;
 }
+.dk-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  min-width: 0;
+}
+.dk-head-copy.center {
+  align-items: center;
+}
 .dk-panel-title {
-  font-size: 24rpx;
+  font-size: 29rpx;
   font-weight: 800;
   color: var(--theme-text-main, #2f4860);
 }
+.dk-panel-sub {
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
 .dk-panel-close {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
+  padding: 6rpx 10rpx;
+  flex-shrink: 0;
+}
+.dk-panel-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.dk-back-pill {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  flex-shrink: 0;
+}
+.dk-confirm-pill {
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 24rpx;
+  font-weight: 800;
+}
+.dk-store-link {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff5c93);
   font-size: 22rpx;
-  font-weight: 600;
-  color: var(--theme-text-muted, #8a9db2);
-  padding: 4rpx 8rpx;
+  font-weight: 700;
 }
 
-/* 纯布局滑卡（跟随当前全局主题色，不强制改色） */
+/* L1 卡片总览身份栏 + 1 秒专属快控 */
+.dk-ov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+.dk-ov-identity {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.dk-ov-ic {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 16rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dk-ov-name {
+  font-size: 29rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-swap-type-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  border: 1rpx solid var(--theme-accent-solid, #ff5c93);
+  color: var(--theme-accent-solid, #ff5c93);
+  font-size: 22rpx;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.dk-ov-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.dk-ov-tool-btn {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 14rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dk-ov-tool-btn.danger {
+  background: rgba(239, 68, 68, 0.1);
+}
+.dk-quick-box {
+  padding: 14rpx 16rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f8fb);
+}
+.dk-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 12rpx;
+}
+.dk-quick-lbl {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.dk-quick-more {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff5c93);
+  flex-shrink: 0;
+}
+.dk-quick-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.dk-quick-row {
+  display: inline-flex;
+  gap: 10rpx;
+}
+.dk-quick-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10rpx;
+}
+.dk-quick-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10rpx;
+}
+.dk-q-chip {
+  padding: 12rpx 20rpx;
+  border-radius: 16rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+  flex-shrink: 0;
+}
+.dk-q-chip.center {
+  padding: 12rpx 8rpx;
+  text-align: center;
+}
+.dk-q-chip.active {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff5c93);
+  color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-q-chip.accent-dashed {
+  border-style: dashed;
+  border-color: var(--theme-accent-solid, #ff5c93);
+  color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-quick-empty {
+  display: block;
+  font-size: 23rpx;
+  line-height: 1.5;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.dk-mini-seg {
+  display: inline-flex;
+  gap: 6rpx;
+  padding: 4rpx;
+  border-radius: 14rpx;
+  background: var(--theme-card-solid, #ffffff);
+}
+.dk-mini-seg-item {
+  padding: 6rpx 16rpx;
+  border-radius: 10rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.dk-mini-seg-item.active {
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+}
+
+/* L2 换卡片类型 3 列网格 */
+.dk-type-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12rpx;
+  padding-bottom: 6rpx;
+}
+.dk-type-card {
+  padding: 16rpx 10rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+}
+.dk-type-card.active {
+  border-color: var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+}
+.dk-type-ic {
+  width: 58rpx;
+  height: 58rpx;
+  border-radius: 16rpx;
+  background: var(--theme-card-solid, #ffffff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dk-type-name {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  text-align: center;
+}
+.dk-type-tag {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
+}
+
+/* 风格主题 & 布局推荐 */
 .dk-suite-scroll {
   width: 100%;
   white-space: nowrap;
 }
+.dk-suite-row {
+  display: inline-flex;
+  gap: 16rpx;
+  padding: 4rpx 4rpx 8rpx;
+}
 .dk-official-card {
-  width: 224rpx;
+  width: 236rpx;
   flex-shrink: 0;
-  padding: 10rpx;
+  padding: 12rpx;
   border-radius: 22rpx;
   background: var(--theme-surface-soft, #f8fafc);
   border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
@@ -984,7 +1985,7 @@ const currentSpanShort = computed(() => {
 .dk-official-cover {
   position: relative;
   width: 100%;
-  height: 122rpx;
+  height: 126rpx;
   border-radius: 16rpx;
   overflow: hidden;
   margin-bottom: 10rpx;
@@ -999,23 +2000,12 @@ const currentSpanShort = computed(() => {
   position: absolute;
   left: 8rpx;
   top: 8rpx;
-  padding: 2rpx 10rpx;
+  padding: 3rpx 12rpx;
   border-radius: 999rpx;
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(15, 23, 42, 0.56);
   color: #ffffff;
-  font-size: 17rpx;
-  font-weight: 800;
-}
-.dk-official-lock {
-  position: absolute;
-  right: 8rpx;
-  top: 8rpx;
-  padding: 2rpx 10rpx;
-  border-radius: 999rpx;
-  background: rgba(15, 23, 42, 0.78);
-  color: #ffffff;
-  font-size: 16rpx;
-  font-weight: 800;
+  font-size: 20rpx;
+  font-weight: 700;
 }
 .dk-official-fab {
   position: absolute;
@@ -1024,21 +2014,46 @@ const currentSpanShort = computed(() => {
   width: 48rpx;
   height: 48rpx;
   border-radius: 50%;
-  padding: 5rpx;
+  padding: 4rpx;
   box-sizing: border-box;
-  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.22);
+  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.2);
 }
 .dk-official-fab-img {
   width: 100%;
   height: 100%;
 }
-.dk-suite-row {
-  display: inline-flex;
-  gap: 16rpx;
-  padding: 4rpx 6rpx 6rpx;
+.dk-official-more {
+  border-style: dashed;
+  border-color: var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff5f9);
+  display: flex;
+  align-items: stretch;
+}
+.dk-official-more-box {
+  width: 100%;
+  min-height: 184rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  padding: 12rpx 8rpx;
+  box-sizing: border-box;
+  white-space: normal;
+  text-align: center;
+}
+.dk-official-more-title {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-official-more-sub {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .dk-suite-card {
-  width: 212rpx;
+  width: 224rpx;
   padding: 14rpx;
   border-radius: 24rpx;
   background: var(--theme-surface-soft, #f5f8fb);
@@ -1055,32 +2070,27 @@ const currentSpanShort = computed(() => {
 }
 .dk-mini-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-flow: dense;
-  gap: 5rpx;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4rpx;
+  padding: 10rpx;
+  border-radius: 14rpx;
+  background: var(--theme-bg, #eef2f6);
   margin-bottom: 10rpx;
-  min-height: 67rpx;
-  align-content: start;
 }
 .dk-mb {
-  border-radius: 6rpx;
-  box-sizing: border-box;
-}
-.dk-mb.tone-card {
-  background: var(--theme-card-solid, #ffffff);
-  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  border-radius: 5rpx;
 }
 .dk-mb.tone-accent {
   background: var(--theme-accent-solid, #ff5c93);
-  opacity: 0.38;
+  opacity: 0.9;
 }
-.dk-suite-card.active .dk-mb.tone-accent {
-  opacity: 0.62;
+.dk-mb.tone-card {
+  background: var(--theme-card-solid, #ffffff);
+  box-shadow: 0 1rpx 3rpx rgba(15, 23, 42, 0.08);
 }
 .dk-suite-name {
   display: block;
-  max-width: 100%;
-  font-size: 23rpx;
+  font-size: 25rpx;
   font-weight: 800;
   color: var(--theme-text-main, #2f4860);
   white-space: nowrap;
@@ -1089,30 +2099,23 @@ const currentSpanShort = computed(() => {
 }
 .dk-suite-tag {
   display: block;
-  max-width: 100%;
-  margin-top: 3rpx;
-  font-size: 19rpx;
-  font-weight: 700;
-  color: var(--theme-badge-text, #d6336c);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
 }
 
-/* 自动取色魔法条 */
+/* 智能取色魔法条 */
 .dk-extract-card {
-  margin-bottom: 14rpx;
-  padding: 14rpx 16rpx;
+  padding: 16rpx 18rpx;
   border-radius: 20rpx;
-  background: var(--theme-badge-bg, #fff5f9);
-  border: 1rpx solid var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-surface-soft, #f6f9fc);
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
 }
 .dk-extract-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10rpx;
-  margin-bottom: 10rpx;
+  margin-bottom: 12rpx;
 }
 .dk-extract-title-row {
   display: inline-flex;
@@ -1120,16 +2123,16 @@ const currentSpanShort = computed(() => {
   gap: 8rpx;
 }
 .dk-extract-title {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 800;
-  color: var(--theme-badge-text, #d6336c);
+  color: var(--theme-text-main, #2f4860);
 }
 .dk-extract-btn {
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
   background: var(--theme-accent, #ff5c93);
   color: var(--theme-accent-text, #ffffff);
-  font-size: 21rpx;
+  font-size: 22rpx;
   font-weight: 800;
 }
 .dk-extract-swatches {
@@ -1138,102 +2141,68 @@ const currentSpanShort = computed(() => {
   gap: 10rpx;
 }
 .dk-ex-dot {
-  height: 48rpx;
-  border-radius: 12rpx;
-  border: 1rpx solid rgba(15, 23, 42, 0.1);
+  height: 54rpx;
+  border-radius: 14rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20rpx;
-  font-weight: 700;
+  font-size: 22rpx;
+  font-weight: 800;
+  border: 1rpx solid rgba(15, 23, 42, 0.08);
 }
 
-/* 贴图与摆法 */
+/* 换图动作条 & 素材库 */
 .dk-img-actions {
   display: flex;
-  align-items: center;
   gap: 12rpx;
 }
 .dk-action-pill {
   flex: 1;
-  height: 68rpx;
-  border-radius: 18rpx;
-  display: flex;
+  height: 76rpx;
+  border-radius: 20rpx;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8rpx;
-  font-size: 24rpx;
-  font-weight: 700;
+  gap: 10rpx;
+  font-size: 25rpx;
+  font-weight: 800;
 }
 .dk-action-pill.primary {
   background: var(--theme-accent, #ff5c93);
   color: var(--theme-accent-text, #ffffff);
 }
 .dk-action-pill.danger {
-  flex: 0 0 auto;
-  padding: 0 24rpx;
+  flex: 0 0 150rpx;
   background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
-}
-.dk-mode-seg {
-  margin-top: 12rpx;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8rpx;
-  padding: 5rpx;
-  border-radius: 16rpx;
-  background: var(--theme-surface-soft, #f4f7fb);
-}
-.dk-mode-opt {
-  text-align: center;
-  padding: 10rpx 8rpx;
-  border-radius: 12rpx;
-  font-size: 22rpx;
-  font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
-}
-.dk-mode-opt.active {
-  background: var(--theme-card-solid, #ffffff);
-  color: var(--theme-badge-text, #d6336c);
-  box-shadow: 0 4rpx 10rpx rgba(15, 23, 42, 0.06);
-}
-.dk-img-studio-scroll {
-  max-height: 250rpx;
-  margin-top: 10rpx;
+  color: #ef4444;
 }
 .dk-lib-box {
-  margin-top: 12rpx;
-  padding: 12rpx 12rpx 10rpx;
-  border-radius: 18rpx;
-  background: var(--theme-surface-soft, #f5f8fb);
-  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
+  padding: 14rpx 16rpx 12rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f6f9fc);
 }
 .dk-lib-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8rpx;
-  margin-bottom: 10rpx;
+  margin-bottom: 12rpx;
 }
 .dk-lib-title {
-  font-size: 21rpx;
+  font-size: 24rpx;
   font-weight: 800;
   color: var(--theme-text-main, #2f4860);
 }
 .dk-lib-tabs {
   display: inline-flex;
-  gap: 6rpx;
-  padding: 3rpx;
-  border-radius: 999rpx;
-  background: var(--theme-card-solid, #ffffff);
-  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+  gap: 8rpx;
 }
 .dk-lib-tab {
-  padding: 4rpx 14rpx;
+  padding: 6rpx 16rpx;
   border-radius: 999rpx;
-  font-size: 19rpx;
+  font-size: 22rpx;
   font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
+  color: var(--theme-text-muted, #7a93aa);
+  background: var(--theme-card-solid, #ffffff);
 }
 .dk-lib-tab.active {
   background: var(--theme-accent, #ff5c93);
@@ -1245,236 +2214,382 @@ const currentSpanShort = computed(() => {
 }
 .dk-lib-row {
   display: inline-flex;
-  gap: 10rpx;
-  padding: 2rpx 2rpx 4rpx;
+  gap: 14rpx;
 }
 .dk-lib-item {
-  width: 150rpx;
+  width: 164rpx;
   flex-shrink: 0;
-  padding: 6rpx;
-  border-radius: 16rpx;
-  background: var(--theme-card-solid, #ffffff);
-  border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
-  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
 }
 .dk-lib-item.is-sticker {
-  width: 112rpx;
-}
-.dk-lib-item.active {
-  border-color: var(--theme-accent-solid, #ff5c93);
-  background: var(--theme-badge-bg, #fff0f6);
+  width: 124rpx;
 }
 .dk-lib-thumb-wrap {
   position: relative;
   width: 100%;
-  height: 76rpx;
-  border-radius: 10rpx;
+  height: 100rpx;
+  border-radius: 16rpx;
   overflow: hidden;
-  background: var(--theme-surface-soft, #f1f5f9);
+  border: 3rpx solid transparent;
+  background: var(--theme-card-solid, #ffffff);
+  box-sizing: border-box;
 }
 .dk-lib-thumb-wrap.is-sticker {
-  height: 82rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6rpx;
-  box-sizing: border-box;
+  height: 112rpx;
+  padding: 10rpx;
+}
+.dk-lib-item.active .dk-lib-thumb-wrap {
+  border-color: var(--theme-accent-solid, #ff5c93);
 }
 .dk-lib-thumb {
   width: 100%;
   height: 100%;
+  display: block;
 }
 .dk-lib-badge {
   position: absolute;
-  left: 4rpx;
-  top: 4rpx;
-  padding: 1rpx 7rpx;
+  right: 6rpx;
+  top: 6rpx;
+  padding: 2rpx 8rpx;
   border-radius: 999rpx;
   background: rgba(15, 23, 42, 0.56);
   color: #ffffff;
-  font-size: 16rpx;
-  font-weight: 800;
-  line-height: 1.4;
-}
-.dk-lib-badge.gif {
-  background: var(--theme-accent, #ff5c93);
-  color: var(--theme-accent-text, #ffffff);
-}
-.dk-lib-name {
-  display: block;
-  margin-top: 5rpx;
   font-size: 18rpx;
   font-weight: 700;
+}
+.dk-lib-badge.gif {
+  background: var(--theme-accent-solid, #ff5c93);
+}
+.dk-lib-name {
+  font-size: 21rpx;
+  font-weight: 600;
   color: var(--theme-text-sub, #5a7c9a);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: center;
+}
+.dk-lib-more {
+  width: 140rpx;
+}
+.dk-lib-more-box {
+  width: 100%;
+  height: 100rpx;
+  border-radius: 16rpx;
+  border: 2rpx dashed var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  box-sizing: border-box;
+}
+.dk-lib-more-txt {
+  font-size: 21rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff5c93);
+}
+
+/* L2 摆法分段 + 观感胶囊 + L3 钻取条 */
+.dk-mode-seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10rpx;
+  padding: 6rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+}
+.dk-mode-opt {
+  height: 68rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.dk-mode-opt.active {
+  background: var(--theme-card-solid, #ffffff);
+  color: var(--theme-accent-solid, #ff5c93);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
 }
 .dk-mood-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8rpx;
-  margin-bottom: 8rpx;
+  gap: 10rpx;
 }
 .dk-mood-chip {
-  text-align: center;
-  padding: 8rpx 4rpx;
-  border-radius: 12rpx;
-  background: var(--theme-surface-soft, #f4f7fb);
-  font-size: 19rpx;
-  font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
+  height: 64rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
   border: 2rpx solid transparent;
-}
-.dk-mood-chip.active {
-  background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d6336c);
-  border-color: var(--theme-accent-solid, #ff5c93);
-}
-.dk-anchor-row {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8rpx;
-  margin-bottom: 6rpx;
-}
-.dk-anchor-chip {
-  text-align: center;
-  padding: 9rpx 4rpx;
-  border-radius: 12rpx;
-  background: var(--theme-surface-soft, #f4f7fb);
-  font-size: 20rpx;
-  font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
-  border: 2rpx solid transparent;
-}
-.dk-anchor-chip.active {
-  background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d6336c);
-  border-color: var(--theme-accent-solid, #ff5c93);
-}
-.dk-radius-row {
-  margin-top: 8rpx;
   display: flex;
   align-items: center;
-  gap: 12rpx;
+  justify-content: center;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
 }
-.dk-radius-chips {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8rpx;
+.dk-mood-chip.active {
+  border-color: var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-drill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+}
+.dk-drill-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+.dk-drill-title {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.dk-drill-sub {
+  font-size: 22rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.dk-drill-arrow {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #8a9db2);
 }
 
-/* 单卡配色 */
+/* L3 画面精修分段与大号滑条 */
+.dk-fine-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10rpx;
+  margin-bottom: 16rpx;
+}
+.dk-fine-tab {
+  height: 64rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.dk-fine-tab.active {
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
+}
+.dk-fine-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.dk-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.dk-pill-chip {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 2rpx solid transparent;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.dk-pill-chip.active {
+  border-color: var(--theme-accent-solid, #ff5c93);
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-slider-box {
+  padding: 12rpx 18rpx 6rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, #f6f9fc);
+}
+.dk-slider-box.compact-top {
+  margin-top: 14rpx;
+}
+.dk-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dk-slider-name {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.dk-slider-val {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: var(--theme-accent-solid, #ff5c93);
+}
+.dk-slider {
+  margin: 10rpx 0 4rpx;
+}
+
+/* 单卡配色大圆点色卡 */
 .dk-sync-all-btn {
   display: inline-flex;
   align-items: center;
   gap: 6rpx;
-  padding: 8rpx 18rpx;
+  padding: 6rpx 16rpx;
   border-radius: 999rpx;
   background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d6336c);
-  font-size: 21rpx;
-  font-weight: 800;
+  color: var(--theme-accent-solid, #ff5c93);
+  font-size: 22rpx;
+  font-weight: 700;
 }
 .dk-color-scroll {
   width: 100%;
+  margin-top: 16rpx;
   white-space: nowrap;
-}
-.dk-color-scroll.flex1 {
-  flex: 1;
-  min-width: 0;
 }
 .dk-swatch-row {
   display: inline-flex;
   align-items: center;
-  gap: 14rpx;
-  padding: 4rpx 2rpx;
-}
-.dk-swatch-row.compact {
-  gap: 12rpx;
+  gap: 16rpx;
+  padding: 6rpx 4rpx;
 }
 .dk-swatch {
-  width: 56rpx;
-  height: 56rpx;
+  width: 66rpx;
+  height: 66rpx;
   border-radius: 50%;
+  flex-shrink: 0;
   border: 3rpx solid rgba(15, 23, 42, 0.12);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
   box-sizing: border-box;
 }
-.dk-swatch.sm {
-  width: 44rpx;
-  height: 44rpx;
+.dk-swatch.active {
+  border: 4rpx solid var(--theme-accent-solid, #ff5c93);
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.18);
+  transform: scale(1.06);
 }
 .dk-swatch.auto {
-  background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 100%);
+  background: var(--theme-surface-soft, #eef2f6);
+}
+.dk-auto-txt {
+  font-size: 21rpx;
+  font-weight: 800;
+  color: var(--theme-text-sub, #5a7c9a);
 }
 .dk-swatch.rainbow {
-  background: conic-gradient(#ff5c93, #f59e0b, #10b981, #38bdf8, #8b5cf6, #ff5c93);
-  border-color: rgba(255, 255, 255, 0.9);
+  background: conic-gradient(from 0deg, #ff4d8d, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ff4d8d);
+  border-color: transparent;
 }
 .dk-rainbow-inner {
-  width: 30rpx;
-  height: 30rpx;
+  width: 44rpx;
+  height: 44rpx;
   border-radius: 50%;
   border: 3rpx solid #ffffff;
 }
-.dk-rainbow-inner.sm {
-  width: 24rpx;
-  height: 24rpx;
+.dk-custom-color-stage {
+  padding-top: 4rpx;
 }
-.dk-swatch.active {
+
+/* 可视化卡片格数选择器 */
+.dk-span-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12rpx;
+}
+.dk-span-card {
+  padding: 14rpx 12rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+}
+.dk-span-card.active {
   border-color: var(--theme-accent-solid, #ff5c93);
-  transform: scale(1.08);
+  background: var(--theme-badge-bg, #fff0f6);
 }
-.dk-auto-txt {
-  font-size: 19rpx;
-  font-weight: 800;
-  color: #475569;
-}
-.dk-sub-row {
-  margin-top: 12rpx;
+.dk-span-preview {
+  width: 100%;
+  height: 54rpx;
+  padding: 6rpx;
+  border-radius: 12rpx;
+  background: var(--theme-card-solid, #ffffff);
   display: flex;
   align-items: center;
-  gap: 14rpx;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
 }
-.dk-sub-row.first {
-  margin-top: 0;
+.dk-span-block {
+  border-radius: 8rpx;
+  background: var(--theme-accent-solid, #ff5c93);
+  opacity: 0.85;
 }
-.dk-mini-lbl {
-  font-size: 21rpx;
-  font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
-  flex-shrink: 0;
+.dk-span-name {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
 }
-.dk-slider-row {
-  margin-top: 10rpx;
+.dk-span-desc {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+
+/* 子页切换条 */
+.dk-slide-strip {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  margin-bottom: 12rpx;
 }
-.dk-slider-lbl {
-  font-size: 20rpx;
-  font-weight: 600;
+.dk-slide-lbl {
+  font-size: 23rpx;
+  font-weight: 800;
   color: var(--theme-text-sub, #5a7c9a);
   flex-shrink: 0;
 }
-.dk-slider {
+.dk-slide-scroll {
   flex: 1;
-  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+.dk-slide-row {
+  display: inline-flex;
+  gap: 10rpx;
+}
+.dk-slide-chip {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f3f7fb);
+  border: 2rpx solid transparent;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.dk-slide-chip.active {
+  background: var(--theme-accent, #ff5c93);
+  color: var(--theme-accent-text, #ffffff);
 }
 
-/* 底部主 Dock 栏 */
+/* 底部 4 格主 Dock 栏（带状态预览小标） */
 .dk-bar {
   display: grid;
   gap: 12rpx;
-}
-.dk-bar.cols-3 {
-  grid-template-columns: repeat(3, 1fr);
 }
 .dk-bar.cols-4 {
   grid-template-columns: repeat(4, 1fr);
@@ -1484,28 +2599,39 @@ const currentSpanShort = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6rpx;
-  padding: 12rpx 6rpx;
-  border-radius: 20rpx;
+  gap: 4rpx;
+  padding: 10rpx 6rpx;
+  border-radius: 22rpx;
   background: var(--theme-surface-soft, #f5f8fb);
   border: 2rpx solid transparent;
 }
 .dk-btn-ic {
   width: 52rpx;
-  height: 44rpx;
-  border-radius: 14rpx;
+  height: 40rpx;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.dk-btn-color-dot {
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  border: 3rpx solid rgba(15, 23, 42, 0.16);
 }
 .dk-btn.active {
   background: var(--theme-badge-bg, #fff0f6);
   border-color: var(--theme-accent-solid, #ff5c93);
 }
 .dk-btn-txt {
-  font-size: 21rpx;
-  font-weight: 700;
+  font-size: 24rpx;
+  font-weight: 800;
   color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
+}
+.dk-btn-sub {
+  font-size: 19rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #7a93aa);
   white-space: nowrap;
 }
 </style>

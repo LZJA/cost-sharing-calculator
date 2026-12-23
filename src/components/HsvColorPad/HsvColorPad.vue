@@ -1,18 +1,47 @@
 <template>
-  <view class="hcp-wrap" @tap.stop>
+  <view class="hcp-wrap" :class="{ standalone }" @tap.stop>
     <view v-if="title || showReset" class="hcp-head">
       <view class="hcp-head-left">
         <view class="hcp-preview-dot" :style="{ background: activeHex }"></view>
-        <text class="hcp-title">{{ title || "自定义色盘" }}</text>
-        <text class="hcp-hex-tag">{{ activeHex }}</text>
+        <text class="hcp-title">{{ title || "自由取色" }}</text>
+        <view class="hcp-hex-tag" @tap="hexEditorOpen = !hexEditorOpen">
+          <text>{{ activeHex }}</text>
+        </view>
       </view>
       <view class="hcp-head-actions">
         <text v-if="showReset" class="hcp-reset" @tap="handleReset">恢复默认</text>
-        <text class="hcp-done" @tap="$emit('close')">收起</text>
+        <text v-if="showClose" class="hcp-done" @tap="$emit('close')">完成</text>
       </view>
     </view>
 
-    <!-- 2D 饱和度/明度色盘 -->
+    <!-- 2D 饱和度/明度色盘（微信小程序使用 WXS 渲染层 60fps 跟手，彻底消除取色点拖尾卡顿） -->
+    <!-- #ifdef MP-WEIXIN -->
+    <view
+      class="hcp-sv-plane"
+      :class="{ compact }"
+      :style="{ background: hueBgCss }"
+      :data-padid="padId"
+      :rectprop="planeRectProp"
+      :change:rectprop="hsvDrag.parseRectProp"
+      @touchstart.stop.prevent="hsvDrag.onTouchStart"
+      @touchmove.stop.prevent="hsvDrag.onTouchMove"
+      @touchend.stop.prevent="hsvDrag.onTouchEnd"
+      @touchcancel.stop.prevent="hsvDrag.onTouchEnd"
+    >
+      <view class="hcp-sv-white"></view>
+      <view class="hcp-sv-black"></view>
+      <view
+        class="hcp-sv-knob"
+        :style="{
+          left: `${Math.round(hsv.s * 1000) / 10}%`,
+          top: `${Math.round((1 - hsv.v) * 1000) / 10}%`,
+          background: activeHex,
+        }"
+      ></view>
+    </view>
+    <!-- #endif -->
+
+    <!-- #ifndef MP-WEIXIN -->
     <view
       class="hcp-sv-plane"
       :class="{ compact }"
@@ -28,22 +57,23 @@
       <view
         class="hcp-sv-knob"
         :style="{
-          left: `${Math.round(hsv.s * 100)}%`,
-          top: `${Math.round((1 - hsv.v) * 100)}%`,
+          left: `${Math.round(hsv.s * 1000) / 10}%`,
+          top: `${Math.round((1 - hsv.v) * 1000) / 10}%`,
           background: activeHex,
         }"
       ></view>
     </view>
+    <!-- #endif -->
 
-    <!-- 彩虹色相滑条 -->
+    <!-- 彩虹色相滑条（80ms 节流推送预览，顺滑不掉帧） -->
     <view class="hcp-hue-wrap">
       <view class="hcp-hue-bar-bg"></view>
       <slider
         class="hcp-hue-slider"
-        :value="hsv.h"
+        :value="Math.round(hsv.h)"
         :min="0"
         :max="360"
-        :block-size="20"
+        :block-size="24"
         activeColor="transparent"
         backgroundColor="transparent"
         @changing="onHueChanging"
@@ -51,8 +81,8 @@
       />
     </view>
 
-    <!-- HEX 精确色值手输 -->
-    <view class="hcp-hex-row">
+    <!-- HEX 精确色值手输（默认折叠，点顶部色值标签按需展开，减少噪音） -->
+    <view v-if="hexEditorOpen || alwaysShowHex" class="hcp-hex-row">
       <input
         v-model="hexInput"
         class="hcp-hex-input"
@@ -68,8 +98,12 @@
   </view>
 </template>
 
+<!-- #ifdef MP-WEIXIN -->
+<script module="hsvDrag" lang="wxs" src="./hsvDrag.wxs"></script>
+<!-- #endif -->
+
 <script setup>
-import { computed, getCurrentInstance, ref, watch } from "vue";
+import { computed, getCurrentInstance, nextTick, onMounted, ref, watch } from "vue";
 import { hexToHsv, hsvToHex, normalizeHexColor } from "@/utils/theme.js";
 
 const props = defineProps({
@@ -77,23 +111,32 @@ const props = defineProps({
   fallbackHex: { type: String, default: "#FF5C93" },
   title: { type: String, default: "" },
   compact: { type: Boolean, default: true },
+  standalone: { type: Boolean, default: false },
   showReset: { type: Boolean, default: true },
+  showClose: { type: Boolean, default: true },
+  alwaysShowHex: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["update:modelValue", "changing", "change", "close"]);
 
 const instance = getCurrentInstance();
+const padId = `hcp_${Math.random().toString(36).slice(2, 8)}`;
 const activeHex = ref(normalizeHexColor(props.modelValue || props.fallbackHex, "#FF5C93"));
 const hsv = ref(hexToHsv(activeHex.value));
 const hexInput = ref(activeHex.value);
+const hexEditorOpen = ref(false);
+const planeRectProp = ref("");
+
 let cachedRect = null;
 let planeDragged = false;
+let lastEmitTs = 0;
 
 const hueBgCss = computed(() => hsvToHex(hsv.value.h, 1, 1));
 
 watch(
   () => props.modelValue,
   (val) => {
+    if (planeDragged) return;
     const target = normalizeHexColor(val || props.fallbackHex, "#FF5C93");
     if (target === activeHex.value) return;
     activeHex.value = target;
@@ -102,15 +145,6 @@ watch(
   }
 );
 
-const commitColor = (hex, isFinal = false) => {
-  const norm = normalizeHexColor(hex, activeHex.value);
-  activeHex.value = norm;
-  hexInput.value = norm;
-  emit("update:modelValue", norm);
-  emit("changing", norm);
-  if (isFinal) emit("change", norm);
-};
-
 const measurePlane = () =>
   new Promise((resolve) => {
     try {
@@ -118,7 +152,10 @@ const measurePlane = () =>
       if (instance?.proxy) q.in(instance.proxy);
       q.select(".hcp-sv-plane")
         .boundingClientRect((rect) => {
-          if (rect && rect.width > 0 && rect.height > 0) cachedRect = rect;
+          if (rect && rect.width > 0 && rect.height > 0) {
+            cachedRect = rect;
+            planeRectProp.value = `${rect.left},${rect.top},${rect.width},${rect.height}`;
+          }
           resolve(cachedRect);
         })
         .exec();
@@ -127,6 +164,49 @@ const measurePlane = () =>
     }
   });
 
+onMounted(() => {
+  nextTick(() => {
+    measurePlane();
+    setTimeout(measurePlane, 220);
+  });
+});
+
+const commitColor = (hex, isFinal = false) => {
+  const norm = normalizeHexColor(hex, activeHex.value);
+  activeHex.value = norm;
+  hexInput.value = norm;
+  const now = Date.now();
+  if (isFinal || now - lastEmitTs >= 68) {
+    lastEmitTs = now;
+    emit("update:modelValue", norm);
+    emit("changing", norm);
+  }
+  if (isFinal) emit("change", norm);
+};
+
+// WXS 回调（微信小程序 60fps 渲染层拖拽）
+const onWxsNeedMeasure = () => {
+  measurePlane();
+};
+
+const onWxsColorMove = ({ s, v } = {}) => {
+  if (typeof s !== "number" || typeof v !== "number") return;
+  planeDragged = true;
+  hsv.value = { ...hsv.value, s, v };
+  commitColor(hsvToHex(hsv.value.h, s, v), false);
+};
+
+const onWxsColorEnd = ({ s, v } = {}) => {
+  planeDragged = false;
+  if (typeof s === "number" && typeof v === "number") {
+    hsv.value = { ...hsv.value, s, v };
+    commitColor(hsvToHex(hsv.value.h, s, v), true);
+  } else {
+    emit("change", activeHex.value);
+  }
+};
+
+// 非微信端降级触摸处理（同样 68ms 节流）
 const applyTouchPoint = (touch, rect, isFinal = false) => {
   if (!touch || !rect || !rect.width || !rect.height) return;
   const x = (touch.clientX ?? touch.pageX ?? touch.x ?? 0) - rect.left;
@@ -139,7 +219,7 @@ const applyTouchPoint = (touch, rect, isFinal = false) => {
 
 const onPlaneTouchStart = async (e) => {
   planeDragged = true;
-  const rect = await measurePlane();
+  const rect = cachedRect || (await measurePlane());
   applyTouchPoint(e?.touches?.[0], rect, false);
 };
 
@@ -155,7 +235,7 @@ const onPlaneTouchEnd = () => {
 };
 
 const onPlaneTap = async (e) => {
-  const rect = await measurePlane();
+  const rect = cachedRect || (await measurePlane());
   const detail = e?.detail || {};
   applyTouchPoint({ clientX: detail.x, clientY: detail.y }, rect, true);
 };
@@ -190,45 +270,63 @@ const handleReset = () => {
   emit("changing", "");
   emit("change", "");
 };
+
+defineExpose({
+  refreshRect: measurePlane,
+  onWxsNeedMeasure,
+  onWxsColorMove,
+  onWxsColorEnd,
+});
 </script>
 
 <style lang="scss" scoped>
 .hcp-wrap {
   margin-top: 12rpx;
-  padding: 14rpx 16rpx;
-  border-radius: 20rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 22rpx;
   background: var(--theme-surface-soft, #f5f8fb);
   border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
+}
+.hcp-wrap.standalone {
+  margin-top: 0;
+  padding: 4rpx 6rpx 8rpx;
+  background: transparent;
+  border: none;
 }
 .hcp-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10rpx;
-  margin-bottom: 10rpx;
+  margin-bottom: 14rpx;
 }
 .hcp-head-left {
   display: inline-flex;
   align-items: center;
-  gap: 8rpx;
+  gap: 10rpx;
   min-width: 0;
 }
 .hcp-preview-dot {
-  width: 26rpx;
-  height: 26rpx;
+  width: 34rpx;
+  height: 34rpx;
   border-radius: 50%;
-  border: 2rpx solid rgba(15, 23, 42, 0.16);
+  border: 2rpx solid rgba(15, 23, 42, 0.14);
   flex-shrink: 0;
 }
 .hcp-title {
-  font-size: 21rpx;
+  font-size: 25rpx;
   font-weight: 800;
   color: var(--theme-text-main, #2f4860);
 }
 .hcp-hex-tag {
-  font-size: 19rpx;
+  font-size: 21rpx;
   font-weight: 700;
-  color: var(--theme-text-muted, #7a93aa);
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--theme-text-sub, #5a7c9a);
+  background: var(--theme-card-solid, #ffffff);
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
 }
 .hcp-head-actions {
   display: inline-flex;
@@ -237,26 +335,25 @@ const handleReset = () => {
   flex-shrink: 0;
 }
 .hcp-reset {
-  font-size: 20rpx;
+  font-size: 23rpx;
   font-weight: 700;
-  color: var(--theme-text-sub, #5a7c9a);
+  color: var(--theme-text-muted, #7a93aa);
 }
 .hcp-done {
-  font-size: 20rpx;
+  font-size: 24rpx;
   font-weight: 800;
-  color: var(--theme-badge-text, #d6336c);
+  color: var(--theme-accent-solid, #ff5c93);
 }
-
 .hcp-sv-plane {
   position: relative;
   width: 100%;
-  height: 210rpx;
-  border-radius: 16rpx;
+  height: 280rpx;
+  border-radius: 22rpx;
   overflow: hidden;
-  border: 1rpx solid rgba(15, 23, 42, 0.1);
+  box-shadow: inset 0 0 0 1rpx rgba(15, 23, 42, 0.1);
 }
 .hcp-sv-plane.compact {
-  height: 168rpx;
+  height: 220rpx;
 }
 .hcp-sv-white {
   position: absolute;
@@ -267,24 +364,24 @@ const handleReset = () => {
 .hcp-sv-black {
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #000000 0%, rgba(0, 0, 0, 0) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, #000000 100%);
   pointer-events: none;
 }
 .hcp-sv-knob {
   position: absolute;
-  width: 30rpx;
-  height: 30rpx;
+  width: 40rpx;
+  height: 40rpx;
   border-radius: 50%;
-  border: 4rpx solid #ffffff;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.35);
+  border: 5rpx solid #ffffff;
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.42);
   transform: translate(-50%, -50%);
   pointer-events: none;
+  box-sizing: border-box;
 }
-
 .hcp-hue-wrap {
   position: relative;
-  height: 48rpx;
-  margin-top: 8rpx;
+  height: 60rpx;
+  margin-top: 16rpx;
   display: flex;
   align-items: center;
 }
@@ -292,7 +389,7 @@ const handleReset = () => {
   position: absolute;
   left: 0;
   right: 0;
-  height: 16rpx;
+  height: 24rpx;
   border-radius: 999rpx;
   background: linear-gradient(
     90deg,
@@ -304,42 +401,42 @@ const handleReset = () => {
     #ff00ff 83%,
     #ff0000 100%
   );
-  pointer-events: none;
+  box-shadow: inset 0 0 0 1rpx rgba(15, 23, 42, 0.1);
 }
 .hcp-hue-slider {
   width: 100%;
   margin: 0;
+  position: relative;
   z-index: 2;
 }
-
 .hcp-hex-row {
-  margin-top: 8rpx;
+  margin-top: 14rpx;
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 12rpx;
 }
 .hcp-hex-input {
   flex: 1;
-  height: 54rpx;
-  padding: 0 16rpx;
-  border-radius: 12rpx;
+  height: 64rpx;
+  padding: 0 18rpx;
+  border-radius: 14rpx;
   background: var(--theme-card-solid, #ffffff);
-  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.1));
-  font-size: 22rpx;
+  border: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.12));
+  font-size: 25rpx;
   font-weight: 700;
+  font-family: ui-monospace, Menlo, monospace;
   color: var(--theme-text-main, #2f4860);
 }
 .hcp-hex-apply {
-  height: 54rpx;
-  padding: 0 18rpx;
-  border-radius: 12rpx;
+  padding: 0 22rpx;
+  height: 64rpx;
+  border-radius: 14rpx;
   background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d6336c);
-  font-size: 21rpx;
-  font-weight: 800;
-  display: inline-flex;
+  color: var(--theme-accent-solid, #ff5c93);
+  font-size: 24rpx;
+  font-weight: 700;
+  display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
 }
 </style>

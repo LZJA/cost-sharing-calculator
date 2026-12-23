@@ -115,6 +115,10 @@ public class UserCustomThemeService {
         }
         String coverImage = normalizeOptionalUrl(req.coverImage());
 
+        entitlementService.assertHomeLayoutOfficialAssetsUsable(account, bgImage);
+        entitlementService.assertHomeLayoutOfficialAssetsUsable(account, coverImage);
+        entitlementService.assertHomeLayoutOfficialAssetsUsable(account, validatedLayout);
+
         entity.setName(cleanName);
         entity.setCategory(category);
         entity.setBgColor(bgColor);

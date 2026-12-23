@@ -33,7 +33,7 @@ public class ThemeEntitlementService {
     public static final int INVITEE_TICKET_REWARD = 1;
 
     public static final String CONFIG_GATE_ENABLED = "referral_gate_enabled";
-    public static final String LOCKED_PACK_ERROR_MESSAGE = "该精品主题需 1 张装扮券解锁，请前往「外观主题」解锁后再使用";
+    public static final String LOCKED_PACK_ERROR_MESSAGE = "需1张装扮券，请前往外观主题解锁";
     private static final Pattern OFFICIAL_THEME_SLUG_PATTERN =
             Pattern.compile("/official-themes/([a-zA-Z0-9_-]+)/");
 

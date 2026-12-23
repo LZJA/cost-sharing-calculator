@@ -1,0 +1,120 @@
+// 渲染线程 60fps HSV 2D 色盘拖拽引擎（消除跨线程 setData 引起的取色点拖尾卡顿）
+var stateMap = {};
+
+function getState(id) {
+  if (!stateMap[id]) {
+    stateMap[id] = {
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+      dragging: false,
+      lastEmitAt: 0,
+      s: 0.5,
+      v: 0.5,
+    };
+  }
+  return stateMap[id];
+}
+
+function clamp01(val) {
+  if (val < 0) return 0;
+  if (val > 1) return 1;
+  return val;
+}
+
+function parseRectProp(newVal, oldVal, ownerInstance, instance) {
+  if (!newVal || !instance) return;
+  var ds = instance.getDataset ? instance.getDataset() : {};
+  var id = ds.padid || "default";
+  var st = getState(id);
+  var parts = ("" + newVal).split(",");
+  if (parts.length >= 4) {
+    var l = parseFloat(parts[0]);
+    var t = parseFloat(parts[1]);
+    var w = parseFloat(parts[2]);
+    var h = parseFloat(parts[3]);
+    if (w > 0 && h > 0) {
+      st.left = l;
+      st.top = t;
+      st.width = w;
+      st.height = h;
+    }
+  }
+}
+
+function updateKnob(ownerInstance, s, v) {
+  var knob = ownerInstance.selectComponent(".hcp-sv-knob");
+  if (!knob) return;
+  knob.setStyle({
+    left: Math.round(s * 1000) / 10 + "%",
+    top: Math.round((1 - v) * 1000) / 10 + "%",
+  });
+}
+
+function applyPoint(event, ownerInstance, forceEmit) {
+  var instance = event.instance;
+  var ds = instance && instance.getDataset ? instance.getDataset() : {};
+  var id = ds.padid || "default";
+  var st = getState(id);
+  if (st.width <= 0 || st.height <= 0) {
+    ownerInstance.callMethod("onWxsNeedMeasure");
+    return false;
+  }
+  var touches = event.touches && event.touches.length ? event.touches : event.changedTouches;
+  var touch = touches && touches.length ? touches[0] : null;
+  if (!touch) return false;
+  var cx = touch.clientX != null ? touch.clientX : touch.pageX;
+  var cy = touch.clientY != null ? touch.clientY : touch.pageY;
+  var s = clamp01((cx - st.left) / st.width);
+  var v = clamp01(1 - (cy - st.top) / st.height);
+  st.s = s;
+  st.v = v;
+  updateKnob(ownerInstance, s, v);
+
+  var now = Date.now ? Date.now() : 0;
+  if (forceEmit || !st.lastEmitAt || now - st.lastEmitAt >= 68) {
+    st.lastEmitAt = now;
+    ownerInstance.callMethod("onWxsColorMove", { s: s, v: v });
+  }
+  return true;
+}
+
+function onTouchStart(event, ownerInstance) {
+  var instance = event.instance;
+  var ds = instance && instance.getDataset ? instance.getDataset() : {};
+  var id = ds.padid || "default";
+  var st = getState(id);
+  st.dragging = true;
+  st.lastEmitAt = 0;
+  applyPoint(event, ownerInstance, true);
+  return false;
+}
+
+function onTouchMove(event, ownerInstance) {
+  var instance = event.instance;
+  var ds = instance && instance.getDataset ? instance.getDataset() : {};
+  var id = ds.padid || "default";
+  var st = getState(id);
+  if (!st.dragging) return false;
+  applyPoint(event, ownerInstance, false);
+  return false;
+}
+
+function onTouchEnd(event, ownerInstance) {
+  var instance = event.instance;
+  var ds = instance && instance.getDataset ? instance.getDataset() : {};
+  var id = ds.padid || "default";
+  var st = getState(id);
+  if (!st.dragging) return false;
+  st.dragging = false;
+  ownerInstance.callMethod("onWxsColorEnd", { s: st.s, v: st.v });
+  return false;
+}
+
+module.exports = {
+  parseRectProp: parseRectProp,
+  onTouchStart: onTouchStart,
+  onTouchMove: onTouchMove,
+  onTouchEnd: onTouchEnd,
+};

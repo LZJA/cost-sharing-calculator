@@ -3063,10 +3063,15 @@ const KNOWN_BG_META = [
 /**
  * 汇总内置主题素材库（大卡图文背景 / GIF 动图 / 卡通贴纸），供装扮 Dock 为任意卡片一键换图。
  * 优先把当前生效主题的素材排在最前面，且自动兼容数据库新增主题的任意自定义背景键名。
+ * 可传入 options.isPackUnlocked(pack) 过滤掉未解锁的付费/需券主题素材，避免免费暴露。
  */
-export function listOfficialImageAssets(activeThemeKey = "") {
+export function listOfficialImageAssets(activeThemeKey = "", options = {}) {
   const activeKey = String(activeThemeKey || "").trim().toLowerCase();
-  const ordered = [...activePacksRef.value].sort((a, b) => {
+  const isPackUnlocked = typeof options?.isPackUnlocked === "function" ? options.isPackUnlocked : null;
+  const visiblePacks = isPackUnlocked
+    ? activePacksRef.value.filter((pack) => Boolean(isPackUnlocked(pack)))
+    : activePacksRef.value;
+  const ordered = [...visiblePacks].sort((a, b) => {
     if (a.key === activeKey) return -1;
     if (b.key === activeKey) return 1;
     return 0;

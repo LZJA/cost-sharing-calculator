@@ -42,7 +42,7 @@
         {{
           editingThemeContext
             ? `正在装扮「${editingThemeContext.name}」`
-            : (selectedCard ? "拖动左上角排序 · 点右下角切格数" : "轻点卡片调贴图与配色，满意后存为主题")
+            : (selectedCard ? "拖动左上角排序 · 点右下角选尺寸" : "轻点卡片装扮，拖底部握柄可调高度")
         }}
       </text>
       <view class="save-theme-pill" @tap.stop="openSaveThemeModal">
@@ -61,6 +61,7 @@
       <view
         v-for="(card, idx) in displayCards"
         :key="card.uid"
+        :id="'ov-card-' + card.uid"
         class="bento-card"
         :class="[
           card.span,
@@ -105,7 +106,7 @@
         <view
           v-if="editMode && selectedCardUid === card.uid"
           class="card-resize-badge"
-          @tap.stop="cycleCardSpan(card)"
+          @tap.stop="openCardSizePicker(card)"
         >
           <AppIcon name="maximize" :color="effectiveTheme.accentText" :size="18" :stroke-width="2.3" raw-color />
           <text>{{ shortSpanLabel(card.span) }}</text>
@@ -713,37 +714,54 @@
       <text>拖动中 · {{ dragCardName }}</text>
     </view>
 
-    <!-- 底部留白，避免被悬浮钮或装扮 Dock 遮挡 -->
-    <view class="ov-bottom-spacer" :class="{ 'has-dock': editMode }"></view>
+    <!-- 底部动态留白：装扮态随抽屉高度动态撑开，确保最底部卡片也能滚到抽屉上方完整预览 -->
+    <view
+      class="ov-bottom-spacer"
+      :class="{ 'has-dock': editMode }"
+      :style="editMode ? { height: `${Math.max(360, dockHeightPx + 180)}px` } : {}"
+    ></view>
 
-    <!-- 沉浸装扮底部轻量 Dock（多页卡自动支持按子页独立换图与配色） -->
+    <!-- 沉浸装扮底部三档可拖拽多层级抽屉（多页卡自动支持按子页独立换图与配色） -->
     <view @tap.stop>
       <HomeDressDock
+        ref="dressDockRef"
         :visible="editMode && !colorPickerVisible && !cardEditorVisible && !addSheetVisible && !saveThemeModalVisible"
         :selected-card="selectedCardEffective"
+        :raw-selected-card="selectedCard"
         :selected-slides="selectedCardSlides"
         :active-slide-index="selectedCardSlideIndex"
         :active-suite-key="activeSuiteKey"
         :active-official-key="activeOfficialThemeKey"
         :extracted-palette="extractedPalette"
+        :wallets="overview.wallets || []"
+        :categories="overview.categories || []"
+        :calculators="overview.calculators || []"
+        :books="books"
         :accent-color="effectiveTheme.accentSolid"
         :accent-text="effectiveTheme.accentText"
         :icon-muted="effectiveTheme.textSub"
         @apply-suite="handleApplyStyleSuite"
         @apply-official-pack="handleApplyOfficialPack"
+        @open-theme-store="openThemeStoreFromDock"
         @apply-theme-asset="handleApplyThemeAsset"
         @open-bg-picker="openColorPicker"
         @open-add-sheet="addSheetVisible = true"
         @pick-image="handlePickCardImage"
         @clear-image="handleClearCardImage"
         @patch-card="handlePatchSelectedCard"
+        @patch-card-cfg="handlePatchSelectedCardCfg"
+        @change-card-type="handleChangeCardType"
+        @duplicate-card="handleDuplicateSelectedCard"
+        @delete-card="quickDeleteCard"
         @live-patch-card="handleLivePatchSelectedCard"
+        @cancel-live-patch="clearLiveCardOverride"
         @select-slide="handleSelectSelectedCardSlide"
         @sync-style-all="handleSyncStyleToAll"
-        @cycle-span="cycleCardSpan"
+        @set-span="handleSetCardSpan"
         @open-content-editor="openCardEditor"
         @apply-extracted-all="handleApplyExtractedAll"
         @apply-extracted-part="handleApplyExtractedPart"
+        @height-change="onDressDockHeightChange"
       />
     </view>
 
@@ -784,7 +802,7 @@
     />
 
     <!-- 悬浮快速记账入口（样式一：原生 5 Tab 上方悬浮，支持极简圆钮/双键药丸/隐藏） -->
-    <template v-if="!editMode && layout.fabStyle !== 'hidden'">
+    <template v-if="!editMode && !isQuickLedgerModalOpen && layout.fabStyle !== 'hidden'">
       <!-- 4 合 1 主题融合快速记账面板（1+3 Bento 分层结构，自适应全站浅色/暗夜/精品主题） -->
       <view v-if="fabMenuOpen" class="fab-menu-layer">
         <view class="fab-menu-backdrop" @tap="fabMenuOpen = false"></view>
@@ -978,6 +996,134 @@
           </view>
         </scroll-view>
       </view>
+    </view>
+
+    <!-- 首页原地快捷记账弹窗组（语音/AI 一句话 / 手动明细 / AI 草稿确认 / 快捷模板，无需跳离首页） -->
+    <HomeQuickAiSheet
+      ref="quickAiSheetRef"
+      :visible="quickAiModalVisible"
+      :initial-mode="quickAiInitialMode"
+      :books="books"
+      :active-book-id="activeBookId"
+      :is-recording="quickVoiceRecording"
+      :record-seconds="quickVoiceSeconds"
+      :record-remaining="quickVoiceRemaining"
+      :parsing="quickAiParsing"
+      @close="closeQuickAiModal"
+      @select-book="handleQuickSheetBookChange"
+      @voice-start="startQuickAiVoice"
+      @voice-end="stopQuickAiVoice"
+      @voice-cancel="cancelQuickAiVoice"
+      @submit-text="submitQuickAiText"
+      @switch-manual="switchQuickAiToManual"
+      @go-ledger="goLedgerFromQuickSheet"
+    />
+
+    <view v-if="hasLedgerOverlayOpen" class="ov-ledger-sheets-host">
+      <LedgerAiDraftSheet
+        v-if="quickDraftModalVisible"
+        ref="quickDraftSheetRef"
+        :visible="quickDraftModalVisible"
+        :transcript="quickDraftTranscript"
+        :summary="quickDraftSummary"
+        :initial-drafts="quickInitialDrafts"
+        :books="books"
+        :active-book-id="activeBookId"
+        :today-i-s-o="todayISO"
+        :expense-categories="quickExpenseCategories"
+        :income-categories="quickIncomeCategories"
+        :expense-groups="quickExpenseGroups"
+        :income-groups="quickIncomeGroups"
+        :payment-methods="quickPaymentMethods"
+        :wallets="quickLedgerWallets"
+        :wallet-privacy-hidden="privacyHidden"
+        @close="quickDraftModalVisible = false"
+        @saved="onQuickDraftsSaved"
+        @voice-append-start="startQuickDraftVoiceAppend"
+        @voice-end="stopQuickAiVoice"
+        @voice-cancel="cancelQuickAiVoice"
+      />
+
+      <LedgerAiUpdateSheet
+        v-if="quickUpdateModalVisible"
+        :visible="quickUpdateModalVisible"
+        :transcript="quickUpdateTranscript"
+        :summary="quickUpdateSummary"
+        :initial-proposals="quickUpdateProposals"
+        :today-i-s-o="todayISO"
+        :expense-categories="quickExpenseCategories"
+        :income-categories="quickIncomeCategories"
+        :expense-groups="quickExpenseGroups"
+        :income-groups="quickIncomeGroups"
+        :payment-methods="quickPaymentMethods"
+        @close="quickUpdateModalVisible = false"
+        @saved="onQuickUpdatesSaved"
+      />
+
+      <LedgerManualSheet
+        v-if="quickManualModalVisible"
+        ref="quickManualSheetRef"
+        :visible="quickManualModalVisible"
+        :entry="null"
+        :focus-amount="true"
+        :books="books"
+        :active-book-id="activeBookId"
+        :selected-date="''"
+        :year="currentYear"
+        :month="currentMonth"
+        :today-i-s-o="todayISO"
+        :expense-categories="quickExpenseCategories"
+        :income-categories="quickIncomeCategories"
+        :expense-groups="quickExpenseGroups"
+        :income-groups="quickIncomeGroups"
+        :payment-methods="quickPaymentMethods"
+        :wallets="quickLedgerWallets"
+        :wallet-privacy-hidden="privacyHidden"
+        :is-recording="quickVoiceRecording"
+        :manual-voice-editing="false"
+        :record-seconds="quickVoiceSeconds"
+        @close="quickManualModalVisible = false"
+        @saved="onQuickManualSaved"
+        @open-custom-cat="openQuickCustomCategoryModal"
+      />
+
+      <LedgerTemplateSheet
+        v-if="quickTemplateModalVisible"
+        :visible="quickTemplateModalVisible"
+        :book-id="activeBookId"
+        :is-personal-book="isPersonalBook"
+        :year="currentYear"
+        :month="currentMonth"
+        :is-current-month="true"
+        :today-i-s-o="todayISO"
+        :templates="quickLedgerTemplates"
+        :expense-categories="quickExpenseCategories"
+        :income-categories="quickIncomeCategories"
+        :expense-groups="quickExpenseGroups"
+        :income-groups="quickIncomeGroups"
+        :payment-methods="quickPaymentMethods"
+        :initial-preselect-pending="false"
+        :initial-create-mode="false"
+        @close="quickTemplateModalVisible = false"
+        @refresh-templates="loadQuickLedgerTemplates(true)"
+        @applied="onQuickTemplatesApplied"
+      />
+
+      <LedgerCustomCategorySheet
+        v-if="quickCustomCatModalVisible"
+        :visible="quickCustomCatModalVisible"
+        :book-id="activeBookId"
+        :initial-type="quickCustomCatInit.type"
+        :initial-parent-key="quickCustomCatInit.parentKey"
+        :initial-level="quickCustomCatInit.level"
+        :expense-categories="quickExpenseCategories"
+        :income-categories="quickIncomeCategories"
+        :expense-groups="quickExpenseGroups"
+        :income-groups="quickIncomeGroups"
+        @close="quickCustomCatModalVisible = false"
+        @created="onQuickCustomCategoryCreated"
+        @deleted="loadQuickLedgerCategories(true)"
+      />
     </view>
 
     <!-- 弹窗 1：双层卡片编辑器（支持多页叠放配置、每页独立样式与上方画布实时预览） -->
@@ -1241,8 +1387,8 @@
 <!-- #endif -->
 
 <script setup>
-import { computed, getCurrentInstance, nextTick, onMounted, ref } from "vue";
-import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
+import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { onHide, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
@@ -1252,12 +1398,24 @@ import HomeAddCardSheet from "./components/HomeAddCardSheet.vue";
 import HomeBudgetModal from "./components/HomeBudgetModal.vue";
 import HomeCardEditorSheet from "./components/HomeCardEditorSheet.vue";
 import HomeDressDock from "./components/HomeDressDock.vue";
+import HomeQuickAiSheet from "./components/HomeQuickAiSheet.vue";
 import HomeQuickPadSheet from "./components/HomeQuickPadSheet.vue";
 import HomeCategoryDrilldownSheet from "./components/HomeCategoryDrilldownSheet.vue";
+import LedgerAiDraftSheet from "../ledger/components/LedgerAiDraftSheet.vue";
+import LedgerAiUpdateSheet from "../ledger/components/LedgerAiUpdateSheet.vue";
+import LedgerCustomCategorySheet from "../ledger/components/LedgerCustomCategorySheet.vue";
+import LedgerManualSheet from "../ledger/components/LedgerManualSheet.vue";
+import LedgerTemplateSheet from "../ledger/components/LedgerTemplateSheet.vue";
 import { getBudgetRingSvgUri, getCategoryVisual, getDressPaletteIconUri } from "@/utils/icons.js";
 import { extractPaletteFromImagePath } from "@/utils/colorExtract.js";
 import { navigationLayout } from "@/utils/navigation.js";
+import { VOICE_MAX_SECONDS, createVoiceRecorder } from "@/utils/voiceRecorder.js";
 import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_EXPENSE_GROUPS,
+  DEFAULT_INCOME_CATEGORIES,
+  DEFAULT_INCOME_GROUPS,
+  DEFAULT_PAYMENT_METHODS,
   formatDateISO,
   formatMaskedMoney,
   isSummaryPrivacyHidden,
@@ -1267,6 +1425,7 @@ import {
 } from "@/utils/ledger.js";
 import {
   CARD_TYPE_CATALOG,
+  applyLayoutPreservingVisuals,
   applyStyleToAllCards,
   buildCardSlides,
   buildTemplateCards,
@@ -1274,6 +1433,7 @@ import {
   computeCardImageStyles,
   computeCountdownDisplay,
   computeTextBackdropStyle,
+  convertCardType,
   createCardInstance,
   getFontScaleFactor,
   getSpanMeta,
@@ -1770,19 +1930,83 @@ const activeCardSlide = (card) => {
   return slides[cardSlideIndex(card)] || slides[0];
 };
 
+const dressDockRef = ref(null);
+const dockHeightPx = ref(160);
+const liveCardOverride = ref(null); // { uid, slideKey, patch } — 60fps 轻量单卡实时预览，不重建整个 layout.cards
+let livePatchThrottleTs = 0;
+let liveThemeThrottleTs = 0;
+let windowHeightPx = 720;
+
+const refreshWindowHeight = () => {
+  try {
+    const info = typeof uni.getWindowInfo === "function" ? uni.getWindowInfo() : uni.getSystemInfoSync?.();
+    if (info?.windowHeight > 0) windowHeightPx = Number(info.windowHeight);
+  } catch (_) {}
+};
+refreshWindowHeight();
+
+const scrollCardIntoViewAboveDock = (cardUid) => {
+  if (!editMode.value || !cardUid) return;
+  refreshWindowHeight();
+  nextTick(() => {
+    setTimeout(() => {
+      try {
+        const q = uni.createSelectorQuery();
+        if (instance?.proxy) q.in(instance.proxy);
+        q.select(`#ov-card-${cardUid}`).boundingClientRect();
+        q.selectViewport().scrollOffset();
+        q.exec((res) => {
+          const rect = res?.[0];
+          const vp = res?.[1];
+          if (!rect || !vp) return;
+          const topSafe = statusBarHeight.value + navHeight.value + 54;
+          const bottomSafe = windowHeightPx - Math.max(120, dockHeightPx.value) - 18;
+          // 仅当卡片被底部装扮抽屉遮挡或顶出导航栏时才平滑滚入上半屏黄金预览区
+          if (rect.bottom > bottomSafe || rect.top < topSafe) {
+            const availH = Math.max(140, bottomSafe - topSafe);
+            const desiredTop = rect.height < availH
+              ? topSafe + Math.round((availH - rect.height) * 0.42)
+              : topSafe + 8;
+            const targetScrollTop = Math.max(0, Math.round(vp.scrollTop + rect.top - desiredTop));
+            uni.pageScrollTo({ scrollTop: targetScrollTop, duration: 220 });
+          }
+        });
+      } catch (_) {}
+    }, 90);
+  });
+};
+
+const onDressDockHeightChange = (h) => {
+  const nextH = Number(h || 0);
+  if (nextH > 0) {
+    dockHeightPx.value = nextH;
+    if (selectedCardUid.value) {
+      scrollCardIntoViewAboveDock(selectedCardUid.value);
+    }
+  }
+};
+
+const clearLiveCardOverride = () => {
+  liveCardOverride.value = null;
+};
+
 const effCardForSlide = (card, sl) => {
   if (!card) return {};
   const slides = cardSlides(card);
-  if (slides.length <= 1) return card;
-  return resolveEffectiveSlideCard(card, sl?.key) || card;
+  const base = slides.length <= 1 ? card : (resolveEffectiveSlideCard(card, sl?.key) || card);
+  const ov = liveCardOverride.value;
+  if (ov && ov.uid === card.uid) {
+    const matchSlide = slides.length <= 1 || !ov.slideKey || ov.slideKey === sl?.key;
+    if (matchSlide && ov.patch) return { ...base, ...ov.patch };
+  }
+  return base;
 };
 
 const effCard = (card) => {
   if (!card) return {};
   const slides = cardSlides(card);
-  if (slides.length <= 1) return card;
-  const sl = slides[cardSlideIndex(card)] || slides[0];
-  return resolveEffectiveSlideCard(card, sl?.key) || card;
+  const sl = slides.length <= 1 ? null : (slides[cardSlideIndex(card)] || slides[0]);
+  return effCardForSlide(card, sl);
 };
 
 const hasPerSlideSurface = (card) => {
@@ -2513,7 +2737,14 @@ const openColorPicker = () => {
 };
 
 const handlePreviewCustomTheme = (draftObj) => {
-  previewCustomTheme.value = draftObj ? { ...draftObj } : null;
+  if (!draftObj) {
+    previewCustomTheme.value = null;
+    return;
+  }
+  const now = Date.now();
+  if (now - liveThemeThrottleTs < 64) return;
+  liveThemeThrottleTs = now;
+  previewCustomTheme.value = { ...draftObj };
 };
 
 const handleCloseColorPicker = () => {
@@ -2542,11 +2773,17 @@ const handleConfirmCustomTheme = async (customObj) => {
 const handleApplyStyleSuite = async (suite) => {
   if (!suite) return;
   pushUndoSnapshot();
+  clearLiveCardOverride();
   activeSuiteKey.value = suite.key;
-  const cards = buildTemplateCards(suite.templateKey);
+  const templateCards = buildTemplateCards(suite.templateKey);
+  const hadImages = (layout.value.cards || []).some((c) => Boolean(c?.bgImage));
+  const cards = applyLayoutPreservingVisuals(layout.value.cards || [], templateCards);
   persistHomeLayout({ ...layout.value, cards });
   triggerHaptic("light");
-  uni.showToast({ title: `已换上「${suite.name}」布局`, icon: "none" });
+  uni.showToast({
+    title: hadImages ? `已切换「${suite.name}」并保留原背景图 ✨` : `已换上「${suite.name}」布局`,
+    icon: "none",
+  });
 };
 
 const applyOfficialPackDirectly = async (packOrKey) => {
@@ -2608,8 +2845,20 @@ const goPickThemeFromWelcome = () => {
   uni.navigateTo({ url: "/subpackages/manage/theme/index" });
 };
 
+const openThemeStoreFromDock = () => {
+  uni.navigateTo({ url: "/subpackages/manage/theme/index" });
+};
+
 const handleApplyThemeAsset = (asset) => {
   if (!selectedCard.value || !asset?.url) return;
+  if (asset.themeKey) {
+    const ownerPack = getOfficialThemePackByKey(asset.themeKey);
+    if (ownerPack && !checkPackUnlocked(ownerPack)) {
+      pendingUnlockPack.value =
+        officialThemePreviews.value.find((p) => p.key === ownerPack.key) || ownerPack;
+      return;
+    }
+  }
   const card = selectedCard.value;
   if (asset.fit === "sticker") {
     handlePatchSelectedCard({
@@ -2647,6 +2896,7 @@ const handleSelectSelectedCardSlide = (idx) => {
 
 const handlePatchSelectedCard = (patch) => {
   if (!selectedCard.value || !patch) return;
+  clearLiveCardOverride();
   pushUndoSnapshot();
   const card = selectedCard.value;
   const slides = cardSlides(card);
@@ -2658,17 +2908,26 @@ const handlePatchSelectedCard = (patch) => {
 
 const handleLivePatchSelectedCard = (patch) => {
   if (!selectedCard.value || !patch) return;
+  const now = Date.now();
+  if (now - livePatchThrottleTs < 56) return;
+  livePatchThrottleTs = now;
   const card = selectedCard.value;
   const slides = cardSlides(card);
   const slideKey = slides.length > 1 ? activeCardSlide(card)?.key : "";
-  const updated = patchCardSlideStyle(card, slideKey, patch, slides.length);
-  const nextCards = layout.value.cards.map((c) => (c.uid === card.uid ? updated : c));
-  layout.value = { ...layout.value, cards: nextCards };
+  const prev = liveCardOverride.value && liveCardOverride.value.uid === card.uid && liveCardOverride.value.slideKey === slideKey
+    ? liveCardOverride.value.patch
+    : {};
+  liveCardOverride.value = {
+    uid: card.uid,
+    slideKey,
+    patch: { ...prev, ...patch },
+  };
 };
 
 const handleSyncStyleToAll = (card) => {
   const src = card || selectedCardEffective.value || selectedCard.value;
   if (!src) return;
+  clearLiveCardOverride();
   pushUndoSnapshot();
   const nextCards = applyStyleToAllCards(layout.value.cards, src);
   persistHomeLayout({ ...layout.value, cards: nextCards });
@@ -2676,14 +2935,82 @@ const handleSyncStyleToAll = (card) => {
   uni.showToast({ title: "已将配色同步到全部卡片", icon: "none" });
 };
 
-const cycleCardSpan = (card) => {
+const handleSetCardSpan = ({ card, span } = {}) => {
   const target = card || selectedCard.value;
-  if (!target) return;
+  if (!target || !span || target.span === span) return;
+  clearLiveCardOverride();
   pushUndoSnapshot();
-  const nextSpan = nextSpanKey(target.span);
-  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, span: nextSpan } : c));
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? { ...c, span } : c));
   persistHomeLayout({ ...layout.value, cards: nextCards });
   triggerHaptic("light");
+  scrollCardIntoViewAboveDock(target.uid);
+};
+
+const handlePatchSelectedCardCfg = (cfgPatch) => {
+  const target = selectedCard.value;
+  if (!target || !cfgPatch) return;
+  clearLiveCardOverride();
+  pushUndoSnapshot();
+  const nextCards = layout.value.cards.map((c) =>
+    c.uid === target.uid ? { ...c, cfg: { ...(c.cfg || {}), ...cfgPatch } } : c
+  );
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  triggerHaptic("light");
+};
+
+const handleChangeCardType = ({ card, type } = {}) => {
+  const target = card || selectedCard.value;
+  if (!target || !type || target.type === type) return;
+  clearLiveCardOverride();
+  pushUndoSnapshot();
+  const converted = convertCardType(target, type, {
+    wallets: overview.value?.wallets || [],
+    categories: overview.value?.categories || [],
+    calculators: overview.value?.calculators || [],
+  });
+  const nextCards = layout.value.cards.map((c) => (c.uid === target.uid ? converted : c));
+  cardSlideIndexMap.value = { ...cardSlideIndexMap.value, [target.uid]: 0 };
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  triggerHaptic("medium");
+  const nextMeta = CARD_TYPE_CATALOG.find((x) => x.type === type);
+  uni.showToast({
+    title: target.bgImage
+      ? `已换为「${nextMeta?.name || "新卡片"}」并保留原图 ✨`
+      : `已换为「${nextMeta?.name || "新卡片"}」`,
+    icon: "none",
+  });
+  scrollCardIntoViewAboveDock(target.uid);
+};
+
+const handleDuplicateSelectedCard = (card) => {
+  const target = card || selectedCard.value;
+  if (!target) return;
+  if (layout.value.cards.length >= 24) {
+    uni.showToast({ title: "首页最多放 24 张卡片哦", icon: "none" });
+    return;
+  }
+  pushUndoSnapshot();
+  const clone = createCardInstance(target.type, {
+    ...JSON.parse(JSON.stringify(target)),
+    uid: undefined,
+  });
+  const idx = layout.value.cards.findIndex((c) => c.uid === target.uid);
+  const nextCards = [...layout.value.cards];
+  nextCards.splice(idx >= 0 ? idx + 1 : nextCards.length, 0, clone);
+  persistHomeLayout({ ...layout.value, cards: nextCards });
+  selectedCardUid.value = clone.uid;
+  triggerHaptic("light");
+  uni.showToast({ title: "已复制一张卡片", icon: "none" });
+  scrollCardIntoViewAboveDock(clone.uid);
+};
+
+const openCardSizePicker = (card) => {
+  if (!card) return;
+  selectedCardUid.value = card.uid;
+  nextTick(() => {
+    dressDockRef.value?.openPanel?.("size");
+    scrollCardIntoViewAboveDock(card.uid);
+  });
 };
 
 const quickDeleteCard = (card) => {
@@ -2923,8 +3250,325 @@ const goLedger = () => {
   uni.switchTab({ url: "/pages/ledger/index" });
 };
 
-const triggerLedgerAction = (action) => {
+// 首页原地快捷记账弹窗状态（语音 / AI 一句话 / 手动明细 / 快捷模板，无需跳转到记账页）
+const todayISO = formatDateISO(new Date());
+const quickAiSheetRef = ref(null);
+const quickDraftSheetRef = ref(null);
+const quickManualSheetRef = ref(null);
+
+const quickAiModalVisible = ref(false);
+const quickAiInitialMode = ref("voice");
+const quickAiParsing = ref(false);
+const quickVoiceRecording = ref(false);
+const quickVoiceSeconds = ref(0);
+const quickVoiceRemaining = ref(VOICE_MAX_SECONDS);
+const quickDraftVoiceAppending = ref(false);
+
+const quickDraftModalVisible = ref(false);
+const quickDraftTranscript = ref("");
+const quickDraftSummary = ref("");
+const quickInitialDrafts = ref([]);
+
+const quickUpdateModalVisible = ref(false);
+const quickUpdateTranscript = ref("");
+const quickUpdateSummary = ref("");
+const quickUpdateProposals = ref([]);
+
+const quickManualModalVisible = ref(false);
+const quickTemplateModalVisible = ref(false);
+const quickCustomCatModalVisible = ref(false);
+const quickCustomCatInit = ref({ type: "EXPENSE", parentKey: "", level: "CATEGORY" });
+
+const quickExpenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES]);
+const quickIncomeCategories = ref([...DEFAULT_INCOME_CATEGORIES]);
+const quickExpenseGroups = ref([...DEFAULT_EXPENSE_GROUPS]);
+const quickIncomeGroups = ref([...DEFAULT_INCOME_GROUPS]);
+const quickPaymentMethods = ref([...DEFAULT_PAYMENT_METHODS]);
+const quickLedgerWallets = ref([]);
+const quickLedgerTemplates = ref([]);
+
+let quickCategoriesBookId = null;
+let quickWalletsBookId = null;
+let quickVoiceRecorder = null;
+
+const hasLedgerOverlayOpen = computed(() =>
+  quickDraftModalVisible.value ||
+  quickUpdateModalVisible.value ||
+  quickManualModalVisible.value ||
+  quickTemplateModalVisible.value ||
+  quickCustomCatModalVisible.value
+);
+
+const isQuickLedgerModalOpen = computed(() =>
+  quickAiModalVisible.value || hasLedgerOverlayOpen.value
+);
+
+const loadQuickLedgerCategories = async (force = false) => {
+  const bid = activeBookId.value;
+  if (!force && bid != null && String(quickCategoriesBookId) === String(bid)) return;
+  try {
+    const res = await api.ledger.categories(bid);
+    if (res?.expense?.length) quickExpenseCategories.value = res.expense;
+    if (res?.income?.length) quickIncomeCategories.value = res.income;
+    quickExpenseGroups.value = res?.expenseGroups?.length ? res.expenseGroups : [...DEFAULT_EXPENSE_GROUPS];
+    quickIncomeGroups.value = res?.incomeGroups?.length ? res.incomeGroups : [...DEFAULT_INCOME_GROUPS];
+    if (res?.paymentMethods?.length) quickPaymentMethods.value = res.paymentMethods;
+    quickCategoriesBookId = bid;
+  } catch (_) {}
+};
+
+const loadQuickLedgerWallets = async (force = false) => {
+  const bid = activeBookId.value;
+  if (!force && bid != null && String(quickWalletsBookId) === String(bid)) return;
+  try {
+    const res = await api.ledger.wallets({ bookId: bid });
+    quickLedgerWallets.value = Array.isArray(res?.wallets)
+      ? res.wallets
+      : (Array.isArray(overview.value?.wallets) ? overview.value.wallets : []);
+    quickWalletsBookId = bid;
+  } catch (_) {
+    quickLedgerWallets.value = Array.isArray(overview.value?.wallets) ? overview.value.wallets : [];
+  }
+};
+
+const loadQuickLedgerTemplates = async (force = false) => {
+  if (!force && quickLedgerTemplates.value.length && quickTemplateModalVisible.value) return;
+  try {
+    const res = await api.ledger.templates({
+      bookId: activeBookId.value,
+      year: currentYear.value,
+      month: currentMonth.value,
+    });
+    quickLedgerTemplates.value = Array.isArray(res?.templates) ? res.templates : [];
+  } catch (_) {
+    quickLedgerTemplates.value = [];
+  }
+};
+
+const presentQuickAiParseResult = (result, append = false) => {
+  if (result?.action === "UPDATE" && Array.isArray(result.updates) && result.updates.length) {
+    quickAiModalVisible.value = false;
+    quickUpdateTranscript.value = result.transcript || "";
+    quickUpdateSummary.value = result.summary || `已为你识别 ${result.updates.length} 条修改`;
+    quickUpdateProposals.value = result.updates.map((u) => ({
+      ...u,
+      before: { ...u.before },
+      after: {
+        ...u.after,
+        amount: String(Number(u.after?.amount || 0).toFixed(2)),
+      },
+    }));
+    quickUpdateModalVisible.value = true;
+    return;
+  }
+  if (!result?.entries?.length) {
+    uni.showToast({ title: "未识别到消费或修改指令，请重试", icon: "none" });
+    return;
+  }
+  const normalized = result.entries.map((item) => ({
+    ...item,
+    amount: String(Number(item.amount || 0).toFixed(2)),
+  }));
+  if (append && quickDraftModalVisible.value) {
+    quickDraftSheetRef.value?.appendDrafts(normalized, result.transcript || "");
+    uni.showToast({ title: `已补充 ${normalized.length} 笔`, icon: "success" });
+    return;
+  }
+  quickAiModalVisible.value = false;
+  quickAiSheetRef.value?.clearText?.();
+  quickDraftTranscript.value = result.transcript || "";
+  quickDraftSummary.value = result.summary || `共识别 ${result.entries.length} 笔`;
+  quickInitialDrafts.value = normalized;
+  quickDraftModalVisible.value = true;
+};
+
+const ensureQuickVoiceRecorder = () => {
+  if (quickVoiceRecorder) return quickVoiceRecorder;
+  quickVoiceRecorder = createVoiceRecorder({
+    onStart: () => {
+      quickVoiceRecording.value = true;
+      quickVoiceSeconds.value = 0;
+      quickVoiceRemaining.value = VOICE_MAX_SECONDS;
+    },
+    onTick: (sec, remaining) => {
+      quickVoiceSeconds.value = sec;
+      quickVoiceRemaining.value = remaining ?? Math.max(0, VOICE_MAX_SECONDS - sec);
+    },
+    onStop: async (tempFilePath) => {
+      const appending = quickDraftVoiceAppending.value;
+      quickDraftVoiceAppending.value = false;
+      quickVoiceRecording.value = false;
+      quickAiParsing.value = true;
+      try {
+        await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()]);
+        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, {
+          year: currentYear.value,
+          month: currentMonth.value,
+        });
+        presentQuickAiParseResult(result, appending);
+      } catch (_) {
+      } finally {
+        quickAiParsing.value = false;
+      }
+    },
+    onError: (err) => {
+      quickVoiceRecording.value = false;
+      quickDraftVoiceAppending.value = false;
+      quickAiParsing.value = false;
+      uni.showToast({ title: err?.message || "录音失败，请重试", icon: "none" });
+    },
+  });
+  return quickVoiceRecorder;
+};
+
+const startQuickAiVoice = async () => {
+  if (quickAiParsing.value) return;
+  quickDraftVoiceAppending.value = false;
+  try {
+    await ensureQuickVoiceRecorder().start();
+  } catch (err) {
+    quickVoiceRecording.value = false;
+    if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+  }
+};
+
+const startQuickDraftVoiceAppend = async () => {
+  if (quickAiParsing.value) return;
+  quickDraftVoiceAppending.value = true;
+  try {
+    await ensureQuickVoiceRecorder().start();
+  } catch (err) {
+    quickVoiceRecording.value = false;
+    quickDraftVoiceAppending.value = false;
+    if (err?.message) uni.showToast({ title: err.message, icon: "none" });
+  }
+};
+
+const stopQuickAiVoice = () => {
+  quickVoiceRecorder?.stop();
+};
+
+const cancelQuickAiVoice = () => {
+  quickVoiceRecorder?.cancel();
+  quickVoiceRecording.value = false;
+  quickDraftVoiceAppending.value = false;
+};
+
+const closeQuickAiModal = () => {
+  cancelQuickAiVoice();
+  quickAiModalVisible.value = false;
+};
+
+const handleQuickSheetBookChange = async (bookId) => {
+  if (bookId == null || String(bookId) === String(activeBookId.value)) return;
+  activeBookId.value = bookId;
+  setActiveLedgerBookId(bookId);
+  quickCategoriesBookId = null;
+  quickWalletsBookId = null;
+  await Promise.all([loadQuickLedgerCategories(true), loadQuickLedgerWallets(true)]);
+};
+
+const submitQuickAiText = async (text) => {
+  if (quickAiParsing.value || !text) return;
+  quickAiParsing.value = true;
+  try {
+    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()]);
+    const result = await api.ai.parseLedger({
+      text,
+      referenceDate: todayISO,
+      sourceType: "TEXT",
+      bookId: activeBookId.value,
+      year: currentYear.value,
+      month: currentMonth.value,
+    });
+    presentQuickAiParseResult(result, false);
+  } catch (_) {
+  } finally {
+    quickAiParsing.value = false;
+  }
+};
+
+const syncBookAfterQuickSave = async (targetBookId) => {
+  if (targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
+    activeBookId.value = targetBookId;
+    setActiveLedgerBookId(targetBookId);
+    quickCategoriesBookId = null;
+  }
+  quickWalletsBookId = null;
+  triggerHaptic("light");
+  await loadBooksAndOverview();
+};
+
+const onQuickManualSaved = async ({ targetBookId } = {}) => {
+  quickManualModalVisible.value = false;
+  await syncBookAfterQuickSave(targetBookId);
+};
+
+const onQuickDraftsSaved = async ({ targetBookId } = {}) => {
+  quickDraftModalVisible.value = false;
+  await syncBookAfterQuickSave(targetBookId);
+};
+
+const onQuickUpdatesSaved = async () => {
+  quickUpdateModalVisible.value = false;
+  quickWalletsBookId = null;
+  triggerHaptic("light");
+  await loadBooksAndOverview();
+};
+
+const onQuickTemplatesApplied = async () => {
+  quickTemplateModalVisible.value = false;
+  quickWalletsBookId = null;
+  triggerHaptic("light");
+  await Promise.all([loadQuickLedgerTemplates(true), loadBooksAndOverview()]);
+};
+
+const openQuickCustomCategoryModal = (opts = null) => {
+  const isCustomOpts = opts && typeof opts === "object" && !opts.currentTarget && !opts.detail;
+  quickCustomCatInit.value = {
+    type: isCustomOpts && opts.type === "INCOME" ? "INCOME" : "EXPENSE",
+    parentKey: isCustomOpts && typeof opts.parentKey === "string" ? opts.parentKey : "",
+    level: isCustomOpts && opts.level === "GROUP" ? "GROUP" : "CATEGORY",
+  };
+  quickCustomCatModalVisible.value = true;
+};
+
+const onQuickCustomCategoryCreated = async ({ created, isGroup, type, name }) => {
+  await loadQuickLedgerCategories(true);
+  if (quickManualModalVisible.value) {
+    quickManualSheetRef.value?.applyNewCustomCategory?.(created, isGroup, type, name);
+  }
+};
+
+const switchQuickAiToManual = () => {
+  closeQuickAiModal();
+  triggerLedgerAction("manual");
+};
+
+const goLedgerFromQuickSheet = () => {
+  closeQuickAiModal();
+  goLedger();
+};
+
+const triggerLedgerAction = async (action) => {
   fabMenuOpen.value = false;
+  if (action === "voice" || action === "text") {
+    quickAiInitialMode.value = action === "text" ? "text" : "voice";
+    quickAiModalVisible.value = true;
+    loadQuickLedgerCategories();
+    loadQuickLedgerWallets();
+    return;
+  }
+  if (action === "manual") {
+    quickManualModalVisible.value = true;
+    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()]);
+    return;
+  }
+  if (action === "template") {
+    quickTemplateModalVisible.value = true;
+    await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerTemplates(true)]);
+    return;
+  }
   setPendingLedgerAction(action);
   uni.switchTab({ url: "/pages/ledger/index" });
 };
@@ -2933,6 +3577,15 @@ const onFabLongPress = () => {
   triggerHaptic("medium");
   triggerLedgerAction("voice");
 };
+
+onHide(() => {
+  cancelQuickAiVoice();
+});
+
+onUnmounted(() => {
+  quickVoiceRecorder?.destroy();
+  quickVoiceRecorder = null;
+});
 
 const openCardEditor = (card) => {
   const raw = layout.value.cards.find((c) => c.uid === card?.uid) || card;
@@ -2969,7 +3622,10 @@ const isSummarySlideForCurrentBook = (card) => {
 const onCardTap = (card) => {
   if (dragIndex.value !== -1) return;
   if (editMode.value) {
-    selectedCardUid.value = selectedCardUid.value === card.uid ? "" : card.uid;
+    clearLiveCardOverride();
+    const nextUid = selectedCardUid.value === card.uid ? "" : card.uid;
+    selectedCardUid.value = nextUid;
+    if (nextUid) scrollCardIntoViewAboveDock(nextUid);
     return;
   }
   if (Date.now() - cardJustSwipedAt < 260) return;
@@ -3042,7 +3698,9 @@ const startDragAt = async (idx, touch) => {
 
 const selectCardFromHandle = (card) => {
   if (!editMode.value || dragIndex.value !== -1 || !card) return;
+  clearLiveCardOverride();
   selectedCardUid.value = card.uid;
+  scrollCardIntoViewAboveDock(card.uid);
 };
 
 const onDragHandleTouchStart = (idx, event) => {
@@ -5243,13 +5901,33 @@ onShareTimeline(() => ({
 .fab-circle.is-sticker {
   width: 120rpx;
   height: 120rpx;
-  border-radius: 0;
+  border-radius: 50%;
   background: transparent;
   box-shadow: none;
   overflow: visible;
 }
 
+.fab-circle.is-sticker::before {
+  content: "";
+  position: absolute;
+  left: 6rpx;
+  right: 6rpx;
+  top: 12rpx;
+  bottom: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(15, 23, 42, 0.16) 0%,
+    rgba(15, 23, 42, 0.06) 52%,
+    rgba(15, 23, 42, 0) 74%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
 .fab-custom-img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   display: block;
@@ -5260,7 +5938,12 @@ onShareTimeline(() => ({
 }
 
 .fab-custom-img.sticker {
-  filter: drop-shadow(0 8rpx 16rpx rgba(15, 23, 42, 0.24));
+  filter: none;
+}
+
+.ov-ledger-sheets-host {
+  position: relative;
+  z-index: 1220;
 }
 
 .fab-pill {
@@ -5448,7 +6131,7 @@ onShareTimeline(() => ({
 }
 
 .fab-head-sticker.sticker {
-  filter: drop-shadow(0 3rpx 6rpx rgba(15, 23, 42, 0.14));
+  filter: none;
 }
 
 .fab-head-badge {

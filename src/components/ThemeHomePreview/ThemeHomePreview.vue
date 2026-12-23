@@ -830,7 +830,7 @@ const hasAnimatedAsset = computed(
   height: 60rpx;
   border-radius: 50%;
   overflow: hidden;
-  filter: drop-shadow(0 5rpx 10rpx rgba(15, 23, 42, 0.26));
+  box-shadow: 0 6rpx 14rpx rgba(15, 23, 42, 0.16);
   pointer-events: none;
 }
 

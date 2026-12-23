@@ -1,28 +1,26 @@
 <template>
   <view v-if="visible && draft" class="ed-mask" @touchmove.stop.prevent>
     <view class="ed-backdrop" @tap="$emit('close')"></view>
-    <view class="ed-sheet">
+    <view class="ed-sheet" :class="{ compact: compactSheet }">
+      <view
+        class="ed-grab-zone"
+        @touchstart.stop="onEdGrabStart"
+        @touchend.stop="onEdGrabEnd"
+        @tap.stop="compactSheet = !compactSheet"
+      >
+        <view class="ed-grab-bar"></view>
+      </view>
       <view class="ed-head">
         <view>
-          <text class="ed-title">装扮 · {{ cardMeta?.name || "卡片" }}</text>
-          <text class="ed-sub">上方画布实时预览 · 1项固定展示，2项及以上支持滑动且每页可独立配色换图</text>
+          <text class="ed-title">内容与排版 · {{ cardMeta?.name || "卡片" }}</text>
+          <text class="ed-sub">1项固定展示，2项及以上支持左右滑动 · 尺寸与背景请在底部装扮栏调整</text>
         </view>
         <view class="ed-close" @tap="$emit('close')">
           <AppIcon name="x" color="#7a93aa" :size="28" />
         </view>
       </view>
 
-      <!-- 双层积木切换 Tab -->
-      <view class="ed-tabs">
-        <view class="ed-tab" :class="{ active: activeTab === 'content' }" @tap="activeTab = 'content'">
-          <text>内容与排版</text>
-        </view>
-        <view class="ed-tab" :class="{ active: activeTab === 'style' }" @tap="activeTab = 'style'">
-          <text>格数与外观</text>
-        </view>
-      </view>
-
-      <!-- 多页卡片子页切换条（选择当前要单独装扮/编辑哪一页，与上方画布联动） -->
+      <!-- 多页卡片子页切换条（选择当前要单独编辑哪一页，与上方画布联动） -->
       <view v-if="editorSlides.length > 1" class="ed-slide-bar">
         <text class="ed-slide-bar-lbl">当前子页</text>
         <scroll-view class="ed-slide-scroll" scroll-x :show-scrollbar="false">
@@ -40,10 +38,10 @@
         </scroll-view>
       </view>
 
-      <scroll-view class="ed-scroll" scroll-y>
+      <scroll-view class="ed-scroll" :class="{ compact: compactSheet }" scroll-y>
         <view class="ed-body">
-          <!-- Tab 1: 卡内内容配置 -->
-          <template v-if="activeTab === 'content'">
+          <!-- 卡内内容配置（尺寸/换图/配色统一收口在底部装扮抽屉，避免双入口重复） -->
+          <template v-if="true">
             <!-- ① 收支核心卡 -->
             <template v-if="draft.type === 'summary'">
               <text class="ed-label">选择卡内页（勾选 1 项固定显示，勾选 2 项及以上左右滑动切换）</text>
@@ -447,17 +445,9 @@
               </view>
 
               <text class="ed-label">
-                {{ editorSlides.length > 1 ? "本页文字颜色（点彩虹圆自由取色）" : "文字颜色（点彩虹圆自由取色）" }}
+                {{ editorSlides.length > 1 ? "本页文字颜色（更多自定义色可在底部「配色」微调）" : "文字颜色（更多自定义色可在底部「配色」微调）" }}
               </text>
               <view class="ed-swatches">
-                <view
-                  class="ed-swatch rainbow"
-                  :class="{ active: openPadKey === 'textColor' || isCustomTextColor }"
-                  @tap="togglePad('textColor')"
-                >
-                  <view v-if="isCustomTextColor" class="ed-rainbow-inner" :style="{ background: activeStyleObj.textColor }"></view>
-                  <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
-                </view>
                 <view
                   v-for="col in QUICK_CARD_TEXT_COLORS"
                   :key="col || 'auto-tc'"
@@ -469,15 +459,6 @@
                   <text v-if="!col" class="ed-auto-txt">自动</text>
                 </view>
               </view>
-              <HsvColorPad
-                v-if="openPadKey === 'textColor'"
-                :model-value="activeStyleObj.textColor || ''"
-                fallback-hex="#2F4860"
-                title="自定义文字颜色"
-                @changing="(hex) => updateActiveStyle({ textColor: hex })"
-                @change="(hex) => updateActiveStyle({ textColor: hex })"
-                @close="openPadKey = ''"
-              />
 
               <text class="ed-label">文字背景底板</text>
               <view class="ed-seg-3">
@@ -493,16 +474,8 @@
               </view>
 
               <template v-if="(activeStyleObj.textBgMode || defaultTextBgMode) !== 'none'">
-                <text class="ed-label">底板颜色（点彩虹圆自由取色）</text>
+                <text class="ed-label">底板颜色</text>
                 <view class="ed-swatches">
-                  <view
-                    class="ed-swatch rainbow"
-                    :class="{ active: openPadKey === 'textBgColor' || isCustomTextBgColor }"
-                    @tap="togglePad('textBgColor')"
-                  >
-                    <view v-if="isCustomTextBgColor" class="ed-rainbow-inner" :style="{ background: activeStyleObj.textBgColor }"></view>
-                    <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
-                  </view>
                   <view
                     v-for="col in QUICK_TEXT_BG_COLORS"
                     :key="col || 'auto-tb'"
@@ -514,15 +487,6 @@
                     <text v-if="!col" class="ed-auto-txt">自动</text>
                   </view>
                 </view>
-                <HsvColorPad
-                  v-if="openPadKey === 'textBgColor'"
-                  :model-value="activeStyleObj.textBgColor || ''"
-                  fallback-hex="#FFFFFF"
-                  title="自定义文字底板颜色"
-                  @changing="(hex) => updateActiveStyle({ textBgColor: hex })"
-                  @change="(hex) => updateActiveStyle({ textBgColor: hex })"
-                  @close="openPadKey = ''"
-                />
                 <view class="ed-slider-row">
                   <text class="ed-label">底板不透明度</text>
                   <text class="ed-val">{{ Math.round(Number(activeStyleObj.textBgOpacity ?? 84)) }}%</text>
@@ -531,76 +495,15 @@
                   :value="Math.round(Number(activeStyleObj.textBgOpacity ?? 84))"
                   :min="15"
                   :max="100"
-                  :block-size="18"
+                  :block-size="22"
                   @change="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value || 84) })"
                   @changing="(e) => updateActiveStyle({ textBgOpacity: Number(e.detail.value || 84) })"
                 />
               </template>
             </template>
-          </template>
 
-          <!-- Tab 2: 占据格数与每页独立外观装扮 -->
-          <template v-else>
-            <text class="ed-label">占据单元格规格（12 列自动密排）</text>
-            <view class="ed-span-grid">
-              <view
-                v-for="s in GRID_SPANS"
-                :key="s.key"
-                class="ed-span-item"
-                :class="{ active: draft.span === s.key }"
-                @tap="draft.span = s.key"
-              >
-                <text class="ed-span-name">{{ s.label }}</text>
-                <text class="ed-span-desc">{{ s.desc }}</text>
-              </view>
-            </view>
-
-            <text class="ed-label">
-              {{ editorSlides.length > 1 ? `第 ${activeSlideIndex + 1} 页独立底色（点彩虹圆自由取色）` : "卡片底色（点彩虹圆自由取色，空圆跟随全局主题）" }}
-            </text>
-            <view class="ed-swatches">
-              <view
-                class="ed-swatch rainbow"
-                :class="{ active: openPadKey === 'bgColor' || isCustomBgColor }"
-                @tap="togglePad('bgColor')"
-              >
-                <view v-if="isCustomBgColor" class="ed-rainbow-inner" :style="{ background: activeStyleObj.bgColor }"></view>
-                <AppIcon v-else name="palette" color="#ffffff" :size="24" raw-color />
-              </view>
-              <view
-                v-for="col in QUICK_CARD_BG_COLORS"
-                :key="col || 'auto'"
-                class="ed-swatch"
-                :class="{ active: (activeStyleObj.bgColor || '') === col, auto: !col }"
-                :style="col ? { background: col } : {}"
-                @tap="pickDraftColor('bgColor', col)"
-              >
-                <text v-if="!col" class="ed-auto-txt">默认</text>
-              </view>
-            </view>
-            <HsvColorPad
-              v-if="openPadKey === 'bgColor'"
-              :model-value="activeStyleObj.bgColor || ''"
-              fallback-hex="#FFE4EF"
-              title="自定义卡片背景色"
-              @changing="(hex) => updateActiveStyle({ bgColor: hex })"
-              @change="(hex) => updateActiveStyle({ bgColor: hex })"
-              @close="openPadKey = ''"
-            />
-
-            <text class="ed-label">
-              {{ editorSlides.length > 1 ? `第 ${activeSlideIndex + 1} 页独立背景图（精细缩放与位置可在底部「贴图取色」实时调）` : "背景图快捷操作（精细缩放与位置可在底部「贴图取色」实时调）" }}
-            </text>
-            <view class="ed-bg-actions">
-              <view class="ed-bg-btn primary" @tap="emitPickImage">
-                <text>{{ activeStyleObj.bgImage ? "更换背景图" : "上传相册图" }}</text>
-              </view>
-              <view v-if="activeStyleObj.bgImage" class="ed-bg-btn danger" @tap="clearBgImage">
-                <text>清除图片</text>
-              </view>
-            </view>
-
-            <text class="ed-label">排序与卡片操作（也可在首页按住左上角手柄拖拽排序）</text>
+            <view class="ed-divider"></view>
+            <text class="ed-label">卡片管理（也可在首页按住左上角手柄拖拽排序）</text>
             <view class="ed-ops">
               <view class="ed-op-btn" @tap="$emit('move', -1)"><text>↑ 前移</text></view>
               <view class="ed-op-btn" @tap="$emit('move', 1)"><text>↓ 后移</text></view>
@@ -650,6 +553,16 @@ const props = defineProps({
 const emit = defineEmits(["close", "save", "preview", "slide-change", "delete", "duplicate", "move", "pick-image"]);
 
 const activeTab = ref("content");
+const compactSheet = ref(false);
+let edGrabStartY = 0;
+const onEdGrabStart = (e) => {
+  edGrabStartY = Number(e?.touches?.[0]?.clientY || 0);
+};
+const onEdGrabEnd = (e) => {
+  const endY = Number(e?.changedTouches?.[0]?.clientY || 0);
+  if (endY - edGrabStartY > 30) compactSheet.value = true;
+  else if (endY - edGrabStartY < -30) compactSheet.value = false;
+};
 const draft = ref(null);
 const activeSlideIndex = ref(0);
 const openPadKey = ref("");
@@ -1147,7 +1060,7 @@ const handleSave = () => {
 .ed-sheet {
   position: relative;
   z-index: 2;
-  max-height: 68vh;
+  max-height: 70vh;
   display: flex;
   flex-direction: column;
   background: var(--theme-card-solid, #ffffff);
@@ -1155,24 +1068,39 @@ const handleSave = () => {
   box-shadow: 0 -14rpx 36rpx rgba(15, 23, 42, 0.14);
   overflow: hidden;
   padding-bottom: 12rpx;
+  transition: max-height 0.2s ease;
+}
+.ed-sheet.compact {
+  max-height: 48vh;
+}
+.ed-grab-zone {
+  display: flex;
+  justify-content: center;
+  padding: 14rpx 0 6rpx;
+}
+.ed-grab-bar {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: var(--theme-divider, rgba(148, 163, 184, 0.45));
 }
 .ed-head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12rpx;
-  padding: 26rpx 28rpx 16rpx;
+  padding: 10rpx 28rpx 16rpx;
 }
 .ed-title {
   display: block;
   font-size: 32rpx;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--theme-text-main, #2f4860);
 }
 .ed-sub {
   display: block;
   margin-top: 4rpx;
-  font-size: 21rpx;
+  font-size: 23rpx;
   color: var(--theme-text-muted, #7a93aa);
 }
 .ed-close {
@@ -1249,8 +1177,11 @@ const handleSave = () => {
 }
 .ed-scroll {
   flex: 1;
-  min-height: 220rpx;
-  max-height: 44vh;
+  min-height: 200rpx;
+  max-height: 48vh;
+}
+.ed-scroll.compact {
+  max-height: 26vh;
 }
 .ed-body {
   padding: 4rpx 28rpx 28rpx;
@@ -1298,7 +1229,7 @@ const handleSave = () => {
   display: block;
   margin-top: 20rpx;
   margin-bottom: 10rpx;
-  font-size: 23rpx;
+  font-size: 25rpx;
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
 }
