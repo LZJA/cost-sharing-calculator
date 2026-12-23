@@ -1,0 +1,28 @@
+tests/homeLayout.test.mjs
+  s_20bea347f2ef1d::t_f8514e70ff94c5 1368-1370
+  s_20bea347f2ef1d::t_64685dbb1931b1 1373-1377
+src/pages/overview/components/HomeQuickAiSheet.vue
+  s_20bea347f2ef1d::t_46e119c1bef4ff 9-10,13,53-54,74,103,113,131-132
+src/pages/overview/index.vue
+  s_20bea347f2ef1d::t_85deed635d1777 763,765-766
+  s_20bea347f2ef1d::t_40c74ae48b3ebb 875,3206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "6a319d57b1c9e97c35dac0fb0510fa6dc4c592e9",
+  "prompts": {},
+  "sessions": {
+    "s_20bea347f2ef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6f4c808e-31eb-4fba-bf0d-a268a8b7f884",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
