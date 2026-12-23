@@ -742,7 +742,7 @@
     <view @tap.stop>
       <HomeDressDock
         ref="dressDockRef"
-        :visible="editMode && !colorPickerVisible && !cardEditorVisible && !addSheetVisible && !saveThemeModalVisible"
+        :visible="editMode && !saveThemeModalVisible"
         :selected-card="selectedCardEffective"
         :raw-selected-card="selectedCard"
         :selected-slides="selectedCardSlides"
@@ -751,6 +751,11 @@
         :active-official-key="activeOfficialThemeKey"
         :extracted-palette="extractedPalette"
         :image-url-map="cardImageUrlMap"
+        :initial-custom-theme="colorPickerInitialCustom"
+        :fab-style="layout.fabStyle"
+        :fab-icon="layout.fabIcon"
+        :fab-image="resolvedFabImage"
+        :fab-image-fit="layout.fabImageFit || 'circle'"
         :wallets="overview.wallets || []"
         :categories="overview.categories || []"
         :calculators="overview.calculators || []"
@@ -762,8 +767,14 @@
         @apply-official-pack="handleApplyOfficialPack"
         @open-theme-store="openThemeStoreFromDock"
         @apply-theme-asset="handleApplyThemeAsset"
-        @open-bg-picker="openColorPicker"
-        @open-add-sheet="addSheetVisible = true"
+        @live-custom-theme="handlePreviewCustomTheme"
+        @commit-custom-theme="handleCommitInlineCustomTheme"
+        @add-card="handleAddCard"
+        @change-fab-style="handleChangeFabStyle"
+        @change-fab-icon="handleChangeFabIcon"
+        @pick-fab-image="handlePickFabImage"
+        @clear-fab-image="handleClearFabImage"
+        @change-fab-image-fit="handleChangeFabImageFit"
         @pick-image="handlePickCardImage"
         @clear-image="handleClearCardImage"
         @pick-sticker="handlePickCardSticker"
@@ -779,7 +790,6 @@
         @select-slide="handleSelectSelectedCardSlide"
         @sync-style-all="handleSyncStyleToAll"
         @set-span="handleSetCardSpan"
-        @open-content-editor="openCardEditor"
         @apply-extracted-all="handleApplyExtractedAll"
         @apply-extracted-part="handleApplyExtractedPart"
         @height-change="onDressDockHeightChange"
@@ -2693,6 +2703,18 @@ const enterEditMode = () => {
 };
 
 const exitEditMode = () => {
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+    api.auth.updateHomeLayout(JSON.stringify(layout.value)).catch(() => {});
+  }
+  if (inlineThemeSyncTimer) {
+    clearTimeout(inlineThemeSyncTimer);
+    inlineThemeSyncTimer = null;
+    if (customTheme.value) {
+      api.auth.updateCustomTheme(JSON.stringify(customTheme.value), true).catch(() => {});
+    }
+  }
   editMode.value = false;
   selectedCardUid.value = "";
   dragIndex.value = -1;
@@ -2821,6 +2843,20 @@ const handleConfirmCustomTheme = async (customObj) => {
   } finally {
     themeSaving.value = false;
   }
+};
+
+// 装扮抽屉内嵌全局背景色：轻点/松手即刻生效，无需单独「应用」确认栏，统一在首页顶部点「完成」保存
+let inlineThemeSyncTimer = null;
+const handleCommitInlineCustomTheme = (customObj) => {
+  if (!customObj) return;
+  pushUndoSnapshot();
+  previewCustomTheme.value = null;
+  activeSuiteKey.value = "";
+  saveCustomTheme(customObj, null, { includeTabBar: true, activate: true });
+  if (inlineThemeSyncTimer) clearTimeout(inlineThemeSyncTimer);
+  inlineThemeSyncTimer = setTimeout(() => {
+    api.auth.updateCustomTheme(JSON.stringify(customObj), true).catch(() => {});
+  }, 320);
 };
 
 const handleApplyStyleSuite = async (suite) => {
@@ -4013,6 +4049,7 @@ const handleAddCard = (type) => {
   persistHomeLayout({ ...layout.value, cards: [...layout.value.cards, card] });
   addSheetVisible.value = false;
   selectedCardUid.value = card.uid;
+  scrollCardIntoViewAboveDock(card.uid);
   uni.showToast({ title: "已添加并选中，可直接原地调整", icon: "none" });
 };
 

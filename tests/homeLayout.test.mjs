@@ -1618,3 +1618,41 @@ test("卡片支持叠加多张独立贴纸（最多3张）：智能避让角位�
   assert.match(overviewSrc, /handleRemoveCardSticker/);
   assert.match(previewSrc, /computeStickerItemStyle/);
 });
+
+test("统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加卡片/全局背景/排版全收口且常驻底部4Tab", () => {
+  const dockSrc = fs.readFileSync(path.resolve("src/pages/overview/components/HomeDressDock.vue"), "utf8");
+  const wxsSrc = fs.readFileSync(path.resolve("src/pages/overview/components/dockDrag.wxs"), "utf8");
+  const addSrc = fs.readFileSync(path.resolve("src/pages/overview/components/DockAddPanel.vue"), "utf8");
+  const bgSrc = fs.readFileSync(path.resolve("src/pages/overview/components/DockGlobalBgPanel.vue"), "utf8");
+  const layoutSrc = fs.readFileSync(path.resolve("src/pages/overview/components/DockLayoutPanel.vue"), "utf8");
+  const overviewSrc = fs.readFileSync(path.resolve("src/pages/overview/index.vue"), "utf8");
+
+  // 1. 抽屉根节点拦截 touchmove + 滚动区关闭橡皮筋回弹防穿透
+  assert.match(dockSrc, /@touchmove\.stop\.prevent="noop"/);
+  assert.match(dockSrc, /:bounces="false"/);
+  assert.match(dockSrc, /overscroll-behavior:\s*contain/);
+
+  // 2. WXS 渲染层 60fps 拖拽改变视口高度
+  assert.match(dockSrc, /dockDrag\.wxs/);
+  assert.match(dockSrc, /dk-panel-viewport/);
+  assert.match(dockSrc, /onDockSnapCommit/);
+  assert.match(wxsSrc, /selectComponent\("\.dk-panel-viewport"\)/);
+  assert.match(wxsSrc, /callMethod\("onDockSnapCommit"/);
+
+  // 3. 加卡片/钮、全局背景、排版全部收口在同一个抽屉内，不再弹独立二级弹窗，底部 4 Tab 常驻
+  assert.match(dockSrc, /<DockAddPanel/);
+  assert.match(dockSrc, /<DockGlobalBgPanel/);
+  assert.match(dockSrc, /<DockLayoutPanel/);
+  assert.match(dockSrc, /toggleTab\('bg'\)/);
+  assert.match(dockSrc, /toggleTab\('add'\)/);
+  assert.match(dockSrc, /openLayoutTypoTab/);
+  assert.doesNotMatch(dockSrc, /open-bg-picker/);
+  assert.doesNotMatch(dockSrc, /open-add-sheet/);
+  assert.doesNotMatch(dockSrc, /open-content-editor/);
+
+  // 4. 全局背景与排版面板均无底部“应用/取消/保存”栏，统一顶部「完成」保存
+  assert.doesNotMatch(bgSrc, /应用全局背景色/);
+  assert.doesNotMatch(layoutSrc, /保存配置/);
+  assert.match(addSrc, /悬浮记账钮/);
+  assert.match(overviewSrc, /handleCommitInlineCustomTheme/);
+});

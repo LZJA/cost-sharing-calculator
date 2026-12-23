@@ -1,6 +1,22 @@
 <template>
-  <view v-if="visible" class="dk-wrap" :class="'snap-' + snapLevel">
-    <!-- 顶部真·可上下拖拽握柄（支持手势拖动与轻点切换三档高度：精简 / 标准 / 展开） -->
+  <view v-if="visible" class="dk-wrap" :class="'snap-' + snapLevel" @touchmove.stop.prevent="noop">
+    <!-- 顶部真·60fps WXS 可上下拖拽握柄（跟手缩放抽屉高度，彻底拦截页面穿透滚动） -->
+    <!-- #ifdef MP-WEIXIN -->
+    <view
+      class="dk-grab-zone"
+      :data-grab="'1'"
+      :dragprop="dragPropStr"
+      :change:dragprop="dockDrag.onPropChange"
+      @touchstart="dockDrag.onTouchStart"
+      @touchmove.stop.prevent="dockDrag.onTouchMove"
+      @touchend="dockDrag.onTouchEnd"
+      @touchcancel="dockDrag.onTouchEnd"
+    >
+      <view class="dk-handle"></view>
+      <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
+    </view>
+    <!-- #endif -->
+    <!-- #ifndef MP-WEIXIN -->
     <view
       class="dk-grab-zone"
       @touchstart.stop="onGrabTouchStart"
@@ -10,14 +26,20 @@
       <view class="dk-handle"></view>
       <text v-if="activeTab" class="dk-grab-hint">{{ snapHintText }}</text>
     </view>
+    <!-- #endif -->
 
-    <!-- 多层级渐进式内容抽屉（L1 卡片总览 + 1秒专属快控 → L2 换类型/换图/配色/尺寸 → L3 精修/自由取色） -->
+    <!-- 多层级渐进式统一内容抽屉（全功能收口，无二级弹窗，常驻底部 4 Tab） -->
     <view v-if="activeTab" class="dk-panel" :class="'snap-' + snapLevel">
-      <!-- ==================== 画布态（未选中卡片） ==================== -->
-
-      <!-- 画布态 ⓪：可用风格整套主题（仅展示免费与已解锁 + 去主题商店轻引导） -->
-      <template v-if="!selectedCard && activeTab === 'official'">
-        <view class="dk-panel-head">
+      <!-- 顶部固定标题栏（支持上下轻滑调高度，内部按钮轻点不受影响） -->
+      <view
+        class="dk-drag-header"
+        @touchstart="onHeaderTouchStart"
+        @touchmove="onHeaderTouchMove"
+        @touchend="onHeaderTouchEnd"
+        @touchcancel="onHeaderTouchEnd"
+      >
+        <!-- 画布态头部 -->
+        <view v-if="!selectedCard && activeTab === 'official'" class="dk-panel-head">
           <text class="dk-panel-title">可用风格主题</text>
           <view class="dk-panel-head-right">
             <view class="dk-store-link" @tap="$emit('open-theme-store')">
@@ -26,92 +48,41 @@
             <text class="dk-panel-close" @tap="closePanel">收起</text>
           </view>
         </view>
-        <scroll-view class="dk-suite-scroll" scroll-x :show-scrollbar="false">
-          <view class="dk-suite-row">
-            <view
-              v-for="pack in availableOfficialPacks"
-              :key="pack.key"
-              class="dk-official-card"
-              :class="{ active: activeOfficialKey === pack.key }"
-              @tap="$emit('apply-official-pack', pack)"
-            >
-              <view class="dk-official-cover" :style="{ background: pack.bg }">
-                <image class="dk-official-poster" :src="pack.posterThumb" mode="aspectFill" lazy-load webp />
-                <view class="dk-official-fab" :style="{ background: pack.cardSolid }">
-                  <image class="dk-official-fab-img" :src="pack.fabThumb" mode="aspectFit" lazy-load webp />
-                </view>
-                <view class="dk-official-cat">
-                  <text>{{ pack.category }}</text>
-                </view>
-              </view>
-              <text class="dk-suite-name">{{ pack.name }}</text>
-              <text class="dk-suite-tag">{{ pack.badge }}</text>
-            </view>
 
-            <view class="dk-official-card dk-official-more" @tap="$emit('open-theme-store')">
-              <view class="dk-official-more-box">
-                <AppIcon name="sparkles" :color="accentColor" :size="38" raw-color />
-                <text class="dk-official-more-title">去主题商店</text>
-                <text class="dk-official-more-sub">
-                  {{ lockedOfficialCount > 0 ? `还有 ${lockedOfficialCount} 套精品 ›` : "查看全部主题 ›" }}
-                </text>
-              </view>
-            </view>
-          </view>
-        </scroll-view>
-      </template>
-
-      <!-- 画布态 ①：纯个性布局推荐（切换布局自动保留并按比例适配原背景图） -->
-      <template v-else-if="!selectedCard && activeTab === 'suites'">
-        <view class="dk-panel-head">
+        <view v-else-if="!selectedCard && activeTab === 'suites'" class="dk-panel-head">
           <view class="dk-head-copy">
             <text class="dk-panel-title">布局推荐</text>
             <text class="dk-panel-sub">保留原背景图并自动适配尺寸</text>
           </view>
           <text class="dk-panel-close" @tap="closePanel">收起</text>
         </view>
-        <scroll-view
-          class="dk-suite-scroll"
-          scroll-x
-          :scroll-left="suiteScrollLeft"
-          scroll-with-animation
-          :show-scrollbar="false"
-          @scroll="onSuiteScroll"
-        >
-          <view class="dk-suite-row">
-            <view
-              v-for="(s, idx) in HOME_STYLE_SUITES"
-              :key="s.key"
-              :id="'dk-suite-' + idx"
-              class="dk-suite-card"
-              :class="{ active: activeSuiteKey === s.key }"
-              @tap="handleSelectSuite(s, idx)"
-            >
-              <view class="dk-mini-grid">
-                <view
-                  v-for="(blk, bIdx) in s.miniBlocks || []"
-                  :key="bIdx"
-                  class="dk-mb"
-                  :class="blk.tone === 'accent' ? 'tone-accent' : 'tone-card'"
-                  :style="{
-                    gridColumn: `span ${blk.cols}`,
-                    gridRow: `span ${blk.rows}`,
-                    height: blk.rows > 1 ? '44rpx' : '20rpx',
-                  }"
-                ></view>
-              </view>
-              <text class="dk-suite-name">{{ s.name }}</text>
-              <text class="dk-suite-tag">{{ s.tag }}</text>
-            </view>
+
+        <view v-else-if="!selectedCard && activeTab === 'bg' && subPage === 'global-color-custom'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="exitSubPage">
+            <text>‹ 返回色卡</text>
           </view>
-        </scroll-view>
-      </template>
+          <text class="dk-panel-title">{{ globalColorTitle }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
 
-      <!-- ==================== 单卡态（选中某张卡片） ==================== -->
+        <view v-else-if="!selectedCard && activeTab === 'bg'" class="dk-panel-head">
+          <view class="dk-head-copy">
+            <text class="dk-panel-title">全局背景色</text>
+            <text class="dk-panel-sub">轻点即刻生效 · 统一在顶部点「完成」保存</text>
+          </view>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
 
-      <!-- L1 卡片总览：身份栏 + 原地换类型按钮 + 本卡专属 1 秒快控 -->
-      <template v-else-if="selectedCard && activeTab === 'overview'">
-        <view class="dk-ov-head">
+        <view v-else-if="!selectedCard && activeTab === 'add'" class="dk-panel-head">
+          <view class="dk-head-copy">
+            <text class="dk-panel-title">添加卡片 & 记账钮</text>
+            <text class="dk-panel-sub">同类卡片可加多张 · 实时生效</text>
+          </view>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <!-- 单卡态头部 -->
+        <view v-else-if="selectedCard && activeTab === 'overview'" class="dk-ov-head">
           <view class="dk-ov-identity">
             <view class="dk-ov-ic">
               <AppIcon :name="cardTypeMeta.icon" :color="accentColor" :size="28" raw-color />
@@ -132,14 +103,237 @@
           </view>
         </view>
 
-        <!-- 9 种卡片各自专属的 1 秒快控区（点一下立刻生效，无需进大弹窗） -->
-        <view class="dk-quick-box">
-          <!-- ① 攒钱荷包：直接勾选 1 个或多个荷包 -->
-          <template v-if="rawCardObj.type === 'wallet'">
-            <view class="dk-quick-head">
-              <text class="dk-quick-lbl">选择展示荷包（多选可左右滑动）</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">更多设置 ›</text>
-            </view>
+        <view v-else-if="selectedCard && activeTab === 'type'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 返回总览</text>
+          </view>
+          <view class="dk-head-copy center">
+            <text class="dk-panel-title">切换卡片类型</text>
+            <text class="dk-panel-sub">保留原位置、尺寸与背景图</text>
+          </view>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'image' && subPage === 'sticker-fine' && activeSticker" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="exitSubPage">
+            <text>‹ 返回贴纸</text>
+          </view>
+          <text class="dk-panel-title">精修贴纸 {{ activeStickerIndex + 1 }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'image' && subPage === 'image-fine'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="exitSubPage">
+            <text>‹ 返回换图</text>
+          </view>
+          <text class="dk-panel-title">画面精修</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'image'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 总览</text>
+          </view>
+          <text class="dk-panel-title">换图 · {{ cardLabel }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'color' && subPage === 'color-custom'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="exitSubPage">
+            <text>‹ 返回配色</text>
+          </view>
+          <text class="dk-panel-title">{{ colorRole === "bg" ? "自由调卡底色" : "自由调卡字色" }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'color'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 总览</text>
+          </view>
+          <text class="dk-panel-title">配色 · {{ cardLabel }}</text>
+          <view class="dk-sync-all-btn" @tap="$emit('sync-style-all', selectedCard)">
+            <AppIcon name="wand" :color="accentColor" :size="22" raw-color />
+            <text>同步全部</text>
+          </view>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'size'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 总览</text>
+          </view>
+          <text class="dk-panel-title">尺寸 · {{ cardLabel }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+
+        <view v-else-if="selectedCard && activeTab === 'layout'" class="dk-panel-head">
+          <view class="dk-back-pill" @tap="backToOverview">
+            <text>‹ 总览</text>
+          </view>
+          <text class="dk-panel-title">排版 · {{ cardLabel }}</text>
+          <text class="dk-panel-close" @tap="closePanel">收起</text>
+        </view>
+      </view>
+
+      <!-- 统一可拖拽视口：WXS 实时驱动高度，内部 scroll-view 防弹性穿透 -->
+      <view class="dk-panel-viewport" :style="panelViewportStyle">
+        <!-- 独立自由取色舞台（禁止竖向滚动，确保 2D 色盘拖拽零冲突） -->
+        <view v-if="isStaticColorStage" class="dk-panel-static">
+          <DockGlobalBgPanel
+            v-if="!selectedCard && activeTab === 'bg' && subPage === 'global-color-custom'"
+            ref="globalBgPanelRef"
+            :initial-custom="initialCustomTheme"
+            :fallback-accent="accentColor"
+            :in-custom-picker="true"
+            @live-theme="(d) => $emit('live-custom-theme', d)"
+            @commit-theme="(d) => $emit('commit-custom-theme', d)"
+          />
+          <view v-else-if="selectedCard && activeTab === 'color' && subPage === 'color-custom'" class="dk-custom-color-stage">
+            <HsvColorPad
+              ref="cardHsvPadRef"
+              :model-value="colorRole === 'bg' ? (selectedCard.bgColor || '') : (selectedCard.textColor || '')"
+              :fallback-hex="colorRole === 'bg' ? accentColor : '#2F4860'"
+              :title="colorRole === 'bg' ? '拖动实时生效卡片底色' : '拖动实时生效卡片字色'"
+              :compact="true"
+              :standalone="true"
+              :show-reset="true"
+              :show-close="false"
+              @changing="onCardCustomColorChanging"
+              @change="onCardCustomColorChange"
+            />
+          </view>
+        </view>
+
+        <!-- 统一竖向滚动内容区（关闭 iOS 橡皮筋弹性，杜绝穿透后面首页） -->
+        <scroll-view
+          v-else
+          class="dk-panel-scroll"
+          scroll-y
+          enhanced
+          :bounces="false"
+          :fast-deceleration="true"
+          :show-scrollbar="false"
+        >
+          <!-- ==================== 画布态（未选中卡片） ==================== -->
+
+          <!-- 画布态 ⓪：可用风格整套主题 -->
+          <template v-if="!selectedCard && activeTab === 'official'">
+            <scroll-view class="dk-suite-scroll" scroll-x enhanced :bounces="false" :show-scrollbar="false">
+              <view class="dk-suite-row">
+                <view
+                  v-for="pack in availableOfficialPacks"
+                  :key="pack.key"
+                  class="dk-official-card"
+                  :class="{ active: activeOfficialKey === pack.key }"
+                  @tap="$emit('apply-official-pack', pack)"
+                >
+                  <view class="dk-official-cover" :style="{ background: pack.bg }">
+                    <image class="dk-official-poster" :src="pack.posterThumb" mode="aspectFill" lazy-load webp />
+                    <view class="dk-official-fab" :style="{ background: pack.cardSolid }">
+                      <image class="dk-official-fab-img" :src="pack.fabThumb" mode="aspectFit" lazy-load webp />
+                    </view>
+                    <view class="dk-official-cat">
+                      <text>{{ pack.category }}</text>
+                    </view>
+                  </view>
+                  <text class="dk-suite-name">{{ pack.name }}</text>
+                  <text class="dk-suite-tag">{{ pack.badge }}</text>
+                </view>
+
+                <view class="dk-official-card dk-official-more" @tap="$emit('open-theme-store')">
+                  <view class="dk-official-more-box">
+                    <AppIcon name="sparkles" :color="accentColor" :size="38" raw-color />
+                    <text class="dk-official-more-title">去主题商店</text>
+                    <text class="dk-official-more-sub">
+                      {{ lockedOfficialCount > 0 ? `还有 ${lockedOfficialCount} 套精品 ›` : "查看全部主题 ›" }}
+                    </text>
+                  </view>
+                </view>
+              </view>
+            </scroll-view>
+          </template>
+
+          <!-- 画布态 ①：纯个性布局推荐 -->
+          <template v-else-if="!selectedCard && activeTab === 'suites'">
+            <scroll-view
+              class="dk-suite-scroll"
+              scroll-x
+              enhanced
+              :bounces="false"
+              :scroll-left="suiteScrollLeft"
+              scroll-with-animation
+              :show-scrollbar="false"
+              @scroll="onSuiteScroll"
+            >
+              <view class="dk-suite-row">
+                <view
+                  v-for="(s, idx) in HOME_STYLE_SUITES"
+                  :key="s.key"
+                  :id="'dk-suite-' + idx"
+                  class="dk-suite-card"
+                  :class="{ active: activeSuiteKey === s.key }"
+                  @tap="handleSelectSuite(s, idx)"
+                >
+                  <view class="dk-mini-grid">
+                    <view
+                      v-for="(blk, bIdx) in s.miniBlocks || []"
+                      :key="bIdx"
+                      class="dk-mb"
+                      :class="blk.tone === 'accent' ? 'tone-accent' : 'tone-card'"
+                      :style="{
+                        gridColumn: `span ${blk.cols}`,
+                        gridRow: `span ${blk.rows}`,
+                        height: blk.rows > 1 ? '44rpx' : '20rpx',
+                      }"
+                    ></view>
+                  </view>
+                  <text class="dk-suite-name">{{ s.name }}</text>
+                  <text class="dk-suite-tag">{{ s.tag }}</text>
+                </view>
+              </view>
+            </scroll-view>
+          </template>
+
+          <!-- 画布态 ②：全局背景色（抽屉内嵌，即点即生效，无底部应用栏） -->
+          <template v-else-if="!selectedCard && activeTab === 'bg'">
+            <DockGlobalBgPanel
+              ref="globalBgPanelRef"
+              :initial-custom="initialCustomTheme"
+              :fallback-accent="accentColor"
+              :in-custom-picker="false"
+              @live-theme="(d) => $emit('live-custom-theme', d)"
+              @commit-theme="(d) => $emit('commit-custom-theme', d)"
+              @enter-custom="openGlobalCustomColor"
+            />
+          </template>
+
+          <!-- 画布态 ③：添加卡片 & 悬浮记账钮（抽屉内嵌，常驻底部 4 Tab） -->
+          <template v-else-if="!selectedCard && activeTab === 'add'">
+            <DockAddPanel
+              :accent-color="accentColor"
+              :fab-style="fabStyle"
+              :fab-icon="fabIcon"
+              :fab-image="fabImage"
+              :fab-image-fit="fabImageFit"
+              @add-card="(t) => $emit('add-card', t)"
+              @change-fab-style="(s) => $emit('change-fab-style', s)"
+              @change-fab-icon="(ic) => $emit('change-fab-icon', ic)"
+              @pick-fab-image="$emit('pick-fab-image')"
+              @clear-fab-image="$emit('clear-fab-image')"
+              @change-fab-image-fit="(f) => $emit('change-fab-image-fit', f)"
+            />
+          </template>
+
+          <!-- ==================== 单卡态（选中某张卡片） ==================== -->
+
+          <!-- L1 卡片总览：本卡专属 1 秒快控 -->
+          <template v-else-if="selectedCard && activeTab === 'overview'">
+            <view class="dk-quick-box">
+              <!-- ① 攒钱荷包：直接勾选 1 个或多个荷包 -->
+              <template v-if="rawCardObj.type === 'wallet'">
+                <view class="dk-quick-head">
+                  <text class="dk-quick-lbl">选择展示荷包（多选可左右滑动）</text>
+                  <text class="dk-quick-more" @tap="openLayoutContentTab">更多设置 ›</text>
+                </view>
             <scroll-view v-if="activeWalletList.length" class="dk-quick-scroll" scroll-x :show-scrollbar="false">
               <view class="dk-quick-row">
                 <view
@@ -207,7 +401,7 @@
           <template v-else-if="rawCardObj.type === 'period'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">统计维度（多选可左右滑动）</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">更多设置 ›</text>
+              <text class="dk-quick-more" @tap="openLayoutContentTab">更多设置 ›</text>
             </view>
             <view class="dk-quick-grid-4">
               <view
@@ -226,7 +420,7 @@
           <template v-else-if="rawCardObj.type === 'budget'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">预算统计范围</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">自选账本 ›</text>
+              <text class="dk-quick-more" @tap="openLayoutContentTab">自选账本 ›</text>
             </view>
             <view class="dk-quick-grid-3">
               <view
@@ -245,7 +439,7 @@
           <template v-else-if="rawCardObj.type === 'summary'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">卡片展示指标</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">多账本页 ›</text>
+              <text class="dk-quick-more" @tap="openLayoutContentTab">多账本页 ›</text>
             </view>
             <view class="dk-quick-grid-4">
               <view
@@ -264,7 +458,7 @@
           <template v-else-if="rawCardObj.type === 'countdown'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">倒计时 / 打卡条目</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">编辑日期与新增 ›</text>
+              <text class="dk-quick-more" @tap="openLayoutContentTab">编辑日期与新增 ›</text>
             </view>
             <scroll-view class="dk-quick-scroll" scroll-x :show-scrollbar="false">
               <view class="dk-quick-row">
@@ -277,7 +471,7 @@
                 >
                   <text>{{ sl.shortTitle || sl.label || `条目 ${sIdx + 1}` }}</text>
                 </view>
-                <view class="dk-q-chip accent-dashed" @tap="$emit('open-content-editor', rawCardObj)">
+                <view class="dk-q-chip accent-dashed" @tap="openLayoutContentTab">
                   <text>+ 编辑 / 新增</text>
                 </view>
               </view>
@@ -288,7 +482,7 @@
           <template v-else-if="rawCardObj.type === 'calculator'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">绑定分账方案（多选可滑动）</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">更多设置 ›</text>
+              <text class="dk-quick-more" @tap="openLayoutContentTab">更多设置 ›</text>
             </view>
             <scroll-view v-if="activeCalcList.length" class="dk-quick-scroll" scroll-x :show-scrollbar="false">
               <view class="dk-quick-row">
@@ -337,7 +531,7 @@
           <template v-else-if="rawCardObj.type === 'poster'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">画报展示模式</text>
-              <text class="dk-quick-more" @tap="$emit('open-content-editor', rawCardObj)">编辑标语/多页 ›</text>
+              <text class="dk-quick-more" @tap="openLayoutContentTab">编辑标语/多页 ›</text>
             </view>
             <view class="dk-quick-grid-3">
               <view
@@ -356,53 +550,32 @@
 
       <!-- L2 原地切换卡片类型（保留当前位置、尺寸、背景图与配色！） -->
       <template v-else-if="selectedCard && activeTab === 'type'">
-        <view class="dk-panel-head">
-          <view class="dk-back-pill" @tap="backToOverview">
-            <text>‹ 返回总览</text>
-          </view>
-          <view class="dk-head-copy center">
-            <text class="dk-panel-title">切换卡片类型</text>
-            <text class="dk-panel-sub">保留原位置、尺寸与背景图</text>
-          </view>
-          <text class="dk-panel-close" @tap="closePanel">收起</text>
-        </view>
-
-        <scroll-view class="dk-panel-scroll" :class="'snap-' + snapLevel" scroll-y>
-          <view class="dk-type-grid">
-            <view
-              v-for="item in CARD_TYPE_CATALOG"
-              :key="item.type"
-              class="dk-type-card"
-              :class="{ active: rawCardObj.type === item.type }"
-              @tap="handlePickCardType(item.type)"
-            >
-              <view class="dk-type-ic">
-                <AppIcon
-                  :name="item.icon"
-                  :color="rawCardObj.type === item.type ? accentColor : iconMuted"
-                  :size="32"
-                  raw-color
-                />
-              </view>
-              <text class="dk-type-name">{{ item.name }}</text>
-              <text class="dk-type-tag">{{ rawCardObj.type === item.type ? "当前" : item.tag }}</text>
+        <view class="dk-type-grid">
+          <view
+            v-for="item in CARD_TYPE_CATALOG"
+            :key="item.type"
+            class="dk-type-card"
+            :class="{ active: rawCardObj.type === item.type }"
+            @tap="handlePickCardType(item.type)"
+          >
+            <view class="dk-type-ic">
+              <AppIcon
+                :name="item.icon"
+                :color="rawCardObj.type === item.type ? accentColor : iconMuted"
+                :size="32"
+                raw-color
+              />
             </view>
+            <text class="dk-type-name">{{ item.name }}</text>
+            <text class="dk-type-tag">{{ rawCardObj.type === item.type ? "当前" : item.tag }}</text>
           </view>
-        </scroll-view>
+        </view>
       </template>
 
       <!-- L2 换图（支持「背景底图」与「叠加贴纸 最多3张」双层装扮 → L3 独立精修专页） -->
       <template v-else-if="selectedCard && activeTab === 'image'">
         <!-- L3 独立贴纸精修专页 -->
         <template v-if="subPage === 'sticker-fine' && activeSticker">
-          <view class="dk-panel-head">
-            <view class="dk-back-pill" @tap="exitSubPage">
-              <text>‹ 返回贴纸</text>
-            </view>
-            <text class="dk-panel-title">精修贴纸 {{ activeStickerIndex + 1 }}</text>
-            <text class="dk-panel-close" @tap="closePanel">收起</text>
-          </view>
-
           <view class="dk-fine-tabs">
             <view
               v-for="ft in STICKER_FINE_TABS"
@@ -515,14 +688,6 @@
 
         <!-- L3 独立画面精修专页 -->
         <template v-else-if="subPage === 'image-fine'">
-          <view class="dk-panel-head">
-            <view class="dk-back-pill" @tap="exitSubPage">
-              <text>‹ 返回换图</text>
-            </view>
-            <text class="dk-panel-title">画面精修</text>
-            <text class="dk-panel-close" @tap="closePanel">收起</text>
-          </view>
-
           <view class="dk-fine-tabs">
             <view
               v-for="ft in imageFineTabs"
@@ -739,14 +904,6 @@
 
         <!-- L2 换图主界面 -->
         <template v-else>
-          <view class="dk-panel-head">
-            <view class="dk-back-pill" @tap="backToOverview">
-              <text>‹ 总览</text>
-            </view>
-            <text class="dk-panel-title">换图 · {{ cardLabel }}</text>
-            <text class="dk-panel-close" @tap="closePanel">收起</text>
-          </view>
-
           <!-- 双层图层切换：背景底图（铺满/单图） vs 叠加贴纸（最多 3 张独立角位） -->
           <view class="dk-mode-seg dk-layer-seg">
             <view
@@ -765,7 +922,7 @@
             </view>
           </view>
 
-          <scroll-view class="dk-panel-scroll" :class="'snap-' + snapLevel" scroll-y>
+          <view>
             <!-- 叠加贴纸层（最多 3 张独立定位，支持相册上传 + 主题贴纸快选） -->
             <view v-if="imageLayerTab === 'stickers'" class="dk-panel-stack">
               <view class="dk-sticker-bar">
@@ -1050,127 +1207,81 @@
                 </view>
               </template>
             </view>
-          </scroll-view>
+          </view>
         </template>
       </template>
 
       <!-- L2 配色（L2 精选大色点 → L3 独立无卡顿自由取色专页） -->
       <template v-else-if="selectedCard && activeTab === 'color'">
-        <template v-if="subPage === 'color-custom'">
-          <view class="dk-panel-head">
-            <view class="dk-back-pill" @tap="cancelCardCustomColor">
-              <text>‹ 取消</text>
-            </view>
-            <text class="dk-panel-title">{{ colorRole === "bg" ? "自由调卡底色" : "自由调卡字色" }}</text>
-            <view class="dk-confirm-pill" @tap="confirmCardCustomColor">
-              <text>确定</text>
-            </view>
+        <view class="dk-mode-seg">
+          <view class="dk-mode-opt" :class="{ active: colorRole === 'bg' }" @tap="colorRole = 'bg'">
+            <text>卡片底色</text>
           </view>
-
-          <view class="dk-custom-color-stage">
-            <HsvColorPad
-              ref="cardHsvPadRef"
-              :model-value="colorRole === 'bg' ? (selectedCard.bgColor || '') : (selectedCard.textColor || '')"
-              :fallback-hex="colorRole === 'bg' ? accentColor : '#2F4860'"
-              :title="colorRole === 'bg' ? '拖动实时预览卡片底色' : '拖动实时预览卡片文字色'"
-              :compact="true"
-              :standalone="true"
-              :show-reset="true"
-              :show-close="false"
-              @changing="onCardCustomColorChanging"
-              @change="onCardCustomColorChange"
-            />
+          <view class="dk-mode-opt" :class="{ active: colorRole === 'text' }" @tap="colorRole = 'text'">
+            <text>卡片文字</text>
           </view>
-        </template>
+        </view>
 
-        <template v-else>
-          <view class="dk-panel-head">
-            <view class="dk-back-pill" @tap="backToOverview">
-              <text>‹ 总览</text>
-            </view>
-            <text class="dk-panel-title">配色 · {{ cardLabel }}</text>
-            <view class="dk-sync-all-btn" @tap="$emit('sync-style-all', selectedCard)">
-              <AppIcon name="wand" :color="accentColor" :size="22" raw-color />
-              <text>同步全部</text>
-            </view>
-          </view>
-
-          <view class="dk-mode-seg">
-            <view class="dk-mode-opt" :class="{ active: colorRole === 'bg' }" @tap="colorRole = 'bg'">
-              <text>卡片底色</text>
-            </view>
-            <view class="dk-mode-opt" :class="{ active: colorRole === 'text' }" @tap="colorRole = 'text'">
-              <text>卡片文字</text>
-            </view>
-          </view>
-
-          <scroll-view
-            class="dk-color-scroll"
-            scroll-x
-            scroll-with-animation
-            :scroll-left="colorRole === 'bg' ? bgColorScrollLeft : textColorScrollLeft"
-            :show-scrollbar="false"
-            @scroll="(e) => (colorRole === 'bg' ? onBgColorScroll(e) : onTextColorScroll(e))"
-          >
-            <view class="dk-swatch-row">
+        <scroll-view
+          class="dk-color-scroll"
+          scroll-x
+          enhanced
+          :bounces="false"
+          scroll-with-animation
+          :scroll-left="colorRole === 'bg' ? bgColorScrollLeft : textColorScrollLeft"
+          :show-scrollbar="false"
+          @scroll="(e) => (colorRole === 'bg' ? onBgColorScroll(e) : onTextColorScroll(e))"
+        >
+          <view class="dk-swatch-row">
+            <view
+              class="dk-swatch rainbow"
+              :class="{ active: colorRole === 'bg' ? isCustomCardBg : isCustomCardText }"
+              @tap.stop="openCardCustomColor"
+            >
               <view
-                class="dk-swatch rainbow"
-                :class="{ active: colorRole === 'bg' ? isCustomCardBg : isCustomCardText }"
-                @tap.stop="openCardCustomColor"
-              >
-                <view
-                  v-if="colorRole === 'bg' ? isCustomCardBg : isCustomCardText"
-                  class="dk-rainbow-inner"
-                  :style="{ background: colorRole === 'bg' ? selectedCard.bgColor : selectedCard.textColor }"
-                ></view>
-                <AppIcon v-else name="palette" color="#ffffff" :size="28" raw-color />
-              </view>
-              <view
-                v-for="(hex, idx) in (colorRole === 'bg' ? QUICK_CARD_BG_COLORS : QUICK_CARD_TEXT_COLORS)"
-                :key="hex || ('auto-' + colorRole)"
-                :id="(colorRole === 'bg' ? 'dk-bg-sw-' : 'dk-tx-sw-') + idx"
-                class="dk-swatch"
-                :class="{
-                  active: ((colorRole === 'bg' ? selectedCard.bgColor : selectedCard.textColor) || '') === hex,
-                  auto: !hex,
-                }"
-                :style="hex ? { background: hex } : {}"
-                @tap.stop="pickPresetCardColor(colorRole === 'bg' ? 'bgColor' : 'textColor', hex, idx)"
-              >
-                <text v-if="!hex" class="dk-auto-txt">{{ colorRole === "bg" ? "默认" : "自动" }}</text>
-              </view>
+                v-if="colorRole === 'bg' ? isCustomCardBg : isCustomCardText"
+                class="dk-rainbow-inner"
+                :style="{ background: colorRole === 'bg' ? selectedCard.bgColor : selectedCard.textColor }"
+              ></view>
+              <AppIcon v-else name="palette" color="#ffffff" :size="28" raw-color />
             </view>
-          </scroll-view>
-
-          <view v-if="colorRole === 'bg'" class="dk-slider-box compact-top">
-            <view class="dk-slider-head">
-              <text class="dk-slider-name">底色不透明度</text>
-              <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgOpacity ?? 94)) }}%</text>
+            <view
+              v-for="(hex, idx) in (colorRole === 'bg' ? QUICK_CARD_BG_COLORS : QUICK_CARD_TEXT_COLORS)"
+              :key="hex || ('auto-' + colorRole)"
+              :id="(colorRole === 'bg' ? 'dk-bg-sw-' : 'dk-tx-sw-') + idx"
+              class="dk-swatch"
+              :class="{
+                active: ((colorRole === 'bg' ? selectedCard.bgColor : selectedCard.textColor) || '') === hex,
+                auto: !hex,
+              }"
+              :style="hex ? { background: hex } : {}"
+              @tap.stop="pickPresetCardColor(colorRole === 'bg' ? 'bgColor' : 'textColor', hex, idx)"
+            >
+              <text v-if="!hex" class="dk-auto-txt">{{ colorRole === "bg" ? "默认" : "自动" }}</text>
             </view>
-            <slider
-              class="dk-slider"
-              :value="Math.round(Number(selectedCard.bgOpacity ?? 94))"
-              :min="20"
-              :max="100"
-              :block-size="24"
-              :activeColor="accentColor"
-              @changing="(e) => $emit('live-patch-card', { bgOpacity: Number(e.detail.value) })"
-              @change="(e) => $emit('patch-card', { bgOpacity: Number(e.detail.value) })"
-            />
           </view>
-        </template>
+        </scroll-view>
+
+        <view v-if="colorRole === 'bg'" class="dk-slider-box compact-top">
+          <view class="dk-slider-head">
+            <text class="dk-slider-name">底色不透明度</text>
+            <text class="dk-slider-val">{{ Math.round(Number(selectedCard.bgOpacity ?? 94)) }}%</text>
+          </view>
+          <slider
+            class="dk-slider"
+            :value="Math.round(Number(selectedCard.bgOpacity ?? 94))"
+            :min="20"
+            :max="100"
+            :block-size="24"
+            :activeColor="accentColor"
+            @changing="(e) => $emit('live-patch-card', { bgOpacity: Number(e.detail.value) })"
+            @change="(e) => $emit('patch-card', { bgOpacity: Number(e.detail.value) })"
+          />
+        </view>
       </template>
 
       <!-- L2 可视化格数尺寸直接选 -->
       <template v-else-if="selectedCard && activeTab === 'size'">
-        <view class="dk-panel-head">
-          <view class="dk-back-pill" @tap="backToOverview">
-            <text>‹ 总览</text>
-          </view>
-          <text class="dk-panel-title">尺寸 · {{ cardLabel }}</text>
-          <text class="dk-panel-close" @tap="closePanel">收起</text>
-        </view>
-
         <view class="dk-span-grid">
           <view
             v-for="sp in GRID_SPANS"
@@ -1193,6 +1304,29 @@
           </view>
         </view>
       </template>
+
+      <!-- L2 排版与卡片内容（直接复用可拖拽抽屉，即改即生效，无底部保存/取消） -->
+      <template v-else-if="selectedCard && activeTab === 'layout'">
+        <DockLayoutPanel
+          :selected-card="selectedCard"
+          :raw-card="rawCardObj"
+          :slides="selectedSlides"
+          :active-slide-index="activeSlideIndex"
+          :initial-sub-tab="layoutSubTab"
+          :wallets="wallets"
+          :categories="categories"
+          :calculators="calculators"
+          :books="books"
+          :accent-color="accentColor"
+          @patch-card="(p) => $emit('patch-card', p)"
+          @live-patch-card="(p) => $emit('live-patch-card', p)"
+          @patch-card-cfg="(p) => $emit('patch-card-cfg', p)"
+          @select-slide="(idx) => $emit('select-slide', idx)"
+          @pick-image="(c) => $emit('pick-image', c)"
+        />
+      </template>
+        </scroll-view>
+      </view>
     </view>
 
     <!-- 多页卡片子页切换条（每页独立背景图与配色） -->
@@ -1253,12 +1387,16 @@
         <text class="dk-btn-txt">尺寸</text>
         <text class="dk-btn-sub">{{ currentSpanShort }}</text>
       </view>
-      <view class="dk-btn" @tap="$emit('open-content-editor', rawCardObj)">
+      <view
+        class="dk-btn"
+        :class="{ active: activeTab === 'layout' }"
+        @tap="openLayoutTypoTab"
+      >
         <view class="dk-btn-ic">
-          <AppIcon name="sliders" :color="iconMuted" :size="34" />
+          <AppIcon name="sliders" :color="activeTab === 'layout' ? accentColor : iconMuted" :size="34" />
         </view>
         <text class="dk-btn-txt">排版</text>
-        <text class="dk-btn-sub">字号·位置</text>
+        <text class="dk-btn-sub">字号·内容</text>
       </view>
     </view>
 
@@ -1283,15 +1421,23 @@
         </view>
         <text class="dk-btn-txt">布局推荐</text>
       </view>
-      <view class="dk-btn" @tap="$emit('open-bg-picker')">
+      <view
+        class="dk-btn"
+        :class="{ active: activeTab === 'bg' }"
+        @tap="toggleTab('bg')"
+      >
         <view class="dk-btn-ic">
-          <AppIcon name="palette" :color="accentColor" :size="36" />
+          <AppIcon name="palette" :color="activeTab === 'bg' ? accentColor : iconMuted" :size="36" />
         </view>
         <text class="dk-btn-txt">全局背景</text>
       </view>
-      <view class="dk-btn" @tap="$emit('open-add-sheet')">
+      <view
+        class="dk-btn"
+        :class="{ active: activeTab === 'add' }"
+        @tap="toggleTab('add')"
+      >
         <view class="dk-btn-ic">
-          <AppIcon name="plus" :color="iconMuted" :size="36" :stroke-width="2.3" />
+          <AppIcon name="plus" :color="activeTab === 'add' ? accentColor : iconMuted" :size="36" :stroke-width="2.3" />
         </view>
         <text class="dk-btn-txt">加卡片/钮</text>
       </view>
@@ -1299,10 +1445,17 @@
   </view>
 </template>
 
+<!-- #ifdef MP-WEIXIN -->
+<script module="dockDrag" lang="wxs" src="./dockDrag.wxs"></script>
+<!-- #endif -->
+
 <script setup>
 import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import HsvColorPad from "@/components/HsvColorPad/HsvColorPad.vue";
+import DockAddPanel from "./DockAddPanel.vue";
+import DockGlobalBgPanel from "./DockGlobalBgPanel.vue";
+import DockLayoutPanel from "./DockLayoutPanel.vue";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
   CARD_TYPE_CATALOG,
@@ -1340,6 +1493,11 @@ const props = defineProps({
   activeOfficialKey: { type: String, default: "" },
   extractedPalette: { type: Object, default: null },
   imageUrlMap: { type: Object, default: () => ({}) },
+  initialCustomTheme: { type: Object, default: () => ({}) },
+  fabStyle: { type: String, default: "circle" },
+  fabIcon: { type: String, default: "edit" },
+  fabImage: { type: String, default: "" },
+  fabImageFit: { type: String, default: "circle" },
   wallets: { type: Array, default: () => [] },
   categories: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
@@ -1354,8 +1512,14 @@ const emit = defineEmits([
   "apply-official-pack",
   "open-theme-store",
   "apply-theme-asset",
-  "open-bg-picker",
-  "open-add-sheet",
+  "live-custom-theme",
+  "commit-custom-theme",
+  "add-card",
+  "change-fab-style",
+  "change-fab-icon",
+  "pick-fab-image",
+  "clear-fab-image",
+  "change-fab-image-fit",
   "pick-image",
   "clear-image",
   "pick-sticker",
@@ -1371,7 +1535,6 @@ const emit = defineEmits([
   "select-slide",
   "sync-style-all",
   "set-span",
-  "open-content-editor",
   "apply-extracted-all",
   "apply-extracted-part",
   "height-change",
@@ -1470,9 +1633,11 @@ const FALLBACK_INCOME_CATS = [
 
 const SNAP_ORDER = ["mini", "mid", "full"];
 
-const activeTab = ref(""); // "" | "official" | "suites" | "overview" | "type" | "image" | "color" | "size"
-const subPage = ref(""); // "" | "image-fine" | "sticker-fine" | "color-custom"
+const activeTab = ref(""); // "" | "official" | "suites" | "bg" | "add" | "overview" | "type" | "image" | "color" | "size" | "layout"
+const subPage = ref(""); // "" | "image-fine" | "sticker-fine" | "color-custom" | "global-color-custom"
 const snapLevel = ref("mid"); // "mini" | "mid" | "full"
+const layoutSubTab = ref("typo"); // "typo" | "content"
+const globalColorTarget = ref("bg"); // "bg" | "accent"
 const imageLayerTab = ref("bg"); // "bg" | "stickers"
 const assetLibTab = ref("bg"); // "bg" | "sticker"
 const imageFineTab = ref("frame"); // "frame" | "pos" | "tone"
@@ -1480,6 +1645,38 @@ const stickerFineTab = ref("frame"); // "frame" | "pos" | "tone"
 const activeStickerId = ref("");
 const colorRole = ref("bg"); // "bg" | "text"
 const cardHsvPadRef = ref(null);
+const globalBgPanelRef = ref(null);
+
+const windowHeightPx = ref(780);
+try {
+  const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync?.();
+  if (info?.windowHeight > 400) windowHeightPx.value = Math.round(info.windowHeight);
+} catch (_) {}
+
+const snapHeightPx = computed(() => {
+  const h = windowHeightPx.value || 780;
+  if (snapLevel.value === "mini") return Math.max(176, Math.round(h * 0.25));
+  if (snapLevel.value === "full") return Math.max(380, Math.round(h * 0.62));
+  return Math.max(276, Math.round(h * 0.42));
+});
+
+const dragPropStr = computed(
+  () => `${snapLevel.value}:${activeTab.value ? 1 : 0}:${windowHeightPx.value}`
+);
+
+const panelViewportStyle = computed(() => ({
+  height: `${snapHeightPx.value}px`,
+}));
+
+const isStaticColorStage = computed(
+  () => subPage.value === "color-custom" || subPage.value === "global-color-custom"
+);
+
+const globalColorTitle = computed(() =>
+  globalColorTarget.value === "accent" ? "自由调按钮强调色" : "自由调页面背景色"
+);
+
+const noop = () => {};
 
 let grabStartY = 0;
 let cardCustomColorBackup = "";
@@ -1691,7 +1888,7 @@ watch(
   () => Boolean(props.selectedCard),
   (hasCard) => {
     subPage.value = "";
-    if (!hasCard && ["overview", "type", "image", "color", "size"].includes(activeTab.value)) {
+    if (!hasCard && ["overview", "type", "image", "color", "size", "layout"].includes(activeTab.value)) {
       activeTab.value = "";
     }
     if (hasCard) {
@@ -1910,12 +2107,34 @@ const toggleTab = (tab) => {
 };
 
 const backToOverview = () => {
-  if (subPage.value === "color-custom") {
-    cancelCardCustomColor();
-  }
   subPage.value = "";
   activeTab.value = props.selectedCard ? "overview" : "";
   snapLevel.value = "mini";
+};
+
+const openLayoutTypoTab = () => {
+  subPage.value = "";
+  if (activeTab.value === "layout" && layoutSubTab.value === "typo") {
+    activeTab.value = "overview";
+    snapLevel.value = "mini";
+    return;
+  }
+  layoutSubTab.value = "typo";
+  activeTab.value = "layout";
+  snapLevel.value = "mid";
+};
+
+const openLayoutContentTab = () => {
+  subPage.value = "";
+  layoutSubTab.value = "content";
+  activeTab.value = "layout";
+  snapLevel.value = "mid";
+};
+
+const openGlobalCustomColor = (target = "bg") => {
+  globalColorTarget.value = target === "accent" ? "accent" : "bg";
+  subPage.value = "global-color-custom";
+  snapLevel.value = "mid";
 };
 
 const openTypePicker = () => {
@@ -1934,9 +2153,6 @@ const handlePickCardType = (targetType) => {
 };
 
 const closePanel = () => {
-  if (subPage.value === "color-custom") {
-    cancelCardCustomColor();
-  }
   subPage.value = "";
   activeTab.value = "";
 };
@@ -1957,7 +2173,7 @@ const openCardCustomColor = () => {
   cardCustomColorBackup = String(props.selectedCard?.[field] || "");
   cardCustomColorDraft = cardCustomColorBackup;
   subPage.value = "color-custom";
-  snapLevel.value = "mini";
+  snapLevel.value = "mid";
   nextTick(() => {
     cardHsvPadRef.value?.refreshRect?.();
     setTimeout(() => cardHsvPadRef.value?.refreshRect?.(), 220);
@@ -1973,20 +2189,37 @@ const onCardCustomColorChanging = (hex) => {
 const onCardCustomColorChange = (hex) => {
   cardCustomColorDraft = hex;
   const field = colorRole.value === "bg" ? "bgColor" : "textColor";
-  emit("live-patch-card", { [field]: hex });
+  emit("patch-card", { [field]: hex });
 };
 
-const cancelCardCustomColor = () => {
-  emit("cancel-live-patch");
-  subPage.value = "";
-  snapLevel.value = "mid";
+const onDockSnapCommit = ({ level } = {}) => {
+  if (level === "close") {
+    closePanel();
+    return;
+  }
+  if (SNAP_ORDER.includes(level)) {
+    snapLevel.value = level;
+    emitDockHeight();
+  }
 };
 
-const confirmCardCustomColor = () => {
-  const field = colorRole.value === "bg" ? "bgColor" : "textColor";
-  emit("patch-card", { [field]: cardCustomColorDraft });
-  subPage.value = "";
-  snapLevel.value = "mid";
+// 标题区上下轻滑调高度（握柄区在微信端走 WXS 60fps 跟手缩放）
+const onHeaderTouchStart = (e) => {
+  grabStartY = Number(e?.touches?.[0]?.clientY || 0);
+};
+const onHeaderTouchMove = () => {};
+const onHeaderTouchEnd = (e) => {
+  if (!activeTab.value) return;
+  const endY = Number(e?.changedTouches?.[0]?.clientY || 0);
+  const dy = endY - grabStartY;
+  if (Math.abs(dy) < 36) return;
+  const idx = SNAP_ORDER.indexOf(snapLevel.value);
+  if (dy > 36) {
+    if (idx > 0) snapLevel.value = SNAP_ORDER[idx - 1];
+    else closePanel();
+  } else if (dy < -36 && idx < SNAP_ORDER.length - 1) {
+    snapLevel.value = SNAP_ORDER[idx + 1];
+  }
 };
 
 const handleSelectSuite = (suite, idx) => {
@@ -2030,7 +2263,7 @@ const openPanel = (tabName = "") => {
   else if (tabName) snapLevel.value = "mid";
 };
 
-defineExpose({ openPanel, closePanel });
+defineExpose({ openPanel, closePanel, onDockSnapCommit });
 </script>
 
 <style lang="scss" scoped>
@@ -2046,18 +2279,21 @@ defineExpose({ openPanel, closePanel });
   box-shadow: 0 -14rpx 40rpx rgba(15, 23, 42, 0.14);
   padding: 6rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 .dk-grab-zone {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8rpx 0 10rpx;
+  justify-content: center;
+  padding: 14rpx 0 12rpx;
+  min-height: 44rpx;
 }
 .dk-handle {
-  width: 72rpx;
+  width: 76rpx;
   height: 8rpx;
   border-radius: 999rpx;
-  background: var(--theme-divider, rgba(148, 163, 184, 0.48));
+  background: var(--theme-divider, rgba(148, 163, 184, 0.56));
 }
 .dk-grab-hint {
   margin-top: 6rpx;
@@ -2068,17 +2304,27 @@ defineExpose({ openPanel, closePanel });
 
 .dk-panel {
   margin-bottom: 14rpx;
-  padding-bottom: 12rpx;
+  padding-bottom: 10rpx;
   border-bottom: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
 }
+.dk-drag-header {
+  width: 100%;
+}
+.dk-panel-viewport {
+  width: 100%;
+  overflow: hidden;
+  transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: height;
+}
+.dk-panel-static {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
 .dk-panel-scroll {
-  max-height: 36vh;
-}
-.dk-panel-scroll.snap-mini {
-  max-height: 22vh;
-}
-.dk-panel-scroll.snap-full {
-  max-height: 54vh;
+  width: 100%;
+  height: 100%;
+  overscroll-behavior: contain;
 }
 .dk-panel-stack {
   display: flex;
