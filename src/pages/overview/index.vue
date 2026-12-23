@@ -130,7 +130,12 @@
                 v-for="(sl, sIdx) in cardSlides(card)"
                 :key="sl.key"
                 class="card-carousel-slide"
-                :class="[`fs-${effCardForSlide(card, sl).fontScale || 'md'}`, { 'has-custom-text': Boolean(effCardForSlide(card, sl).textColor) }]"
+                :class="[
+                  `fs-${effCardForSlide(card, sl).fontScale || 'md'}`,
+                  `ta-${effCardForSlide(card, sl).textAlign || (card.type === 'countdown' ? 'center' : 'left')}`,
+                  `tv-${effCardForSlide(card, sl).textVAlign || 'default'}`,
+                  { 'has-custom-text': Boolean(effCardForSlide(card, sl).textColor) }
+                ]"
                 :style="slideSurfaceStyle(card, sl)"
               >
                 <!-- 每张子页独立背景图层（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸，原生支持 GIF 动图） -->
@@ -309,7 +314,14 @@
                                 </text>
                                 <text class="bud-ring-unit" :style="{ color: budgetStatusColorHex(card, sl) }">%</text>
                               </view>
-                              <text v-if="!isNarrowSpan(card.span)" class="bud-ring-sub">
+                              <text
+                                v-if="!isNarrowSpan(card.span)"
+                                class="bud-ring-sub"
+                                :class="{
+                                  'is-warn': budgetInfo(card, sl).status === 'WARNING',
+                                  'is-exceeded': budgetInfo(card, sl).status === 'EXCEEDED'
+                                }"
+                              >
                                 {{ budgetRingStatusLabel(card, sl) }}
                               </text>
                             </view>
@@ -1970,7 +1982,7 @@ const cardInnerStyle = (card) => {
   if (card?.textAlign) {
     style.textAlign = card.textAlign
   }
-  if (card?.type !== 'poster' && card?.type !== 'countdown' && card?.type !== 'budget' && card?.type !== 'recent') {
+  if (card?.type !== 'poster' && card?.type !== 'countdown') {
     const v = card?.textVAlign
     if (v === 'top') style.justifyContent = 'flex-start'
     else if (v === 'middle') style.justifyContent = 'center'
@@ -2175,7 +2187,6 @@ const budgetStatusColorHex = (card, slide = null) => {
   const st = budgetInfo(card, slide).status
   const dark = Boolean(effectiveTheme.value?.isDark)
   if (st === 'EXCEEDED') return dark ? '#fb7185' : '#dc2626'
-  if (st === 'WARNING') return dark ? '#fbbf24' : '#ea580c'
   return effectiveTheme.value?.badgeText || effectiveTheme.value?.accentSolid || '#10b981'
 }
 
@@ -5065,50 +5076,6 @@ onShareTimeline(() => ({
   flex: 1;
 }
 
-/* 卡片字号缩放档位（小/标准/大/特大，支持多页卡每页独立字号） */
-.card-carousel-slide.fs-sm .sum-big {
-  font-size: 42rpx;
-}
-.card-carousel-slide.fs-lg .sum-big {
-  font-size: 60rpx;
-}
-.card-carousel-slide.fs-xl .sum-big {
-  font-size: 68rpx;
-}
-.card-carousel-slide.fs-sm .cat-amt,
-.card-carousel-slide.fs-sm .wal-amt {
-  font-size: 24rpx;
-}
-.card-carousel-slide.fs-lg .cat-amt,
-.card-carousel-slide.fs-lg .wal-amt {
-  font-size: 36rpx;
-}
-.card-carousel-slide.fs-xl .cat-amt,
-.card-carousel-slide.fs-xl .wal-amt {
-  font-size: 42rpx;
-}
-.card-carousel-slide.fs-sm .cd-headline {
-  font-size: 30rpx;
-}
-.card-carousel-slide.fs-lg .cd-headline {
-  font-size: 44rpx;
-}
-.card-carousel-slide.fs-xl .cd-headline {
-  font-size: 52rpx;
-}
-.card-carousel-slide.fs-sm .card-kicker,
-.card-carousel-slide.fs-sm .cat-name {
-  font-size: 20rpx;
-}
-.card-carousel-slide.fs-lg .card-kicker,
-.card-carousel-slide.fs-lg .cat-name {
-  font-size: 27rpx;
-}
-.card-carousel-slide.fs-xl .card-kicker,
-.card-carousel-slide.fs-xl .cat-name {
-  font-size: 31rpx;
-}
-
 .card-kicker {
   font-size: 23rpx;
   font-weight: 700;
@@ -6670,5 +6637,526 @@ onShareTimeline(() => ({
   margin-top: 4rpx;
   font-size: 22rpx;
   color: var(--theme-text-muted, #7a93aa);
+}
+
+/* 预算圆环状态小标签提示色（偏高柔和琥珀、超支警示红；大百分比与圆环主体始终贴合主题色） */
+.bud-ring-sub.is-warn {
+  opacity: 0.96;
+  color: #d97706;
+}
+.ov-page.theme-dark .bud-ring-sub.is-warn {
+  color: #fbbf24;
+}
+.bud-ring-sub.is-exceeded {
+  opacity: 0.96;
+  color: #dc2626;
+}
+.ov-page.theme-dark .bud-ring-sub.is-exceeded {
+  color: #fb7185;
+}
+
+/* ==================== 卡片九宫格文字位置（全类型统一响应，置于样式表末尾保证优先级） ==================== */
+.card-carousel-slide.tv-top .cat-box,
+.card-carousel-slide.tv-middle .cat-box,
+.card-carousel-slide.tv-bottom .cat-box,
+.card-carousel-slide.tv-top .wal-box,
+.card-carousel-slide.tv-middle .wal-box,
+.card-carousel-slide.tv-bottom .wal-box,
+.card-carousel-slide.tv-top .calc-box,
+.card-carousel-slide.tv-middle .calc-box,
+.card-carousel-slide.tv-bottom .calc-box,
+.card-carousel-slide.tv-top .rec-wrap,
+.card-carousel-slide.tv-middle .rec-wrap,
+.card-carousel-slide.tv-bottom .rec-wrap {
+  flex: 0 0 auto;
+}
+
+.card-carousel-slide.tv-top .cat-bottom,
+.card-carousel-slide.tv-middle .cat-bottom,
+.card-carousel-slide.tv-bottom .cat-bottom,
+.card-carousel-slide.tv-top .wal-bottom,
+.card-carousel-slide.tv-middle .wal-bottom,
+.card-carousel-slide.tv-bottom .wal-bottom,
+.card-carousel-slide.tv-top .period-nums,
+.card-carousel-slide.tv-middle .period-nums,
+.card-carousel-slide.tv-bottom .period-nums,
+.card-carousel-slide.tv-top .calc-empty,
+.card-carousel-slide.tv-middle .calc-empty,
+.card-carousel-slide.tv-bottom .calc-empty {
+  margin-top: 8rpx;
+}
+
+/* 水平对齐：收支核心卡 / 周期卡 / 单分类 / 荷包 / 分账计算器 */
+.card-carousel-slide.ta-center .sum-metrics {
+  justify-content: center;
+}
+.card-carousel-slide.ta-right .sum-metrics {
+  justify-content: flex-end;
+}
+.card-carousel-slide:not(.tv-default).ta-left .period-nums {
+  text-align: left;
+  align-items: flex-start;
+}
+.card-carousel-slide.ta-center .period-nums {
+  text-align: center;
+  align-items: center;
+}
+.card-carousel-slide.ta-right .period-nums {
+  text-align: right;
+  align-items: flex-end;
+}
+.card-carousel-slide:not(.tv-default).ta-left .cat-bottom {
+  justify-content: flex-start;
+}
+.card-carousel-slide:not(.tv-default).ta-left .cat-amt {
+  margin-left: 0;
+  margin-right: auto;
+}
+.card-carousel-slide.ta-center .cat-top,
+.card-carousel-slide.ta-center .cat-bottom {
+  justify-content: center;
+}
+.card-carousel-slide.ta-center .cat-amt {
+  margin-left: 0;
+}
+.card-carousel-slide.ta-center .wal-top,
+.card-carousel-slide.ta-center .wal-bottom {
+  justify-content: center;
+  text-align: center;
+}
+.card-carousel-slide.ta-right .wal-top,
+.card-carousel-slide.ta-right .wal-bottom {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* 水平对齐：预算卡片（左环右数 / 居中平衡 / 右环左数 + 数值与空态对齐；未调位置时保留经典居中数值） */
+.card-carousel-slide:not(.tv-default).ta-left .bud-stat-col,
+.card-carousel-slide:not(.tv-default).ta-left .bud-empty {
+  text-align: left;
+}
+.card-carousel-slide.ta-center .bud-head {
+  justify-content: center;
+}
+.card-carousel-slide.ta-center .bud-book-bar {
+  justify-content: center;
+}
+.card-carousel-slide.ta-center .bud-main {
+  justify-content: center;
+}
+.card-carousel-slide.ta-center .bud-stats {
+  flex: 0 1 auto;
+  gap: 28rpx;
+}
+.card-carousel-slide.ta-center .bud-stat-col,
+.card-carousel-slide.ta-center .bud-empty {
+  text-align: center;
+}
+.card-carousel-slide.ta-right .bud-head {
+  flex-direction: row-reverse;
+}
+.card-carousel-slide.ta-right .bud-book-bar {
+  flex-direction: row-reverse;
+}
+.card-carousel-slide.ta-right .bud-main {
+  flex-direction: row-reverse;
+}
+.card-carousel-slide.ta-right .bud-stat-col,
+.card-carousel-slide.ta-right .bud-empty {
+  text-align: right;
+}
+
+/* ==================== 卡片字号缩放档位（全 9 类卡片完整覆盖，置于样式表末尾不被基础/compact 规则覆盖） ==================== */
+/* ① 收支核心卡 */
+.card-carousel-slide.fs-sm .sum-big {
+  font-size: 42rpx;
+}
+.card-carousel-slide.fs-lg .sum-big {
+  font-size: 62rpx;
+}
+.card-carousel-slide.fs-xl .sum-big {
+  font-size: 72rpx;
+}
+.card-carousel-slide.fs-sm .sum-big.half {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-lg .sum-big.half {
+  font-size: 46rpx;
+}
+.card-carousel-slide.fs-xl .sum-big.half {
+  font-size: 54rpx;
+}
+.card-carousel-slide.fs-sm .sum-big.compact {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-lg .sum-big.compact {
+  font-size: 38rpx;
+}
+.card-carousel-slide.fs-xl .sum-big.compact {
+  font-size: 44rpx;
+}
+.card-carousel-slide.fs-sm .sum-metric-label {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .sum-metric-label {
+  font-size: 25rpx;
+}
+.card-carousel-slide.fs-xl .sum-metric-label {
+  font-size: 29rpx;
+}
+.card-carousel-slide.fs-sm .sum-metric-val {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .sum-metric-val {
+  font-size: 27rpx;
+}
+.card-carousel-slide.fs-xl .sum-metric-val {
+  font-size: 32rpx;
+}
+
+/* 通用卡片标题 / 小标题 */
+.card-carousel-slide.fs-sm .card-kicker {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .card-kicker {
+  font-size: 27rpx;
+}
+.card-carousel-slide.fs-xl .card-kicker {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-sm .card-title {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-lg .card-title {
+  font-size: 33rpx;
+}
+.card-carousel-slide.fs-xl .card-title {
+  font-size: 38rpx;
+}
+
+/* ② 预算卡 */
+.card-carousel-slide.fs-sm .bud-limit-txt {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .bud-limit-txt {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-xl .bud-limit-txt {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-sm .bud-book-txt {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .bud-book-txt {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-xl .bud-book-txt {
+  font-size: 27rpx;
+}
+.card-carousel-slide.fs-sm .bud-ring-pct {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-lg .bud-ring-pct {
+  font-size: 38rpx;
+}
+.card-carousel-slide.fs-xl .bud-ring-pct {
+  font-size: 42rpx;
+}
+.card-carousel-slide.fs-sm .bud-main.compact .bud-ring-pct,
+.card-carousel-slide.fs-sm .bud-ring.compact .bud-ring-pct {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .bud-main.compact .bud-ring-pct,
+.card-carousel-slide.fs-lg .bud-ring.compact .bud-ring-pct {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-xl .bud-main.compact .bud-ring-pct,
+.card-carousel-slide.fs-xl .bud-ring.compact .bud-ring-pct {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-sm .bud-ring-unit,
+.card-carousel-slide.fs-sm .bud-ring-sub {
+  font-size: 16rpx;
+}
+.card-carousel-slide.fs-lg .bud-ring-unit,
+.card-carousel-slide.fs-lg .bud-ring-sub {
+  font-size: 21rpx;
+}
+.card-carousel-slide.fs-xl .bud-ring-unit,
+.card-carousel-slide.fs-xl .bud-ring-sub {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-sm .bud-stat-num {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-lg .bud-stat-num {
+  font-size: 38rpx;
+}
+.card-carousel-slide.fs-xl .bud-stat-num {
+  font-size: 44rpx;
+}
+.card-carousel-slide.fs-sm .bud-stat-label {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .bud-stat-label {
+  font-size: 25rpx;
+}
+.card-carousel-slide.fs-xl .bud-stat-label {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-sm .bud-daily-row {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .bud-daily-row {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-xl .bud-daily-row {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-sm .bud-empty-title {
+  font-size: 21rpx;
+}
+.card-carousel-slide.fs-lg .bud-empty-title {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-xl .bud-empty-title {
+  font-size: 34rpx;
+}
+.card-carousel-slide.fs-sm .bud-empty-cta {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .bud-empty-cta {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-xl .bud-empty-cta {
+  font-size: 29rpx;
+}
+
+/* ③ 周期收支卡 */
+.card-carousel-slide.fs-sm .period-inc,
+.card-carousel-slide.fs-sm .period-exp {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .period-inc,
+.card-carousel-slide.fs-lg .period-exp {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-xl .period-inc,
+.card-carousel-slide.fs-xl .period-exp {
+  font-size: 34rpx;
+}
+
+/* ④ 单分类收支卡 */
+.card-carousel-slide.fs-sm .cat-name {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .cat-name {
+  font-size: 29rpx;
+}
+.card-carousel-slide.fs-xl .cat-name {
+  font-size: 34rpx;
+}
+.card-carousel-slide.fs-sm .cat-period,
+.card-carousel-slide.fs-sm .cat-member {
+  font-size: 16rpx;
+}
+.card-carousel-slide.fs-lg .cat-period,
+.card-carousel-slide.fs-lg .cat-member {
+  font-size: 21rpx;
+}
+.card-carousel-slide.fs-xl .cat-period,
+.card-carousel-slide.fs-xl .cat-member {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-sm .cat-amt {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .cat-amt {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-xl .cat-amt {
+  font-size: 38rpx;
+}
+
+/* ⑤ 倒计时 / 坚持记账卡（含大方块 is-tall） */
+.card-carousel-slide.fs-sm .cd-headline {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-lg .cd-headline {
+  font-size: 44rpx;
+}
+.card-carousel-slide.fs-xl .cd-headline {
+  font-size: 52rpx;
+}
+.card-carousel-slide.fs-sm .cd-headline.tall {
+  font-size: 38rpx;
+}
+.card-carousel-slide.fs-lg .cd-headline.tall {
+  font-size: 54rpx;
+}
+.card-carousel-slide.fs-xl .cd-headline.tall {
+  font-size: 64rpx;
+}
+.card-carousel-slide.fs-sm .cd-hero-num {
+  font-size: 50rpx;
+}
+.card-carousel-slide.fs-lg .cd-hero-num {
+  font-size: 74rpx;
+}
+.card-carousel-slide.fs-xl .cd-hero-num {
+  font-size: 86rpx;
+}
+.card-carousel-slide.fs-sm .cd-hero-unit {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .cd-hero-unit {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-xl .cd-hero-unit {
+  font-size: 33rpx;
+}
+.card-carousel-slide.fs-sm .cd-kicker,
+.card-carousel-slide.fs-sm .cd-sub {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .cd-kicker,
+.card-carousel-slide.fs-lg .cd-sub {
+  font-size: 25rpx;
+}
+.card-carousel-slide.fs-xl .cd-kicker,
+.card-carousel-slide.fs-xl .cd-sub {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-sm .cd-milestone {
+  font-size: 17rpx;
+}
+.card-carousel-slide.fs-lg .cd-milestone {
+  font-size: 22rpx;
+}
+.card-carousel-slide.fs-xl .cd-milestone {
+  font-size: 26rpx;
+}
+
+/* ⑥ 攒钱荷包卡（含小卡 compact） */
+.card-carousel-slide.fs-sm .wal-title {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .wal-title {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-xl .wal-title {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-sm .wal-box.compact .wal-title {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .wal-box.compact .wal-title {
+  font-size: 27rpx;
+}
+.card-carousel-slide.fs-xl .wal-box.compact .wal-title {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-sm .wal-sub {
+  font-size: 16rpx;
+}
+.card-carousel-slide.fs-lg .wal-sub {
+  font-size: 22rpx;
+}
+.card-carousel-slide.fs-xl .wal-sub {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-sm .wal-amt {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-lg .wal-amt {
+  font-size: 36rpx;
+}
+.card-carousel-slide.fs-xl .wal-amt {
+  font-size: 42rpx;
+}
+.card-carousel-slide.fs-sm .wal-box.compact .wal-amt {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .wal-box.compact .wal-amt {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-xl .wal-box.compact .wal-amt {
+  font-size: 35rpx;
+}
+
+/* ⑦ 分账计算器卡 */
+.card-carousel-slide.fs-sm .calc-name {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .calc-name {
+  font-size: 29rpx;
+}
+.card-carousel-slide.fs-xl .calc-name {
+  font-size: 33rpx;
+}
+.card-carousel-slide.fs-sm .calc-amt {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-lg .calc-amt {
+  font-size: 38rpx;
+}
+.card-carousel-slide.fs-xl .calc-amt {
+  font-size: 44rpx;
+}
+.card-carousel-slide.fs-sm .calc-amt.empty-amt {
+  font-size: 22rpx;
+}
+.card-carousel-slide.fs-lg .calc-amt.empty-amt {
+  font-size: 31rpx;
+}
+.card-carousel-slide.fs-xl .calc-amt.empty-amt {
+  font-size: 36rpx;
+}
+.card-carousel-slide.fs-sm .calc-meta {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .calc-meta {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-xl .calc-meta {
+  font-size: 27rpx;
+}
+
+/* ⑧ 近期账单列表卡 */
+.card-carousel-slide.fs-sm .rec-more {
+  font-size: 19rpx;
+}
+.card-carousel-slide.fs-lg .rec-more {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-xl .rec-more {
+  font-size: 29rpx;
+}
+.card-carousel-slide.fs-sm .rec-name {
+  font-size: 21rpx;
+}
+.card-carousel-slide.fs-lg .rec-name {
+  font-size: 30rpx;
+}
+.card-carousel-slide.fs-xl .rec-name {
+  font-size: 34rpx;
+}
+.card-carousel-slide.fs-sm .rec-meta {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .rec-meta {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-xl .rec-meta {
+  font-size: 27rpx;
+}
+.card-carousel-slide.fs-sm .rec-amt {
+  font-size: 22rpx;
+}
+.card-carousel-slide.fs-lg .rec-amt {
+  font-size: 31rpx;
+}
+.card-carousel-slide.fs-xl .rec-amt {
+  font-size: 36rpx;
 }
 </style>

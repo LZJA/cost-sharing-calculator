@@ -1760,6 +1760,20 @@ test('统一装扮抽屉：防滚动穿透、WXS 60fps上下拖拽，以及加�
   assert.match(dockSrc, /\.dk-btn\s*\{[\s\S]*height:\s*92rpx;/)
   assert.match(dockSrc, /class="dk-slide-bar"/)
   assert.match(dockSrc, /stepSlide\(-1\)/)
+
+  // 9. 全 9 类卡片字号档位（sm/lg/xl）与预算/数据卡九宫格文字位置均置于样式表末尾且完整生效，预算圆环偏高态跟随主题色
+  assert.match(overviewSrc, /`ta-\$\{effCardForSlide\(card, sl\)\.textAlign/)
+  assert.match(overviewSrc, /`tv-\$\{effCardForSlide\(card, sl\)\.textVAlign/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.ta-right \.bud-main\s*\{[\s\S]*flex-direction:\s*row-reverse;/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-lg \.bud-stat-num/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-lg \.period-inc/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-lg \.cd-hero-num/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-lg \.wal-box\.compact \.wal-amt/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-lg \.calc-amt/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-lg \.rec-name/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-sm \.cat-amt\s*\{[\s\S]*font-size:\s*20rpx;/)
+  assert.doesNotMatch(overviewSrc, /card\?\.type !== 'budget'/)
+  assert.match(layoutSrc, /当前预算卡含日均消费内容较满/)
 })
 
 test('共享账本支持按成员筛选周期收支、收支核心与单分类卡片，且单分类支持日/周/月/年/总并平铺展示', () => {

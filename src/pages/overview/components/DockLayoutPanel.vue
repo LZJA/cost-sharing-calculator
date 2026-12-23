@@ -55,6 +55,12 @@
             <text class="dlp-pos-lbl">{{ cell.label }}</text>
           </view>
         </view>
+        <text
+          v-if="rawCard.type === 'budget' && rawCard.span === 'span-12x2' && rawCard.cfg?.showDailyHint !== false"
+          class="dlp-pos-hint"
+        >
+          提示：当前预算卡含日均消费内容较满，如需更大上下留白可在「卡片内容」中关闭日均提示
+        </text>
       </view>
 
       <view class="dlp-block">
@@ -1036,6 +1042,13 @@ const removeCurrentPosterSlide = () => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10rpx;
+}
+.dlp-pos-hint {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 20rpx;
+  line-height: 1.45;
+  color: var(--theme-text-muted, #7a93aa);
 }
 .dlp-pos-cell {
   height: 68rpx;

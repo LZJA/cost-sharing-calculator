@@ -525,8 +525,11 @@ export function getBudgetRingSvgUri({
     startColor = dark ? "#f43f5e" : "#dc2626";
     endColor = dark ? "#fb7185" : "#f97316";
   } else if (normStatus === "WARNING") {
-    startColor = dark ? "#f59e0b" : "#ea580c";
-    endColor = dark ? "#fde047" : "#fbbf24";
+    // 偏高（80%~100%）仍以当前主题强调色为主体，仅在弧段末端轻融暖琥珀高光，避免所有主题都变成千篇一律的金黄色
+    const [g1, g2] = extractThemeGradientStops(accentGradient, accentSolid);
+    const baseEnd = g2.toLowerCase() === g1.toLowerCase() ? mixRingHex(g1, "#ffffff", 0.34) : g2;
+    startColor = g1;
+    endColor = mixRingHex(baseEnd, dark ? "#fde047" : "#f59e0b", 0.24);
   } else {
     const [g1, g2] = extractThemeGradientStops(accentGradient, accentSolid);
     startColor = g1;

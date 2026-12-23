@@ -94,6 +94,19 @@ test("SVG 图标库生成合法 Base64 Data URI 并支持动态换色与分类�
   ).toString("utf8");
   assert.ok(exceededRing.includes("#f43f5e"));
 
+  // WARNING 偏高态（80%~100%）仍跟随各主题强调色（而非所有主题都硬编码为同一个金黄色）
+  const warnPink = Buffer.from(
+    getBudgetRingSvgUri({ percent: 88, status: "WARNING", accentSolid: "#ff6b9d", accentGradient: "linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)" }).split(",")[1],
+    "base64"
+  ).toString("utf8");
+  const warnBlue = Buffer.from(
+    getBudgetRingSvgUri({ percent: 88, status: "WARNING", accentSolid: "#2563eb", accentGradient: "linear-gradient(135deg, #2563eb 0%, #60a5fa 100%)" }).split(",")[1],
+    "base64"
+  ).toString("utf8");
+  assert.ok(warnPink.includes("#ff7eb3"));
+  assert.ok(warnBlue.includes("#2563eb"));
+  assert.notEqual(warnPink, warnBlue);
+
   const dining = getCategoryVisual("dining");
   assert.equal(dining.icon, "dining");
   assert.match(dining.color, /^#[0-9a-f]{6}$/i);
