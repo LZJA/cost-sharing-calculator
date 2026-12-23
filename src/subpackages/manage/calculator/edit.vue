@@ -937,7 +937,7 @@ import {
   fillRemainingPercent,
   stepAllocationPercentTotal,
   ruleFeeAllocationStatus,
-} from "@/utils/ruleEditor.js";
+} from "@/subpackages/manage/utils/ruleEditor.js";
 import {
   createMemberKey,
   createFeeKey,
@@ -1852,7 +1852,7 @@ onLoad(async (options) => {
     const calculator = await api.calculator.getById(options.id);
     if (calculator.currentRole !== "OWNER") {
       uni.showToast({ title: "仅创建者可修改配置", icon: "none" });
-      uni.redirectTo({ url: `/pages/calculator/index?id=${options.id}` });
+      uni.redirectTo({ url: `/subpackages/manage/calculator/index?id=${options.id}` });
       return;
     }
     form.value = {

@@ -278,7 +278,7 @@ const cardMetaPills = (calculator) => {
 
 const openCalculator = (calculator) => {
   uni.navigateTo({
-    url: `/pages/calculator/index?id=${calculator.id}`,
+    url: `/subpackages/manage/calculator/index?id=${calculator.id}`,
     fail: (err) => {
       console.error("导航失败", err);
       uni.showToast({ title: "页面跳转失败", icon: "none" });

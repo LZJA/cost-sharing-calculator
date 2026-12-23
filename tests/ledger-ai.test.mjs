@@ -266,7 +266,7 @@ test("AI 生成的分账配置应用到编辑器后可直接通过表单校验�
     readFileSync(new URL("../src/utils/formula.js", import.meta.url), "utf8")
   ).toString("base64")}`);
   const ruleHelpers = await import(`data:text/javascript;base64,${Buffer.from(
-    readFileSync(new URL("../src/utils/ruleEditor.js", import.meta.url), "utf8")
+    readFileSync(new URL("../src/subpackages/manage/utils/ruleEditor.js", import.meta.url), "utf8")
   ).toString("base64")}`);
 
   const script = readFileSync(new URL("../src/subpackages/manage/calculator/edit.vue", import.meta.url), "utf8")
@@ -1012,7 +1012,7 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
   const formulaHelpers = await import(`data:text/javascript;base64,${Buffer.from(
     readFileSync(new URL("../src/utils/formula.js", import.meta.url), "utf8")
   ).toString("base64")}`);
-  const source = readFileSync(new URL("../src/pages/calculator/index.vue", import.meta.url), "utf8")
+  const source = readFileSync(new URL("../src/subpackages/manage/calculator/index.vue", import.meta.url), "utf8")
     .match(/<script setup>([\s\S]*?)<\/script>/)[1]
     .replace(/^import\s[\s\S]*?from\s+["'][^"']+["'];?\s*/gm, "");
 

@@ -401,8 +401,8 @@ import api from "@/api/costSharingApi.js";
 import { getBillFees, buildBillShareText } from "@/utils/formula.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import SharePoster from "@/components/SharePoster/SharePoster.vue";
-import SplitSyncLedgerSheet from "@/components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
+import SharePoster from "../components/SharePoster/SharePoster.vue";
+import SplitSyncLedgerSheet from "../components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
 import { useAppTheme } from "@/utils/theme.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
@@ -846,7 +846,7 @@ const editDetailBill = () => {
   const billId = detailBill.value.id;
   detailBill.value = null;
   uni.navigateTo({
-    url: `/pages/calculator/index?id=${calculatorId.value}&editBillId=${billId}`,
+    url: `/subpackages/manage/calculator/index?id=${calculatorId.value}&editBillId=${billId}`,
   });
 };
 

@@ -42,7 +42,7 @@ test('打开邀请只检查信息，明确确认后才写入同伴关系；重�
   await Promise.all([p.accept(),p.accept()]);
   assert.equal(renamed,'鸽子');
   assert.equal(accepts,1);
-  assert.equal(redirected,'/pages/calculator/index?id=7');
+  assert.equal(redirected,'/subpackages/manage/calculator/index?id=7');
 });
 
 test('邀请失效或未填名字时不会提交加入请求', async () => {

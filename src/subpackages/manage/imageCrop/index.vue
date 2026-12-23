@@ -29,7 +29,7 @@
 
 <script setup>
 import { ref, onMounted } from "vue";
-import QfImageCropper from "@/components/qf-image-cropper/qf-image-cropper.vue";
+import QfImageCropper from "../components/qf-image-cropper/qf-image-cropper.vue";
 
 // 状态栏高度
 const statusBarHeight = ref(0);

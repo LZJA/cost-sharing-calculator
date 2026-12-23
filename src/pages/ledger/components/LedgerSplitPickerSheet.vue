@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet">
       <view class="sheet-header">
@@ -90,8 +90,6 @@ const splitPreviewText = (calc) => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .calc-prefill-preview {
   display: block;
   margin-top: 6rpx;

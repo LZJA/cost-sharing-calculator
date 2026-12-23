@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet">
       <view class="sheet-header">
@@ -118,8 +118,6 @@ const billFees = computed(() => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .aa-summary-card {
   padding: 20rpx 22rpx;
   border-radius: 22rpx;

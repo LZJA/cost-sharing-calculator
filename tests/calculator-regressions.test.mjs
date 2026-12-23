@@ -9,7 +9,7 @@ const configHelpers = await import(`data:text/javascript;base64,${Buffer.from(
 ).toString("base64")}`);
 
 const ruleHelpers = await import(`data:text/javascript;base64,${Buffer.from(
-  readFileSync(new URL("../src/utils/ruleEditor.js", import.meta.url), "utf8")
+  readFileSync(new URL("../src/subpackages/manage/utils/ruleEditor.js", import.meta.url), "utf8")
 ).toString("base64")}`);
 const navigationHelpers = await import(`data:text/javascript;base64,${Buffer.from(
   readFileSync(new URL("../src/utils/navigation.js", import.meta.url), "utf8")
@@ -42,7 +42,7 @@ function setup(file, bindings, exposed) {
 }
 
 function calculator(api) {
-  const page = setup("src/pages/calculator/index.vue", { api, uni: { showToast() {} } },
+  const page = setup("src/subpackages/manage/calculator/index.vue", { api, uni: { showToast() {} } },
     "calculator, form, calculateBill, saveBill, saving, hasSaved, shares, showResult, posterData, errorMessage, calculating");
   page.calculator.value = { id: 1, config: { fees: [{ key: "rent", name: "房租", emoji: "🏠" }], members: [], rules: [{ name: "默认分账" }] } };
   page.form.value.fees.rent = "2.01";
@@ -426,7 +426,7 @@ test("按天数分账时，月份总天数按选中年月自动计算并随切�
   const expectedCurrentMonthDays = new Date(currentYear, now.month() + 1, 0).getDate();
   let lastPayload = null;
   let onLoadCb = null;
-  const page = setup("src/pages/calculator/index.vue", {
+  const page = setup("src/subpackages/manage/calculator/index.vue", {
     api: {
       calculator: {
         async getById() {
@@ -602,7 +602,7 @@ for (const count of [8, 20]) {
         comparison: { yearOverYear: 1 }, metrics: { totalExpense: count, avgMonthly: count,
           maxMonth: { month: "11月", amount: count }, minMonth: { month: "11月", amount: count } } };
       const page = setup(report ? "src/subpackages/statistics/components/ShareReportPoster.vue" :
-        "src/components/SharePoster/SharePoster.vue", {
+        "src/subpackages/manage/components/SharePoster/SharePoster.vue", {
         defineProps: () => ({ data }), uni: { createCanvasContext: () => context },
       }, "show, canvasHeight");
       await page.show();
@@ -654,7 +654,7 @@ test("试算预览未保存时可直接打开同步弹窗，且同月已有账�
   let modalConfirm = false;
   let savedCount = 0;
   let updatedPayload = null;
-  const page = setup("src/pages/calculator/index.vue", {
+  const page = setup("src/subpackages/manage/calculator/index.vue", {
     uni: {
       showToast() {},
       showModal: ({ title, success }) => {
@@ -729,7 +729,7 @@ test("按需垫付试算：未选垫付人不生成转账，按项分别垫付�
 });
 
 test("按单项展示上次金额参考并仅沿用点击的固定项，且首页正确分离活跃与已归档计算器", async () => {
-  const calcPage = setup("src/pages/calculator/index.vue", {
+  const calcPage = setup("src/subpackages/manage/calculator/index.vue", {
     uni: { showToast() {} },
     api: {
       bill: {
@@ -805,7 +805,7 @@ test("规则编辑器支持每人独立入住天数与先扣固定金额模式�
 
 test("计算页每人入住天数默认满月随月份联动，且口述快填自动回填并触发试算", async () => {
   let lastPreviewReq = null;
-  const page = setup("src/pages/calculator/index.vue", {
+  const page = setup("src/subpackages/manage/calculator/index.vue", {
     uni: { showToast() {} },
     api: {
       ai: {

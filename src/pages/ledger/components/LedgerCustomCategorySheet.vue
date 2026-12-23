@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
@@ -366,8 +366,6 @@ const removeCategory = (cat) => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .manual-type-tabs {
   display: flex;
   background: var(--theme-surface-soft, #f1f5f9);

@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet">
       <view class="sheet-header">
@@ -62,8 +62,6 @@ defineEmits(["close", "export-excel", "generate-poster"]);
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .export-options {
   padding: 12rpx 28rpx 32rpx;
 }

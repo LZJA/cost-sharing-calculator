@@ -2566,7 +2566,7 @@ const activeCalculatorSlide = (card) => activeCardSlide(card) || {
 const openCalculatorCard = (card) => {
   const sl = activeCalculatorSlide(card);
   if (!sl.empty && sl.id != null) {
-    uni.navigateTo({ url: `/pages/calculator/index?id=${sl.id}` });
+    uni.navigateTo({ url: `/subpackages/manage/calculator/index?id=${sl.id}` });
     return;
   }
   uni.switchTab({ url: "/pages/home/home" });

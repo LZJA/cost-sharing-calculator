@@ -2815,7 +2815,7 @@ const goSplitWithCalculator = (calc) => {
   splitModalVisible.value = false;
   selectMode.value = false;
   selectedIds.value = [];
-  uni.navigateTo({ url: `/pages/calculator/index?id=${calc.id}&fromLedger=1` });
+  uni.navigateTo({ url: `/subpackages/manage/calculator/index?id=${calc.id}&fromLedger=1` });
 };
 
 const createCalculatorWithAi = () => {
@@ -2876,7 +2876,7 @@ const confirmMonthlySettlement = ({ calc, entries }) => {
   const prefill = buildSplitPrefill(entries, calc);
   savePendingSplitTransfer(prefill);
   settlementModalVisible.value = false;
-  uni.navigateTo({ url: `/pages/calculator/index?id=${calc.id}&fromLedger=1` });
+  uni.navigateTo({ url: `/subpackages/manage/calculator/index?id=${calc.id}&fromLedger=1` });
 };
 
 const createCalculatorWithAiFromSettle = () => {

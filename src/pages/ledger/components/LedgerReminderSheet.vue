@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
@@ -290,8 +290,6 @@ const updatePrefs = async (patch) => {
 </script>
 
 <style scoped lang="scss">
-@import "./sheet-base.scss";
-
 .reminder-card {
   background: var(--theme-surface-soft, #ffffff);
   border: 2rpx solid var(--theme-divider, #eef3f7);

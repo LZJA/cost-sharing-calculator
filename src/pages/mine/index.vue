@@ -157,7 +157,7 @@
     </view>
 
     <!-- 账本与同伴管理抽屉 -->
-    <view v-if="booksSheetVisible" class="modal-mask">
+    <view v-if="booksSheetVisible" class="modal-mask ledger-sheet-root">
       <view class="modal-backdrop" @tap="booksSheetVisible = false"></view>
       <view class="modal-sheet">
         <view class="sheet-header">
@@ -204,7 +204,7 @@
     </view>
 
     <!-- 更换头像弹窗 -->
-    <view v-if="avatarSheetVisible" class="modal-mask">
+    <view v-if="avatarSheetVisible" class="modal-mask ledger-sheet-root">
       <view class="modal-backdrop" @tap="avatarSheetVisible = false"></view>
       <view class="modal-sheet">
         <view class="sheet-header">
@@ -257,7 +257,7 @@
     </view>
 
     <!-- 修改称呼弹窗 -->
-    <view v-if="renameVisible" class="modal-mask">
+    <view v-if="renameVisible" class="modal-mask ledger-sheet-root">
       <view class="modal-backdrop" @tap="renameVisible = false"></view>
       <view class="modal-sheet">
         <view class="sheet-header">
@@ -294,7 +294,7 @@
     </view>
 
     <!-- 点击未解锁精品主题时的实景小窗预览与用券解锁/送同款引导 -->
-    <view v-if="pendingUnlockPack" class="modal-mask">
+    <view v-if="pendingUnlockPack" class="modal-mask ledger-sheet-root">
       <view
         class="modal-backdrop"
         @tap.stop="pendingUnlockPack = null"
@@ -814,8 +814,6 @@ onShareTimeline(() => ({
 </script>
 
 <style lang="scss" scoped>
-@import "@/pages/ledger/components/sheet-base.scss";
-
 .container {
   min-height: 100vh;
   padding: 0 28rpx calc(56rpx + env(safe-area-inset-bottom));

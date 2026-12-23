@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="handleClose"></view>
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
@@ -681,8 +681,6 @@ const deleteEntry = () => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .target-book-bar {
   flex-shrink: 0;
   margin: 14rpx 28rpx 0;

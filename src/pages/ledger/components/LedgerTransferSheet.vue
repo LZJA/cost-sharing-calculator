@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="handleClose"></view>
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
@@ -373,8 +373,6 @@ const confirmExecute = async () => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .target-book-grid {
   display: flex;
   flex-direction: column;

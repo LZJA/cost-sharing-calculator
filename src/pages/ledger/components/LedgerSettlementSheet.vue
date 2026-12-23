@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
@@ -250,8 +250,6 @@ const confirmSplit = () => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .settle-mode-tabs {
   display: flex;
   margin: 0 28rpx 14rpx;

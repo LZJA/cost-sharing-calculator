@@ -13,7 +13,7 @@
 <script setup>
 import { ref, reactive, watch, onBeforeUnmount } from 'vue'
 import * as echarts from './echarts.min.js'
-import ecCanvas from '@/components/ec-canvas/ec-canvas.vue'
+import ecCanvas from './ec-canvas/ec-canvas.vue'
 
 const props = defineProps({
   option: {

@@ -82,7 +82,7 @@ const accept = async (e) => {
   try {
     if (!invitation.value?.alreadyJoined) await api.auth.rename(displayName.value.trim());
     const id = await api.companion.accept(token.value);
-    uni.redirectTo({ url: `/pages/calculator/index?id=${id}` });
+    uni.redirectTo({ url: `/subpackages/manage/calculator/index?id=${id}` });
   } catch (e) { error.value = e.message; }
   finally { busy.value = false; }
 };

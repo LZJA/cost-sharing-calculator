@@ -47,13 +47,6 @@
       }
     },
     {
-      "path": "pages/calculator/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "分账计算"
-      }
-    },
-    {
       "path": "pages/invitation/index",
       "style": {
         "navigationStyle": "custom",
@@ -84,6 +77,13 @@
     {
       "root": "subpackages/manage",
       "pages": [
+        {
+          "path": "calculator/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "分账计算"
+          }
+        },
         {
           "path": "calculator/edit",
           "style": {

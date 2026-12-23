@@ -1197,7 +1197,7 @@ const goSplit = (calc) => {
   if (!targetEntries.value.length) return;
   savePendingSplitTransfer(buildSplitPrefill(targetEntries.value, calc));
   splitModalVisible.value = false;
-  uni.navigateTo({ url: `/pages/calculator/index?id=${calc.id}&fromLedger=1` });
+  uni.navigateTo({ url: `/subpackages/manage/calculator/index?id=${calc.id}&fromLedger=1` });
 };
 
 const initTopInset = () => {

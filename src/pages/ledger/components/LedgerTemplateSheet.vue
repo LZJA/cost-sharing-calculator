@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="modal-mask">
+  <view v-if="visible" class="modal-mask ledger-sheet-root">
     <view class="modal-backdrop" @tap="$emit('close')"></view>
     <view class="modal-sheet tall-sheet">
       <view class="sheet-header">
@@ -470,8 +470,6 @@ const applySelected = async () => {
 </script>
 
 <style lang="scss" scoped>
-@import "./sheet-base.scss";
-
 .check-box {
   width: 40rpx;
   height: 40rpx;

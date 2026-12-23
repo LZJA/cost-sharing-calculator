@@ -39,6 +39,7 @@ export default {
 /*每个页面公共css */
 @import "@/static/iconfont/iconfont.css";
 @import "@/styles/theme-global.scss";
+@import "@/styles/sheet-base.scss";
 /* 全局样式 */
 page {
   background: transparent;
