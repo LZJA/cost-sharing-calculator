@@ -1,0 +1,36 @@
+tests/homeLayout.test.mjs
+  s_20bea347f2ef1d::t_8665fd1d327edd 9,20,28,32,1517-1530,1532-1554,1557-1619
+  s_20bea347f2ef1d::t_1f47ec6374712e 1555
+  s_20bea347f2ef1d::t_172293734d165f 1556
+  s_20bea347f2ef1d::t_8ac297394f73a3 1531
+  s_20bea347f2ef1d::t_d8d37238ff12f4 1620
+src/pages/overview/components/HomeDressDock.vue
+  s_20bea347f2ef1d::t_4577a28a9da0d2 394,396-515,517,750-767,769-894,1227,1311,1317,1342,1361-1363,1403-1416,1474,1476,1479-1480,1713-1731,1733-1735,1757-1830,2539-2667
+  s_20bea347f2ef1d::t_12d8ac5748e26f 1732,1744
+src/pages/overview/index.vue
+  s_20bea347f2ef1d::t_197633acbde9a0 175-191,753,769-771,1449,1457,1468,1802-1830,2945-3010,4097-4119,4155-4201,4203-4204
+  s_20bea347f2ef1d::t_8e145c778a2905 4202
+src/utils/homeLayout.js
+  s_20bea347f2ef1d::t_584467a1693c0e 155-205,271-280,316,410,465,530,559,642-646,650-654,748,774-799,2310,2315,2334,2346
+src/components/ThemeHomePreview/ThemeHomePreview.vue
+  s_20bea347f2ef1d::t_350cd8d0af1014 65-77,243,359-376,412,441-443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.40",
+  "base_commit_sha": "e2897d376af7b4982c2fce60b845e58115151ce1",
+  "prompts": {},
+  "sessions": {
+    "s_20bea347f2ef1d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6f4c808e-31eb-4fba-bf0d-a268a8b7f884",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
