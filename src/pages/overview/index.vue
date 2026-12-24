@@ -21,7 +21,7 @@
 
       <!-- 胶囊对齐顶部栏：左侧账本切换 + 右侧仅 1 颗精美彩绘调色盘「装扮」按钮 -->
       <view class="ov-nav" :style="{ minHeight: navHeight + 'px', paddingRight: rightInset + 'px' }" @tap.stop>
-        <view class="book-switcher" @tap="openBookPicker">
+        <view class="book-switcher" @tap="openBookPicker(false)">
           <BookAvatar :book="currentBook" :size="48" :icon-size="26" radius="14rpx" />
           <text class="book-name">{{ currentBook?.name || '个人账本' }}</text>
           <text v-if="!isPersonalBook && currentBook" class="shared-pill"> 共享·{{ currentBook.memberCount || 2 }}人 </text>
@@ -2684,7 +2684,7 @@ const togglePrivacy = () => {
 }
 
 const openBookPicker = (startCreate = false) => {
-  bookModalCreateMode.value = Boolean(startCreate)
+  bookModalCreateMode.value = startCreate === true
   bookPickerVisible.value = true
 }
 

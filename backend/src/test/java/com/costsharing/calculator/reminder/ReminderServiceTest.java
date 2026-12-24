@@ -12,6 +12,7 @@ import com.costsharing.calculator.ledger.LedgerEntry;
 import com.costsharing.calculator.ledger.LedgerEntryRepository;
 import com.costsharing.calculator.ledger.LedgerSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -267,5 +268,59 @@ class ReminderServiceTest {
                 .hasSize(20)
                 .endsWith("…")
                 .doesNotContain("\n");
+    }
+
+    @Test
+    void subscribeClientSendsExplicitContentLengthWithoutChunkedEncoding() throws Exception {
+        HttpServer server = HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.List<String> observedPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
+        server.createContext("/cgi-bin/stable_token", exchange -> {
+            observedPaths.add(exchange.getRequestURI().getPath());
+            String te = exchange.getRequestHeaders().getFirst("Transfer-Encoding");
+            String cl = exchange.getRequestHeaders().getFirst("Content-Length");
+            if (te != null || cl == null || Integer.parseInt(cl) <= 0) {
+                exchange.sendResponseHeaders(412, -1);
+                exchange.close();
+                return;
+            }
+            byte[] resp = "{\"access_token\":\"tok-123\",\"expires_in\":7200}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        server.createContext("/cgi-bin/message/subscribe/send", exchange -> {
+            observedPaths.add(exchange.getRequestURI().getPath());
+            String te = exchange.getRequestHeaders().getFirst("Transfer-Encoding");
+            String cl = exchange.getRequestHeaders().getFirst("Content-Length");
+            if (te != null || cl == null || Integer.parseInt(cl) <= 0) {
+                exchange.sendResponseHeaders(412, -1);
+                exchange.close();
+                return;
+            }
+            byte[] resp = "{\"errcode\":0,\"errmsg\":\"ok\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            WechatSubscribeClient realClient = new WechatSubscribeClient(
+                    "wx-test-app", "wx-test-secret", "formal", baseUrl, json
+            );
+            WechatSubscribeClient.SendResult res = realClient.sendSubscribeMessage(
+                    "openid-1",
+                    ReminderService.DEFAULT_DAILY_TEMPLATE_ID,
+                    "pages/ledger/index",
+                    Map.of("thing3", "今天还没记账哦", "thing4", "花10秒补一笔", "time1", "2026年12月24日 20:00")
+            );
+            assertThat(res.success()).isTrue();
+            assertThat(res.errCode()).isZero();
+            assertThat(observedPaths).containsExactly("/cgi-bin/stable_token", "/cgi-bin/message/subscribe/send");
+        } finally {
+            server.stop(0);
+        }
     }
 }

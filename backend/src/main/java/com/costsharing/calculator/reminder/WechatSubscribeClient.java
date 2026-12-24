@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -32,10 +33,21 @@ public class WechatSubscribeClient {
     private volatile String cachedToken;
     private volatile Instant tokenExpiresAt = Instant.EPOCH;
 
+    @Autowired
     public WechatSubscribeClient(
             @Value("${WECHAT_APP_ID:}") String appId,
             @Value("${WECHAT_APP_SECRET:}") String secret,
             @Value("${wechat.subscribe.miniprogram-state:formal}") String miniprogramState,
+            ObjectMapper json
+    ) {
+        this(appId, secret, miniprogramState, "https://api.weixin.qq.com", json);
+    }
+
+    WechatSubscribeClient(
+            String appId,
+            String secret,
+            String miniprogramState,
+            String baseUrl,
             ObjectMapper json
     ) {
         this.appId = appId == null ? "" : appId.trim();
@@ -47,7 +59,7 @@ public class WechatSubscribeClient {
         factory.setConnectTimeout((int) Duration.ofSeconds(5).toMillis());
         factory.setReadTimeout((int) Duration.ofSeconds(8).toMillis());
         this.client = RestClient.builder()
-                .baseUrl("https://api.weixin.qq.com")
+                .baseUrl(baseUrl)
                 .requestFactory(factory)
                 .build();
     }
@@ -100,12 +112,14 @@ public class WechatSubscribeClient {
         payload.put("lang", "zh_CN");
         payload.put("data", data);
 
+        byte[] payloadBytes = json.writeValueAsBytes(payload);
         String body = client.post()
                 .uri(uriBuilder -> uriBuilder.path("/cgi-bin/message/subscribe/send")
                         .queryParam("access_token", accessToken)
                         .build())
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(payload)
+                .contentLength(payloadBytes.length)
+                .body(payloadBytes)
                 .retrieve()
                 .body(String.class);
 
@@ -137,10 +151,12 @@ public class WechatSubscribeClient {
                 req.put("secret", secret);
                 req.put("force_refresh", forceRefresh);
 
+                byte[] reqBytes = json.writeValueAsBytes(req);
                 String body = client.post()
                         .uri("/cgi-bin/stable_token")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .body(req)
+                        .contentLength(reqBytes.length)
+                        .body(reqBytes)
                         .retrieve()
                         .body(String.class);
 

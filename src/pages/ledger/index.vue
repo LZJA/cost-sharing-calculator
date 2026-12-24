@@ -17,7 +17,7 @@
         @tap="openReminderModal"
       >
         <AppIcon name="bell" :color="hasActiveReminder ? theme.accentText : '#5a7c9a'" :size="28" />
-        <text v-if="hasActiveReminder" class="reminder-dot active"></text>
+        <view v-if="hasActiveReminder" class="reminder-dot active"></view>
       </view>
     </view>
 
@@ -3327,15 +3327,19 @@ defineExpose({
 }
 .nav-bell-btn {
   position: relative;
-  width: 58rpx;
-  height: 58rpx;
+  width: 60rpx;
+  height: 60rpx;
+  min-width: 60rpx;
+  min-height: 60rpx;
+  flex: 0 0 60rpx;
+  padding: 0;
+  box-sizing: border-box;
   border-radius: 50%;
   background: var(--theme-pill-bg, rgba(255, 255, 255, 0.78));
   border: 1rpx solid var(--theme-card-border, transparent);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
   box-shadow: var(--theme-card-shadow, 0 4rpx 14rpx rgba(90, 124, 154, 0.08));
 }
 .nav-bell-btn.active {
@@ -3352,6 +3356,8 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 10rpx;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
   padding: 8rpx 20rpx 8rpx 14rpx;
   border-radius: 999rpx;
@@ -3464,11 +3470,12 @@ defineExpose({
   position: absolute;
   top: 8rpx;
   right: 8rpx;
-  width: 10rpx;
-  height: 10rpx;
+  width: 12rpx;
+  height: 12rpx;
   border-radius: 50%;
   background: #22c55e;
   box-shadow: 0 0 0 2rpx var(--theme-card-solid, #ffffff);
+  box-sizing: border-box;
 }
 
 .history-month-bar {

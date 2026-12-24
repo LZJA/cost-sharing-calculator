@@ -2028,6 +2028,8 @@ test('首页账本切换复用 LedgerBookSheet（含封面解析），心愿单�
   const wishesSrc = fs.readFileSync(path.resolve('src/subpackages/manage/wallet/wishes.vue'), 'utf8')
 
   assert.match(overviewSrc, /import LedgerBookSheet from '\.\.\/ledger\/components\/LedgerBookSheet\.vue'/)
+  assert.match(overviewSrc, /@tap="openBookPicker\(false\)"/)
+  assert.match(overviewSrc, /bookModalCreateMode\.value = startCreate === true/)
   assert.match(overviewSrc, /<LedgerBookSheet[\s\S]*@cover="openBookCoverActions"/)
   assert.match(overviewSrc, /resolveCloudImageUrl\(storedBackground,\s*\{\s*slot:\s*'book-cover'\s*\}\)/)
 
