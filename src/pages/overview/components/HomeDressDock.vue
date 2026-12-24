@@ -391,6 +391,44 @@
             <text v-else class="dk-quick-empty">还没有荷包，可去「我的 → 攒钱荷包」新建，或点上方「换类型 ⇄」换成其他卡</text>
           </template>
 
+          <!-- ①-b 心愿单进度：切换遮挡样式 + 勾选展示心愿 -->
+          <template v-else-if="rawCardObj.type === 'wish'">
+            <view class="dk-quick-head">
+              <text class="dk-quick-lbl">遮挡样式</text>
+              <view class="dk-mini-seg">
+                <text
+                  class="dk-mini-seg-item"
+                  :class="{ active: (rawCardObj.cfg?.maskStyle || 'gray') === 'gray' }"
+                  @tap="patchQuickCfg({ maskStyle: 'gray' })"
+                >半透明灰蒙层</text>
+                <text
+                  class="dk-mini-seg-item"
+                  :class="{ active: rawCardObj.cfg?.maskStyle === 'frost' }"
+                  @tap="patchQuickCfg({ maskStyle: 'frost' })"
+                >磨砂去雾</text>
+              </view>
+            </view>
+            <view v-if="activeWishList.length" class="dk-quick-wrap">
+              <view
+                class="dk-q-chip compact"
+                :class="{ active: !selectedWishIds.length }"
+                @tap="patchQuickCfg({ wishId: 'AUTO', wishIds: [] })"
+              >
+                <text>{{ !selectedWishIds.length ? "✓ " : "" }}自动进行中</text>
+              </view>
+              <view
+                v-for="w in activeWishList"
+                :key="w.id"
+                class="dk-q-chip compact"
+                :class="{ active: selectedWishIds.includes(String(w.id)) }"
+                @tap="toggleQuickWish(String(w.id))"
+              >
+                <text>{{ selectedWishIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.title }}</text>
+              </view>
+            </view>
+            <text v-else class="dk-quick-empty">还没有心愿，轻点首页心愿卡或去「攒钱荷包 → 心愿墙」新建一个吧</text>
+          </template>
+
           <!-- ② 单分类收支：支出/收入 + 常用分类 + 周期切换 -->
           <template v-else-if="rawCardObj.type === 'category'">
             <view class="dk-quick-head">
@@ -1410,6 +1448,7 @@
           :active-slide-index="activeSlideIndex"
           :initial-sub-tab="layoutSubTab"
           :wallets="wallets"
+          :wishes="wishes"
           :categories="categories"
           :calculators="calculators"
           :books="books"
@@ -1622,6 +1661,7 @@ const props = defineProps({
   fabImage: { type: String, default: "" },
   fabImageFit: { type: String, default: "circle" },
   wallets: { type: Array, default: () => [] },
+  wishes: { type: Array, default: () => [] },
   categories: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
   books: { type: Array, default: () => [] },
@@ -1923,6 +1963,29 @@ const selectedWalletIds = computed(() => {
   if (Array.isArray(list) && list.length) return list.map(String);
   return [String(rawCardObj.value?.cfg?.walletId || "ALL")];
 });
+
+const activeWishList = computed(() =>
+  (props.wishes || []).filter(Boolean)
+);
+const selectedWishIds = computed(() => {
+  const list = rawCardObj.value?.cfg?.wishIds;
+  if (Array.isArray(list) && list.length) {
+    return list.map(String).filter((x) => x && x !== "AUTO" && x !== "ALL");
+  }
+  const single = String(rawCardObj.value?.cfg?.wishId || "AUTO").trim();
+  if (single && single !== "AUTO" && single !== "ALL") return [single];
+  return [];
+});
+const toggleQuickWish = (idStr) => {
+  const cur = [...selectedWishIds.value];
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) cur.splice(idx, 1);
+  else cur.push(idStr);
+  patchQuickCfg({
+    wishId: cur.length ? cur[0] : "AUTO",
+    wishIds: cur,
+  });
+};
 
 const activeCalcList = computed(() =>
   (props.calculators || []).filter((c) => c && !c.archived)

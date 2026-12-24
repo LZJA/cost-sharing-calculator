@@ -20,6 +20,7 @@ let queue = [];
 let flushTimer = null;
 let flushing = false;
 let clientVersionCache = "";
+let visitedPagesInSession = new Set();
 
 function createSessionId() {
   return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -61,10 +62,18 @@ export function sanitizeAnalyticsProps(rawProps) {
 export function trackEvent(eventName, { page = "", bookId = null, props = null, immediate = false } = {}) {
   if (!eventName || typeof eventName !== "string") return;
   try {
+    const cleanName = eventName.trim();
+    const cleanPage = page || "";
+    // 同一会话内每个页面最多上报 1 次 page_view，避免来回切 Tab 刷屏
+    if (cleanName === "page_view") {
+      const pageKey = cleanPage.trim() || "_default";
+      if (visitedPagesInSession.has(pageKey)) return;
+      visitedPagesInSession.add(pageKey);
+    }
     queue.push({
-      eventName: eventName.trim(),
+      eventName: cleanName,
       sessionId,
-      page: page || "",
+      page: cleanPage,
       bookId: bookId != null && Number.isFinite(Number(bookId)) ? Number(bookId) : null,
       props: sanitizeAnalyticsProps(props),
       clientVersion: resolveClientVersion(),
@@ -85,6 +94,7 @@ export function trackEvent(eventName, { page = "", bookId = null, props = null, 
 
 export function trackAppOpen(scene = null) {
   sessionId = createSessionId();
+  visitedPagesInSession = new Set();
   const props = {};
   if (scene != null && scene !== "") props.scene = Number(scene) || String(scene);
   trackEvent("app_open", { page: "app", props });
@@ -122,4 +132,5 @@ export function _resetAnalyticsForTest() {
   }
   flushing = false;
   sessionId = createSessionId();
+  visitedPagesInSession = new Set();
 }

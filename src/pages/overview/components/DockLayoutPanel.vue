@@ -409,6 +409,60 @@
         </view>
       </template>
 
+      <!-- ⑥-b 心愿单进度卡 -->
+      <template v-else-if="rawCard.type === 'wish'">
+        <view class="dlp-block">
+          <text class="dlp-label">进度遮挡样式</text>
+          <view class="dlp-grid-2">
+            <view
+              class="dlp-chip center"
+              :class="{ active: (rawCard.cfg?.maskStyle || 'gray') === 'gray' }"
+              @tap="patchCfg({ maskStyle: 'gray' })"
+            >
+              <text>半透明灰蒙层</text>
+            </view>
+            <view
+              class="dlp-chip center"
+              :class="{ active: rawCard.cfg?.maskStyle === 'frost' }"
+              @tap="patchCfg({ maskStyle: 'frost' })"
+            >
+              <text>磨砂去雾</text>
+            </view>
+          </view>
+        </view>
+        <view class="dlp-block">
+          <text class="dlp-label">展示心愿（多选可左右滑动）</text>
+          <view v-if="activeWishList.length" class="dlp-chips">
+            <view
+              class="dlp-chip"
+              :class="{ active: !activeWishIds.length }"
+              @tap="patchCfg({ wishId: 'AUTO', wishIds: [] })"
+            >
+              <text>{{ !activeWishIds.length ? "✓ " : "" }}自动全部进行中</text>
+            </view>
+            <view
+              v-for="w in activeWishList"
+              :key="w.id"
+              class="dlp-chip"
+              :class="{ active: activeWishIds.includes(String(w.id)) }"
+              @tap="toggleWish(String(w.id))"
+            >
+              <text>{{ activeWishIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.title }} ({{ w.achieved ? '已点亮' : (w.progressPercent || 0) + '%' }})</text>
+            </view>
+          </view>
+          <text v-else class="dlp-empty">暂无心愿，可在荷包心愿墙创建后自动同步到这里。</text>
+          <view class="dlp-chips" style="margin-top: 10rpx;">
+            <view
+              class="dlp-chip"
+              :class="{ active: rawCard.cfg?.showAmount !== false }"
+              @tap="patchCfg({ showAmount: rawCard.cfg?.showAmount === false })"
+            >
+              <text>{{ rawCard.cfg?.showAmount !== false ? "✓ " : "+ " }}显示已攒 / 目标金额</text>
+            </view>
+          </view>
+        </view>
+      </template>
+
       <!-- ⑦ 分账计算器卡 -->
       <template v-else-if="rawCard.type === 'calculator'">
         <view class="dlp-block">
@@ -563,6 +617,7 @@ const props = defineProps({
   activeSlideIndex: { type: Number, default: 0 },
   initialSubTab: { type: String, default: "typo" },
   wallets: { type: Array, default: () => [] },
+  wishes: { type: Array, default: () => [] },
   categories: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
   books: { type: Array, default: () => [] },
@@ -858,6 +913,25 @@ const toggleWallet = (idStr) => {
     cur.push(idStr);
   }
   patchCfg({ walletId: cur[0] || "ALL", walletIds: cur });
+};
+
+// Wish
+const activeWishList = computed(() => (props.wishes || []).filter(Boolean));
+const activeWishIds = computed(() => {
+  const list = props.rawCard?.cfg?.wishIds;
+  if (Array.isArray(list) && list.length) {
+    return list.map(String).filter((x) => x && x !== "AUTO" && x !== "ALL");
+  }
+  const single = String(props.rawCard?.cfg?.wishId || "AUTO").trim();
+  if (single && single !== "AUTO" && single !== "ALL") return [single];
+  return [];
+});
+const toggleWish = (idStr) => {
+  const cur = [...activeWishIds.value];
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) cur.splice(idx, 1);
+  else cur.push(idStr);
+  patchCfg({ wishId: cur.length ? cur[0] : "AUTO", wishIds: cur });
 };
 
 // Calculator

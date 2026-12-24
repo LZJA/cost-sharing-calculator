@@ -39,6 +39,16 @@ import {
   stripHomeLayoutBackgrounds
 } from '../src/utils/homeLayout.js'
 import {
+  normalizeWishMaskStyle
+} from '../src/utils/ledger.js'
+import {
+  _resetAnalyticsForTest,
+  flushAnalytics,
+  trackAppOpen,
+  trackEvent
+} from '../src/utils/analytics.js'
+import api from '../src/api/costSharingApi.js'
+import {
   OFFICIAL_THEME_CATEGORIES,
   OFFICIAL_THEME_PACKS,
   buildOfficialThemeBundle,
@@ -1918,4 +1928,87 @@ test('首页装扮交互细节修复：贴纸新增按钮高度、拖拽锁滚�
   assert.doesNotMatch(overviewSrc, /多\s*1\s*套/)
   assert.match(themeSrc, /对方首登你得 1 券 \+ 1 套我的主题位置/)
   assert.match(themeSrc, /邀新好友每次加一套我的主题位置/)
+})
+
+test('首页心愿单进度卡：支持默认半透明灰蒙层、自动/指定多心愿滑动与空态兜底', () => {
+  const card = createCardInstance('wish')
+  assert.equal(card.type, 'wish')
+  assert.equal(card.span, 'span-12')
+  assert.equal(card.cfg.maskStyle, 'gray')
+  assert.equal(card.cfg.showAmount, true)
+
+  // 无心愿时返回空态引导页
+  const emptySlides = buildCardSlides(card, { wishes: [] })
+  assert.equal(emptySlides.length, 1)
+  assert.equal(emptySlides[0].empty, true)
+
+  const wishes = [
+    { id: 101, walletId: 1, walletName: '旅行荷包', title: '云南旅行', savedAmount: 1800, targetAmount: 5000, progressPercent: 36, achieved: false, background: 'https://img.example/yn.jpg' },
+    { id: 102, walletId: 1, walletName: '旅行荷包', title: '微单相机', savedAmount: 6000, targetAmount: 6000, progressPercent: 100, achieved: true },
+    { id: 103, walletId: 2, walletName: '装备荷包', title: '公路车', savedAmount: 1200, targetAmount: 4000, progressPercent: 30, achieved: false },
+  ]
+
+  // 自动模式优先展示进行中心愿
+  const autoSlides = buildCardSlides(card, { wishes })
+  assert.deepEqual(autoSlides.map((s) => s.id), [101, 103])
+  assert.equal(autoSlides[0].progressPercent, 36)
+  assert.equal(autoSlides[0].background, 'https://img.example/yn.jpg')
+
+  // 指定多个心愿支持按顺序多页滑动
+  const pickedCard = createCardInstance('wish', { cfg: { wishIds: ['102', '101'], maskStyle: 'frost' } })
+  const pickedSlides = buildCardSlides(pickedCard, { wishes })
+  assert.deepEqual(pickedSlides.map((s) => s.id), [102, 101])
+  assert.equal(pickedSlides[0].achieved, true)
+  assert.equal(pickedSlides[0].progressPercent, 100)
+
+  // 遮挡样式规范化
+  assert.equal(normalizeWishMaskStyle('gray'), 'gray')
+  assert.equal(normalizeWishMaskStyle('frost'), 'frost')
+  assert.equal(normalizeWishMaskStyle('invalid', 'frost'), 'frost')
+  assert.equal(normalizeWishMaskStyle('invalid', 'gray'), 'gray')
+
+  // 荷包心愿单与首页心愿单均包含半透明灰蒙层（无 blur，清晰透底图）
+  const wishesSrc = fs.readFileSync(path.resolve('src/subpackages/manage/wallet/wishes.vue'), 'utf8')
+  const detailSrc = fs.readFileSync(path.resolve('src/subpackages/manage/wallet/detail.vue'), 'utf8')
+  const overviewSrc = fs.readFileSync(path.resolve('src/pages/overview/index.vue'), 'utf8')
+  assert.match(wishesSrc, /\.wish-frost-veil\.is-gray\s*\{[\s\S]*backdrop-filter:\s*none;/)
+  assert.match(detailSrc, /\.wish-frost-veil\.is-gray\s*\{[\s\S]*backdrop-filter:\s*none;/)
+  assert.match(overviewSrc, /\.hwish-veil\.is-gray\s*\{[\s\S]*backdrop-filter:\s*none;/)
+})
+
+test('埋点 page_view 单次会话内每页最多记录一次，切新会话后重置', async () => {
+  const prevSend = api.analytics.sendEvents
+  const postedBatches = []
+  api.analytics.sendEvents = async (events) => {
+    postedBatches.push(events)
+  }
+  try {
+    _resetAnalyticsForTest()
+    trackAppOpen(1001)
+    trackEvent('page_view', { page: 'overview' })
+    trackEvent('page_view', { page: 'overview' })
+    trackEvent('page_view', { page: 'ledger' })
+    trackEvent('page_view', { page: 'ledger' })
+    trackEvent('page_view', { page: 'overview' })
+    trackEvent('theme_applied', { page: 'overview', props: { source: 'official' } })
+    await flushAnalytics()
+
+    // 触发新会话并验证同一页可重新记一次
+    trackAppOpen(1001)
+    trackEvent('page_view', { page: 'overview' })
+    trackEvent('page_view', { page: 'overview' })
+    await flushAnalytics()
+
+    const allEvents = postedBatches.flat()
+    const pvOverview = allEvents.filter((e) => e.eventName === 'page_view' && e.page === 'overview')
+    const pvLedger = allEvents.filter((e) => e.eventName === 'page_view' && e.page === 'ledger')
+    const themeApplied = allEvents.filter((e) => e.eventName === 'theme_applied')
+    // 两个会话各记一次 overview，第一会话记一次 ledger，另含 1 条 theme_applied
+    assert.equal(pvOverview.length, 2)
+    assert.equal(pvLedger.length, 1)
+    assert.equal(themeApplied.length, 1)
+  } finally {
+    _resetAnalyticsForTest()
+    api.analytics.sendEvents = prevSend
+  }
 })

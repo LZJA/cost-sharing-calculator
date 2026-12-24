@@ -96,6 +96,27 @@
       </view>
 
       <view v-else class="wish-list">
+        <!-- 进度遮挡样式切换（半透明灰蒙层 / 磨砂去雾） -->
+        <view class="wish-mask-bar">
+          <text class="wish-mask-lbl">进度遮挡样式</text>
+          <view class="wish-mask-seg">
+            <view
+              class="wish-mask-opt"
+              :class="{ active: wishMaskStyle === 'gray' }"
+              @tap="selectWishMaskStyle('gray')"
+            >
+              <text>半透明灰蒙层</text>
+            </view>
+            <view
+              class="wish-mask-opt"
+              :class="{ active: wishMaskStyle === 'frost' }"
+              @tap="selectWishMaskStyle('frost')"
+            >
+              <text>磨砂去雾</text>
+            </view>
+          </view>
+        </view>
+
         <view
           v-for="(w, idx) in inProgressList"
           :key="w.id"
@@ -114,16 +135,18 @@
             <view class="wish-orb orb-b"></view>
           </view>
 
-          <!-- 左清右雾毛玻璃层 -->
+          <!-- 进度遮挡层（左清右灰半透明 OR 左清右雾毛玻璃） -->
           <view
             v-if="wishProgressPct(w) < 100"
             class="wish-frost-veil"
+            :class="{ 'is-gray': wishMaskStyle === 'gray' }"
             :style="{ left: wishProgressPct(w) + '%' }"
           ></view>
-          <view class="wish-read-scrim"></view>
+          <view class="wish-read-scrim" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
           <view
             v-if="wishProgressPct(w) > 0 && wishProgressPct(w) < 100"
             class="wish-light-seam"
+            :class="{ 'is-gray': wishMaskStyle === 'gray' }"
             :style="{ left: wishProgressPct(w) + '%' }"
           ></view>
 
@@ -360,11 +383,21 @@
               <text class="field-label">心愿背景图（可选，随进度从左到右逐渐清晰）</text>
               <view v-if="wishFormBgPreview" class="wish-cover-preview">
                 <image class="cover-preview-img" mode="aspectFill" :src="wishFormBgPreview" />
-                <view v-if="!wishForm.achieved" class="wish-cover-demo-frost"></view>
-                <view v-if="!wishForm.achieved" class="wish-cover-demo-seam"></view>
-                <view class="cover-preview-mask"></view>
+                <view
+                  v-if="!wishForm.achieved"
+                  class="wish-cover-demo-frost"
+                  :class="{ 'is-gray': wishMaskStyle === 'gray' }"
+                ></view>
+                <view
+                  v-if="!wishForm.achieved"
+                  class="wish-cover-demo-seam"
+                  :class="{ 'is-gray': wishMaskStyle === 'gray' }"
+                ></view>
+                <view class="cover-preview-mask" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
                 <view class="cover-preview-bar">
-                  <text class="cover-preview-status">{{ wishForm.achieved ? "已点亮全清晰效果" : "左清右雾点亮预览" }}</text>
+                  <text class="cover-preview-status">
+                    {{ wishForm.achieved ? "已点亮全清晰效果" : (wishMaskStyle === 'gray' ? "左清右灰半透明预览" : "左清右雾点亮预览") }}
+                  </text>
                   <view class="cover-preview-btns">
                     <text class="cover-mini-btn" @tap="pickWishCover">更换</text>
                     <text class="cover-mini-btn danger" @tap="removeWishCover">移除</text>
@@ -471,7 +504,9 @@ import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
   formatMaskedMoney,
   formatMoney,
+  getWishMaskStyle,
   isWalletPrivacyHidden,
+  setWishMaskStyle,
 } from "@/utils/ledger.js";
 import {
   chooseCardBackground,
@@ -496,6 +531,11 @@ const loading = ref(false);
 const data = ref(null);
 const wishBgUrls = ref({});
 const walletPrivacyHidden = ref(isWalletPrivacyHidden());
+const wishMaskStyle = ref(getWishMaskStyle("frost"));
+
+const selectWishMaskStyle = (style) => {
+  wishMaskStyle.value = setWishMaskStyle(style);
+};
 
 // 快捷存入弹窗
 const depositVisible = ref(false);
@@ -958,6 +998,7 @@ onLoad(async (options) => {
 onShow(() => {
   syncChrome(false);
   walletPrivacyHidden.value = isWalletPrivacyHidden();
+  wishMaskStyle.value = getWishMaskStyle("frost");
 });
 
 defineExpose({
@@ -1146,6 +1187,38 @@ defineExpose({
 }
 
 /* 心愿列表 */
+.wish-mask-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 2rpx 4rpx 0;
+}
+.wish-mask-lbl {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.wish-mask-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 4rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.84));
+  border: 1rpx solid var(--theme-card-border, rgba(90, 124, 154, 0.14));
+}
+.wish-mask-opt {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #5a7c9a);
+}
+.wish-mask-opt.active {
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+}
 .wish-list {
   display: flex;
   flex-direction: column;
@@ -1212,12 +1285,20 @@ defineExpose({
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.14) 100%);
   transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.wish-frost-veil.is-gray {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(24, 28, 36, 0.48);
+}
 .wish-read-scrim {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0.08) 42%, rgba(15, 23, 42, 0.68) 100%);
+}
+.wish-read-scrim.is-gray {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0) 30%, rgba(15, 23, 42, 0) 64%, rgba(15, 23, 42, 0.46) 100%);
 }
 .wish-read-scrim.collected {
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.06) 45%, rgba(15, 23, 42, 0.64) 100%);
@@ -1231,6 +1312,11 @@ defineExpose({
   pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.94) 48%, rgba(254, 243, 199, 0.96) 56%, rgba(255, 255, 255, 0.14) 100%);
   box-shadow: 0 0 18rpx 4rpx rgba(255, 245, 220, 0.52), -10rpx 0 22rpx rgba(255, 255, 255, 0.22);
+}
+.wish-light-seam.is-gray {
+  width: 2rpx;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 0 10rpx rgba(255, 255, 255, 0.42);
 }
 .wish-stage-content {
   position: relative;
@@ -1551,6 +1637,11 @@ defineExpose({
   -webkit-backdrop-filter: blur(10px) saturate(0.72) brightness(0.88);
   background: rgba(255, 255, 255, 0.18);
 }
+.wish-cover-demo-frost.is-gray {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(24, 28, 36, 0.48);
+}
 .wish-cover-demo-seam {
   position: absolute;
   top: 0;
@@ -1560,11 +1651,17 @@ defineExpose({
   z-index: 2;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.2));
 }
+.wish-cover-demo-seam.is-gray {
+  background: rgba(255, 255, 255, 0.86);
+}
 .cover-preview-mask {
   position: absolute;
   inset: 0;
   z-index: 2;
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.14) 0%, rgba(15, 23, 42, 0.68) 100%);
+}
+.cover-preview-mask.is-gray {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0) 56%, rgba(15, 23, 42, 0.46) 100%);
 }
 .cover-preview-bar {
   position: absolute;

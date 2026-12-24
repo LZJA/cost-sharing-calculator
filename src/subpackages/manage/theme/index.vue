@@ -353,6 +353,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import { trackEvent } from '@/utils/analytics.js'
 import api from '@/api/costSharingApi.js'
 import AppIcon from '@/components/AppIcon/AppIcon.vue'
 import CustomHeader from '@/components/CustomHeader/CustomHeader.vue'
@@ -585,6 +586,7 @@ const applyPureSkinDirect = async (item, { clearBackgrounds = false } = {}) => {
     api.auth.updateHomeLayout(JSON.stringify(cleanedLayout)).catch(() => {})
   }
   await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: false })
+  trackEvent('theme_applied', { page: 'theme', props: { themeKey: item.key, themeType: 'pure' } })
   uni.showToast({
     title: clearBackgrounds ? `已切换「${item.name}」并清除背景图` : `已切换「${item.name}」`,
     icon: 'none'
@@ -604,6 +606,7 @@ const applyOfficialPackBundle = async (item, alreadyActive = false) => {
   await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: false, activate: true })
   const normalizedLayout = setStoredHomeLayout(bundle.homeLayout)
   api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {})
+  trackEvent('theme_applied', { page: 'theme', props: { themeKey: item.key, themeType: 'official' } })
   uni.showToast({
     title: alreadyActive ? `已刷新「${item.name}」最新装扮 ✨` : `已换上整套「${item.name}」✨`,
     icon: 'none'
@@ -672,6 +675,7 @@ const onPickTheme = async (item) => {
       } catch (_) {}
     }
     if (res?.applied) {
+      trackEvent('theme_applied', { page: 'theme', props: { themeKey: String(item.savedId), themeType: 'custom' } })
       uni.showToast({
         title: res.homeLayoutJson ? `已切换整套主题「${res.applied.name}」` : `已切换「${res.applied.name}」`,
         icon: 'none'
@@ -699,6 +703,7 @@ onShow(async () => {
     syncOfficialThemeCatalog(() => api.officialThemes.catalog()),
     syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true })
   ])
+  trackEvent('page_view', { page: 'theme' })
   resolveInitialSection()
   const newInvites = consumeNewInviteArrivalDelta(entitlements.value)
   if (newInvites > 0) {
@@ -716,6 +721,10 @@ onShareAppMessage((event) => {
   const ds = event?.target?.dataset || {}
   const packKey = ds.packKey || pendingUnlockPack.value?.key || ''
   const matchedPack = packKey ? officialThemes.value.find((p) => p.key === packKey) : null
+  trackEvent('invite_action', {
+    page: 'theme',
+    props: { step: 'share', target: 'theme', packKey: matchedPack?.key || '' }
+  })
   if (matchedPack) {
     return {
       title: `送你一套「${matchedPack.name}」记账首页，点开领同款 ✨`,

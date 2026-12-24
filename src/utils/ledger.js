@@ -2405,6 +2405,39 @@ export function dismissNudge(key) {
 
 const SUMMARY_PRIVACY_STORAGE_KEY = "ledger_privacy_summary_hidden_v1";
 const WALLET_PRIVACY_STORAGE_KEY = "ledger_privacy_wallet_hidden_v1";
+const WISH_MASK_STYLE_STORAGE_KEY = "wallet_wish_mask_style_v1";
+
+export const WISH_MASK_STYLE_OPTIONS = [
+  { key: "gray", label: "半透明灰蒙层" },
+  { key: "frost", label: "磨砂去雾" },
+];
+
+export function normalizeWishMaskStyle(style, fallback = "gray") {
+  const val = String(style || "").trim().toLowerCase();
+  if (val === "gray" || val === "frost") return val;
+  return fallback === "frost" ? "frost" : "gray";
+}
+
+export function getWishMaskStyle(fallback = "frost") {
+  try {
+    if (typeof uni === "undefined" || typeof uni.getStorageSync !== "function") {
+      return normalizeWishMaskStyle(fallback, fallback);
+    }
+    const raw = uni.getStorageSync(WISH_MASK_STYLE_STORAGE_KEY);
+    if (raw === "gray" || raw === "frost") return raw;
+  } catch (_) {}
+  return normalizeWishMaskStyle(fallback, fallback);
+}
+
+export function setWishMaskStyle(style) {
+  const normalized = normalizeWishMaskStyle(style, "gray");
+  try {
+    if (typeof uni !== "undefined" && typeof uni.setStorageSync === "function") {
+      uni.setStorageSync(WISH_MASK_STYLE_STORAGE_KEY, normalized);
+    }
+  } catch (_) {}
+  return normalized;
+}
 
 function readBoolStorage(key) {
   try {

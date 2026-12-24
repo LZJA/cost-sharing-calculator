@@ -139,7 +139,7 @@
                 :style="slideSurfaceStyle(card, sl)"
               >
                 <!-- 每张子页独立背景图层（铺满缩放/XY焦点/透明/遮罩 OR 自由贴纸，原生支持 GIF 动图） -->
-                <template v-if="resolvedCardImage(effCardForSlide(card, sl))">
+                <template v-if="card.type !== 'wish' && resolvedCardImage(effCardForSlide(card, sl))">
                   <image
                     v-if="cardImageMeta(effCardForSlide(card, sl)).mode === 'cover'"
                     class="card-bg-cover"
@@ -163,6 +163,45 @@
                       :webp="!isGifImageUrl(resolvedCardImage(effCardForSlide(card, sl)))"
                       :style="cardImageMeta(effCardForSlide(card, sl)).style"
                     />
+                  </view>
+                </template>
+
+                <!-- 心愿单专属进度遮挡背景层（左清右遮，支持半透明灰蒙层 / 磨砂去雾） -->
+                <template v-if="card.type === 'wish'">
+                  <image
+                    v-if="wishCardBgUrl(card, sl)"
+                    class="hwish-bg-img"
+                    mode="aspectFill"
+                    lazy-load
+                    :webp="!isGifImageUrl(wishCardBgUrl(card, sl))"
+                    :src="wishCardBgUrl(card, sl)"
+                  />
+                  <view v-else class="hwish-bg-fallback" :class="'grad-' + (sIdx % 4)">
+                    <view class="hwish-orb orb-a"></view>
+                    <view class="hwish-orb orb-b"></view>
+                  </view>
+                  <view
+                    v-if="!sl.empty && !sl.achieved && sl.progressPercent < 100"
+                    class="hwish-veil"
+                    :class="(card.cfg?.maskStyle || 'gray') === 'gray' ? 'is-gray' : 'is-frost'"
+                    :style="{ left: sl.progressPercent + '%' }"
+                  ></view>
+                  <view
+                    class="hwish-scrim"
+                    :class="{ 'is-gray': (card.cfg?.maskStyle || 'gray') === 'gray', achieved: sl.achieved }"
+                  ></view>
+                  <view
+                    v-if="!sl.empty && sl.progressPercent > 0 && sl.progressPercent < 100"
+                    class="hwish-seam"
+                    :class="{ 'is-gray': (card.cfg?.maskStyle || 'gray') === 'gray' }"
+                    :style="{ left: sl.progressPercent + '%' }"
+                  ></view>
+                  <view v-if="!sl.empty" class="hwish-hairline">
+                    <view
+                      class="hwish-hairline-fill"
+                      :class="{ achieved: sl.achieved }"
+                      :style="{ width: sl.progressPercent + '%' }"
+                    ></view>
                   </view>
                 </template>
 
@@ -468,6 +507,55 @@
                     </view>
                   </template>
 
+                  <!-- ⑥-b 心愿单进度卡（左清右遮，支持半透明灰蒙层 / 磨砂去雾与多心愿滑动） -->
+                  <template v-else-if="card.type === 'wish'">
+                    <view
+                      class="hwish-box"
+                      :class="{ compact: isNarrowSpan(card.span), tall: isTallSpan(card.span), empty: sl.empty }"
+                    >
+                      <view class="hwish-top">
+                        <view class="hwish-title-col">
+                          <view class="hwish-title-row">
+                            <text class="hwish-title">{{ sl.title }}</text>
+                            <text v-if="!sl.empty && !isNarrowSpan(card.span) && sl.walletName" class="hwish-wallet-tag">
+                              {{ sl.walletName }}
+                            </text>
+                          </view>
+                          <text v-if="sl.note && isTallSpan(card.span)" class="hwish-note">{{ sl.note }}</text>
+                        </view>
+                        <view class="hwish-pct-badge" :class="{ achieved: sl.achieved, empty: sl.empty }">
+                          <text v-if="sl.empty">去许愿 ›</text>
+                          <text v-else-if="sl.achieved">已点亮</text>
+                          <text v-else>{{ sl.progressPercent }}%</text>
+                        </view>
+                      </view>
+
+                      <view v-if="!sl.empty" class="hwish-bottom">
+                        <view v-if="card.cfg?.showAmount !== false" class="hwish-money">
+                          <text class="hwish-saved">{{ formatMaskedMoney(sl.savedAmount, privacyHidden) }}</text>
+                          <text v-if="!isNarrowSpan(card.span)" class="hwish-target">
+                            / {{ formatMaskedMoney(sl.targetAmount, privacyHidden) }}
+                          </text>
+                        </view>
+                        <view v-else class="hwish-money">
+                          <text class="hwish-target">
+                            {{ sl.achieved ? '心愿已达成' : `进度 ${sl.progressPercent}%` }}
+                          </text>
+                        </view>
+                        <view
+                          v-if="!editMode && !sl.achieved && sl.walletId && !isNarrowSpan(card.span)"
+                          class="hwish-save-pill"
+                          @tap.stop="openWishQuickPad(card, sl)"
+                        >
+                          <text>+ 攒一笔</text>
+                        </view>
+                      </view>
+                      <view v-else class="hwish-empty-foot">
+                        <text class="hwish-note">点此前往心愿墙，用攒钱进度点亮封面</text>
+                      </view>
+                    </view>
+                  </template>
+
                   <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
                   <template v-else-if="card.type === 'calculator'">
                     <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
@@ -646,6 +734,7 @@
         :fab-image="resolvedFabImage"
         :fab-image-fit="layout.fabImageFit || 'circle'"
         :wallets="overview.wallets || []"
+        :wishes="overview.wishes || []"
         :categories="overview.categories || []"
         :calculators="overview.calculators || []"
         :books="books"
@@ -1019,6 +1108,7 @@
       :overview="overview"
       :categories="overview.categories || []"
       :wallets="overview.wallets || []"
+      :wishes="overview.wishes || []"
       :books="books"
       :calculators="overview.calculators || []"
       :initial-slide-index="editingCardSlideIndex"
@@ -1264,6 +1354,7 @@ import { getBudgetRingSvgUri, getCategoryVisual, getDressPaletteIconUri } from '
 import { extractPaletteFromImagePath } from '@/utils/colorExtract.js'
 import { navigationLayout } from '@/utils/navigation.js'
 import { VOICE_MAX_SECONDS, createVoiceRecorder } from '@/utils/voiceRecorder.js'
+import { trackEvent } from '@/utils/analytics.js'
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_EXPENSE_GROUPS,
@@ -1495,7 +1586,8 @@ const quickPadMeta = ref({
   iconBg: '#fff0f6',
   isIncome: false,
   card: null,
-  walletId: null
+  walletId: null,
+  wishId: null
 })
 
 const categoryDrilldownVisible = ref(false)
@@ -1543,6 +1635,7 @@ const overview = ref({
   bookBudgets: [],
   categories: [],
   wallets: [],
+  wishes: [],
   calculators: [],
   recentEntries: [],
   quickTemplates: []
@@ -1573,6 +1666,36 @@ const displayCards = computed(() => {
 const budgetSaving = ref(false)
 const themeSaving = ref(false)
 const cardImageUrlMap = ref({})
+const wishBgUrlMap = ref({})
+
+const resolveWishCardImages = async (wishes = []) => {
+  const rawList = Array.from(
+    new Set((wishes || []).map((w) => String(w?.background || '').trim()).filter(Boolean))
+  )
+  if (!rawList.length) {
+    wishBgUrlMap.value = {}
+    return
+  }
+  const entries = await Promise.all(
+    rawList.map(async (raw) => {
+      try {
+        const resolved = await resolveCloudImageUrl(raw, { slot: 'wallet-cover' })
+        return [raw, resolved || raw]
+      } catch (_) {
+        return [raw, raw]
+      }
+    })
+  )
+  wishBgUrlMap.value = Object.fromEntries(entries)
+}
+
+const wishCardBgUrl = (card, slide = null) => {
+  const customCardImg = resolvedCardImage(effCardForSlide(card, slide))
+  if (customCardImg) return customCardImg
+  const raw = String(slide?.background || '').trim()
+  if (!raw) return ''
+  return wishBgUrlMap.value[raw] || (raw.startsWith('http') ? raw : '')
+}
 let accountHydrated = false
 let cloudSyncTimer = null
 
@@ -1712,9 +1835,22 @@ const loadBooksAndOverview = async () => {
   try {
     const params = { year: currentYear.value, month: currentMonth.value }
     if (activeBookId.value != null) params.bookId = activeBookId.value
-    const data = await api.ledger.overview(params)
-    const normalized = normalizeOverviewResponse(data)
-    if (normalized) overview.value = normalized
+    const wishParams = activeBookId.value != null ? { bookId: activeBookId.value } : {}
+    const [ovRes, wishRes] = await Promise.allSettled([
+      api.ledger.overview(params),
+      api.ledger.walletWishes(wishParams)
+    ])
+    const normalized = ovRes.status === 'fulfilled' ? normalizeOverviewResponse(ovRes.value) : null
+    const allWishes =
+      wishRes.status === 'fulfilled' && wishRes.value
+        ? [...(wishRes.value.inProgressWishes || []), ...(wishRes.value.collectedWishes || [])]
+        : (overview.value?.wishes || [])
+    if (normalized) {
+      overview.value = { ...normalized, wishes: allWishes }
+    } else if (wishRes.status === 'fulfilled') {
+      overview.value = { ...overview.value, wishes: allWishes }
+    }
+    resolveWishCardImages(allWishes)
   } catch (_) {}
 }
 
@@ -1730,6 +1866,7 @@ onShow(async () => {
     syncOfficialThemeCatalog(() => api.officialThemes.catalog()),
     syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true })
   ])
+  trackEvent('page_view', { page: 'overview', bookId: activeBookId.value })
   const welcome = consumeReferralWelcome()
   if (welcome?.rewarded) {
     referralWelcomeModal.value = welcome
@@ -2183,18 +2320,32 @@ const budgetEmptyTitle = (card, slide = null) => {
   return effectiveBudgetScope(card, sl) === 'mine' ? `尚未设置「${sl?.bookName || '本账本'}」我的预算` : `尚未设置「${sl?.bookName || '本账本'}」本月预算`
 }
 
+const budgetAccentColorHex = (card, slide = null) => {
+  const eff = effCardForSlide(card, slide)
+  const themeDark = Boolean(effectiveTheme.value?.isDark)
+  const cardDark = eff?.textColor
+    ? !isDarkColor(eff.textColor)
+    : eff?.bgColor
+      ? isDarkColor(eff.bgColor)
+      : themeDark
+  if (eff?.textColor && cardDark !== themeDark) {
+    return eff.textColor
+  }
+  return effectiveTheme.value?.badgeText || effectiveTheme.value?.accentSolid || eff?.textColor || effectiveTheme.value?.textMain || '#2F4860'
+}
+
 const budgetStatusColorHex = (card, slide = null) => {
   const st = budgetInfo(card, slide).status
   const dark = Boolean(effectiveTheme.value?.isDark)
   if (st === 'EXCEEDED') return dark ? '#fb7185' : '#dc2626'
-  return effectiveTheme.value?.badgeText || effectiveTheme.value?.accentSolid || '#10b981'
+  return budgetAccentColorHex(card, slide)
 }
 
 const budgetRemainingColorHex = (card, slide = null) => {
   const exceeded = budgetInfo(card, slide).exceeded
   const dark = Boolean(effectiveTheme.value?.isDark)
   if (exceeded) return dark ? '#fb7185' : '#dc2626'
-  return effectiveTheme.value?.incColor || (dark ? '#4ade80' : '#15803d')
+  return budgetAccentColorHex(card, slide)
 }
 
 const budgetRingStatusLabel = (card, slide = null) => {
@@ -2703,6 +2854,7 @@ const applyOfficialPackDirectly = async (packOrKey) => {
   activeSuiteKey.value = ''
   await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: true, activate: true })
   persistHomeLayout(bundle.homeLayout)
+  trackEvent('theme_applied', { page: 'overview', props: { themeKey: bundle.pack.key, themeType: 'official' } })
   triggerHaptic('medium')
   uni.showToast({ title: `已换上整套「${bundle.pack.name}」✨`, icon: 'none' })
 }
@@ -2932,6 +3084,7 @@ const handleChangeCardType = ({ card, type } = {}) => {
   pushUndoSnapshot()
   const converted = convertCardType(target, type, {
     wallets: overview.value?.wallets || [],
+    wishes: overview.value?.wishes || [],
     categories: overview.value?.categories || [],
     calculators: overview.value?.calculators || []
   })
@@ -3097,7 +3250,26 @@ const openWalletQuickPad = (card) => {
     iconBg: effectiveTheme.value.badgeBg || '#fff0f6',
     isIncome: false,
     card,
-    walletId: info.walletId
+    walletId: info.walletId,
+    wishId: null
+  }
+  quickPadVisible.value = true
+}
+
+const openWishQuickPad = (card, slide = null) => {
+  const sl = slide || activeCardSlide(card)
+  if (!sl?.id || !sl?.walletId) return
+  quickPadMeta.value = {
+    mode: 'wallet',
+    title: sl.title || '攒钱心愿',
+    subtitle: `存入并推进「${sl.title || '心愿'}」进度`,
+    iconName: 'sparkles',
+    iconColor: effectiveTheme.value.accentSolid,
+    iconBg: effectiveTheme.value.badgeBg || '#fff0f6',
+    isIncome: false,
+    card,
+    walletId: sl.walletId,
+    wishId: sl.id
   }
   quickPadVisible.value = true
 }
@@ -3108,16 +3280,28 @@ const handleQuickPadSubmit = async ({ amount, note }) => {
   try {
     const todayIso = formatDateISO(new Date())
     if (quickPadMeta.value.mode === 'wallet' && quickPadMeta.value.walletId) {
-      await api.ledger.depositWallet(quickPadMeta.value.walletId, {
+      const depositPayload = {
         amount,
         sourceType: 'DIRECT',
         txDate: todayIso,
-        title: note || '首页快捷存入',
+        title: note || (quickPadMeta.value.wishId ? `为「${quickPadMeta.value.title}」攒一笔` : '首页快捷存入'),
         note: ''
-      })
+      }
+      if (quickPadMeta.value.wishId) {
+        depositPayload.wishId = quickPadMeta.value.wishId
+      }
+      await api.ledger.depositWallet(quickPadMeta.value.walletId, depositPayload)
       quickPadVisible.value = false
       triggerHaptic('light')
-      uni.showToast({ title: `已存入 ¥${amount}`, icon: 'success' })
+      trackEvent('entry_saved', {
+        page: 'overview',
+        bookId: activeBookId.value,
+        props: { source: quickPadMeta.value.wishId ? 'wish_pad' : 'wallet_pad', count: 1 }
+      })
+      uni.showToast({
+        title: quickPadMeta.value.wishId ? `已存入 ¥${amount} 并推进心愿` : `已存入 ¥${amount}`,
+        icon: 'success'
+      })
       await loadBooksAndOverview()
       return
     }
@@ -3144,6 +3328,7 @@ const handleQuickPadSubmit = async ({ amount, note }) => {
     )
     quickPadVisible.value = false
     triggerHaptic('light')
+    trackEvent('entry_saved', { page: 'overview', bookId: activeBookId.value, props: { source: 'quick_pad', count: 1 } })
     uni.showToast({ title: `已秒记 ${catName} ¥${amount}`, icon: 'success' })
     await loadBooksAndOverview()
   } catch (_) {
@@ -3200,6 +3385,7 @@ const handleSaveBudget = async (payload) => {
         personalMonthlyBudget: payload.personalMonthlyBudget,
         scope: payload.scope
       })
+      trackEvent('budget_saved', { page: 'overview', bookId: targetBookId, props: { hasBudget: true } })
     }
     budgetModalVisible.value = false
     uni.showToast({ title: '预算设置已保存', icon: 'none' })
@@ -3360,14 +3546,26 @@ const ensureQuickVoiceRecorder = () => {
       quickDraftVoiceAppending.value = false
       quickVoiceRecording.value = false
       quickAiParsing.value = true
+      const startedAt = Date.now()
       try {
         await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
         const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, {
           year: currentYear.value,
           month: currentMonth.value
         })
+        const okCount = (result?.entries?.length || 0) + (result?.updates?.length || 0)
+        trackEvent('parse_result', {
+          page: 'overview',
+          bookId: activeBookId.value,
+          props: { source: 'voice', ok: okCount > 0, count: okCount, durationMs: Date.now() - startedAt }
+        })
         presentQuickAiParseResult(result, appending)
       } catch (_) {
+        trackEvent('parse_result', {
+          page: 'overview',
+          bookId: activeBookId.value,
+          props: { source: 'voice', ok: false, durationMs: Date.now() - startedAt }
+        })
       } finally {
         quickAiParsing.value = false
       }
@@ -3376,6 +3574,9 @@ const ensureQuickVoiceRecorder = () => {
       quickVoiceRecording.value = false
       quickDraftVoiceAppending.value = false
       quickAiParsing.value = false
+      const msg = String(err?.message || '')
+      const reason = /权限|拒绝|授权|麦克风/.test(msg) ? 'mic_denied' : 'recorder_err'
+      trackEvent('voice_fail', { page: 'overview', bookId: activeBookId.value, props: { reason } })
       uni.showToast({ title: err?.message || '录音失败，请重试', icon: 'none' })
     }
   })
@@ -3385,10 +3586,14 @@ const ensureQuickVoiceRecorder = () => {
 const startQuickAiVoice = async () => {
   if (quickAiParsing.value) return
   quickDraftVoiceAppending.value = false
+  trackEvent('voice_start', { page: 'overview', bookId: activeBookId.value, props: { context: 'overview' } })
   try {
     await ensureQuickVoiceRecorder().start()
   } catch (err) {
     quickVoiceRecording.value = false
+    const msg = String(err?.message || '')
+    const reason = /权限|拒绝|授权|麦克风/.test(msg) ? 'mic_denied' : 'recorder_err'
+    trackEvent('voice_fail', { page: 'overview', bookId: activeBookId.value, props: { reason } })
     if (err?.message) uni.showToast({ title: err.message, icon: 'none' })
   }
 }
@@ -3396,11 +3601,15 @@ const startQuickAiVoice = async () => {
 const startQuickDraftVoiceAppend = async () => {
   if (quickAiParsing.value) return
   quickDraftVoiceAppending.value = true
+  trackEvent('voice_start', { page: 'overview', bookId: activeBookId.value, props: { context: 'overview_append' } })
   try {
     await ensureQuickVoiceRecorder().start()
   } catch (err) {
     quickVoiceRecording.value = false
     quickDraftVoiceAppending.value = false
+    const msg = String(err?.message || '')
+    const reason = /权限|拒绝|授权|麦克风/.test(msg) ? 'mic_denied' : 'recorder_err'
+    trackEvent('voice_fail', { page: 'overview', bookId: activeBookId.value, props: { reason } })
     if (err?.message) uni.showToast({ title: err.message, icon: 'none' })
   }
 }
@@ -3432,6 +3641,7 @@ const handleQuickSheetBookChange = async (bookId) => {
 const submitQuickAiText = async (text) => {
   if (quickAiParsing.value || !text) return
   quickAiParsing.value = true
+  const startedAt = Date.now()
   try {
     await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
     const result = await api.ai.parseLedger({
@@ -3442,8 +3652,19 @@ const submitQuickAiText = async (text) => {
       year: currentYear.value,
       month: currentMonth.value
     })
+    const okCount = (result?.entries?.length || 0) + (result?.updates?.length || 0)
+    trackEvent('parse_result', {
+      page: 'overview',
+      bookId: activeBookId.value,
+      props: { source: 'text', ok: okCount > 0, count: okCount, durationMs: Date.now() - startedAt }
+    })
     presentQuickAiParseResult(result, false)
   } catch (_) {
+    trackEvent('parse_result', {
+      page: 'overview',
+      bookId: activeBookId.value,
+      props: { source: 'text', ok: false, durationMs: Date.now() - startedAt }
+    })
   } finally {
     quickAiParsing.value = false
   }
@@ -3460,13 +3681,23 @@ const syncBookAfterQuickSave = async (targetBookId) => {
   await loadBooksAndOverview()
 }
 
-const onQuickManualSaved = async ({ targetBookId } = {}) => {
+const onQuickManualSaved = async ({ targetBookId, savedCount = 1 } = {}) => {
   quickManualModalVisible.value = false
+  trackEvent('entry_saved', {
+    page: 'overview',
+    bookId: targetBookId ?? activeBookId.value,
+    props: { source: 'manual', count: Number(savedCount) || 1 }
+  })
   await syncBookAfterQuickSave(targetBookId)
 }
 
-const onQuickDraftsSaved = async ({ targetBookId } = {}) => {
+const onQuickDraftsSaved = async ({ targetBookId, savedCount = 1 } = {}) => {
   quickDraftModalVisible.value = false
+  trackEvent('entry_saved', {
+    page: 'overview',
+    bookId: targetBookId ?? activeBookId.value,
+    props: { source: 'ai', count: Number(savedCount) || 1 }
+  })
   await syncBookAfterQuickSave(targetBookId)
 }
 
@@ -3480,6 +3711,8 @@ const onQuickUpdatesSaved = async () => {
 const onQuickTemplatesApplied = async () => {
   quickTemplateModalVisible.value = false
   quickWalletsBookId = null
+  trackEvent('quick_template_used', { page: 'overview', bookId: activeBookId.value, props: { recurring: false } })
+  trackEvent('entry_saved', { page: 'overview', bookId: activeBookId.value, props: { source: 'template', count: 1 } })
   triggerHaptic('light')
   await Promise.all([loadQuickLedgerTemplates(true), loadBooksAndOverview()])
 }
@@ -3617,6 +3850,15 @@ const onCardTap = (card) => {
         url: `/subpackages/manage/wallet/detail?mode=create&bookId=${bId}`
       })
     }
+  } else if (card.type === 'wish') {
+    const sl = activeCardSlide(card)
+    const bId = activeBookId.value || ''
+    const query = [`bookId=${bId}`]
+    if (sl?.walletId) query.push(`walletId=${sl.walletId}`)
+    if (sl?.achieved) query.push('tab=collected')
+    uni.navigateTo({
+      url: `/subpackages/manage/wallet/wishes?${query.join('&')}`
+    })
   } else if (card.type === 'calculator') {
     openCalculatorCard(card)
   }
@@ -4211,6 +4453,10 @@ onShareAppMessage((event) => {
   const ds = event?.target?.dataset || {}
   const packKey = ds.packKey || pendingUnlockPack.value?.key || activeOfficialThemeKey.value || ''
   const pack = packKey ? officialThemePreviews.value.find((p) => p.key === packKey) || getOfficialThemePackByKey(packKey) : null
+  trackEvent('invite_action', {
+    page: 'overview',
+    props: { step: 'share', target: pack ? 'theme' : 'app', packKey: pack?.key || '' }
+  })
   if (pack) {
     return {
       title: `送你一套「${pack.name}」记账首页，点开领同款 ✨`,
@@ -5111,6 +5357,287 @@ onShareTimeline(() => ({
   align-items: center;
   gap: 8rpx;
   flex-shrink: 0;
+}
+
+/* ⑥-b 心愿单进度卡（左清右遮，支持半透明灰蒙层 / 磨砂去雾） */
+.hwish-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.hwish-bg-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.hwish-bg-fallback.grad-0 {
+  background: linear-gradient(125deg, #2b264d 0%, #6d3d64 52%, #d87a68 100%);
+}
+.hwish-bg-fallback.grad-1 {
+  background: linear-gradient(125deg, #16324f 0%, #2a6277 54%, #6db3a8 100%);
+}
+.hwish-bg-fallback.grad-2 {
+  background: linear-gradient(125deg, #4b252c 0%, #9b4b4c 52%, #e6a16c 100%);
+}
+.hwish-bg-fallback.grad-3 {
+  background: linear-gradient(125deg, #242947 0%, #4a4e7d 50%, #b57ba6 100%);
+}
+
+.hwish-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.hwish-orb.orb-a {
+  width: 220rpx;
+  height: 220rpx;
+  left: -40rpx;
+  top: -70rpx;
+  background: radial-gradient(circle, rgba(254, 240, 199, 0.56) 0%, rgba(254, 240, 199, 0) 70%);
+}
+
+.hwish-orb.orb-b {
+  width: 260rpx;
+  height: 260rpx;
+  right: -30rpx;
+  bottom: -80rpx;
+  background: radial-gradient(circle, rgba(251, 146, 168, 0.42) 0%, rgba(251, 146, 168, 0) 72%);
+}
+
+.hwish-veil {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hwish-veil.is-gray {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(24, 28, 36, 0.48);
+}
+
+.hwish-veil.is-frost {
+  backdrop-filter: blur(12px) saturate(0.68) brightness(0.86);
+  -webkit-backdrop-filter: blur(12px) saturate(0.68) brightness(0.86);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.14) 100%);
+}
+
+.hwish-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.16) 0%, rgba(15, 23, 42, 0.06) 44%, rgba(15, 23, 42, 0.62) 100%);
+}
+
+.hwish-scrim.is-gray {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0) 30%, rgba(15, 23, 42, 0) 64%, rgba(15, 23, 42, 0.44) 100%);
+}
+
+.hwish-scrim.achieved {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.1) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(15, 23, 42, 0.56) 100%);
+}
+
+.hwish-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3rpx;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.94) 48%, rgba(254, 243, 199, 0.96) 56%, rgba(255, 255, 255, 0.14) 100%);
+  box-shadow: 0 0 18rpx 4rpx rgba(255, 245, 220, 0.52);
+  transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hwish-seam.is-gray {
+  width: 2rpx;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 0 10rpx rgba(255, 255, 255, 0.42);
+}
+
+.hwish-hairline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5rpx;
+  background: rgba(255, 255, 255, 0.22);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.hwish-hairline-fill {
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.86) 0%, #fde68a 100%);
+}
+
+.hwish-hairline-fill.achieved {
+  background: linear-gradient(90deg, #fcd34d 0%, #fef08a 50%, #f59e0b 100%);
+}
+
+.hwish-box {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8rpx;
+  color: #ffffff;
+}
+
+.hwish-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.hwish-title-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.hwish-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.hwish-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.2;
+  text-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hwish-wallet-tag {
+  font-size: 18rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.34);
+  border: 1rpx solid rgba(255, 255, 255, 0.24);
+  color: rgba(255, 255, 255, 0.94);
+  flex-shrink: 0;
+}
+
+.hwish-note {
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.42);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hwish-pct-badge {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.46);
+  border: 1rpx solid rgba(255, 255, 255, 0.28);
+  font-size: 21rpx;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+.hwish-pct-badge.achieved {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.94), rgba(245, 158, 11, 0.94));
+  border-color: rgba(254, 243, 199, 0.82);
+  color: #451a03;
+}
+
+.hwish-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.hwish-money {
+  display: flex;
+  align-items: baseline;
+  gap: 6rpx;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.hwish-saved {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.46);
+  white-space: nowrap;
+}
+
+.hwish-target {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.84);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hwish-save-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1rpx solid rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.hwish-empty-foot {
+  display: flex;
+  align-items: center;
+}
+
+.hwish-box.compact .hwish-top {
+  gap: 6rpx;
+}
+
+.hwish-box.compact .hwish-title {
+  font-size: 24rpx;
+}
+
+.hwish-box.compact .hwish-pct-badge {
+  padding: 2rpx 10rpx;
+  font-size: 19rpx;
+}
+
+.hwish-box.compact .hwish-saved {
+  font-size: 24rpx;
 }
 
 /* ⑦ Calculator 分账计算器卡片 */

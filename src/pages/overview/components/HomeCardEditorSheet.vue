@@ -340,6 +340,58 @@
               </view>
             </template>
 
+            <!-- ⑥-b 心愿单进度卡 -->
+            <template v-else-if="draft.type === 'wish'">
+              <text class="ed-label">进度遮挡样式（左侧解锁区域清晰可见，右侧按所选样式遮挡）</text>
+              <view class="ed-seg-2">
+                <view
+                  class="ed-seg"
+                  :class="{ active: (draft.cfg.maskStyle || 'gray') === 'gray' }"
+                  @tap="draft.cfg.maskStyle = 'gray'"
+                >
+                  <text>半透明灰蒙层</text>
+                </view>
+                <view
+                  class="ed-seg"
+                  :class="{ active: draft.cfg.maskStyle === 'frost' }"
+                  @tap="draft.cfg.maskStyle = 'frost'"
+                >
+                  <text>磨砂去雾</text>
+                </view>
+              </view>
+
+              <text class="ed-label">勾选展示的心愿（不勾选时自动展示进行中心愿，选多项可左右滑动）</text>
+              <view v-if="wishes.length" class="ed-chips">
+                <view
+                  class="ed-chip"
+                  :class="{ on: !activeWishIds.length }"
+                  @tap="draft.cfg.wishId = 'AUTO'; draft.cfg.wishIds = []"
+                >
+                  <text>{{ !activeWishIds.length ? "✓ " : "" }}自动全部进行中</text>
+                </view>
+                <view
+                  v-for="w in wishes"
+                  :key="w.id"
+                  class="ed-chip"
+                  :class="{ on: activeWishIds.includes(String(w.id)) }"
+                  @tap="toggleWishOption(String(w.id))"
+                >
+                  <text>{{ activeWishIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.title }}</text>
+                </view>
+              </view>
+              <text v-else class="ed-hint">还没有心愿，可先在攒钱荷包心愿墙许愿，创建后会自动同步到这里。</text>
+
+              <view class="ed-chips">
+                <view
+                  class="ed-chip"
+                  :class="{ on: draft.cfg.showAmount !== false }"
+                  @tap="draft.cfg.showAmount = draft.cfg.showAmount === false"
+                >
+                  <text>{{ draft.cfg.showAmount !== false ? "✓ " : "+ " }}显示已攒 / 目标金额</text>
+                </view>
+              </view>
+            </template>
+
             <!-- ⑦ 分账计算器卡（自由勾选 1 个或多个分账方案） -->
             <template v-else-if="draft.type === 'calculator'">
               <text class="ed-label">勾选要展示的分账方案（不勾选时自动展示常用方案；选 1 个固定、选多个左右滑动）</text>
@@ -605,6 +657,7 @@ const props = defineProps({
   overview: { type: Object, default: null },
   categories: { type: Array, default: () => [] },
   wallets: { type: Array, default: () => [] },
+  wishes: { type: Array, default: () => [] },
   books: { type: Array, default: () => [] },
   calculators: { type: Array, default: () => [] },
   initialSlideIndex: { type: Number, default: 0 },
@@ -961,6 +1014,26 @@ const toggleWalletOption = (idStr) => {
   }
   draft.value.cfg.walletIds = cur;
   draft.value.cfg.walletId = cur[0];
+};
+
+// ⑥-b Wish 多选
+const activeWishIds = computed(() => {
+  const list = draft.value?.cfg?.wishIds;
+  if (Array.isArray(list) && list.length) {
+    return list.map(String).filter((x) => x && x !== "AUTO" && x !== "ALL");
+  }
+  const single = String(draft.value?.cfg?.wishId || "AUTO").trim();
+  if (single && single !== "AUTO" && single !== "ALL") return [single];
+  return [];
+});
+
+const toggleWishOption = (idStr) => {
+  const cur = [...activeWishIds.value];
+  const idx = cur.indexOf(idStr);
+  if (idx >= 0) cur.splice(idx, 1);
+  else cur.push(idStr);
+  draft.value.cfg.wishId = cur.length ? cur[0] : "AUTO";
+  draft.value.cfg.wishIds = cur;
 };
 
 // ⑦ Calculator 多选

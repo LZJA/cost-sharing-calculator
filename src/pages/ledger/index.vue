@@ -2077,7 +2077,6 @@ const celebrateLedgerSave = (savedCount = 1, { showBar = true } = {}) => {
 const focusTextQuickInput = () => {
   inputMode.value = "text";
   dismissCurrentNudge("dock_text_tip");
-  trackEvent("input_mode_switch", { page: "ledger", bookId: activeBookId.value, props: { to: "text" } });
 };
 
 const tryQuickSample = (sampleText) => {
@@ -2102,9 +2101,6 @@ const selectMemberFilter = (accountId) => {
   centerLedgerMemberChip(next == null ? "ledger-member-all" : `ledger-member-${next}`);
   if (next === null) memberViewMode.value = "BORNE";
   selectedIds.value = [];
-  if (selectedMemberId.value != null) {
-    trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "member" } });
-  }
   loadMonthData();
 };
 
@@ -2190,9 +2186,6 @@ const selectFilterGroup = (groupKey, idx = -1) => {
     const targetIdx = idx >= 0 ? idx : filterGroupOptions.value.findIndex((g) => g.key === nextKey);
     scrollCatFilterToCenter(targetIdx >= 0 ? `cat-filter-idx-${targetIdx}` : "cat-filter-all");
   }
-  if (nextKey) {
-    trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "category" } });
-  }
   loadMonthData();
 };
 
@@ -2226,9 +2219,6 @@ const setFilterType = (val) => {
 
 const toggleCalendarDate = (dateStr) => {
   selectedDate.value = selectedDate.value === dateStr ? "" : dateStr;
-  if (selectedDate.value) {
-    trackEvent("ledger_filter_used", { page: "ledger", bookId: activeBookId.value, props: { filterType: "calendar" } });
-  }
   loadMonthData();
 };
 
@@ -2243,7 +2233,6 @@ const toggleInputMode = () => {
   if (inputMode.value === "text") {
     dismissCurrentNudge("dock_text_tip");
   }
-  trackEvent("input_mode_switch", { page: "ledger", bookId: activeBookId.value, props: { to: inputMode.value } });
 };
 
 const handleVoiceStart = async () => {
@@ -2427,7 +2416,6 @@ const openManualModal = (entry = null, options = {}) => {
   editingEntryObj.value = entry || null;
   manualFocusAmount.value = Boolean(options?.focusAmount);
   manualModalVisible.value = true;
-  trackEvent("manual_modal_open", { page: "ledger", bookId: activeBookId.value, props: { isEdit: Boolean(entry) } });
 };
 
 const closeManualModal = () => {

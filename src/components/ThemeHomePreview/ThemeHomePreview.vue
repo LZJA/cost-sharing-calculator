@@ -173,6 +173,17 @@
                 </view>
               </template>
 
+              <!-- 心愿单进度卡 -->
+              <template v-else-if="card.type === 'wish'">
+                <view class="thp-wish-veil" :class="{ 'is-frost': card.cfg?.maskStyle === 'frost' }"></view>
+                <view class="thp-wish-seam"></view>
+                <view class="thp-row-between thp-wish-front">
+                  <text class="thp-label">云南旅行心愿</text>
+                  <text class="thp-mini-chip" :style="card.chipStyle">62%</text>
+                </view>
+                <text class="thp-mid-val thp-wish-front">¥3,100 / ¥5,000</text>
+              </template>
+
               <!-- 倒计时 / 纪念日卡 -->
               <template v-else-if="card.type === 'countdown'">
                 <text class="thp-label">{{ card.countdownTitle }}</text>
@@ -940,5 +951,35 @@ const hasAnimatedAsset = computed(
 
 .thp-tab.active .thp-tab-dot {
   opacity: 1;
+}
+
+.thp-wish-veil {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 62%;
+  z-index: 0;
+  pointer-events: none;
+  background: rgba(24, 28, 36, 0.46);
+}
+.thp-wish-veil.is-frost {
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.thp-wish-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 62%;
+  width: 2rpx;
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.85);
+}
+.thp-wish-front {
+  position: relative;
+  z-index: 2;
 }
 </style>

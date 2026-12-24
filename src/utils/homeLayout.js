@@ -64,6 +64,14 @@ export const CARD_TYPE_CATALOG = [
     tag: "多实例",
   },
   {
+    type: "wish",
+    name: "心愿单进度卡",
+    desc: "随进度左清右遮点亮背景图，支持半透明灰蒙层/磨砂去雾与多心愿滑动",
+    defaultSpan: "span-12",
+    icon: "sparkles",
+    tag: "心愿点亮",
+  },
+  {
     type: "calculator",
     name: "分账计算器",
     desc: "直达常用分账方案，看最新账单与待结状态，多方案可滑动",
@@ -433,6 +441,8 @@ export function defaultCfgForType(type) {
       return { label: "距离春节", targetDate: "2027-02-06", mode: "countdown", items: [] };
     case "wallet":
       return { walletId: "ALL", walletIds: [], showProgress: true };
+    case "wish":
+      return { wishId: "AUTO", wishIds: [], maskStyle: "gray", showAmount: true };
     case "calculator":
       return { calculatorIds: [] };
     case "recent":
@@ -492,6 +502,8 @@ export function convertCardType(card, targetType, context = {}) {
       const firstId = String(wallets[0].id);
       nextCfg = { ...nextCfg, walletId: firstId, walletIds: [firstId] };
     }
+  } else if (targetType === "wish") {
+    nextCfg = { ...nextCfg, wishId: "AUTO", wishIds: [], maskStyle: "gray", showAmount: true };
   } else if (targetType === "calculator") {
     const calcs = Array.isArray(context.calculators) ? context.calculators.filter((c) => c && !c.archived) : [];
     if (calcs.length) {
@@ -2300,6 +2312,79 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
         pct: 0,
       },
     ];
+  }
+
+  // ④-b 心愿单进度卡（自动展示进行中心愿，或勾选指定 1 个 / 多个心愿左右滑动）
+  if (card.type === "wish") {
+    const allWishes = Array.isArray(ov.wishes) ? ov.wishes.filter(Boolean) : [];
+    const selectedIds = Array.isArray(cfg.wishIds)
+      ? cfg.wishIds.map((id) => String(id)).filter((id) => id && id !== "AUTO" && id !== "ALL")
+      : [];
+    const singleId = String(cfg.wishId || "AUTO").trim();
+    let picked = [];
+    if (selectedIds.length) {
+      const seen = new Set();
+      for (const idStr of selectedIds) {
+        if (seen.has(idStr)) continue;
+        seen.add(idStr);
+        const found = allWishes.find((w) => String(w.id) === idStr);
+        if (found) picked.push(found);
+      }
+    } else if (singleId && singleId !== "AUTO" && singleId !== "ALL") {
+      const found = allWishes.find((w) => String(w.id) === singleId);
+      if (found) picked.push(found);
+    }
+    if (!picked.length) {
+      const inProgress = allWishes.filter((w) => !w.achieved);
+      picked = (inProgress.length ? inProgress : allWishes).slice(0, 6);
+    }
+    if (!picked.length) {
+      return [
+        {
+          key: "wish:empty",
+          empty: true,
+          id: null,
+          walletId: null,
+          walletName: "",
+          title: "许下一个心愿",
+          shortTitle: "心愿单",
+          note: "点此前往心愿墙创建",
+          background: "",
+          savedAmount: 0,
+          targetAmount: 0,
+          remainingAmount: 0,
+          progressPercent: 0,
+          status: "LOCKED",
+          achieved: false,
+          depositCount: 0,
+        },
+      ];
+    }
+    return picked.map((w) => {
+      const achieved = Boolean(w.achieved || w.lit);
+      const rawPct = Number(w.progressPercent || 0);
+      const pct = achieved
+        ? 100
+        : (Number.isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct))) : 0);
+      return {
+        key: `wish:${w.id}`,
+        empty: false,
+        id: w.id,
+        walletId: w.walletId ?? null,
+        walletName: w.walletName || "",
+        title: w.title || "我的心愿",
+        shortTitle: w.title || "我的心愿",
+        note: w.note || "",
+        background: w.background || "",
+        savedAmount: Number(w.savedAmount || 0),
+        targetAmount: Number(w.targetAmount || 0),
+        remainingAmount: Number(w.remainingAmount || 0),
+        progressPercent: pct,
+        status: w.status || (achieved ? "ACHIEVED" : pct > 0 ? "IN_PROGRESS" : "LOCKED"),
+        achieved,
+        depositCount: Number(w.depositCount || 0),
+      };
+    });
   }
 
   // ⑤ 近期账单列表（支持 全部 / 仅支出 / 仅本人 多视角滑动）

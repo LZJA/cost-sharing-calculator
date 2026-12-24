@@ -166,6 +166,13 @@
             </text>
           </view>
           <view class="minimal-sec-actions">
+            <view
+              v-if="inProgressWishes.length"
+              class="minimal-sec-link wish-mask-toggle"
+              @tap="toggleWishMaskStyle"
+            >
+              <text>{{ wishMaskStyle === "gray" ? "灰蒙层" : "磨砂雾" }} ⇄</text>
+            </view>
             <view class="minimal-sec-link" @tap="openWishWall(inProgressWishes.length ? 'progress' : 'collected')">
               <text>心愿墙{{ collectedWishes.length ? ` · 已点亮 ${collectedWishes.length}` : "" }} ›</text>
             </view>
@@ -224,12 +231,14 @@
             <view
               v-if="wishProgressPct(w) < 100"
               class="wish-frost-veil"
+              :class="{ 'is-gray': wishMaskStyle === 'gray' }"
               :style="{ left: wishProgressPct(w) + '%' }"
             ></view>
-            <view class="wish-read-scrim"></view>
+            <view class="wish-read-scrim" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
             <view
               v-if="wishProgressPct(w) > 0 && wishProgressPct(w) < 100"
               class="wish-light-seam"
+              :class="{ 'is-gray': wishMaskStyle === 'gray' }"
               :style="{ left: wishProgressPct(w) + '%' }"
             ></view>
 
@@ -300,12 +309,14 @@
               <view
                 v-if="wishProgressPct(w) < 100"
                 class="wish-frost-veil"
+                :class="{ 'is-gray': wishMaskStyle === 'gray' }"
                 :style="{ left: wishProgressPct(w) + '%' }"
               ></view>
-              <view class="wish-read-scrim"></view>
+              <view class="wish-read-scrim" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
               <view
                 v-if="wishProgressPct(w) > 0 && wishProgressPct(w) < 100"
                 class="wish-light-seam"
+                :class="{ 'is-gray': wishMaskStyle === 'gray' }"
                 :style="{ left: wishProgressPct(w) + '%' }"
               ></view>
 
@@ -1016,11 +1027,13 @@
               <text class="field-label">心愿背景图（可选，随攒钱进度从左到右逐渐清晰）</text>
               <view v-if="wishFormBgPreview" class="wish-cover-preview">
                 <image class="cover-preview-img" mode="aspectFill" :src="wishFormBgPreview" />
-                <view class="wish-cover-demo-frost"></view>
-                <view class="wish-cover-demo-seam"></view>
-                <view class="cover-preview-mask"></view>
+                <view class="wish-cover-demo-frost" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
+                <view class="wish-cover-demo-seam" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
+                <view class="cover-preview-mask" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
                 <view class="cover-preview-bar">
-                  <text class="cover-preview-status">左清右雾点亮预览</text>
+                  <text class="cover-preview-status">
+                    {{ wishMaskStyle === "gray" ? "左清右灰半透明预览" : "左清右雾点亮预览" }}
+                  </text>
                   <view class="cover-preview-btns">
                     <text class="cover-mini-btn" @tap="pickWishFormCover">更换</text>
                     <text class="cover-mini-btn danger" @tap="removeWishFormCover">移除</text>
@@ -1192,7 +1205,9 @@ import {
 import {
   formatMaskedMoney,
   formatMoney,
+  getWishMaskStyle,
   isWalletPrivacyHidden,
+  setWishMaskStyle,
   pad2,
   setWalletPrivacyHidden,
 } from "@/utils/ledger.js";
@@ -1221,6 +1236,10 @@ const detail = ref(null);
 const heroBgDisplayUrl = ref("");
 const wishBgUrls = ref({});
 const walletPrivacyHidden = ref(isWalletPrivacyHidden());
+const wishMaskStyle = ref(getWishMaskStyle("frost"));
+const toggleWishMaskStyle = () => {
+  wishMaskStyle.value = setWishMaskStyle(wishMaskStyle.value === "gray" ? "frost" : "gray");
+};
 
 const switcherScrollLeft = ref(0);
 let actualSwitcherScrollLeft = 0;
@@ -2421,6 +2440,7 @@ onLoad(async (options) => {
 onShow(() => {
   syncChrome(false);
   walletPrivacyHidden.value = isWalletPrivacyHidden();
+  wishMaskStyle.value = getWishMaskStyle("frost");
   if (hasLoadedOnce && walletId.value) {
     loadDetail();
   }
@@ -3503,6 +3523,11 @@ defineExpose({
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.14) 100%);
   transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.wish-frost-veil.is-gray {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(24, 28, 36, 0.48);
+}
 
 /* 底部文字可读渐暗层 */
 .wish-read-scrim {
@@ -3515,6 +3540,15 @@ defineExpose({
     rgba(15, 23, 42, 0.18) 0%,
     rgba(15, 23, 42, 0.08) 42%,
     rgba(15, 23, 42, 0.66) 100%
+  );
+}
+.wish-read-scrim.is-gray {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.08) 0%,
+    rgba(15, 23, 42, 0) 30%,
+    rgba(15, 23, 42, 0) 64%,
+    rgba(15, 23, 42, 0.46) 100%
   );
 }
 
@@ -3535,6 +3569,11 @@ defineExpose({
   );
   box-shadow: 0 0 18rpx 4rpx rgba(255, 245, 220, 0.52), -10rpx 0 22rpx rgba(255, 255, 255, 0.22);
   transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wish-light-seam.is-gray {
+  width: 2rpx;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 0 10rpx rgba(255, 255, 255, 0.42);
 }
 
 .wish-stage-content {
@@ -3709,6 +3748,11 @@ defineExpose({
   -webkit-backdrop-filter: blur(10px) saturate(0.72) brightness(0.88);
   background: rgba(255, 255, 255, 0.18);
 }
+.wish-cover-demo-frost.is-gray {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(24, 28, 36, 0.48);
+}
 .wish-cover-demo-seam {
   position: absolute;
   top: 0;
@@ -3718,6 +3762,12 @@ defineExpose({
   z-index: 2;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.2));
+}
+.wish-cover-demo-seam.is-gray {
+  background: rgba(255, 255, 255, 0.86);
+}
+.cover-preview-mask.is-gray {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0) 56%, rgba(15, 23, 42, 0.46) 100%);
 }
 
 /* ==================== 方案 A：无框磨砂自动居中分类条 ==================== */
