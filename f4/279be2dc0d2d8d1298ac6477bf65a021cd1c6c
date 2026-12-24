@@ -1,0 +1,33 @@
+backend/src/test/java/com/costsharing/calculator/reminder/ReminderServiceTest.java
+  s_8cece85187838c::t_e9b043b7ec24b7 15,272-324
+  s_8cece85187838c::t_a0b2dc927dbd03 325
+tests/homeLayout.test.mjs
+  s_8cece85187838c::t_dca07bdb3ef474 2031-2032
+src/pages/ledger/index.vue
+  s_8cece85187838c::t_1e28798ed4dfd4 20,3330-3336,3340,3359-3360,3473-3474,3478
+backend/src/main/java/com/costsharing/calculator/reminder/WechatSubscribeClient.java
+  s_8cece85187838c::t_db35f898524085 7,36
+  s_8cece85187838c::t_f1974f23530862 43-51,62,115,121-122,154,158-159
+  s_8cece85187838c::t_a68efaea1165c9 42
+src/pages/overview/index.vue
+  s_8cece85187838c::t_03146b0a8676fb 24,2687
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "f4279be2dc0d2d8d1298ac6477bf65a021cd1c6c",
+  "prompts": {},
+  "sessions": {
+    "s_8cece85187838c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c6a9dfad-d2a5-42a0-a544-b6e7ae037b36",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
