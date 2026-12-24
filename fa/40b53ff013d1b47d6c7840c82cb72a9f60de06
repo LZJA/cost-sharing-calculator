@@ -1,0 +1,26 @@
+src/subpackages/manage/wallet/wishes.vue
+  s_8cece85187838c::t_2381ebad0191e0 24-26,30-32,96-126,226-231,496,620-634,879,889-891,1078-1132
+tests/homeLayout.test.mjs
+  s_8cece85187838c::t_281eed217686fd 2025-2040
+src/pages/overview/index.vue
+  s_8cece85187838c::t_0a2424c71a7b28 1101-1124,1389,1694-1698,1883-1892,2686-2687,2691-2699,2702,2709-2888,3680,4556-4647,4780-4792,4862,4864-4870
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "fa40b53ff013d1b47d6c7840c82cb72a9f60de06",
+  "prompts": {},
+  "sessions": {
+    "s_8cece85187838c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c6a9dfad-d2a5-42a0-a544-b6e7ae037b36",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
