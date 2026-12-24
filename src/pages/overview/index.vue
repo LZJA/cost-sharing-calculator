@@ -987,33 +987,6 @@
       </view>
     </template>
 
-    <!-- 快捷切换账本弹窗 -->
-    <view v-if="bookPickerVisible" class="bk-mask" @touchmove.stop.prevent>
-      <view class="bk-backdrop" @tap="bookPickerVisible = false"></view>
-      <view class="bk-sheet">
-        <view class="bk-head">
-          <text class="bk-title">切换首页展示账本</text>
-          <view class="bk-close" @tap="bookPickerVisible = false">
-            <AppIcon name="x" :color="effectiveTheme.textMuted" :size="28" raw-color />
-          </view>
-        </view>
-        <scroll-view class="bk-scroll" scroll-y>
-          <view class="bk-list">
-            <view v-for="b in books" :key="b.id" class="bk-item" :class="{ active: String(b.id) === String(activeBookId) }" @tap="selectBook(b)">
-              <BookAvatar :book="b" :size="60" :icon-size="30" radius="16rpx" />
-              <view class="bk-copy">
-                <text class="bk-name">{{ b.name }}</text>
-                <text class="bk-meta">
-                  {{ b.personal ? '个人账本' : `共享账本 · ${b.memberCount || 2}人` }}
-                </text>
-              </view>
-              <AppIcon v-if="String(b.id) === String(activeBookId)" name="check-circle" :color="theme.accentSolid" :size="30" />
-            </view>
-          </view>
-        </scroll-view>
-      </view>
-    </view>
-
     <!-- 首页原地快捷记账弹窗组（语音速记 / 打字速记 / 手动明细 / 速记草稿确认 / 快捷模板，无需跳离首页） -->
     <HomeQuickAiSheet
       ref="quickAiSheetRef"
@@ -1123,6 +1096,30 @@
         @close="quickTemplateModalVisible = false"
         @refresh-templates="loadQuickLedgerTemplates(true)"
         @applied="onQuickTemplatesApplied"
+      />
+
+      <LedgerBookSheet
+        v-if="bookPickerVisible"
+        :visible="bookPickerVisible"
+        :books="books"
+        :current-book="currentBook"
+        :calculators="bookSheetCalculators"
+        :initial-create-mode="bookModalCreateMode"
+        :quick-invite-link="quickBookInviteLink"
+        :creating-invite="creatingQuickBookInvite"
+        :draft-avatar="newBookAvatarDraft"
+        @close="closeBookPicker"
+        @switch="selectBook"
+        @created="onBookCreated"
+        @manage="goManageBook"
+        @cover="openBookCoverActions"
+        @avatar="openBookAvatarActions"
+        @pick-draft-avatar="pickNewBookAvatar"
+        @clear-draft-avatar="clearNewBookAvatar"
+        @open-account="openAccountFromBookModal"
+        @open-theme="openThemeFromBookModal"
+        @request-calculators="loadBookSheetCalculators"
+        @create-invite="generateQuickBookInvite"
       />
 
       <LedgerCustomCategorySheet
@@ -1389,6 +1386,7 @@ import HomeQuickPadSheet from './components/HomeQuickPadSheet.vue'
 import HomeCategoryDrilldownSheet from './components/HomeCategoryDrilldownSheet.vue'
 import LedgerAiDraftSheet from '../ledger/components/LedgerAiDraftSheet.vue'
 import LedgerAiUpdateSheet from '../ledger/components/LedgerAiUpdateSheet.vue'
+import LedgerBookSheet from '../ledger/components/LedgerBookSheet.vue'
 import LedgerCustomCategorySheet from '../ledger/components/LedgerCustomCategorySheet.vue'
 import LedgerManualSheet from '../ledger/components/LedgerManualSheet.vue'
 import LedgerTemplateSheet from '../ledger/components/LedgerTemplateSheet.vue'
@@ -1693,6 +1691,11 @@ const overview = ref({
 const editMode = ref(false)
 const fabMenuOpen = ref(false)
 const bookPickerVisible = ref(false)
+const bookModalCreateMode = ref(false)
+const bookSheetCalculators = ref([])
+const quickBookInviteLink = ref(null)
+const creatingQuickBookInvite = ref(false)
+const newBookAvatarDraft = ref('')
 const cardEditorVisible = ref(false)
 const addSheetVisible = ref(false)
 const budgetModalVisible = ref(false)
@@ -1877,7 +1880,16 @@ const hydrateAccountPreferences = async () => {
 const loadBooksAndOverview = async () => {
   try {
     const list = await api.ledger.books()
-    books.value = Array.isArray(list) ? list : []
+    const rawBooks = Array.isArray(list) ? list : []
+    await Promise.all(
+      rawBooks.map(async (item) => {
+        if (!item?.background) return
+        const storedBackground = item.background
+        item.storedBackground = storedBackground
+        item.background = await resolveCloudImageUrl(storedBackground, { slot: 'book-cover' })
+      })
+    )
+    books.value = rawBooks
     const resolved = resolveActiveLedgerBook(books.value, activeBookId.value)
     if (resolved) {
       activeBookId.value = resolved.id
@@ -2671,16 +2683,207 @@ const togglePrivacy = () => {
   setSummaryPrivacyHidden(privacyHidden.value)
 }
 
-const openBookPicker = () => {
+const openBookPicker = (startCreate = false) => {
+  bookModalCreateMode.value = Boolean(startCreate)
   bookPickerVisible.value = true
+}
+
+const closeBookPicker = () => {
+  if (newBookAvatarDraft.value) {
+    deleteFromCloud(newBookAvatarDraft.value).catch(() => {})
+  }
+  newBookAvatarDraft.value = ''
+  bookModalCreateMode.value = false
+  bookPickerVisible.value = false
 }
 
 const selectBook = async (book) => {
   bookPickerVisible.value = false
+  quickBookInviteLink.value = null
   if (!book || String(book.id) === String(activeBookId.value)) return
   activeBookId.value = book.id
   setActiveLedgerBookId(book.id)
   await loadBooksAndOverview()
+}
+
+const onBookCreated = async (created) => {
+  newBookAvatarDraft.value = ''
+  trackEvent('book_created', { page: 'overview', bookId: created?.id, props: { personal: false } })
+  if (created?.id) {
+    activeBookId.value = created.id
+    setActiveLedgerBookId(created.id)
+  }
+  quickBookInviteLink.value = null
+  await loadBooksAndOverview()
+}
+
+const goManageBook = (bookId) => {
+  closeBookPicker()
+  if (!bookId) return
+  uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` })
+}
+
+const openAccountFromBookModal = () => {
+  closeBookPicker()
+  uni.switchTab({ url: '/pages/mine/index' })
+}
+
+const openThemeFromBookModal = () => {
+  closeBookPicker()
+  uni.navigateTo({ url: '/subpackages/manage/theme/index' })
+}
+
+const loadBookSheetCalculators = async () => {
+  try {
+    bookSheetCalculators.value = (await api.calculator.getAll()) || []
+  } catch (_) {
+    bookSheetCalculators.value = []
+  }
+}
+
+const generateQuickBookInvite = async (targetBook) => {
+  const bookObj = targetBook || currentBook.value
+  if (!bookObj?.id || creatingQuickBookInvite.value) return
+  creatingQuickBookInvite.value = true
+  try {
+    const res = await api.ledger.createBookInvite(bookObj.id)
+    if (res?.token) {
+      quickBookInviteLink.value = {
+        ...res,
+        bookId: bookObj.id,
+        bookName: bookObj.name || '共享账本'
+      }
+      trackEvent('invite_action', { page: 'overview', bookId: bookObj.id, props: { step: 'generate', target: 'book' } })
+      uni.showToast({ title: '邀请已生成，点发给好友', icon: 'none' })
+    }
+  } catch (err) {
+    uni.showToast({ title: err?.message || '生成邀请失败', icon: 'none' })
+  } finally {
+    creatingQuickBookInvite.value = false
+  }
+}
+
+const pickNewBookAvatar = () => {
+  chooseCardBackground({
+    cardType: 'new-book-avatar',
+    cropWidth: 400,
+    cropHeight: 400,
+    onDirectSelected: setCardBackground
+  })
+}
+
+const clearNewBookAvatar = () => {
+  const old = newBookAvatarDraft.value
+  newBookAvatarDraft.value = ''
+  if (old) {
+    deleteFromCloud(old).catch(() => {})
+  }
+}
+
+const openBookAvatarActions = (book) => {
+  if (!book?.id || book.currentRole !== 'OWNER') return
+  if (!book.avatar) {
+    chooseCardBackground({
+      cardType: `book-avatar:${book.id}`,
+      cropWidth: 400,
+      cropHeight: 400,
+      onDirectSelected: setCardBackground
+    })
+    return
+  }
+  const actions = [
+    {
+      label: '更换账本头像',
+      run: () =>
+        chooseCardBackground({
+          cardType: `book-avatar:${book.id}`,
+          cropWidth: 400,
+          cropHeight: 400,
+          onDirectSelected: setCardBackground
+        })
+    },
+    {
+      label: '恢复默认图标',
+      run: async () => {
+        const oldAvatar = book.avatar
+        try {
+          await api.ledger.updateBook(book.id, { clearAvatar: true })
+          const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book
+          liveBook.avatar = null
+          if (oldAvatar) {
+            deleteFromCloud(oldAvatar).catch(() => {})
+          }
+          uni.showToast({ title: '已恢复默认图标', icon: 'success' })
+        } catch (_) {}
+      }
+    }
+  ]
+  uni.showActionSheet({
+    itemList: actions.map((a) => a.label),
+    success: (res) => actions[res.tapIndex]?.run()
+  })
+}
+
+const toggleBookBackgroundEnabled = async (book, nextEnabled) => {
+  if (!book?.id) return
+  try {
+    await api.ledger.updateBook(book.id, { enableBackground: nextEnabled })
+    book.enableBackground = nextEnabled
+    uni.showToast({ title: nextEnabled ? '已启用封面' : '已隐藏封面', icon: 'success' })
+  } catch (_) {}
+}
+
+const clearBookBackground = async (book) => {
+  if (!book?.id) return
+  const oldBg = book.storedBackground || book.background
+  try {
+    await api.ledger.updateBook(book.id, { clearBackground: true, enableBackground: true })
+    book.background = ''
+    book.storedBackground = ''
+    if (oldBg) {
+      deleteFromCloud(oldBg).catch((err) => console.error('清理旧账本封面失败', err))
+    }
+    uni.showToast({ title: '已清除封面', icon: 'success' })
+  } catch (_) {}
+}
+
+const openBookCoverActions = (book) => {
+  if (!book?.id || book.currentRole !== 'OWNER') return
+  const rawBg = book.storedBackground || book.background
+  if (!rawBg) {
+    chooseCardBackground({
+      cardType: `book:${book.id}`,
+      cropWidth: 640,
+      cropHeight: 260,
+      onDirectSelected: setCardBackground
+    })
+    return
+  }
+  const enabled = book.enableBackground !== false
+  const actions = [
+    {
+      label: '更换封面图',
+      run: () =>
+        chooseCardBackground({
+          cardType: `book:${book.id}`,
+          cropWidth: 640,
+          cropHeight: 260,
+          onDirectSelected: setCardBackground
+        })
+    },
+    {
+      label: enabled ? '暂时隐藏封面' : '显示封面图',
+      run: () => toggleBookBackgroundEnabled(book, !enabled)
+    },
+    {
+      label: '清除封面图',
+      run: () => clearBookBackground(book)
+    }
+  ]
+  uni.showActionSheet({
+    itemList: actions.map((a) => a.label),
+    success: (res) => actions[res.tapIndex]?.run()
+  })
 }
 
 const pushUndoSnapshot = () => {
@@ -3474,6 +3677,7 @@ let quickVoiceRecorder = null
 
 const hasLedgerOverlayOpen = computed(
   () =>
+    bookPickerVisible.value ||
     quickDraftModalVisible.value ||
     quickUpdateModalVisible.value ||
     quickManualModalVisible.value ||
@@ -4349,6 +4553,98 @@ const handlePickCardSticker = (payloadCard) => {
 
 const setCardBackground = async (tempFilePath, cardToken) => {
   if (!tempFilePath || !cardToken) return
+  const rawToken = String(cardToken || '')
+  if (rawToken === 'new-book-avatar') {
+    try {
+      uni.showLoading({ title: '上传中...' })
+      const oldDraft = newBookAvatarDraft.value
+      const { fileID } = await uploadImageWithCompress(tempFilePath, {
+        folder: 'book-avatars',
+        slot: 'avatar',
+        quality: 78,
+        needCompress: true
+      })
+      newBookAvatarDraft.value = fileID
+      if (oldDraft && oldDraft !== fileID) {
+        deleteFromCloud(oldDraft).catch(() => {})
+      }
+      uni.showToast({ title: '头像已上传', icon: 'success' })
+    } catch (error) {
+      console.error('上传新建账本头像失败', error)
+      uni.showToast({ title: '上传头像失败，请重试', icon: 'none' })
+    } finally {
+      uni.hideLoading()
+    }
+    return
+  }
+  if (rawToken.startsWith('book-avatar:')) {
+    const targetBookId = rawToken.slice('book-avatar:'.length)
+    const book = (books.value || []).find((b) => String(b.id) === targetBookId)
+    if (!book) {
+      uni.showToast({ title: '账本不存在，请刷新后重试', icon: 'none' })
+      return
+    }
+    try {
+      uni.showLoading({ title: '上传中...' })
+      const oldAvatar = book.avatar
+      const { fileID } = await uploadImageWithCompress(tempFilePath, {
+        folder: 'book-avatars',
+        slot: 'avatar',
+        quality: 78,
+        needCompress: true
+      })
+      await api.ledger.updateBook(book.id, { avatar: fileID })
+      const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book
+      liveBook.avatar = fileID
+      if (oldAvatar && oldAvatar !== fileID) {
+        deleteFromCloud(oldAvatar).catch(() => {})
+      }
+      uni.showToast({ title: '账本头像已更新', icon: 'success' })
+    } catch (error) {
+      console.error('更新账本头像失败', error)
+      uni.showToast({ title: '更新头像失败，请重试', icon: 'none' })
+    } finally {
+      uni.hideLoading()
+    }
+    return
+  }
+  if (rawToken.startsWith('book:')) {
+    const targetBookId = rawToken.slice('book:'.length)
+    const book = (books.value || []).find((b) => String(b.id) === targetBookId)
+    if (!book) {
+      uni.showToast({ title: '账本不存在，请刷新后重试', icon: 'none' })
+      return
+    }
+    try {
+      uni.showLoading({ title: '上传中...' })
+      const { fileID } = await uploadImageWithCompress(tempFilePath, {
+        folder: 'book-backgrounds',
+        slot: 'book-cover',
+        quality: 80,
+        needCompress: true
+      })
+      const oldBg = book.storedBackground || book.background
+      await api.ledger.updateBook(book.id, {
+        background: fileID,
+        enableBackground: true
+      })
+      const resolvedUrl = (await resolveCloudImageUrl(fileID, { slot: 'book-cover' })) || tempFilePath
+      const liveBook = (books.value || []).find((b) => String(b.id) === String(book.id)) || book
+      liveBook.storedBackground = fileID
+      liveBook.background = resolvedUrl
+      liveBook.enableBackground = true
+      if (oldBg && oldBg !== fileID) {
+        deleteFromCloud(oldBg).catch((err) => console.error('清理旧账本封面失败', err))
+      }
+      uni.showToast({ title: '账本封面已更新', icon: 'success' })
+    } catch (error) {
+      console.error('更新账本封面失败', error)
+      uni.showToast({ title: '更新封面失败，请重试', icon: 'none' })
+    } finally {
+      uni.hideLoading()
+    }
+    return
+  }
   if (cardToken === '__fab_icon__') {
     try {
       const isPill = layout.value?.fabStyle === 'pill'
@@ -4481,6 +4777,19 @@ const setCardBackground = async (tempFilePath, cardToken) => {
 defineExpose({ setCardBackground, onCarouselSlideCommit })
 
 onShareAppMessage((event) => {
+  const invite = quickBookInviteLink.value
+  if (
+    event?.from === 'button' &&
+    event?.target?.dataset?.bookInvite === '1' &&
+    invite?.token &&
+    Date.parse(invite.expiresAt) > Date.now()
+  ) {
+    trackEvent('invite_action', { page: 'overview', bookId: invite.bookId, props: { step: 'share', target: 'book' } })
+    return {
+      title: `邀请你加入「${invite.bookName || currentBook.value?.name || '共享账本'}」一起记账`,
+      path: buildInviteSharePath(`/pages/ledgerInvite/index?token=${encodeURIComponent(invite.token)}`, { scene: 'book' })
+    }
+  }
   const ds = event?.target?.dataset || {}
   const packKey = ds.packKey || pendingUnlockPack.value?.key || activeOfficialThemeKey.value || ''
   const pack = packKey ? officialThemePreviews.value.find((p) => p.key === packKey) || getOfficialThemePackByKey(packKey) : null
@@ -4550,8 +4859,15 @@ onShareTimeline(() => ({
   display: inline-flex;
   align-items: center;
   gap: 10rpx;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+  padding: 8rpx 18rpx 8rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.78));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 255, 255, 0.72));
+  box-shadow: var(--theme-card-shadow, 0 4rpx 14rpx rgba(90, 124, 154, 0.08));
+  box-sizing: border-box;
 }
 
 .book-name {
@@ -7233,101 +7549,6 @@ onShareTimeline(() => ({
   font-weight: 600;
   color: var(--theme-text-muted, #7a93aa);
   line-height: 1.2;
-}
-
-/* 账本切换弹窗 */
-.bk-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 1120;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
-.bk-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-}
-
-.bk-sheet {
-  position: relative;
-  z-index: 2;
-  max-height: 70vh;
-  background: var(--theme-card-solid, #ffffff);
-  border-radius: 36rpx 36rpx 0 0;
-  padding-bottom: 12rpx;
-  overflow: hidden;
-}
-
-.bk-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 28rpx 28rpx 18rpx;
-  border-bottom: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
-}
-
-.bk-title {
-  font-size: 30rpx;
-  font-weight: 800;
-  color: var(--theme-text-main, #2f4860);
-}
-
-.bk-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 50%;
-  background: var(--theme-surface-soft, #f5f8fb);
-}
-
-.bk-scroll {
-  max-height: 55vh;
-}
-
-.bk-list {
-  padding: 18rpx 24rpx 30rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-
-.bk-item {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  padding: 18rpx 20rpx;
-  border-radius: 22rpx;
-  background: var(--theme-surface-soft, #f5f9fc);
-  border: 2rpx solid transparent;
-}
-
-.bk-item.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  background: var(--theme-pill-bg, #fff5f9);
-}
-
-.bk-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.bk-name {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #2f4860);
-}
-
-.bk-meta {
-  display: block;
-  margin-top: 4rpx;
-  font-size: 22rpx;
-  color: var(--theme-text-muted, #7a93aa);
 }
 
 /* 预算圆环状态小标签提示色（偏高柔和琥珀、超支警示红；大百分比与圆环主体始终贴合主题色） */

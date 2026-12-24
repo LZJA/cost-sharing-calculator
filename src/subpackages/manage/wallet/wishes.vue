@@ -21,9 +21,14 @@
         </view>
       </view>
       <view class="summary-foot">
-        <text class="summary-tip">每次存入荷包可选计入心愿，攒满 100% 即永久点亮收藏</text>
+        <text class="summary-tip">
+          {{ activeWallets.length ? "每次存入荷包可选计入心愿，攒满 100% 即永久点亮收藏" : "心愿单需创建在攒钱荷包内，先新建一个荷包即可许愿攒钱" }}
+        </text>
         <view v-if="activeWallets.length" class="create-btn" @tap="openCreateWish">
           <text>+ 许心愿</text>
+        </view>
+        <view v-else class="create-btn" @tap="goCreateWallet">
+          <text>+ 新建荷包</text>
         </view>
       </view>
     </view>
@@ -88,11 +93,37 @@
     <!-- ==================== Tab 1：进行中心愿（左清右雾） ==================== -->
     <template v-else-if="activeTab === 'progress'">
       <view v-if="!inProgressList.length" class="empty-card">
-        <text class="empty-title">{{ collectedList.length ? "当前没有进行中的心愿" : "还没有许下心愿" }}</text>
-        <text class="empty-sub">
-          {{ collectedList.length ? "已有心愿都已点亮收藏，再许一个新目标开启下一段期待吧" : "把想去的旅行、想买的好物放进心愿单，每一笔存入都会让封面逐渐清晰" }}
-        </text>
-        <view v-if="activeWallets.length" class="empty-cta" @tap="openCreateWish">+ 许下一个心愿</view>
+        <template v-if="!activeWallets.length">
+          <view class="empty-icon-ring">
+            <AppIcon name="piggy-bank" color="#ff6b9d" :size="48" />
+          </view>
+          <text class="empty-title">{{ wallets.length ? "当前没有启用中的攒钱荷包" : "先创建一个攒钱荷包吧" }}</text>
+          <text class="empty-sub">
+            心愿单需要创建在攒钱荷包内，往荷包存钱即可同步推进进度、从左到右点亮心愿封面
+          </text>
+          <view class="empty-guide-steps">
+            <view class="guide-step">
+              <text class="guide-step-num">1</text>
+              <text class="guide-step-txt">创建攒钱荷包</text>
+            </view>
+            <text class="guide-step-arrow">→</text>
+            <view class="guide-step">
+              <text class="guide-step-num">2</text>
+              <text class="guide-step-txt">在荷包内许下心愿</text>
+            </view>
+          </view>
+          <view class="empty-cta" @tap="goCreateWallet">+ 去创建攒钱荷包</view>
+          <text v-if="wallets.length" class="empty-sub-link" @tap="goFirstArchivedWallet">
+            查看已归档荷包（可恢复启用）›
+          </text>
+        </template>
+        <template v-else>
+          <text class="empty-title">{{ collectedList.length ? "当前没有进行中的心愿" : "还没有许下心愿" }}</text>
+          <text class="empty-sub">
+            {{ collectedList.length ? "已有心愿都已点亮收藏，再许一个新目标开启下一段期待吧" : "把想去的旅行、想买的好物放进心愿单，每一笔存入都会让封面逐渐清晰" }}
+          </text>
+          <view class="empty-cta" @tap="openCreateWish">+ 许下一个心愿</view>
+        </template>
       </view>
 
       <view v-else class="wish-list">
@@ -192,8 +223,12 @@
     <template v-else>
       <view v-if="!collectedList.length" class="empty-card">
         <text class="empty-title">还没有点亮的心愿收藏</text>
-        <text class="empty-sub">当你为心愿攒满 100% 目标金额，它就会永久清晰点亮并陈列在这里</text>
-        <view v-if="inProgressList.length" class="empty-cta" @tap="activeTab = 'progress'">去看进行中心愿</view>
+        <text class="empty-sub">
+          {{ activeWallets.length ? "当你为心愿攒满 100% 目标金额，它就会永久清晰点亮并陈列在这里" : "心愿单需创建在攒钱荷包内，先创建一个荷包并许下心愿，攒满 100% 即可永久清晰收藏在这里" }}
+        </text>
+        <view v-if="!activeWallets.length" class="empty-cta" @tap="goCreateWallet">+ 去创建攒钱荷包</view>
+        <view v-else-if="inProgressList.length" class="empty-cta" @tap="activeTab = 'progress'">去看进行中心愿</view>
+        <view v-else class="empty-cta" @tap="openCreateWish">+ 许下一个心愿</view>
       </view>
 
       <view v-else class="wish-list">
@@ -458,6 +493,7 @@ const data = ref(null);
 const wishBgUrls = ref({});
 const walletPrivacyHidden = ref(isWalletPrivacyHidden());
 const wishMaskStyle = ref(getWishMaskStyle("frost"));
+let hasLoadedOnce = false;
 
 const selectWishMaskStyle = (style) => {
   wishMaskStyle.value = setWishMaskStyle(style);
@@ -579,6 +615,21 @@ const onQuickDepositSubmitted = async ({ wish }) => {
 const viewCollectedAfterCelebrate = () => {
   celebrationWish.value = null;
   activeTab.value = "collected";
+};
+
+const goCreateWallet = () => {
+  const bId = bookId.value != null ? `&bookId=${bookId.value}` : "";
+  uni.navigateTo({ url: `/subpackages/manage/wallet/detail?mode=create${bId}` });
+};
+
+const goFirstArchivedWallet = () => {
+  const first = wallets.value[0];
+  if (!first?.id) {
+    goCreateWallet();
+    return;
+  }
+  const bId = bookId.value != null ? `&bookId=${bookId.value}` : "";
+  uni.navigateTo({ url: `/subpackages/manage/wallet/detail?id=${first.id}&walletId=${first.id}${bId}` });
 };
 
 // ==================== 新建 / 编辑 / 划拨 / 删除心愿 ====================
@@ -825,6 +876,7 @@ onLoad(async (options) => {
     activeTab.value = options.tab;
   }
   await loadWishes();
+  hasLoadedOnce = true;
   if (selectedWalletId.value != null) {
     setTimeout(() => centerWalletChip(`wish-wallet-${selectedWalletId.value}`), 80);
   }
@@ -834,6 +886,9 @@ onShow(() => {
   syncChrome(false);
   walletPrivacyHidden.value = isWalletPrivacyHidden();
   wishMaskStyle.value = getWishMaskStyle("frost");
+  if (hasLoadedOnce) {
+    loadWishes();
+  }
 });
 
 defineExpose({
@@ -1019,6 +1074,61 @@ defineExpose({
   color: var(--theme-accent-text, #ffffff);
   font-size: 25rpx;
   font-weight: 700;
+}
+.empty-icon-ring {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 28rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 107, 157, 0.2));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4rpx;
+}
+.empty-guide-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: 6rpx 0 4rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 18rpx;
+  background: var(--theme-surface-soft, rgba(90, 124, 154, 0.08));
+}
+.guide-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.guide-step-num {
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: var(--theme-accent, linear-gradient(135deg, #dd626c 0%, #c94b57 100%));
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 20rpx;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.guide-step-txt {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.guide-step-arrow {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.empty-sub-link {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
 }
 
 /* 心愿列表 */

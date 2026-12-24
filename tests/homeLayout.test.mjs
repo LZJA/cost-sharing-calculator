@@ -2022,3 +2022,19 @@ test('埋点 page_view 单次会话内每页最多记录一次，切新会话后
     api.analytics.sendEvents = prevSend
   }
 })
+
+test('首页账本切换复用 LedgerBookSheet（含封面解析），心愿单无荷包时展示创建荷包引导并支持返回刷新', () => {
+  const overviewSrc = fs.readFileSync(path.resolve('src/pages/overview/index.vue'), 'utf8')
+  const wishesSrc = fs.readFileSync(path.resolve('src/subpackages/manage/wallet/wishes.vue'), 'utf8')
+
+  assert.match(overviewSrc, /import LedgerBookSheet from '\.\.\/ledger\/components\/LedgerBookSheet\.vue'/)
+  assert.match(overviewSrc, /<LedgerBookSheet[\s\S]*@cover="openBookCoverActions"/)
+  assert.match(overviewSrc, /resolveCloudImageUrl\(storedBackground,\s*\{\s*slot:\s*'book-cover'\s*\}\)/)
+
+  assert.match(wishesSrc, /const goCreateWallet = \(\) =>/)
+  assert.match(wishesSrc, /\/subpackages\/manage\/wallet\/detail\?mode=create/)
+  assert.match(wishesSrc, /先创建一个攒钱荷包吧/)
+  assert.match(wishesSrc, /创建攒钱荷包/)
+  assert.match(wishesSrc, /在荷包内许下心愿/)
+  assert.match(wishesSrc, /onShow\(\(\) => \{[\s\S]*if \(hasLoadedOnce\)[\s\S]*loadWishes\(\)/)
+})
