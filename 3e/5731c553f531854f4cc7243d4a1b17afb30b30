@@ -1,0 +1,39 @@
+backend/src/main/java/com/costsharing/calculator/theme/OfficialThemeService.java
+  s_8ff75ace7c0437::t_b137890cc4868f 9,28,34,53-55,60-113
+  s_8ff75ace7c0437::t_3e0d28483217de 114
+src/utils/officialThemes.js
+  s_8ff75ace7c0437::t_35069cba5a401d 196-204,378-386,554-562,722-730
+backend/src/test/java/com/costsharing/calculator/service/AccountAccessTest.java
+  s_8ff75ace7c0437::t_4c37289ee855e1 143,146-148
+backend/src/test/java/com/costsharing/calculator/theme/OfficialThemeControllerTest.java
+  s_8ff75ace7c0437::t_f9518f71200285 140-142,150-154
+  s_8ff75ace7c0437::t_1e2e4c7b40027e 155
+src/utils/referral.js
+  s_8ff75ace7c0437::t_afdc135fe1453d 17
+src/pages/overview/index.vue
+  s_8ff75ace7c0437::t_df73e827705872 1742-1753
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_8ff75ace7c0437::t_89a68757c14032 4,22,84-93
+  s_8ff75ace7c0437::t_bec53f65576fc8 94
+backend/src/main/resources/official-themes-seed.json
+  s_8ff75ace7c0437::t_81f5daf20eac01 2201-2202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "3e5731c553f531854f4cc7243d4a1b17afb30b30",
+  "prompts": {},
+  "sessions": {
+    "s_8ff75ace7c0437": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "a49e905c-f5cd-4771-961c-cdce2f4337d6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
