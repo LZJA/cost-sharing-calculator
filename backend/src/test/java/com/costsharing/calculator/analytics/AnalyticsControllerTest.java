@@ -15,6 +15,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +48,8 @@ class AnalyticsControllerTest {
     @Autowired AuthService authService;
     @Autowired AccountRepository accountRepo;
     @Autowired AnalyticsEventRepository eventRepo;
+    @Autowired AnalyticsService analyticsService;
+    @Autowired EntityManager entityManager;
     @MockBean WechatIdentity wechatIdentity;
 
     private String loginAs(String openid) {
@@ -125,5 +129,48 @@ class AnalyticsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accountId").value(acc.getId()))
                 .andExpect(jsonPath("$.data.events.length()").value(3));
+    }
+
+    @Test
+    void ingestsThemeAppliedAndPurgesExpiredEvents() throws Exception {
+        String token = loginAs("wx-analytics-user-2");
+        Account acc = accountRepo.findAll().stream()
+                .filter(a -> "wx-analytics-user-2".equals(a.getOpenid()))
+                .findFirst().orElseThrow();
+
+        String payload = json.writeValueAsString(Map.of("events", List.of(
+                Map.of(
+                        "eventName", "theme_applied",
+                        "sessionId", "sess-2",
+                        "page", "overview",
+                        "props", Map.of("source", "official", "themeKey", "official-hanli-sword-immortal")
+                )
+        )));
+
+        mvc.perform(post("/analytics/events")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accepted").value(1));
+
+        // 插入一条 200 天前的旧事件（绕过 @CreationTimestamp 回写），确认定期清理会只删过期数据而保留新数据
+        AnalyticsEvent expired = new AnalyticsEvent();
+        expired.setAccountId(acc.getId());
+        expired.setEventName("page_view");
+        expired.setPage("overview");
+        expired = eventRepo.saveAndFlush(expired);
+        entityManager.createNativeQuery("UPDATE analytics_events SET created_at = :ts WHERE id = :id")
+                .setParameter("ts", LocalDateTime.now().minusDays(200))
+                .setParameter("id", expired.getId())
+                .executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
+
+        int deleted = analyticsService.purgeExpiredEvents();
+        assertThat(deleted).isEqualTo(1);
+        List<AnalyticsEvent> remaining = eventRepo.findTop120ByAccountIdOrderByCreatedAtDesc(acc.getId());
+        assertThat(remaining).hasSize(1);
+        assertThat(remaining.get(0).getEventName()).isEqualTo("theme_applied");
     }
 }

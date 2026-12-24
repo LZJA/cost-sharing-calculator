@@ -10,8 +10,11 @@ import com.costsharing.calculator.repository.CalculatorRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -20,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AnalyticsService {
@@ -46,7 +50,8 @@ public class AnalyticsService {
             "split_sync_saved",
             "book_created",
             "invite_action",
-            "subscribe_action"
+            "subscribe_action",
+            "theme_applied"
     );
 
     private static final Set<String> FORBIDDEN_PROP_KEYS = Set.of(
@@ -71,7 +76,8 @@ public class AnalyticsService {
             Map.entry("split_sync_saved", "分账回写记账本"),
             Map.entry("book_created", "新建共享账本"),
             Map.entry("invite_action", "邀请同伴动作"),
-            Map.entry("subscribe_action", "订阅提醒授权")
+            Map.entry("subscribe_action", "订阅提醒授权"),
+            Map.entry("theme_applied", "切换主题装扮")
     );
 
     private final AnalyticsEventRepository eventRepo;
@@ -86,6 +92,21 @@ public class AnalyticsService {
 
     @Value("${analytics.test-account-ids:1,7}")
     private String configuredTestAccountIds;
+
+    @Value("${analytics.retention-days:180}")
+    private int retentionDays;
+
+    @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Shanghai")
+    @Transactional
+    public int purgeExpiredEvents() {
+        int keepDays = Math.max(30, retentionDays);
+        LocalDateTime cutoff = LocalDateTime.now(BIZ_ZONE).minusDays(keepDays);
+        int deleted = eventRepo.deleteOlderThan(cutoff);
+        if (deleted > 0) {
+            log.info("[Analytics] Purged {} expired analytics events older than {} days (cutoff={})", deleted, keepDays, cutoff);
+        }
+        return deleted;
+    }
 
     public int ingest(Account account, AnalyticsDtos.IngestRequest request) {
         if (account == null || request == null || request.events() == null || request.events().isEmpty()) {
@@ -534,6 +555,10 @@ public class AnalyticsService {
                 case "invite_action" -> {
                     addFeature(featureUsers, featureCounts, "invite", uid, 1);
                 }
+                case "theme_applied" -> {
+                    addFeature(featureUsers, featureCounts, "theme_dress", uid, 1);
+                    incUserFeature(userFeatureCounts, uid, "主题装扮");
+                }
                 default -> {}
             }
         }
@@ -905,6 +930,7 @@ public class AnalyticsService {
         m.put("export", "导出Excel/长图");
         m.put("empty_sample", "空态体验示例");
         m.put("invite", "邀请同伴裂变");
+        m.put("theme_dress", "主题装扮");
         return m;
     }
 
