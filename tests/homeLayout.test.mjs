@@ -1974,6 +1974,16 @@ test('首页心愿单进度卡：支持默认半透明灰蒙层、自动/指定�
   assert.match(wishesSrc, /\.wish-frost-veil\.is-gray\s*\{[\s\S]*backdrop-filter:\s*none;/)
   assert.match(detailSrc, /\.wish-frost-veil\.is-gray\s*\{[\s\S]*backdrop-filter:\s*none;/)
   assert.match(overviewSrc, /\.hwish-veil\.is-gray\s*\{[\s\S]*backdrop-filter:\s*none;/)
+
+  // 首页心愿单支持自定义字体颜色、九宫格文字位置、上下吸附恢复、半宽防截断与字号缩放
+  assert.match(overviewSrc, /\.card-carousel-slide\.has-custom-text \.hwish-title/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.tv-default \.card-text-box/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.tv-top \.hwish-box/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.ta-center \.hwish-top/)
+  assert.match(overviewSrc, /\.hwish-box\.half \.hwish-money[\s\S]*flex-direction:\s*column;/)
+  assert.match(overviewSrc, /\.card-carousel-slide\.fs-xl \.hwish-title/)
+  const layoutPanelSrc = fs.readFileSync(path.resolve('src/pages/overview/components/DockLayoutPanel.vue'), 'utf8')
+  assert.match(layoutPanelSrc, /上下·左/)
 })
 
 test('埋点 page_view 单次会话内每页最多记录一次，切新会话后重置', async () => {

@@ -176,7 +176,11 @@
                     :webp="!isGifImageUrl(wishCardBgUrl(card, sl))"
                     :src="wishCardBgUrl(card, sl)"
                   />
-                  <view v-else class="hwish-bg-fallback" :class="'grad-' + (sIdx % 4)">
+                  <view
+                    v-else-if="!effCardForSlide(card, sl).bgColor"
+                    class="hwish-bg-fallback"
+                    :class="'grad-' + (sIdx % 4)"
+                  >
                     <view class="hwish-orb orb-a"></view>
                     <view class="hwish-orb orb-b"></view>
                   </view>
@@ -274,7 +278,11 @@
 
                   <!-- ② 圆环月度预算卡（支持所有账本 / 个人账本 / 共享账本自由勾选 + 图文背景 + 左右滑动切换） -->
                   <template v-else-if="card.type === 'budget'">
-                    <view class="bud-swipe-area" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view
+                      class="bud-swipe-area"
+                      :class="{ compact: isNarrowSpan(card.span), half: isHalfSpan(card.span) }"
+                      :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
+                    >
                       <view class="bud-head">
                         <view class="bud-title-group">
                           <text class="card-title">本月预算</text>
@@ -432,7 +440,11 @@
 
                   <!-- ④ 单分类收支卡（正常态轻点 (月) 切换周期，右下角迷你 + 支持 2 秒原地快记） -->
                   <template v-else-if="card.type === 'category'">
-                    <view class="card-text-box cat-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view
+                      class="card-text-box cat-box"
+                      :class="{ compact: isNarrowSpan(card.span), half: isHalfSpan(card.span) }"
+                      :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
+                    >
                       <view class="cat-top">
                         <text class="cat-name">{{ shortCategoryName(card) }}</text>
                         <text v-if="cardMemberTag(card)" class="cat-member">·{{ cardMemberTag(card) }}</text>
@@ -440,7 +452,7 @@
                       </view>
                       <view class="cat-bottom">
                         <view
-                          v-if="!effCardForSlide(card, sl).bgImage && card.span !== 'span-3'"
+                          v-if="!effCardForSlide(card, sl).bgImage && !isNarrowSpan(card.span)"
                           class="cat-badge"
                           :style="{ background: categoryVisual(card).bg }"
                         >
@@ -488,7 +500,11 @@
 
                   <!-- ⑥ 攒钱荷包卡（自由勾选单个或多个荷包滑动，小卡自动紧凑单行防折行） -->
                   <template v-else-if="card.type === 'wallet'">
-                    <view class="card-text-box wal-box" :class="{ compact: isNarrowSpan(card.span) }" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view
+                      class="card-text-box wal-box"
+                      :class="{ compact: isNarrowSpan(card.span), half: isHalfSpan(card.span) }"
+                      :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
+                    >
                       <view class="wal-top" :class="{ 'has-quick': !editMode && Boolean(walletCardInfo(card, sl).walletId) }">
                         <text class="wal-title">{{ walletCardTitle(card, sl) }}</text>
                         <view v-if="!editMode && walletCardInfo(card, sl).walletId" class="wal-quick-btn" @tap.stop="openWalletQuickPad(card)">
@@ -510,14 +526,20 @@
                   <!-- ⑥-b 心愿单进度卡（左清右遮，支持半透明灰蒙层 / 磨砂去雾与多心愿滑动） -->
                   <template v-else-if="card.type === 'wish'">
                     <view
-                      class="hwish-box"
-                      :class="{ compact: isNarrowSpan(card.span), tall: isTallSpan(card.span), empty: sl.empty }"
+                      class="card-text-box hwish-box"
+                      :class="{
+                        compact: isNarrowSpan(card.span),
+                        half: isHalfSpan(card.span),
+                        tall: isTallSpan(card.span),
+                        empty: sl.empty
+                      }"
+                      :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
                     >
                       <view class="hwish-top">
                         <view class="hwish-title-col">
                           <view class="hwish-title-row">
                             <text class="hwish-title">{{ sl.title }}</text>
-                            <text v-if="!sl.empty && !isNarrowSpan(card.span) && sl.walletName" class="hwish-wallet-tag">
+                            <text v-if="!sl.empty && isWideSpan(card.span) && sl.walletName" class="hwish-wallet-tag">
                               {{ sl.walletName }}
                             </text>
                           </view>
@@ -547,7 +569,7 @@
                           class="hwish-save-pill"
                           @tap.stop="openWishQuickPad(card, sl)"
                         >
-                          <text>+ 攒一笔</text>
+                          <text>{{ isHalfSpan(card.span) ? '+攒' : '+ 攒一笔' }}</text>
                         </view>
                       </view>
                       <view v-else class="hwish-empty-foot">
@@ -558,14 +580,18 @@
 
                   <!-- ⑦ 分账计算器卡（直达常用分账方案，支持多方案滑动切换） -->
                   <template v-else-if="card.type === 'calculator'">
-                    <view class="card-text-box calc-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view
+                      class="card-text-box calc-box"
+                      :class="{ compact: isNarrowSpan(card.span), half: isHalfSpan(card.span) }"
+                      :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
+                    >
                       <view class="calc-top">
                         <view class="calc-title-wrap">
                           <text class="calc-avatar">{{ sl.avatar || '🧮' }}</text>
                           <text class="calc-name">{{ sl.name }}</text>
                         </view>
-                        <view v-if="!editMode && !sl.empty" class="calc-go-pill" @tap.stop="openCalculatorCard(card)">
-                          <text>去分账</text>
+                        <view v-if="!editMode && !sl.empty && !isNarrowSpan(card.span)" class="calc-go-pill" @tap.stop="openCalculatorCard(card)">
+                          <text>{{ isHalfSpan(card.span) ? '分账' : '去分账' }}</text>
                         </view>
                       </view>
                       <template v-if="!sl.empty">
@@ -593,7 +619,11 @@
 
                   <!-- ⑧ 近期账单列表卡（支持 全部 / 仅支出 / 仅本人 左右滑动切换 + 图文背景文字底板） -->
                   <template v-else-if="card.type === 'recent'">
-                    <view class="rec-wrap" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
+                    <view
+                      class="rec-wrap"
+                      :class="{ compact: isNarrowSpan(card.span), half: isHalfSpan(card.span) }"
+                      :style="dataCardBackdropStyle(effCardForSlide(card, sl))"
+                    >
                       <view class="rec-head">
                         <view class="rec-head-left">
                           <text class="card-title">近期账单</text>
@@ -777,7 +807,7 @@
       />
     </view>
 
-    <!-- 正常态 2 秒原地快捷记账 / 荷包存钱数字键盘 -->
+    <!-- 正常态 2 秒原地快捷记账数字键盘（供单分类收支卡使用） -->
     <HomeQuickPadSheet
       :visible="quickPadVisible"
       :mode="quickPadMeta.mode"
@@ -790,6 +820,17 @@
       :submitting="quickPadSubmitting"
       @close="quickPadVisible = false"
       @submit="handleQuickPadSubmit"
+    />
+
+    <!-- 荷包 / 心愿单「存一笔」弹窗（与荷包详情与心愿墙共用完整存入弹窗：某月结余转入 / 直接存入 / 可选计入心愿单） -->
+    <WishDepositSheet
+      :visible="wishDepositVisible"
+      :wish="wishDepositTarget"
+      :wallet="walletDepositTarget"
+      :wishes="overview.wishes || []"
+      :book-id="activeBookId"
+      @close="closeDepositSheet"
+      @submitted="handleWishDepositSubmitted"
     />
 
     <!-- 单分类明细抽屉（轻点分类卡原地查看该分类在当前周期的流水，不打断首页心流） -->
@@ -1338,6 +1379,7 @@ import AppIcon from '@/components/AppIcon/AppIcon.vue'
 import BookAvatar from '@/components/BookAvatar/BookAvatar.vue'
 import ColorPickerSheet from '@/components/ColorPickerSheet/ColorPickerSheet.vue'
 import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
+import WishDepositSheet from '@/components/WishDepositSheet/WishDepositSheet.vue'
 import HomeAddCardSheet from './components/HomeAddCardSheet.vue'
 import HomeBudgetModal from './components/HomeBudgetModal.vue'
 import HomeCardEditorSheet from './components/HomeCardEditorSheet.vue'
@@ -1586,9 +1628,16 @@ const quickPadMeta = ref({
   iconBg: '#fff0f6',
   isIncome: false,
   card: null,
-  walletId: null,
-  wishId: null
+  walletId: null
 })
+
+const wishDepositVisible = ref(false)
+const wishDepositTarget = ref(null)
+const walletDepositTarget = ref(null)
+
+const closeDepositSheet = () => {
+  wishDepositVisible.value = false
+}
 
 const categoryDrilldownVisible = ref(false)
 const categoryDrilldownMeta = ref({
@@ -1900,6 +1949,7 @@ onShow(async () => {
 
 // 样式辅助
 const isNarrowSpan = (span) => span === 'span-3' || span === 'span-4'
+const isHalfSpan = (span) => span === 'span-6' || span === 'span-6x2'
 const isWideSpan = (span) => span === 'span-12' || span === 'span-12x2'
 const isTallSpan = (span) => span === 'span-6x2' || span === 'span-12x2'
 
@@ -2136,10 +2186,10 @@ const dataCardBackdropStyle = (card) => {
 const hasCountdownBackdrop = (card) => Boolean(card?.textBgMode && card.textBgMode !== 'none')
 
 const countdownStageStyle = (card) => {
-  const v = card?.textVAlign || 'middle'
+  const v = card?.textVAlign === '' ? 'spread' : card?.textVAlign || 'middle'
   const h = card?.textAlign || 'center'
   return {
-    justifyContent: v === 'top' ? 'flex-start' : v === 'bottom' ? 'flex-end' : 'center',
+    justifyContent: v === 'spread' ? 'space-between' : v === 'top' ? 'flex-start' : v === 'bottom' ? 'flex-end' : 'center',
     alignItems: h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center'
   }
 }
@@ -2172,10 +2222,10 @@ const countdownBoxStyle = (card, span = '') => {
 }
 
 const posterStageStyle = (card) => {
-  const v = card?.textVAlign || 'bottom'
+  const v = card?.textVAlign === '' ? 'spread' : card?.textVAlign || 'bottom'
   const h = card?.textAlign || 'left'
   return {
-    justifyContent: v === 'top' ? 'flex-start' : v === 'middle' ? 'center' : 'flex-end',
+    justifyContent: v === 'spread' ? 'space-between' : v === 'top' ? 'flex-start' : v === 'middle' ? 'center' : 'flex-end',
     alignItems: h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center'
   }
 }
@@ -3241,37 +3291,38 @@ const openCategoryQuickPad = (card) => {
 const openWalletQuickPad = (card) => {
   const info = walletCardInfo(card)
   if (!info.walletId) return
-  quickPadMeta.value = {
-    mode: 'wallet',
-    title: info.title,
-    subtitle: '直接存一笔到该攒钱荷包',
-    iconName: 'piggy-bank',
-    iconColor: effectiveTheme.value.accentSolid,
-    iconBg: effectiveTheme.value.badgeBg || '#fff0f6',
-    isIncome: false,
-    card,
-    walletId: info.walletId,
-    wishId: null
-  }
-  quickPadVisible.value = true
+  wishDepositTarget.value = null
+  walletDepositTarget.value = { id: info.walletId, name: info.title || '攒钱荷包' }
+  wishDepositVisible.value = true
 }
 
 const openWishQuickPad = (card, slide = null) => {
   const sl = slide || activeCardSlide(card)
   if (!sl?.id || !sl?.walletId) return
-  quickPadMeta.value = {
-    mode: 'wallet',
-    title: sl.title || '攒钱心愿',
-    subtitle: `存入并推进「${sl.title || '心愿'}」进度`,
-    iconName: 'sparkles',
-    iconColor: effectiveTheme.value.accentSolid,
-    iconBg: effectiveTheme.value.badgeBg || '#fff0f6',
-    isIncome: false,
-    card,
-    walletId: sl.walletId,
-    wishId: sl.id
+  walletDepositTarget.value = null
+  wishDepositTarget.value = sl
+  wishDepositVisible.value = true
+}
+
+const handleWishDepositSubmitted = async ({ mode, wish, amount }) => {
+  triggerHaptic('light')
+  trackEvent('entry_saved', {
+    page: 'overview',
+    bookId: activeBookId.value,
+    props: { source: mode === 'wish' || wish?.id ? 'wish_deposit' : 'wallet_deposit', count: 1 }
+  })
+  await loadBooksAndOverview()
+  if (wish?.id) {
+    const updated = (overview.value?.wishes || []).find((w) => String(w.id) === String(wish.id))
+    if (updated?.achieved) {
+      triggerHaptic('medium')
+      uni.showToast({ title: `🎉「${updated.title}」已 100% 点亮收藏！`, icon: 'none', duration: 2400 })
+      return
+    }
+    uni.showToast({ title: `已存入 ¥${amount} 并推进心愿进度`, icon: 'success' })
+    return
   }
-  quickPadVisible.value = true
+  uni.showToast({ title: `已存入 ¥${amount}`, icon: 'success' })
 }
 
 const handleQuickPadSubmit = async ({ amount, note }) => {
@@ -3279,33 +3330,6 @@ const handleQuickPadSubmit = async ({ amount, note }) => {
   quickPadSubmitting.value = true
   try {
     const todayIso = formatDateISO(new Date())
-    if (quickPadMeta.value.mode === 'wallet' && quickPadMeta.value.walletId) {
-      const depositPayload = {
-        amount,
-        sourceType: 'DIRECT',
-        txDate: todayIso,
-        title: note || (quickPadMeta.value.wishId ? `为「${quickPadMeta.value.title}」攒一笔` : '首页快捷存入'),
-        note: ''
-      }
-      if (quickPadMeta.value.wishId) {
-        depositPayload.wishId = quickPadMeta.value.wishId
-      }
-      await api.ledger.depositWallet(quickPadMeta.value.walletId, depositPayload)
-      quickPadVisible.value = false
-      triggerHaptic('light')
-      trackEvent('entry_saved', {
-        page: 'overview',
-        bookId: activeBookId.value,
-        props: { source: quickPadMeta.value.wishId ? 'wish_pad' : 'wallet_pad', count: 1 }
-      })
-      uni.showToast({
-        title: quickPadMeta.value.wishId ? `已存入 ¥${amount} 并推进心愿` : `已存入 ¥${amount}`,
-        icon: 'success'
-      })
-      await loadBooksAndOverview()
-      return
-    }
-
     const card = quickPadMeta.value.card
     const catKey = card?.cfg?.categoryKey || 'dining'
     const catName = shortCategoryName(card)
@@ -5060,8 +5084,22 @@ onShareTimeline(() => ({
 .card-carousel-slide.has-custom-text .cd-hero-num,
 .card-carousel-slide.has-custom-text .bud-empty-cta,
 .card-carousel-slide.has-custom-text .period-inc,
-.card-carousel-slide.has-custom-text .period-exp {
+.card-carousel-slide.has-custom-text .period-exp,
+.card-carousel-slide.has-custom-text .hwish-box,
+.card-carousel-slide.has-custom-text .hwish-title,
+.card-carousel-slide.has-custom-text .hwish-saved,
+.card-carousel-slide.has-custom-text .hwish-wallet-tag,
+.card-carousel-slide.has-custom-text .hwish-pct-badge:not(.achieved),
+.card-carousel-slide.has-custom-text .hwish-save-pill {
   color: inherit;
+  text-shadow: 0 1rpx 4rpx rgba(0, 0, 0, 0.16);
+}
+
+.card-carousel-slide.has-custom-text .hwish-target,
+.card-carousel-slide.has-custom-text .hwish-note {
+  color: inherit;
+  opacity: 0.86;
+  text-shadow: 0 1rpx 4rpx rgba(0, 0, 0, 0.14);
 }
 
 .bento-card.span-3 {
@@ -5435,7 +5473,7 @@ onShareTimeline(() => ({
 .hwish-scrim {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 1;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.16) 0%, rgba(15, 23, 42, 0.06) 44%, rgba(15, 23, 42, 0.62) 100%);
 }
@@ -5453,7 +5491,7 @@ onShareTimeline(() => ({
   top: 0;
   bottom: 0;
   width: 3rpx;
-  z-index: 3;
+  z-index: 1;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.94) 48%, rgba(254, 243, 199, 0.96) 56%, rgba(255, 255, 255, 0.14) 100%);
   box-shadow: 0 0 18rpx 4rpx rgba(255, 245, 220, 0.52);
@@ -5473,7 +5511,7 @@ onShareTimeline(() => ({
   bottom: 0;
   height: 5rpx;
   background: rgba(255, 255, 255, 0.22);
-  z-index: 4;
+  z-index: 3;
   pointer-events: none;
 }
 
@@ -5640,6 +5678,41 @@ onShareTimeline(() => ({
   font-size: 24rpx;
 }
 
+/* 心愿单半宽卡（span-6 / span-6x2）：金额改为两行叠放，配合紧凑 +攒 胶囊，彻底避免数字被 … 截断 */
+.hwish-box.half .hwish-top {
+  gap: 8rpx;
+}
+.hwish-box.half .hwish-title {
+  font-size: 26rpx;
+}
+.hwish-box.half .hwish-pct-badge {
+  padding: 3rpx 12rpx;
+  font-size: 20rpx;
+}
+.hwish-box.half .hwish-bottom {
+  align-items: flex-end;
+  gap: 8rpx;
+}
+.hwish-box.half .hwish-money {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2rpx;
+}
+.hwish-box.half .hwish-saved {
+  font-size: 26rpx;
+  line-height: 1.15;
+}
+.hwish-box.half .hwish-target {
+  font-size: 19rpx;
+  line-height: 1.15;
+}
+.hwish-box.half .hwish-save-pill {
+  padding: 5rpx 12rpx;
+  font-size: 19rpx;
+}
+
 /* ⑦ Calculator 分账计算器卡片 */
 .calc-box {
   flex: 1;
@@ -5744,6 +5817,87 @@ onShareTimeline(() => ({
 
 .calc-empty {
   margin-top: auto;
+}
+
+/* 分账计算器半宽/窄卡防截断适配 */
+.calc-box.half .calc-go-pill {
+  padding: 3rpx 10rpx;
+  font-size: 18rpx;
+}
+.calc-box.half .calc-mid,
+.calc-box.compact .calc-mid {
+  flex-wrap: wrap;
+  row-gap: 4rpx;
+  column-gap: 8rpx;
+}
+.calc-box.half .calc-amt {
+  font-size: 28rpx;
+  flex-shrink: 0;
+}
+.calc-box.compact .calc-amt {
+  font-size: 24rpx;
+  flex-shrink: 0;
+}
+.calc-box.compact .calc-name {
+  font-size: 22rpx;
+}
+
+/* 单分类卡 / 荷包卡 / 预算卡 / 近期账单卡 半宽与窄卡防截断适配 */
+.cat-box.compact .cat-quick-plus {
+  width: 30rpx;
+  height: 30rpx;
+}
+.cat-box.compact .cat-amt {
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+.cat-box.half .cat-badge {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 10rpx;
+}
+.cat-box.half .cat-amt {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.wal-box.half .wal-quick-btn {
+  padding: 3rpx 12rpx;
+  font-size: 19rpx;
+}
+.wal-box.half .wal-amt {
+  font-size: 28rpx;
+}
+.bud-swipe-area.half .bud-head {
+  flex-wrap: wrap;
+  row-gap: 6rpx;
+}
+.bud-swipe-area.half .bud-main {
+  gap: 14rpx;
+  margin: 10rpx 0;
+}
+.bud-swipe-area.half .bud-ring {
+  width: 112rpx;
+  height: 112rpx;
+}
+.bud-swipe-area.half .bud-ring-pct {
+  font-size: 24rpx;
+}
+.bud-swipe-area.half .bud-stat-num {
+  font-size: 24rpx;
+}
+.rec-wrap.compact .rec-ic {
+  display: none;
+}
+.rec-wrap.half .rec-ic {
+  width: 42rpx;
+  height: 42rpx;
+  border-radius: 12rpx;
+}
+.rec-wrap.half .rec-row {
+  gap: 10rpx;
+}
+.rec-wrap.half .rec-amt {
+  font-size: 23rpx;
 }
 
 .rec-head-left {
@@ -7185,13 +7339,38 @@ onShareTimeline(() => ({
   color: #fb7185;
 }
 
-/* ==================== 卡片九宫格文字位置（全类型统一响应，置于样式表末尾保证优先级） ==================== */
+/* ==================== 卡片九宫格文字位置 & 上下吸附（全 10 类卡片统一响应，置于样式表末尾保证优先级） ==================== */
+.card-carousel-slide.tv-default .card-text-box,
+.card-carousel-slide.tv-default .bud-swipe-area,
+.card-carousel-slide.tv-default .rec-wrap {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.card-carousel-slide.tv-default .cd-wrap,
+.card-carousel-slide.tv-default .poster-overlay {
+  flex: 1;
+  width: 100%;
+  justify-content: space-between;
+}
+
+.card-carousel-slide.tv-top .card-text-box,
+.card-carousel-slide.tv-middle .card-text-box,
+.card-carousel-slide.tv-bottom .card-text-box,
+.card-carousel-slide.tv-top .bud-swipe-area,
+.card-carousel-slide.tv-middle .bud-swipe-area,
+.card-carousel-slide.tv-bottom .bud-swipe-area,
 .card-carousel-slide.tv-top .cat-box,
 .card-carousel-slide.tv-middle .cat-box,
 .card-carousel-slide.tv-bottom .cat-box,
 .card-carousel-slide.tv-top .wal-box,
 .card-carousel-slide.tv-middle .wal-box,
 .card-carousel-slide.tv-bottom .wal-box,
+.card-carousel-slide.tv-top .hwish-box,
+.card-carousel-slide.tv-middle .hwish-box,
+.card-carousel-slide.tv-bottom .hwish-box,
 .card-carousel-slide.tv-top .calc-box,
 .card-carousel-slide.tv-middle .calc-box,
 .card-carousel-slide.tv-bottom .calc-box,
@@ -7199,6 +7378,7 @@ onShareTimeline(() => ({
 .card-carousel-slide.tv-middle .rec-wrap,
 .card-carousel-slide.tv-bottom .rec-wrap {
   flex: 0 0 auto;
+  height: auto;
 }
 
 .card-carousel-slide.tv-top .cat-bottom,
@@ -7207,6 +7387,12 @@ onShareTimeline(() => ({
 .card-carousel-slide.tv-top .wal-bottom,
 .card-carousel-slide.tv-middle .wal-bottom,
 .card-carousel-slide.tv-bottom .wal-bottom,
+.card-carousel-slide.tv-top .hwish-bottom,
+.card-carousel-slide.tv-middle .hwish-bottom,
+.card-carousel-slide.tv-bottom .hwish-bottom,
+.card-carousel-slide.tv-top .hwish-empty-foot,
+.card-carousel-slide.tv-middle .hwish-empty-foot,
+.card-carousel-slide.tv-bottom .hwish-empty-foot,
 .card-carousel-slide.tv-top .period-nums,
 .card-carousel-slide.tv-middle .period-nums,
 .card-carousel-slide.tv-bottom .period-nums,
@@ -7258,6 +7444,46 @@ onShareTimeline(() => ({
 .card-carousel-slide.ta-right .wal-bottom {
   justify-content: flex-end;
   text-align: right;
+}
+
+/* 水平对齐：心愿单进度卡 */
+.card-carousel-slide.ta-center .hwish-top {
+  justify-content: center;
+  align-items: center;
+}
+.card-carousel-slide.ta-center .hwish-title-col {
+  flex: 0 1 auto;
+  align-items: center;
+  text-align: center;
+}
+.card-carousel-slide.ta-center .hwish-title-row,
+.card-carousel-slide.ta-center .hwish-bottom,
+.card-carousel-slide.ta-center .hwish-money,
+.card-carousel-slide.ta-center .hwish-empty-foot {
+  justify-content: center;
+  text-align: center;
+}
+.card-carousel-slide.ta-center .hwish-box.half .hwish-money {
+  align-items: center;
+}
+.card-carousel-slide.ta-right .hwish-top {
+  justify-content: flex-end;
+  align-items: center;
+}
+.card-carousel-slide.ta-right .hwish-title-col {
+  flex: 0 1 auto;
+  align-items: flex-end;
+  text-align: right;
+}
+.card-carousel-slide.ta-right .hwish-title-row,
+.card-carousel-slide.ta-right .hwish-bottom,
+.card-carousel-slide.ta-right .hwish-money,
+.card-carousel-slide.ta-right .hwish-empty-foot {
+  justify-content: flex-end;
+  text-align: right;
+}
+.card-carousel-slide.ta-right .hwish-box.half .hwish-money {
+  align-items: flex-end;
 }
 
 /* 水平对齐：预算卡片（左环右数 / 居中平衡 / 右环左数 + 数值与空态对齐；未调位置时保留经典居中数值） */
@@ -7688,5 +7914,82 @@ onShareTimeline(() => ({
 }
 .card-carousel-slide.fs-xl .rec-amt {
   font-size: 36rpx;
+}
+
+/* ⑨ 心愿单进度卡字号缩放 */
+.card-carousel-slide.fs-sm .hwish-title {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-lg .hwish-title {
+  font-size: 36rpx;
+}
+.card-carousel-slide.fs-xl .hwish-title {
+  font-size: 42rpx;
+}
+.card-carousel-slide.fs-sm .hwish-box.compact .hwish-title {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .hwish-box.compact .hwish-title {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-xl .hwish-box.compact .hwish-title {
+  font-size: 32rpx;
+}
+.card-carousel-slide.fs-sm .hwish-pct-badge {
+  font-size: 18rpx;
+}
+.card-carousel-slide.fs-lg .hwish-pct-badge {
+  font-size: 25rpx;
+}
+.card-carousel-slide.fs-xl .hwish-pct-badge {
+  font-size: 29rpx;
+}
+.card-carousel-slide.fs-sm .hwish-box.compact .hwish-pct-badge {
+  font-size: 16rpx;
+}
+.card-carousel-slide.fs-lg .hwish-box.compact .hwish-pct-badge {
+  font-size: 23rpx;
+}
+.card-carousel-slide.fs-xl .hwish-box.compact .hwish-pct-badge {
+  font-size: 26rpx;
+}
+.card-carousel-slide.fs-sm .hwish-saved {
+  font-size: 23rpx;
+}
+.card-carousel-slide.fs-lg .hwish-saved {
+  font-size: 35rpx;
+}
+.card-carousel-slide.fs-xl .hwish-saved {
+  font-size: 41rpx;
+}
+.card-carousel-slide.fs-sm .hwish-box.compact .hwish-saved {
+  font-size: 20rpx;
+}
+.card-carousel-slide.fs-lg .hwish-box.compact .hwish-saved {
+  font-size: 29rpx;
+}
+.card-carousel-slide.fs-xl .hwish-box.compact .hwish-saved {
+  font-size: 34rpx;
+}
+.card-carousel-slide.fs-sm .hwish-target,
+.card-carousel-slide.fs-sm .hwish-note {
+  font-size: 17rpx;
+}
+.card-carousel-slide.fs-lg .hwish-target,
+.card-carousel-slide.fs-lg .hwish-note {
+  font-size: 24rpx;
+}
+.card-carousel-slide.fs-xl .hwish-target,
+.card-carousel-slide.fs-xl .hwish-note {
+  font-size: 28rpx;
+}
+.card-carousel-slide.fs-sm .hwish-save-pill {
+  font-size: 17rpx;
+}
+.card-carousel-slide.fs-lg .hwish-save-pill {
+  font-size: 23rpx;
+}
+.card-carousel-slide.fs-xl .hwish-save-pill {
+  font-size: 26rpx;
 }
 </style>

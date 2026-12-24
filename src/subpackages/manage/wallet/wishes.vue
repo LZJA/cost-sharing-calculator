@@ -257,86 +257,14 @@
       </view>
     </template>
 
-    <!-- ==================== 弹窗 1：快捷存入到此心愿 ==================== -->
-    <view v-if="depositVisible" class="modal-mask">
-      <view class="modal-backdrop" @tap="depositVisible = false"></view>
-      <view class="modal-sheet tall">
-        <view class="sheet-header">
-          <text class="sheet-title">为「{{ depositTargetWish?.title }}」攒一笔</text>
-          <text class="sheet-close" @tap="depositVisible = false">✕</text>
-        </view>
-        <scroll-view class="sheet-scroll" scroll-y>
-          <view class="sheet-body">
-            <view class="wish-deposit-summary">
-              <text class="wds-wallet">所属荷包：{{ depositTargetWish?.walletName || "攒钱荷包" }}</text>
-              <text class="wds-remain">距点亮还差 ¥{{ formatMoney(depositTargetWish?.remainingAmount || 0) }}</text>
-            </view>
-
-            <view class="source-tabs">
-              <view
-                class="source-tab"
-                :class="{ active: depositForm.sourceType === 'MONTHLY_SURPLUS' }"
-                @tap="switchDepositSource('MONTHLY_SURPLUS')"
-              >从某月结余转入</view>
-              <view
-                class="source-tab"
-                :class="{ active: depositForm.sourceType === 'DIRECT' }"
-                @tap="switchDepositSource('DIRECT')"
-              >直接存入</view>
-            </view>
-
-            <view v-if="depositForm.sourceType === 'MONTHLY_SURPLUS'" class="surplus-box">
-              <view class="surplus-head">
-                <text class="surplus-title">{{ depositForm.sourceYear }}年{{ depositForm.sourceMonth }}月剩余可转结余</text>
-                <text
-                  v-if="Number(surplusInfo?.availableSurplus || 0) > 0"
-                  class="quick-fill-pill"
-                  @tap="fillSurplusAmount"
-                >一键填入</text>
-              </view>
-              <text v-if="surplusLoading" class="surplus-sub">正在计算本人可转结余…</text>
-              <text v-else class="surplus-val">¥{{ formatMoney(surplusInfo?.availableSurplus || 0) }}</text>
-            </view>
-
-            <view class="field-group">
-              <view class="field-label-row">
-                <text class="field-label">存入金额（元）</text>
-                <text
-                  v-if="Number(depositTargetWish?.remainingAmount || 0) > 0"
-                  class="quick-fill-pill"
-                  @tap="fillRemainingAmount"
-                >补满点亮</text>
-              </view>
-              <view class="amt-input-box">
-                <text class="amt-prefix">¥</text>
-                <input v-model="depositForm.amount" type="digit" class="amt-input" placeholder="0.00" />
-              </view>
-              <text v-if="depositOverLimitText" class="field-error">{{ depositOverLimitText }}</text>
-            </view>
-
-            <view class="field-group">
-              <text class="field-label">存入日期</text>
-              <picker mode="date" :value="depositForm.txDate" @change="(e) => (depositForm.txDate = e.detail.value)">
-                <view class="field-picker">{{ depositForm.txDate }}</view>
-              </picker>
-            </view>
-
-            <view class="field-group">
-              <text class="field-label">备注（可选）</text>
-              <input v-model="depositForm.note" class="field-input" placeholder="记录这一笔小确幸" />
-            </view>
-          </view>
-        </scroll-view>
-        <view class="sheet-footer">
-          <view class="btn-cancel" @tap="depositVisible = false">取消</view>
-          <view
-            class="btn-confirm"
-            :class="{ disabled: depositing || Boolean(depositOverLimitText) }"
-            @tap="submitQuickDeposit"
-          >{{ depositing ? "存入中…" : "确认存入" }}</view>
-        </view>
-      </view>
-    </view>
+    <!-- ==================== 弹窗 1：快捷存入到此心愿（与首页心愿单共用组件） ==================== -->
+    <WishDepositSheet
+      :visible="depositVisible"
+      :wish="depositTargetWish"
+      :book-id="bookId"
+      @close="depositVisible = false"
+      @submitted="onQuickDepositSubmitted"
+    />
 
     <!-- ==================== 弹窗 2：新建 / 编辑心愿 ==================== -->
     <view v-if="wishModalVisible" class="modal-mask">
@@ -495,10 +423,10 @@
 <script setup>
 import { computed, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
-import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import WishDepositSheet from "@/components/WishDepositSheet/WishDepositSheet.vue";
 import { useAppTheme } from "@/utils/theme.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
@@ -522,8 +450,6 @@ const {
   centerById: centerWalletChip,
 } = useScrollCenter(".wish-wallet-scroll");
 
-const todayISO = dayjs().format("YYYY-MM-DD");
-
 const bookId = ref(null);
 const selectedWalletId = ref(null);
 const activeTab = ref("progress");
@@ -540,17 +466,6 @@ const selectWishMaskStyle = (style) => {
 // 快捷存入弹窗
 const depositVisible = ref(false);
 const depositTargetWish = ref(null);
-const depositing = ref(false);
-const surplusLoading = ref(false);
-const surplusInfo = ref(null);
-const depositForm = ref({
-  sourceType: "DIRECT",
-  sourceYear: dayjs().year(),
-  sourceMonth: dayjs().month() + 1,
-  amount: "",
-  txDate: todayISO,
-  note: "",
-});
 
 // 新建/编辑心愿弹窗
 const wishModalVisible = ref(false);
@@ -586,17 +501,6 @@ const collectedTotalTarget = computed(() =>
 const editingWalletCategories = computed(() => {
   const w = wallets.value.find((item) => String(item.id) === String(wishForm.value.walletId));
   return w?.categories || [];
-});
-
-const depositOverLimitText = computed(() => {
-  if (depositForm.value.sourceType !== "MONTHLY_SURPLUS" || !surplusInfo.value) return "";
-  const amt = Number(depositForm.value.amount || 0);
-  if (!Number.isFinite(amt) || amt <= 0) return "";
-  const avail = Number(surplusInfo.value.availableSurplus || 0);
-  if (amt > avail + 0.0001) {
-    return `超出本人当月剩余可转结余（最高 ¥${formatMoney(avail)}）`;
-  }
-  return "";
 });
 
 const wishBgUrl = (w) => {
@@ -655,89 +559,20 @@ const selectWalletFilter = (wId) => {
 };
 
 // ==================== 快捷存入 ====================
-const fetchSurplus = async () => {
-  if (bookId.value == null) return;
-  surplusLoading.value = true;
-  try {
-    surplusInfo.value = await api.ledger.walletSurplus({
-      bookId: bookId.value,
-      year: depositForm.value.sourceYear,
-      month: depositForm.value.sourceMonth,
-    });
-  } catch (_) {
-    surplusInfo.value = null;
-  } finally {
-    surplusLoading.value = false;
-  }
-};
-
-const openQuickDeposit = async (w) => {
+const openQuickDeposit = (w) => {
   if (!w?.id || !w?.walletId) return;
   depositTargetWish.value = w;
-  depositForm.value = {
-    sourceType: "DIRECT",
-    sourceYear: dayjs().year(),
-    sourceMonth: dayjs().month() + 1,
-    amount: "",
-    txDate: todayISO,
-    note: "",
-  };
   depositVisible.value = true;
 };
 
-const switchDepositSource = async (src) => {
-  depositForm.value.sourceType = src;
-  if (src === "MONTHLY_SURPLUS") {
-    await fetchSurplus();
-  }
-};
-
-const fillSurplusAmount = () => {
-  const avail = Number(surplusInfo.value?.availableSurplus || 0);
-  const rem = Number(depositTargetWish.value?.remainingAmount || 0);
-  const val = rem > 0 ? Math.min(avail, rem) : avail;
-  if (val > 0) depositForm.value.amount = val.toFixed(2);
-};
-
-const fillRemainingAmount = () => {
-  const rem = Number(depositTargetWish.value?.remainingAmount || 0);
-  if (rem > 0) depositForm.value.amount = rem.toFixed(2);
-};
-
-const submitQuickDeposit = async () => {
-  if (depositing.value || depositOverLimitText.value || !depositTargetWish.value) return;
-  const amt = Number(depositForm.value.amount);
-  if (!Number.isFinite(amt) || amt <= 0) {
-    uni.showToast({ title: "请输入大于 0 的存入金额", icon: "none" });
-    return;
-  }
-  const targetWish = depositTargetWish.value;
-  depositing.value = true;
-  try {
-    const payload = {
-      amount: Number(amt.toFixed(2)),
-      sourceType: depositForm.value.sourceType,
-      txDate: depositForm.value.txDate || todayISO,
-      note: (depositForm.value.note || "").trim(),
-      wishId: targetWish.id,
-    };
-    if (depositForm.value.sourceType === "MONTHLY_SURPLUS") {
-      payload.sourceYear = depositForm.value.sourceYear;
-      payload.sourceMonth = depositForm.value.sourceMonth;
-    }
-    await api.ledger.depositWallet(targetWish.walletId, payload);
-    depositVisible.value = false;
-    await loadWishes();
-    const hitCollected = collectedList.value.find((w) => String(w.id) === String(targetWish.id));
-    if (hitCollected) {
-      try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
-      celebrationWish.value = hitCollected;
-    } else {
-      uni.showToast({ title: "已存入并推进心愿进度", icon: "success" });
-    }
-  } catch (_) {
-  } finally {
-    depositing.value = false;
+const onQuickDepositSubmitted = async ({ wish }) => {
+  await loadWishes();
+  const hitCollected = collectedList.value.find((w) => String(w.id) === String(wish?.id));
+  if (hitCollected) {
+    try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+    celebrationWish.value = hitCollected;
+  } else {
+    uni.showToast({ title: "已存入并推进心愿进度", icon: "success" });
   }
 };
 

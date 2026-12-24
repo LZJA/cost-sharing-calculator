@@ -538,15 +538,32 @@
                 </view>
               </view>
 
-              <text class="ed-label">文字位置（九宫格自由停靠）</text>
+              <text class="ed-label">文字位置（上下吸附留白 / 九宫格停靠）</text>
               <view class="ed-pos-grid">
+                <view
+                  v-for="opt in SPREAD_ALIGN_OPTIONS"
+                  :key="opt.key"
+                  class="ed-pos-cell"
+                  :class="{
+                    active:
+                      resolvedVAlign === '' &&
+                      (activeStyleObj.textAlign || defaultHAlign) === opt.h,
+                  }"
+                  @tap="updateActiveStyle({ textVAlign: '', textAlign: opt.h })"
+                >
+                  <view class="ed-pos-spread-dots">
+                    <view class="ed-pos-sdot"></view>
+                    <view class="ed-pos-sdot"></view>
+                  </view>
+                  <text class="ed-pos-lbl">{{ opt.label }}</text>
+                </view>
                 <view
                   v-for="cell in TEXT_POSITION_GRID"
                   :key="cell.key"
                   class="ed-pos-cell"
                   :class="{
                     active:
-                      (activeStyleObj.textVAlign || defaultVAlign) === cell.v &&
+                      resolvedVAlign === cell.v &&
                       (activeStyleObj.textAlign || defaultHAlign) === cell.h,
                   }"
                   @tap="pickTextPos(cell)"
@@ -827,8 +844,17 @@ const TEXT_BG_MODES = [
   { key: "card", label: "圆角色块" },
 ];
 
+const SPREAD_ALIGN_OPTIONS = [
+  { key: "spread-left", h: "left", label: "上下·左" },
+  { key: "spread-center", h: "center", label: "上下·中" },
+  { key: "spread-right", h: "right", label: "上下·右" },
+];
+
 const defaultVAlign = computed(() =>
-  draft.value?.type === "poster" ? "bottom" : (draft.value?.type === "countdown" ? "middle" : "top")
+  draft.value?.type === "poster" ? "bottom" : (draft.value?.type === "countdown" ? "middle" : "")
+);
+const resolvedVAlign = computed(() =>
+  activeStyleObj.value?.textVAlign !== undefined ? activeStyleObj.value.textVAlign : defaultVAlign.value
 );
 const defaultHAlign = computed(() =>
   draft.value?.type === "countdown" ? "center" : "left"
@@ -1487,11 +1513,13 @@ const handleSave = () => {
   gap: 10rpx;
 }
 .ed-pos-cell {
+  height: 68rpx;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  padding: 14rpx 8rpx;
+  padding: 0 8rpx;
   border-radius: 14rpx;
   background: var(--theme-surface-soft, #f5f9fc);
   border: 2rpx solid transparent;
@@ -1505,14 +1533,31 @@ const handleSave = () => {
   height: 10rpx;
   border-radius: 50%;
   background: var(--theme-text-muted, #7a93aa);
+  flex-shrink: 0;
 }
-.ed-pos-cell.active .ed-pos-dot {
+.ed-pos-spread-dots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 20rpx;
+  flex-shrink: 0;
+}
+.ed-pos-sdot {
+  width: 7rpx;
+  height: 7rpx;
+  border-radius: 50%;
+  background: var(--theme-text-muted, #7a93aa);
+}
+.ed-pos-cell.active .ed-pos-dot,
+.ed-pos-cell.active .ed-pos-sdot {
   background: var(--theme-accent-solid, #ff6b9d);
 }
 .ed-pos-lbl {
   font-size: 22rpx;
   font-weight: 700;
   color: var(--theme-text-sub, #5a7c9a);
+  white-space: nowrap;
 }
 .ed-pos-cell.active .ed-pos-lbl {
   color: var(--theme-accent-solid, #ff6b9d);

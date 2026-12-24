@@ -38,15 +38,32 @@
       </view>
 
       <view class="dlp-block">
-        <text class="dlp-label">文字位置（九宫格自由停靠）</text>
+        <text class="dlp-label">文字位置（上下吸附留白 / 九宫格停靠）</text>
         <view class="dlp-pos-grid">
+          <view
+            v-for="opt in SPREAD_ALIGN_OPTIONS"
+            :key="opt.key"
+            class="dlp-pos-cell"
+            :class="{
+              active:
+                resolvedVAlign === '' &&
+                (selectedCard.textAlign || defaultHAlign) === opt.h,
+            }"
+            @tap="$emit('patch-card', { textVAlign: '', textAlign: opt.h })"
+          >
+            <view class="dlp-pos-spread-dots">
+              <view class="dlp-pos-sdot"></view>
+              <view class="dlp-pos-sdot"></view>
+            </view>
+            <text class="dlp-pos-lbl">{{ opt.label }}</text>
+          </view>
           <view
             v-for="cell in TEXT_POSITION_GRID"
             :key="cell.key"
             class="dlp-pos-cell"
             :class="{
               active:
-                (selectedCard.textVAlign || defaultVAlign) === cell.v &&
+                resolvedVAlign === cell.v &&
                 (selectedCard.textAlign || defaultHAlign) === cell.h,
             }"
             @tap="$emit('patch-card', { textVAlign: cell.v, textAlign: cell.h })"
@@ -746,11 +763,20 @@ const FALLBACK_INCOME_CATS = [
   { categoryKey: "refund", categoryName: "退款" },
 ];
 
+const SPREAD_ALIGN_OPTIONS = [
+  { key: "spread-left", h: "left", label: "上下·左" },
+  { key: "spread-center", h: "center", label: "上下·中" },
+  { key: "spread-right", h: "right", label: "上下·右" },
+];
+
 const defaultVAlign = computed(() => {
   if (props.rawCard?.type === "poster") return "bottom";
   if (props.rawCard?.type === "countdown") return "middle";
-  return "top";
+  return "";
 });
+const resolvedVAlign = computed(() =>
+  props.selectedCard?.textVAlign !== undefined ? props.selectedCard.textVAlign : defaultVAlign.value
+);
 const defaultHAlign = computed(() =>
   props.rawCard?.type === "countdown" ? "center" : "left"
 );
@@ -1126,6 +1152,7 @@ const removeCurrentPosterSlide = () => {
 }
 .dlp-pos-cell {
   height: 68rpx;
+  box-sizing: border-box;
   border-radius: 16rpx;
   background: var(--theme-card-solid, #ffffff);
   border: 2rpx solid var(--theme-divider, rgba(15, 23, 42, 0.08));
@@ -1143,14 +1170,31 @@ const removeCurrentPosterSlide = () => {
   height: 12rpx;
   border-radius: 50%;
   background: var(--theme-text-muted, #94a3b8);
+  flex-shrink: 0;
 }
-.dlp-pos-cell.active .dlp-pos-dot {
+.dlp-pos-spread-dots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 22rpx;
+  flex-shrink: 0;
+}
+.dlp-pos-sdot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: var(--theme-text-muted, #94a3b8);
+}
+.dlp-pos-cell.active .dlp-pos-dot,
+.dlp-pos-cell.active .dlp-pos-sdot {
   background: var(--theme-accent-solid, #ff5c93);
 }
 .dlp-pos-lbl {
   font-size: 23rpx;
   font-weight: 700;
   color: var(--theme-text-main, #2f4860);
+  white-space: nowrap;
 }
 .dlp-sw-scroll {
   width: 100%;
