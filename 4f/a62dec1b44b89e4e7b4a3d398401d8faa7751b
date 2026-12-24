@@ -1,0 +1,54 @@
+src/pages/overview/components/HomeDressDock.vue
+  s_8ff75ace7c0437::t_52c85b866e4b3f 394-431,1451,1664,1967-1988
+  s_8ff75ace7c0437::t_b3c423534fb15c 1989
+src/utils/ledger.js
+  s_8ff75ace7c0437::t_d049130016e860 2408-2440
+src/pages/overview/index.vue
+  s_8ff75ace7c0437::t_2008370a94a3bc 142,169-207,510-558,737,1111,1589-1590,1638,1669-1698,1838-1853,3087,3253-3272,3283,3287,3289-3293,3296-3304,3853-3861,5362-5641
+  s_8ff75ace7c0437::t_ff62f55d5c8478 1357,1869,2857,3331,3388,3549,3556-3561,3564-3568,3577-3579,3589,3594-3596,3604,3610-3612,3644,3655-3660,3663-3667,3684,3686-3690,3694,3696-3700,3714-3715,4456-4459
+  s_8ff75ace7c0437::t_de36bf3d3dc28c 2323-2336,2341,2348
+  s_8ff75ace7c0437::t_ffa3b6206d7b91 5642
+src/subpackages/manage/theme/index.vue
+  s_8ff75ace7c0437::t_68be7ffd3d6aaf 356,589,609,678,706,724-727
+src/utils/homeLayout.js
+  s_8ff75ace7c0437::t_8c83ee75854abc 67-73,444-445,505-506,2317-2387
+  s_8ff75ace7c0437::t_1f1b2ba8222d68 66
+  s_8ff75ace7c0437::t_dd003d8c94cad9 2388-2389
+src/subpackages/manage/wallet/wishes.vue
+  s_8ff75ace7c0437::t_4a058b569c4676 99-119,138,142,145,149,386-396,398-400,507,509,534-538,1001,1190-1221,1288-1292,1300-1302,1316-1320,1640-1644,1654-1656,1663-1665
+src/utils/analytics.js
+  s_8ff75ace7c0437::t_b2e383a387d7b5 23,65-72,74,76,97,135
+src/pages/overview/components/DockLayoutPanel.vue
+  s_8ff75ace7c0437::t_38aefbc9ed5d6b 412-465,620,918-934
+  s_8ff75ace7c0437::t_ca082157604fa9 935-936
+tests/homeLayout.test.mjs
+  s_8ff75ace7c0437::t_4b44f8f2cff228 46,50,1979-1980,1982-1983,1987,1994,1997,2000,2005-2007,2009,2012
+  s_8ff75ace7c0437::t_627b92edafc47b 41-45,47-49,1932-1978,1981,1984-1986,1988-1993,1995-1996,1998-1999,2001-2004,2008,2010-2011,2013-2014
+src/pages/overview/components/HomeCardEditorSheet.vue
+  s_8ff75ace7c0437::t_4ee89de6eb8214 343-394,660,1019-1036
+  s_8ff75ace7c0437::t_0148a79b3bc909 1037-1038
+src/components/ThemeHomePreview/ThemeHomePreview.vue
+  s_8ff75ace7c0437::t_add5fa35e8ca7e 176-186
+  s_8ff75ace7c0437::t_52b94e4731c210 955-984
+src/subpackages/manage/wallet/detail.vue
+  s_8ff75ace7c0437::t_e9ac9166bfcdf1 169-175,234,237,241,312,315,319,1030-1032,1034-1036,1208,1210,1239-1242,2443,3526-3530,3545-3553,3573-3577,3751-3755,3766-3771
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "4fa62dec1b44b89e4e7b4a3d398401d8faa7751b",
+  "prompts": {},
+  "sessions": {
+    "s_8ff75ace7c0437": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "a49e905c-f5cd-4771-961c-cdce2f4337d6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
