@@ -137,12 +137,21 @@ class OfficialThemeControllerTest {
                 .andExpect(jsonPath("$.data.categories.length()").value(0))
                 .andExpect(jsonPath("$.data.packs.length()").value(0));
 
+        // 维护模式下新用户默认主题自动跳过，确保提审期回退纯色默认皮肤
+        org.assertj.core.api.Assertions.assertThat(service.buildDefaultNewUserThemeSeed()).isEmpty();
+
         // 5. 关闭维护开关并禁用新类目 -> 该类目与旗下主题同步从公开接口隐藏
         mvc.perform(put("/internal/admin/official-themes/maintenance")
                         .header("X-Internal-Admin-Key", ADMIN_KEY)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of("maintenanceMode", false))))
                 .andExpect(status().isOk());
+
+        // 关闭维护模式后新用户默认主题生效为「阳光郁金香田野」
+        var defaultSeed = service.buildDefaultNewUserThemeSeed();
+        org.assertj.core.api.Assertions.assertThat(defaultSeed).isPresent();
+        org.assertj.core.api.Assertions.assertThat(defaultSeed.get().customThemeJson()).contains("official-sunlit-meadow");
+        org.assertj.core.api.Assertions.assertThat(defaultSeed.get().homeLayoutJson()).contains("\"type\":\"wish\"");
 
         mvc.perform(post("/internal/admin/official-themes/categories")
                         .header("X-Internal-Admin-Key", ADMIN_KEY)

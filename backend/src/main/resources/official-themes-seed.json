@@ -248,6 +248,36 @@
           }
         },
         {
+          "uid": "xjh_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#94171E",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/xmas-jingle-hearth/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "oxjh_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -495,6 +525,36 @@
             "bookFilter": "all",
             "budgetSlides": [],
             "showDailyHint": true
+          }
+        },
+        {
+          "uid": "xkp_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#A61E24",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/xmas-kawaii-party/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -748,6 +808,36 @@
           }
         },
         {
+          "uid": "xgb_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FCE8E6",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/xmas-ginger-bear/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "oxgb_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -997,6 +1087,36 @@
             "bookFilter": "all",
             "budgetSlides": [],
             "showDailyHint": true
+          }
+        },
+        {
+          "uid": "xsc_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#141D26",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/xmas-snow-cabin/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -1340,6 +1460,36 @@
           }
         },
         {
+          "uid": "ij_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#F2F7F3",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/ink-jiangnan/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "oij_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -1678,6 +1828,36 @@
           }
         },
         {
+          "uid": "fpp_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#EEF6E5",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/forest-pond-pups/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "ofp_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -1898,6 +2078,36 @@
           }
         },
         {
+          "uid": "sm_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#F2F7EE",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/sunlit-meadow/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "osm_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -1988,8 +2198,8 @@
       ],
       "sortOrder": 30,
       "enabled": true,
-      "unlockMode": "TICKET",
-      "priceCents": 290
+      "unlockMode": "FREE",
+      "priceCents": 0
     },
     {
       "key": "official-whitewall-rose",
@@ -2136,6 +2346,36 @@
           "slideStyles": {},
           "cfg": {
             "calculatorIds": []
+          }
+        },
+        {
+          "uid": "wr_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#F6F3EA",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/whitewall-rose/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -2505,6 +2745,36 @@
           }
         },
         {
+          "uid": "ccs_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FFFCE8",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/cream-cloud-sheep/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "ocs_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -2816,6 +3086,36 @@
           }
         },
         {
+          "uid": "sb_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FFEFF5",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/strawberry-bunny/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "osb_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -3090,6 +3390,36 @@
             "targetDate": "2027-02-06",
             "mode": "streak",
             "items": []
+          }
+        },
+        {
+          "uid": "occ_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#0B0F19",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/obsidian-cyber-cat/poster_v2.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -3436,6 +3766,36 @@
           }
         },
         {
+          "uid": "cpc_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FFEAF2",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/cheese-peach-cp/poster_v2.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "ocp_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -3688,6 +4048,36 @@
           }
         },
         {
+          "uid": "ubc_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#F8DCE5",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/undersea-buddy-cp/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "oub_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -3935,6 +4325,36 @@
             "bookFilter": "all",
             "budgetSlides": [],
             "showDailyHint": true
+          }
+        },
+        {
+          "uid": "lpd_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#F7EEDB",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/line-puppy-diary/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -4274,6 +4694,36 @@
           }
         },
         {
+          "uid": "tdb_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#F3F7FB",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/travel-doodle-bear/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "otb_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -4549,6 +4999,36 @@
             "targetDate": "2027-02-06",
             "mode": "streak",
             "items": []
+          }
+        },
+        {
+          "uid": "vsg_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FFF5F7",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/vintage-sakura-girl/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -4888,6 +5368,36 @@
           }
         },
         {
+          "uid": "lpd_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FFF4F8",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/lucky-pink-duo/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
+          }
+        },
+        {
           "uid": "olpd_rec",
           "type": "recent",
           "span": "span-12x2",
@@ -5189,6 +5699,36 @@
             "bookFilter": "all",
             "budgetSlides": [],
             "showDailyHint": true
+          }
+        },
+        {
+          "uid": "mdh_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#FFFBF7",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/macaron-dessert-house/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {
@@ -5524,6 +6064,36 @@
             "targetDate": "2027-02-06",
             "mode": "streak",
             "items": []
+          }
+        },
+        {
+          "uid": "ip_wish",
+          "type": "wish",
+          "span": "span-12",
+          "bgColor": "#EAF4FF",
+          "bgOpacity": 96,
+          "bgImage": "https://image.higheq.top/cost-sharing/official-themes/iceblue-penguin/poster.jpg",
+          "bgFit": "cover",
+          "bgPosX": 50,
+          "bgPosY": 50,
+          "bgScale": 100,
+          "bgImageOpacity": 100,
+          "bgRadius": 20,
+          "bgMask": 0,
+          "stickers": [],
+          "textColor": "",
+          "fontScale": "md",
+          "textAlign": "left",
+          "textVAlign": "",
+          "textBgMode": "none",
+          "textBgColor": "",
+          "textBgOpacity": 84,
+          "slideStyles": {},
+          "cfg": {
+            "wishId": "AUTO",
+            "wishIds": [],
+            "maskStyle": "gray",
+            "showAmount": true
           }
         },
         {

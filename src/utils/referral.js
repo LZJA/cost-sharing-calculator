@@ -14,6 +14,7 @@ export const DEFAULT_FREE_THEME_SLOTS = 3;
 
 export const DEFAULT_FREE_OFFICIAL_PACK_KEYS = new Set([
   "official-ink-jiangnan",
+  "official-sunlit-meadow",
   "official-strawberry-bunny",
   "official-cream-cloud-sheep",
   "official-obsidian-cyber-cat",

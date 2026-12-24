@@ -193,6 +193,15 @@ export const OFFICIAL_THEME_PACKS = [
           bgImageOpacity: 94,
           cfg: { scope: "book", bookFilter: "all", budgetSlides: [], showDailyHint: true },
         }),
+        createCardInstance("wish", {
+          uid: "oij_wish",
+          span: "span-12",
+          bgColor: "#F2F7F3",
+          bgImage: assets.posterUrl,
+          bgMask: 0,
+          textColor: "",
+          cfg: { wishId: "AUTO", wishIds: [], maskStyle: "gray", showAmount: true },
+        }),
         createCardInstance("recent", {
           uid: "oij_rec",
           span: "span-12x2",
@@ -366,6 +375,15 @@ export const OFFICIAL_THEME_PACKS = [
           textColor: "#8C5A16",
           cfg: { label: "坚持记账", mode: "streak" },
         }),
+        createCardInstance("wish", {
+          uid: "ocs_wish",
+          span: "span-12",
+          bgColor: "#FFFDF5",
+          bgImage: assets.posterUrl,
+          bgMask: 0,
+          textColor: "",
+          cfg: { wishId: "AUTO", wishIds: [], maskStyle: "gray", showAmount: true },
+        }),
         createCardInstance("recent", {
           uid: "ocs_rec",
           span: "span-12x2",
@@ -533,6 +551,15 @@ export const OFFICIAL_THEME_PACKS = [
           bgImageOpacity: 94,
           cfg: { categoryKey: "cat_shopping", categoryName: "购物", entryType: "EXPENSE", period: "month" },
         }),
+        createCardInstance("wish", {
+          uid: "osb_wish",
+          span: "span-12",
+          bgColor: "#FFF5F8",
+          bgImage: assets.posterUrl,
+          bgMask: 0,
+          textColor: "",
+          cfg: { wishId: "AUTO", wishIds: [], maskStyle: "gray", showAmount: true },
+        }),
         createCardInstance("recent", {
           uid: "osb_rec",
           span: "span-12x2",
@@ -691,6 +718,15 @@ export const OFFICIAL_THEME_PACKS = [
           textBgColor: "#0B0F19",
           textBgOpacity: 74,
           cfg: { label: "坚持记账", mode: "streak" },
+        }),
+        createCardInstance("wish", {
+          uid: "occ_wish",
+          span: "span-12",
+          bgColor: "#0F172A",
+          bgImage: assets.posterUrl,
+          bgMask: 0,
+          textColor: "",
+          cfg: { wishId: "AUTO", wishIds: [], maskStyle: "gray", showAmount: true },
         }),
         createCardInstance("recent", {
           uid: "occ_rec",

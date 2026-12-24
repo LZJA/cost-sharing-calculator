@@ -1739,11 +1739,18 @@ const resolveWishCardImages = async (wishes = []) => {
 }
 
 const wishCardBgUrl = (card, slide = null) => {
-  const customCardImg = resolvedCardImage(effCardForSlide(card, slide))
-  if (customCardImg) return customCardImg
-  const raw = String(slide?.background || '').trim()
-  if (!raw) return ''
-  return wishBgUrlMap.value[raw] || (raw.startsWith('http') ? raw : '')
+  const eff = effCardForSlide(card, slide)
+  const rawCardImg = String(eff?.bgImage || '').trim()
+  const customCardImg = resolvedCardImage(eff)
+  const isOfficialThemeFallback = /\/official-themes\//i.test(rawCardImg)
+  const rawWishBg = String(slide?.background || '').trim()
+  const resolvedWishBg = rawWishBg ? wishBgUrlMap.value[rawWishBg] || (rawWishBg.startsWith('http') ? rawWishBg : '') : ''
+  // 1) 用户在首页装扮里手动换过非官方底图 -> 尊重手动底图；
+  // 2) 心愿本身上传了专属封面图 -> 优先展示心愿自己的封面图（左清右遮点亮）；
+  // 3) 心愿未设封面或处于空态 -> 自动回退到当前官方主题预配的同色系风景/插画底图。
+  if (customCardImg && !isOfficialThemeFallback) return customCardImg
+  if (resolvedWishBg) return resolvedWishBg
+  return customCardImg || ''
 }
 let accountHydrated = false
 let cloudSyncTimer = null

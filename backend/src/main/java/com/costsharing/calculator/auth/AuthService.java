@@ -1,6 +1,7 @@
 package com.costsharing.calculator.auth;
 
 import com.costsharing.calculator.ledger.LedgerEntryRepository;
+import com.costsharing.calculator.theme.OfficialThemeService;
 import com.costsharing.calculator.theme.ThemeEntitlementService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,6 +19,7 @@ public class AuthService {
     private final AccountRegistration registration;
     private final LedgerEntryRepository ledgerEntries;
     private final ThemeEntitlementService entitlementService;
+    private final OfficialThemeService officialThemeService;
     private final ObjectMapper objectMapper;
     public record LoginResult(
             String token,
@@ -78,6 +80,17 @@ public class AuthService {
                 : new ThemeEntitlementService.ReferralGrantResult(false, null, 0);
         if (grant.rewarded()) {
             account = accounts.findById(account.getId()).orElse(account);
+        }
+        if (newlyCreated
+                && (account.getCustomThemeJson() == null || account.getCustomThemeJson().isBlank())
+                && (account.getHomeLayoutJson() == null || account.getHomeLayoutJson().isBlank())) {
+            final Account targetAcc = account;
+            officialThemeService.buildDefaultNewUserThemeSeed().ifPresent(seed -> {
+                targetAcc.setThemeKey(seed.themeKey());
+                targetAcc.setCustomThemeJson(seed.customThemeJson());
+                targetAcc.setHomeLayoutJson(seed.homeLayoutJson());
+                accounts.save(targetAcc);
+            });
         }
         sessions.deleteByExpiresAtBefore(Instant.now());
         String token = Tokens.create();

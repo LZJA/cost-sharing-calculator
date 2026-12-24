@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.io.ClassPathResource;
@@ -24,11 +25,13 @@ public class OfficialThemeService implements ApplicationRunner {
     public static final String CONFIG_MAINTENANCE = "store_maintenance";
     public static final String CONFIG_MAINTENANCE_MSG = "store_maintenance_message";
     public static final String CONFIG_UNLOCK_MODES_INIT = "unlock_modes_initialized_v1";
+    public static final String CONFIG_DEFAULT_NEW_USER_PACK = "default_new_user_pack_key";
     public static final String CONFIG_SEED_PACK_PREFIX = "seed:";
     public static final String DEFAULT_MAINTENANCE_MSG = "主题商店正在装修升级中，敬请期待 ✨";
 
     private static final Set<String> DEFAULT_FREE_PACK_KEYS = Set.of(
             "official-ink-jiangnan",
+            "official-sunlit-meadow",
             "official-strawberry-bunny",
             "official-cream-cloud-sheep",
             "official-obsidian-cyber-cat"
@@ -47,9 +50,67 @@ public class OfficialThemeService implements ApplicationRunner {
     private final OfficialThemeConfigRepository configRepo;
     private final ObjectMapper objectMapper;
 
+    @Value("${theme.default-new-user-pack-key:official-sunlit-meadow}")
+    private String defaultNewUserPackKey;
+
     private volatile CachedCatalog publicCache;
 
     private record CachedCatalog(OfficialThemeDtos.CatalogResponse response, long expiresAtMs) {}
+
+    public record DefaultNewUserThemeSeed(String themeKey, String customThemeJson, String homeLayoutJson) {}
+
+    /**
+     * 为全新注册账号构建默认免费精品主题初始化包（默认：official-sunlit-meadow 阳光郁金香田野）。
+     * 联动提审维护开关（maintenanceMode）与主题上架/免费状态：开启维护或下架/收费时自动返回 empty，新用户平滑回退薄荷樱花。
+     */
+    public Optional<DefaultNewUserThemeSeed> buildDefaultNewUserThemeSeed() {
+        if ("true".equalsIgnoreCase(getConfigValue(CONFIG_MAINTENANCE, "false"))) {
+            return Optional.empty();
+        }
+        String configuredKey = getConfigValue(CONFIG_DEFAULT_NEW_USER_PACK, defaultNewUserPackKey);
+        String targetKey = normalizeKey(configuredKey);
+        if (targetKey.isEmpty() || "none".equals(targetKey) || "mint-sakura".equals(targetKey)) {
+            return Optional.empty();
+        }
+        OfficialThemePack pack = packRepo.findByThemeKey(targetKey).orElse(null);
+        if (pack == null || Boolean.FALSE.equals(pack.getEnabled())) {
+            return Optional.empty();
+        }
+        if (!"FREE".equalsIgnoreCase(normalizeUnlockMode(pack.getUnlockMode()))) {
+            return Optional.empty();
+        }
+        List<Map<String, Object>> cards = readJson(pack.getCardsJson(), CARD_LIST_TYPE, List.of());
+        if (cards.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Map<String, Object> customTheme = new LinkedHashMap<>();
+        customTheme.put("bgColor", normalizeHex(pack.getBgColor(), "#F2F7EE"));
+        customTheme.put("bgMode", (pack.getBgMode() == null || pack.getBgMode().isBlank()) ? "soft-gradient" : pack.getBgMode());
+        customTheme.put("accentColor", normalizeHex(pack.getAccentColor(), "#78B356"));
+        customTheme.put("bgImage", "");
+        customTheme.put("bgMask", 0);
+        customTheme.put("activeSavedId", pack.getThemeKey());
+        customTheme.put("activeSavedName", pack.getName());
+
+        String fabImage = (pack.getFabAnimUrl() != null && !pack.getFabAnimUrl().isBlank())
+                ? pack.getFabAnimUrl()
+                : (pack.getFabUrl() != null ? pack.getFabUrl() : "");
+        Map<String, Object> homeLayout = new LinkedHashMap<>();
+        homeLayout.put("version", 1);
+        homeLayout.put("fabStyle", "circle");
+        homeLayout.put("fabIcon", "edit");
+        homeLayout.put("fabImage", fabImage);
+        homeLayout.put("fabImageFit", (pack.getFabImageFit() == null || pack.getFabImageFit().isBlank()) ? "sticker" : pack.getFabImageFit());
+        homeLayout.put("cards", cards);
+
+        String customThemeJson = writeJson(customTheme, "");
+        String homeLayoutJson = writeJson(homeLayout, "");
+        if (customThemeJson.isBlank() || homeLayoutJson.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(new DefaultNewUserThemeSeed("custom", customThemeJson, homeLayoutJson));
+    }
 
     @Override
     @Transactional

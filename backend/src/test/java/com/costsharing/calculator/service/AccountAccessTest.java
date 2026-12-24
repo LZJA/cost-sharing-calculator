@@ -140,9 +140,12 @@ class AccountAccessTest {
         } finally { pool.shutdownNow(); }
     }
     @Test void accountThemeKeyPersistsAndValidates() throws Exception {
+        // 全新账号首次注册时后端自动初始化免费默认主题「阳光郁金香田野」（含心愿单进度卡）
         mvc.perform(get("/auth/me").header("Authorization", owner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.themeKey").value("mint-sakura"));
+                .andExpect(jsonPath("$.data.themeKey").value("custom"))
+                .andExpect(jsonPath("$.data.customThemeJson", org.hamcrest.Matchers.containsString("official-sunlit-meadow")))
+                .andExpect(jsonPath("$.data.homeLayoutJson", org.hamcrest.Matchers.containsString("\"type\":\"wish\"")));
         mvc.perform(put("/auth/me/theme").header("Authorization", owner)
                         .contentType("application/json")
                         .content("{\"themeKey\":\"polar-aurora\"}"))
