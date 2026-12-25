@@ -21,6 +21,7 @@ public class RealWeChatClientGuard {
     private static final Set<String> REAL_WECHAT_PLATFORMS = Set.of("ios", "android", "ohos", "mac", "windows");
     private static final Set<Integer> BLOCKED_WECHAT_SCENES = Set.of(1129, 1154);
 
+    private final AccountRepository accountRepository;
     private final AnalyticsExcludedAccountRepository excludedAccountRepository;
 
     public void assertAllowed(
@@ -31,6 +32,14 @@ public class RealWeChatClientGuard {
             String scene,
             String host) {
         String action = (actionLabel == null || actionLabel.isBlank()) ? "该操作" : actionLabel;
+
+        // 后台明确开启 theme_unlimited 的白名单账号允许在体验版/开发版自测全部共享与邀请功能
+        if (accountId != null && accountRepository.findById(accountId)
+                .map(a -> Boolean.TRUE.equals(a.getThemeUnlimited()))
+                .orElse(false)) {
+            log.debug("白名单账号放行{}: accountId={}, envVersion={}, platform={}", action, accountId, envVersion, platform);
+            return;
+        }
 
         if (accountId != null && excludedAccountRepository.existsById(accountId)) {
             log.warn("拦截已标记机器/排除账号{}: accountId={}", action, accountId);

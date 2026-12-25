@@ -1,9 +1,11 @@
 <script>
-import { startAccountSession } from "@/api/costSharingApi.js";
+import { setAccountWhitelistSync, startAccountSession } from "@/api/costSharingApi.js";
 import { flushAnalytics, trackAppOpen } from "@/utils/analytics.js";
-import { refreshClientEnv } from "@/utils/clientEnv.js";
+import { refreshClientEnv, setClientEnvAccountWhitelist } from "@/utils/clientEnv.js";
 import { captureReferralFromQuery } from "@/utils/referral.js";
 import { getStoredThemeKey, syncThemeSystemChrome } from "@/utils/theme.js";
+
+setAccountWhitelistSync(setClientEnvAccountWhitelist);
 export default {
   onLaunch: async function (options) {
     refreshClientEnv(options);

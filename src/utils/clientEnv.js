@@ -33,6 +33,8 @@ const SUSPICIOUS_UA_PATTERN =
 const ANDROID_EMULATOR_ABIS = new Set(["x86", "x86_64", "i386"]);
 
 let cachedLaunchOptions = null;
+// 仅保存在内存中的服务端白名单标识（theme_unlimited=true），不从本地缓存读取，防止伪造或切号串权
+let accountWhitelisted = false;
 
 function safeCall(fn) {
   try {
@@ -163,6 +165,15 @@ export function evaluateRealWeChatUser(overrides = {}) {
     hostEnv,
     scene,
   });
+
+  // 0. 服务端白名单账号（theme_unlimited=true）允许在体验版/开发版自测完整功能
+  const isWhitelisted =
+    overrides.accountWhitelisted !== undefined
+      ? Boolean(overrides.accountWhitelisted)
+      : accountWhitelisted;
+  if (isWhitelisted) {
+    return makeResult(true, "whitelist_account");
+  }
 
   // 1. 自动化测试 / WebDriver / 无头浏览器特征
   if (navigatorObj?.webdriver === true) {
@@ -310,6 +321,17 @@ export function refreshClientEnv(options = null) {
   return next;
 }
 
+export function setClientEnvAccountWhitelist(allowed) {
+  const nextFlag = Boolean(allowed);
+  if (accountWhitelisted === nextFlag && clientEnvStateRef.value?.isRealUser === nextFlag) {
+    return clientEnvStateRef.value;
+  }
+  accountWhitelisted = nextFlag;
+  const next = evaluateRealWeChatUser();
+  clientEnvStateRef.value = next;
+  return next;
+}
+
 export function getClientEnvState() {
   return clientEnvStateRef.value;
 }
@@ -334,5 +356,6 @@ export function useRealWeChatUser() {
 
 export function _resetClientEnvForTest() {
   cachedLaunchOptions = null;
+  accountWhitelisted = false;
   clientEnvStateRef.value = evaluateRealWeChatUser();
 }

@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { setClientEnvAccountWhitelist } from "./clientEnv.js";
 import { MAX_SAVED_CUSTOM_THEMES } from "./theme.js";
 
 const PENDING_REFERRAL_KEY = "cost_sharing_pending_referral_v1";
@@ -218,6 +219,7 @@ export function hydrateThemeEntitlements(data, { persist = true } = {}) {
   if (!data || typeof data !== "object") return entitlementsRef.value;
   const next = normalizeEntitlements({ ...data, loaded: true });
   entitlementsRef.value = next;
+  setClientEnvAccountWhitelist(next.unlimited);
   if (persist) {
     safeSetStorage(ENTITLEMENTS_CACHE_KEY, JSON.stringify(next));
   }
@@ -226,6 +228,7 @@ export function hydrateThemeEntitlements(data, { persist = true } = {}) {
 
 export function resetThemeEntitlementsState() {
   entitlementsRef.value = normalizeEntitlements({});
+  setClientEnvAccountWhitelist(false);
   lastSyncMs = 0;
   inFlightSync = null;
 }

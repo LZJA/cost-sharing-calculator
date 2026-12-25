@@ -37,7 +37,8 @@ public class AuthService {
             long ledgerDaysCount,
             String customThemeJson,
             String homeLayoutJson,
-            String categorySkinJson
+            String categorySkinJson,
+            boolean themeUnlimited
     ) {}
 
     public AccountProfile profile(Account account) {
@@ -56,7 +57,8 @@ public class AuthService {
                 days,
                 account.getCustomThemeJson(),
                 account.getHomeLayoutJson(),
-                account.getCategorySkinJson()
+                account.getCategorySkinJson(),
+                Boolean.TRUE.equals(account.getThemeUnlimited())
         );
     }
 

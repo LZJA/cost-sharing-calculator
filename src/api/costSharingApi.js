@@ -30,6 +30,19 @@ const TOKEN_KEY = 'cost-sharing-session-v1'
 let loginPromise = null
 let loadingCount = 0
 let pendingErrorMessage = ''
+let accountWhitelistSync = null
+
+export function setAccountWhitelistSync(listener) {
+  accountWhitelistSync = typeof listener === 'function' ? listener : null
+}
+
+function notifyAccountWhitelist(allowed) {
+  if (typeof accountWhitelistSync === 'function') {
+    try {
+      accountWhitelistSync(Boolean(allowed))
+    } catch (_) {}
+  }
+}
 
 function requestBaseUrl() {
   // 发行包固定使用公网；develop 不是“本机模拟器”的可靠标识。
@@ -178,6 +191,7 @@ async function silentPublicGet(url) {
 
 export function startAccountSession() {
   uni.removeStorageSync(TOKEN_KEY)
+  notifyAccountWhitelist(false)
 }
 
 export function ensureLogin() {
@@ -200,6 +214,7 @@ export function ensureLogin() {
     }
     const result = await transport('/auth/login', 'POST', loginPayload)
     uni.setStorageSync(TOKEN_KEY, result.token)
+    notifyAccountWhitelist(Boolean(result?.account?.themeUnlimited))
     try {
       if (result?.account?.id != null) {
         uni.setStorageSync(CACHED_ACCOUNT_ID_KEY, String(result.account.id))
@@ -316,7 +331,13 @@ async function uploadRequest(url, filePath, formData = {}, loadingTitle = '语�
 
 export default {
   auth: {
-    me: () => request('/auth/me'),
+    me: async () => {
+      const profile = await request('/auth/me')
+      if (profile && typeof profile.themeUnlimited === 'boolean') {
+        notifyAccountWhitelist(profile.themeUnlimited)
+      }
+      return profile
+    },
     rename: (displayName) => request('/auth/me', 'PUT', { displayName }),
     updateTheme: (themeKey) => request('/auth/me/theme', 'PUT', { themeKey }),
     updateAvatar: (avatar) => request('/auth/me/avatar', 'PUT', { avatar }),
@@ -329,6 +350,7 @@ export default {
     logout: async () => {
       await request('/auth/session', 'DELETE')
       uni.removeStorageSync(TOKEN_KEY)
+      notifyAccountWhitelist(false)
     }
   },
   calculator: {

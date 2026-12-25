@@ -2,6 +2,8 @@ package com.costsharing.calculator.ledger;
 
 import com.costsharing.calculator.analytics.AnalyticsExcludedAccount;
 import com.costsharing.calculator.analytics.AnalyticsExcludedAccountRepository;
+import com.costsharing.calculator.auth.Account;
+import com.costsharing.calculator.auth.AccountRepository;
 import com.costsharing.calculator.auth.WechatIdentity;
 import com.costsharing.calculator.entity.Calculator;
 import com.costsharing.calculator.formula.DefaultConfigs;
@@ -48,6 +50,7 @@ class LedgerServiceTest {
     @Autowired ObjectMapper json;
     @Autowired LedgerEntryRepository entryRepository;
     @Autowired CalculatorRepository calculatorRepository;
+    @Autowired AccountRepository accountRepository;
     @Autowired AnalyticsExcludedAccountRepository excludedAccountRepository;
     @MockBean WechatIdentity wechat;
 
@@ -2726,5 +2729,32 @@ class LedgerServiceTest {
                         .contentType("application/json")
                         .content(payload))
                 .andExpect(status().isForbidden());
+
+        // 5. 后台开启 theme_unlimited 的白名单账号在体验版(trial)/开发者工具(devtools)中可直接放行自测，且 /auth/me 返回 themeUnlimited=true
+        Account whitelistedAccount = accountRepository.findById(accountA).orElseThrow();
+        whitelistedAccount.setThemeUnlimited(true);
+        accountRepository.save(whitelistedAccount);
+
+        mvc.perform(get("/auth/me").header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.themeUnlimited").value(true));
+
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "trial")
+                        .header("X-Client-Platform", "devtools")
+                        .header("X-Client-Scene", "1001")
+                        .header("X-Client-Host", "wechat")
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("name", "体验版自测账本", "icon", "💑"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("体验版自测账本"));
+
+        mvc.perform(post("/ledger/books/{id}/invitations", createdBookId)
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "trial")
+                        .header("X-Client-Platform", "android"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").isNotEmpty());
     }
 }

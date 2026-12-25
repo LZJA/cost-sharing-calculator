@@ -6,6 +6,7 @@ import {
   _resetClientEnvForTest,
   evaluateRealWeChatUser,
   refreshClientEnv,
+  setClientEnvAccountWhitelist,
   useRealWeChatUser,
 } from "../src/utils/clientEnv.js";
 
@@ -191,8 +192,49 @@ test("refreshClientEnv 在单页模式切换至正式小程序场景后可即时
   }
 });
 
+test("服务端白名单账号（theme_unlimited=true）可在体验版/开发版放行，清零后立即恢复拦截", () => {
+  const prevWx = globalThis.wx;
+  try {
+    globalThis.wx = {
+      login() {},
+      getAccountInfoSync: () => ({ miniProgram: { appId: EXPECTED_MP_APP_ID, envVersion: "trial" } }),
+      getAppBaseInfo: () => ({ SDKVersion: "3.4.2", version: "8.0.50", host: { env: "WeChat" } }),
+      getDeviceInfo: () => ({ brand: "iPhone", model: "iPhone 15", system: "iOS 17.5", platform: "ios" }),
+      getWindowInfo: () => ({ windowWidth: 393, windowHeight: 852, pixelRatio: 3 }),
+      getEnterOptionsSync: () => ({ scene: 1001, apiCategory: "default" }),
+      getLaunchOptionsSync: () => ({ scene: 1001, apiCategory: "default" }),
+    };
+
+    _resetClientEnvForTest();
+    const { isRealUser, canCreateSharedBook, canManageCompanions, clientEnv } = useRealWeChatUser();
+    assert.equal(isRealUser.value, false);
+    assert.equal(clientEnv.value.reason, "non_release_trial");
+
+    // 收到服务端 themeUnlimited=true 后，体验版即时放行
+    setClientEnvAccountWhitelist(true);
+    assert.equal(isRealUser.value, true);
+    assert.equal(canCreateSharedBook.value, true);
+    assert.equal(canManageCompanions.value, true);
+    assert.equal(clientEnv.value.reason, "whitelist_account");
+
+    // 刷新环境（如页面 onShow）仍保持白名单放行
+    refreshClientEnv({ scene: 1001 });
+    assert.equal(isRealUser.value, true);
+
+    // 登出/冷启动清零后立即恢复对体验版的拦截
+    setClientEnvAccountWhitelist(false);
+    assert.equal(isRealUser.value, false);
+    assert.equal(clientEnv.value.reason, "non_release_trial");
+  } finally {
+    if (prevWx === undefined) delete globalThis.wx;
+    else globalThis.wx = prevWx;
+    _resetClientEnvForTest();
+  }
+});
+
 test("前端所有新建共享账本、账本与同伴及邀请入口均已绑定真实微信用户隐藏与拦截保护", () => {
   const appSrc = readFileSync(new URL("../src/App.vue", import.meta.url), "utf8");
+  assert.match(appSrc, /setAccountWhitelistSync\(setClientEnvAccountWhitelist\)/);
   const sheetSrc = readFileSync(new URL("../src/pages/ledger/components/LedgerBookSheet.vue", import.meta.url), "utf8");
   const ledgerSrc = readFileSync(new URL("../src/pages/ledger/index.vue", import.meta.url), "utf8");
   const overviewSrc = readFileSync(new URL("../src/pages/overview/index.vue", import.meta.url), "utf8");
