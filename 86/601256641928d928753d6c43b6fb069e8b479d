@@ -1,0 +1,44 @@
+tests/clientEnv.test.mjs
+  s_7cf03fbc26b80f::t_70a29f4041ce04 1-208
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBookController.java
+  s_7cf03fbc26b80f::t_33383ea54ecced 26-31,33
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_7cf03fbc26b80f::t_d6dd22addfba85 3-4,51,2608-2691
+  s_7cf03fbc26b80f::t_6814ad307b1ff9 2692
+src/App.vue
+  s_7cf03fbc26b80f::t_d43348dcb7e627 4,9,30
+src/api/costSharingApi.js
+  s_7cf03fbc26b80f::t_c7de7d78c262a5 76-102,114
+src/pages/ledger/index.vue
+  s_7cf03fbc26b80f::t_c432e1b8827788 126-127,927,1114,1119,2001-2002,2733-2736,3269
+src/pages/overview/index.vue
+  s_7cf03fbc26b80f::t_781f56777a3ba7 424-430,1144,1437,1505,1969,2731-2732
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBookService.java
+  s_7cf03fbc26b80f::t_3d95c07b0e7590 3,36-38,50,191-200,202
+  s_7cf03fbc26b80f::t_6dd8e086b2a0e4 556-597
+src/utils/clientEnv.js
+  s_7cf03fbc26b80f::t_4aa33c0050c4cf 1-100,102-105,107-301,307-334
+  s_7cf03fbc26b80f::t_6ae7ec4ed8806b 101,106
+  s_7cf03fbc26b80f::t_358543a54f8887 302-306
+src/pages/ledger/components/LedgerBookSheet.vue
+  s_7cf03fbc26b80f::t_25260c3b0b49e9 101,253,263,271-273,309-310,312,321-326,334,356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "86601256641928d928753d6c43b6fb069e8b479d",
+  "prompts": {},
+  "sessions": {
+    "s_7cf03fbc26b80f": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "45fa38cf-e160-4039-8589-42d14347f608",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
