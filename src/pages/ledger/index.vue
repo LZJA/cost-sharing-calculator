@@ -124,7 +124,7 @@
         </view>
         <view class="summary-links">
           <text v-if="isPersonalBook && canCreateSharedBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
-          <text v-else-if="!isPersonalBook" class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
+          <text v-else-if="!isPersonalBook && canCreateSharedBook" class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
         </view>
       </view>
 
@@ -1553,6 +1553,7 @@ const unsplitSharedExpenseCount = computed(() =>
   (ledger.value?.entries || []).filter((e) => e && e.type === "EXPENSE" && !e.linkedBillId && !e.splitSynced && !e.splitShares?.length).length
 );
 const showSoloSharedInviteBanner = computed(() =>
+  canCreateSharedBook.value &&
   loaded.value &&
   !selectMode.value &&
   !isPersonalBook.value &&
@@ -1666,11 +1667,14 @@ const isCurrentUser = (accountId) =>
   currentAccount.value?.id != null && String(currentAccount.value.id) === String(accountId);
 
 const openBookMembers = () => {
-  if (!currentBook.value?.id) return;
+  refreshClientEnv();
+  if (!canCreateSharedBook.value || !currentBook.value?.id) return;
   uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${currentBook.value.id}` });
 };
 const goManageBook = (bookId) => {
+  refreshClientEnv();
   bookModalVisible.value = false;
+  if (!canCreateSharedBook.value || !bookId) return;
   uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` });
 };
 const openAccountFromModal = () => {
@@ -2020,6 +2024,8 @@ const switchBook = async (book) => {
 };
 
 const generateQuickBookInvite = async (targetBook) => {
+  refreshClientEnv();
+  if (!canCreateSharedBook.value) return;
   const bookObj = targetBook || currentBook.value;
   if (!bookObj?.id || creatingQuickInvite.value) return;
   creatingQuickInvite.value = true;

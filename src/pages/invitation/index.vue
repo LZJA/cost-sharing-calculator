@@ -6,7 +6,7 @@
         <text class="sharing-title">{{ invitation.ownerName }} 授权使用分账方案</text>
         <text class="calculator-name">「{{ invitation.calculatorName }}」</text>
         <text class="sharing-note">确认后可查看该分账计算器与水电等费用账单明细，并支持录入账单。方案配置与权限由管理员维护，你在其他方案里的数据保持独立。</text>
-        <form @submit="accept">
+        <form v-if="canManageCompanions" @submit="accept">
           <text v-if="!invitation.alreadyJoined" class="sharing-note">对账备注名</text>
           <input
             v-if="!invitation.alreadyJoined"
@@ -21,6 +21,7 @@
           />
           <button class="sharing-primary" form-type="submit" :loading="busy" :disabled="busy">{{ invitation.alreadyJoined ? '打开计算器' : '确认接入方案' }}</button>
         </form>
+        <text v-else class="sharing-note">请在真实微信客户端正式版小程序中打开并确认接入分账方案。</text>
         <button class="home-button" @tap="goHome">返回我的计算器</button>
       </template>
       <template v-else>
@@ -38,9 +39,11 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import CustomHeader from '@/components/CustomHeader/CustomHeader.vue';
 import api from '@/api/costSharingApi.js';
 import { useAppTheme } from '@/utils/theme.js';
+import { useRealWeChatUser } from '@/utils/clientEnv.js';
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
-onShow(() => { syncChrome(false); });
+const { canManageCompanions, refreshClientEnv } = useRealWeChatUser();
+onShow(() => { refreshClientEnv(); syncChrome(false); });
 const token = ref('');
 const invitation = ref(null);
 const busy = ref(false);
@@ -72,7 +75,8 @@ const onNicknameSync = (e) => {
   }
 };
 const accept = async (e) => {
-  if (busy.value) return;
+  refreshClientEnv();
+  if (busy.value || !canManageCompanions.value) return;
   const formValue = e?.detail?.value?.nickname;
   if (typeof formValue === 'string') {
     displayName.value = formValue;

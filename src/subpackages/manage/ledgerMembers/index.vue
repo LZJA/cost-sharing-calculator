@@ -130,8 +130,8 @@
       <text v-if="error" class="sharing-error" @tap="refresh">{{ error }} · 点击重试</text>
     </view>
 
-    <!-- 添加账本使用人（仅管理员可见） -->
-    <view v-if="currentRole === 'OWNER' && !book.personal" class="sharing-card">
+    <!-- 添加账本使用人（仅管理员且真实微信用户可见） -->
+    <view v-if="currentRole === 'OWNER' && !book.personal && canManageCompanions" class="sharing-card">
       <text class="sharing-title">添加账本使用人</text>
       <text class="sharing-note">
         每个链接限一人加入，7 天内有效。对方打开卡片并确认后，即可在此账本内记账与核对收支。
@@ -182,9 +182,11 @@ import { computed, ref } from "vue";
 import { onLoad, onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import { useAppTheme } from "@/utils/theme.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 import { buildInviteSharePath } from "@/utils/referral.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
+const { canManageCompanions, refreshClientEnv } = useRealWeChatUser();
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
@@ -323,7 +325,8 @@ const saveBookSettings = async () => {
 };
 
 const createInvite = async () => {
-  if (busy.value) return;
+  refreshClientEnv();
+  if (busy.value || !canManageCompanions.value) return;
   busy.value = true;
   try {
     link.value = await api.ledger.createBookInvite(bookId.value);
@@ -408,6 +411,7 @@ onLoad((options) => {
   refresh();
 });
 onShow(() => {
+  refreshClientEnv();
   syncChrome(false);
 });
 

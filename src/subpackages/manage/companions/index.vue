@@ -28,7 +28,7 @@
         </view>
         <text v-if="error" class="sharing-error" @tap="refresh">{{ error }} · 点击重试</text>
       </view>
-      <view v-if="group.currentRole === 'OWNER'" class="sharing-card">
+      <view v-if="group.currentRole === 'OWNER' && canManageCompanions" class="sharing-card">
         <text class="sharing-title">添加使用人</text>
         <text class="sharing-note">每个链接限一人加入，7 天内有效。对方打开卡片并确认后，即可查看该分账方案与水电账单明细。</text>
         <button class="sharing-primary" :loading="busy" :disabled="busy" @tap="createInvite">生成加入链接</button>
@@ -49,10 +49,12 @@ import AppAvatar from '@/components/AppAvatar/AppAvatar.vue';
 import CustomHeader from '@/components/CustomHeader/CustomHeader.vue';
 import api from '@/api/costSharingApi.js';
 import { useAppTheme } from '@/utils/theme.js';
+import { useRealWeChatUser } from '@/utils/clientEnv.js';
 import { buildInviteSharePath } from '@/utils/referral.js';
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
-onShow(() => { syncChrome(false); });
+const { canManageCompanions, refreshClientEnv } = useRealWeChatUser();
+onShow(() => { refreshClientEnv(); syncChrome(false); });
 const calculatorId = ref('');
 const group = ref({ people: [], invitations: [], currentRole: '' });
 const link = ref(null);
@@ -82,7 +84,8 @@ const refresh = async () => {
   finally { loading.value = false; loaded.value = true; }
 };
 const createInvite = async () => {
-  if (busy.value) return;
+  refreshClientEnv();
+  if (busy.value || !canManageCompanions.value) return;
   busy.value = true;
   try { link.value = await api.companion.invite(calculatorId.value); await refresh(); }
   catch (e) { error.value = e.message; }

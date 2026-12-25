@@ -59,8 +59,13 @@ public class LedgerBookController {
     }
 
     @PostMapping("/books/{id}/invitations")
-    public ApiResponse<LedgerDtos.BookInviteLink> createInvitation(@PathVariable Long id) {
-        return ApiResponse.success(bookService.createInvitation(id));
+    public ApiResponse<LedgerDtos.BookInviteLink> createInvitation(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Client-Env-Version", required = false) String envVersion,
+            @RequestHeader(value = "X-Client-Platform", required = false) String platform,
+            @RequestHeader(value = "X-Client-Scene", required = false) String scene,
+            @RequestHeader(value = "X-Client-Host", required = false) String host) {
+        return ApiResponse.success(bookService.createInvitation(id, envVersion, platform, scene, host));
     }
 
     @DeleteMapping("/books/{id}/invitations/{inviteId}")
@@ -87,7 +92,12 @@ public class LedgerBookController {
     }
 
     @PostMapping("/invitations/{token}/accept")
-    public ApiResponse<LedgerDtos.BookAcceptResult> acceptInvitation(@PathVariable String token) {
-        return ApiResponse.success(bookService.acceptInvitation(token));
+    public ApiResponse<LedgerDtos.BookAcceptResult> acceptInvitation(
+            @PathVariable String token,
+            @RequestHeader(value = "X-Client-Env-Version", required = false) String envVersion,
+            @RequestHeader(value = "X-Client-Platform", required = false) String platform,
+            @RequestHeader(value = "X-Client-Scene", required = false) String scene,
+            @RequestHeader(value = "X-Client-Host", required = false) String host) {
+        return ApiResponse.success(bookService.acceptInvitation(token, envVersion, platform, scene, host));
     }
 }

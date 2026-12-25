@@ -23,6 +23,12 @@ function page(file, api, exposed, uni = {}) {
       themeStyle: ref({}),
       syncChrome() {},
     }),
+    useRealWeChatUser: () => ({
+      canManageCompanions: ref(true),
+      canCreateSharedBook: ref(true),
+      isRealUser: ref(true),
+      refreshClientEnv() {},
+    }),
   };
   const state = new Function(...Object.keys(deps), `${source}; return {${exposed}};`)(...Object.values(deps));
   return { ...state, load: options => load(options), share: event => share(event) };

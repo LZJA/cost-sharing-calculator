@@ -8,7 +8,7 @@
             <AppIcon name="bell" color="#ff6b9d" :size="34" />
             <text class="sheet-title">微信记账提醒</text>
           </view>
-          <text class="sheet-sub">轻量服务通知，帮你养成顺手记账和同伴同步习惯</text>
+          <text class="sheet-sub">{{ isRealUser ? "轻量服务通知，帮你养成顺手记账和同伴同步习惯" : "轻量服务通知，帮你养成顺手记账习惯" }}</text>
         </view>
         <text class="sheet-close" @tap="$emit('close')">✕</text>
       </view>
@@ -66,7 +66,7 @@
             </view>
 
             <!-- 卡片 2：共享账本同伴入账提醒 -->
-            <view class="reminder-card">
+            <view v-if="isRealUser" class="reminder-card">
               <view class="reminder-card-head">
                 <view class="reminder-title-group">
                   <view class="reminder-icon-badge teal">
@@ -112,8 +112,11 @@
 
       <view class="sheet-footer">
         <button class="sheet-btn secondary" @tap="$emit('close')">先不用</button>
-        <button class="sheet-btn primary" :loading="busy" :disabled="busy" @tap="subscribeBoth">
+        <button v-if="isRealUser" class="sheet-btn primary" :loading="busy" :disabled="busy" @tap="subscribeBoth">
           {{ bothHaveQuota ? "一键各补充 1 次" : "一键开启两项提醒" }}
+        </button>
+        <button v-else class="sheet-btn primary" :loading="busy" :disabled="busy" @tap="subscribeSingle('daily')">
+          {{ Number(prefs.dailyQuota || 0) > 0 ? "补充 1 次提醒" : "一键开启提醒" }}
         </button>
       </view>
     </view>
@@ -126,6 +129,7 @@ import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
 import { trackEvent } from "@/utils/analytics.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 import {
   DAILY_REMIND_TIME_OPTIONS,
   DEFAULT_DAILY_TEMPLATE_ID,
@@ -141,6 +145,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["close", "updated"]);
+const { isRealUser } = useRealWeChatUser();
 
 const busy = ref(false);
 const timeOptions = DAILY_REMIND_TIME_OPTIONS;
@@ -231,6 +236,7 @@ const syncSubscribeOutcome = async (tmplIds, subRes, scene) => {
 // 注意：必须在点击事件同步调用 requestWechatSubscribe，避免微信报「需由用户点击触发」
 const subscribeSingle = (kind) => {
   if (busy.value) return;
+  if (kind === "partner" && !isRealUser.value) return;
   const tmplId = kind === "daily" ? dailyTemplateId.value : partnerTemplateId.value;
   busy.value = true;
   requestWechatSubscribe([tmplId])
@@ -242,6 +248,10 @@ const subscribeSingle = (kind) => {
 
 const subscribeBoth = () => {
   if (busy.value) return;
+  if (!isRealUser.value) {
+    subscribeSingle("daily");
+    return;
+  }
   const ids = [dailyTemplateId.value, partnerTemplateId.value].filter(Boolean);
   busy.value = true;
   requestWechatSubscribe(ids)

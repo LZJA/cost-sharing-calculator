@@ -191,18 +191,71 @@ test("refreshClientEnv 在单页模式切换至正式小程序场景后可即时
   }
 });
 
-test("前端所有新建共享账本入口均已绑定 canCreateSharedBook 隐藏与拦截保护", () => {
+test("前端所有新建共享账本、账本与同伴及邀请入口均已绑定真实微信用户隐藏与拦截保护", () => {
   const appSrc = readFileSync(new URL("../src/App.vue", import.meta.url), "utf8");
   const sheetSrc = readFileSync(new URL("../src/pages/ledger/components/LedgerBookSheet.vue", import.meta.url), "utf8");
   const ledgerSrc = readFileSync(new URL("../src/pages/ledger/index.vue", import.meta.url), "utf8");
   const overviewSrc = readFileSync(new URL("../src/pages/overview/index.vue", import.meta.url), "utf8");
+  const mineSrc = readFileSync(new URL("../src/pages/mine/index.vue", import.meta.url), "utf8");
+  const calcSrc = readFileSync(new URL("../src/subpackages/manage/calculator/index.vue", import.meta.url), "utf8");
+  const ledgerMembersSrc = readFileSync(new URL("../src/subpackages/manage/ledgerMembers/index.vue", import.meta.url), "utf8");
+  const companionsSrc = readFileSync(new URL("../src/subpackages/manage/companions/index.vue", import.meta.url), "utf8");
 
   assert.match(appSrc, /refreshClientEnv\(options\)/);
   assert.match(sheetSrc, /v-if="canCreateSharedBook" class="book-option create-trigger"/);
+  assert.match(sheetSrc, /v-if="!b\.personal && canCreateSharedBook"/);
   assert.match(sheetSrc, /if \(!canCreateSharedBook\.value\) return;/);
   assert.match(sheetSrc, /if \(!canCreateSharedBook\.value \|\| creatingBook\.value\) return;/);
+
   assert.match(ledgerSrc, /v-if="isPersonalBook && canCreateSharedBook"[\s\S]*邀请共记/);
+  assert.match(ledgerSrc, /v-else-if="!isPersonalBook && canCreateSharedBook"[\s\S]*管理同伴/);
+  assert.match(ledgerSrc, /showSoloSharedInviteBanner = computed\(\(\) =>\s*canCreateSharedBook\.value &&/);
   assert.match(ledgerSrc, /:allow-create="canCreateSharedBook"/);
+
   assert.match(overviewSrc, /:allow-create="canCreateSharedBook"/);
   assert.match(overviewSrc, /canCreateSharedBook\s*\?\s*'点此切换展示范围或去创建共享账本 ›'\s*:\s*'点此切换预算展示范围 ›'/);
+
+  // 「我的」页面「账本与同伴」入口与抽屉隐藏拦截
+  assert.match(mineSrc, /v-if="canManageCompanions" class="menu-tile" @tap="openBooksSheet"[\s\S]*账本与同伴/);
+  assert.match(mineSrc, /v-if="booksSheetVisible && canManageCompanions"/);
+  assert.match(mineSrc, /const openBooksSheet = \(\) => \{\s*refreshClientEnv\(\)\s*if \(!canManageCompanions\.value\) return/);
+
+  // 分账计算器「同伴」按钮隐藏拦截
+  assert.match(calcSrc, /v-if="canManageCompanions" class="toolbar-pill" @tap="viewCompanions"/);
+  assert.match(calcSrc, /if \(!canManageCompanions\.value \|\| !calculator\.value\?\.id\) return;/);
+
+  // 同伴管理落地页的生成邀请区块隐藏与方法拦截
+  assert.match(ledgerMembersSrc, /v-if="currentRole === 'OWNER' && !book\.personal && canManageCompanions"/);
+  assert.match(ledgerMembersSrc, /if \(busy\.value \|\| !canManageCompanions\.value\) return;/);
+  assert.match(companionsSrc, /v-if="group\.currentRole === 'OWNER' && canManageCompanions"/);
+  assert.match(companionsSrc, /if \(busy\.value \|\| !canManageCompanions\.value\) return;/);
+
+  // 接受邀请落地页（账本 & 分账计算器）隐藏与提交拦截
+  const ledgerInviteSrc = readFileSync(new URL("../src/pages/ledgerInvite/index.vue", import.meta.url), "utf8");
+  const invitationSrc = readFileSync(new URL("../src/pages/invitation/index.vue", import.meta.url), "utf8");
+  assert.match(ledgerInviteSrc, /<form v-if="canManageCompanions" @submit="accept">/);
+  assert.match(ledgerInviteSrc, /if \(busy\.value \|\| !invitation\.value \|\| !canManageCompanions\.value\) return;/);
+  assert.match(invitationSrc, /<form v-if="canManageCompanions" @submit="accept">/);
+  assert.match(invitationSrc, /if \(busy\.value \|\| !canManageCompanions\.value\) return;/);
+
+  // 同伴动态提醒、分账首页共享文案、预算共享筛选与主题邀新送券全部接入真实用户隐藏
+  const reminderSrc = readFileSync(new URL("../src/pages/ledger/components/LedgerReminderSheet.vue", import.meta.url), "utf8");
+  const homeSrc = readFileSync(new URL("../src/pages/home/home.vue", import.meta.url), "utf8");
+  const budgetModalSrc = readFileSync(new URL("../src/pages/overview/components/HomeBudgetModal.vue", import.meta.url), "utf8");
+  const dressDockSrc = readFileSync(new URL("../src/pages/overview/components/HomeDressDock.vue", import.meta.url), "utf8");
+  const layoutPanelSrc = readFileSync(new URL("../src/pages/overview/components/DockLayoutPanel.vue", import.meta.url), "utf8");
+  const cardEditorSrc = readFileSync(new URL("../src/pages/overview/components/HomeCardEditorSheet.vue", import.meta.url), "utf8");
+  const themeSrc = readFileSync(new URL("../src/subpackages/manage/theme/index.vue", import.meta.url), "utf8");
+
+  assert.match(reminderSrc, /<view v-if="isRealUser" class="reminder-card">/);
+  assert.match(homeSrc, /<text v-if="isRealUser" class="section-sub">（含同伴共享）<\/text>/);
+  assert.match(budgetModalSrc, /visibleFilterOptions = computed/);
+  assert.match(dressDockSrc, /visibleBudgetQuickPresets = computed/);
+  assert.match(layoutPanelSrc, /visibleBudgetPresets = computed/);
+  assert.match(cardEditorSrc, /v-if="isRealUser"[\s\S]*共享账本/);
+  assert.match(themeSrc, /<view v-if="isRealUser" class="entitlement-bar">/);
+  assert.match(themeSrc, /<button v-if="isRealUser" class="tile-gift-btn"/);
+  assert.match(themeSrc, /v-if="referralListVisible && isRealUser"/);
+  assert.match(mineSrc, /v-if="canManageCompanions"[\s\S]*送好友同款装扮/);
+  assert.match(overviewSrc, /v-if="referralWelcomeModal && canCreateSharedBook"/);
 });

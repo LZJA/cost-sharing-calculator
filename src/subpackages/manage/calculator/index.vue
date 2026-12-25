@@ -8,7 +8,7 @@
         :class="calculator.currentRole === 'OWNER' ? 'owner' : 'shared'"
       >{{ calculator.currentRole === 'OWNER' ? '我创建的' : '同伴共享' }}</text>
       <view class="toolbar-actions">
-        <view class="toolbar-pill" @tap="viewCompanions">
+        <view v-if="canManageCompanions" class="toolbar-pill" @tap="viewCompanions">
           <AppIcon name="users" color="#4b6884" :size="24" />
           <text>同伴</text>
         </view>
@@ -591,8 +591,10 @@ import SplitSyncLedgerSheet from "../components/SplitSyncLedgerSheet/SplitSyncLe
 import LedgerAllocationSheet from "./components/LedgerAllocationSheet.vue";
 import api from "@/api/costSharingApi.js";
 import { useAppTheme } from "@/utils/theme.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
+const { canManageCompanions, refreshClientEnv } = useRealWeChatUser();
 import { trackEvent } from "@/utils/analytics.js";
 import { getFeeDefinitions, getFeeAmounts, getBillFees, getDayLabels, buildBillShareText, computeTransfersPreview } from "@/utils/formula.js";
 import { createVoiceRecorder, VOICE_MAX_SECONDS } from "@/utils/voiceRecorder.js";
@@ -1130,7 +1132,11 @@ const onRuleChange = (event) => {
   ruleIndex.value = Number(event.detail.value);
 };
 
-const viewCompanions = () => uni.navigateTo({ url: `/subpackages/manage/companions/index?id=${calculator.value.id}` });
+const viewCompanions = () => {
+  refreshClientEnv();
+  if (!canManageCompanions.value || !calculator.value?.id) return;
+  uni.navigateTo({ url: `/subpackages/manage/companions/index?id=${calculator.value.id}` });
+};
 
 const viewBillList = () => {
   uni.navigateTo({
@@ -1624,6 +1630,7 @@ onLoad((options) => {
   refreshCalculator();
 });
 onShow(() => {
+  refreshClientEnv();
   syncChrome(false);
   if (typeof trackEvent === "function") trackEvent("page_view", { page: "calculator" });
   refreshCalculator();

@@ -12,9 +12,11 @@
           </view>
           <text class="sheet-sub">
             {{
-              createdInviteBook
+              createdInviteBook && canCreateSharedBook
                 ? "发给微信好友确认加入后，即可实时共同记账与月度对账"
-                : (createBookMode ? "选个场景一键开账，建完直接发微信邀请同伴" : "个人私密账本与多人共享账本相互独立")
+                : (createBookMode && canCreateSharedBook
+                    ? "选个场景一键开账，建完直接发微信邀请同伴"
+                    : (canCreateSharedBook ? "个人私密账本与多人共享账本相互独立" : "管理个人记账本封面与头像"))
             }}
           </text>
         </view>
@@ -24,7 +26,7 @@
       <view class="sheet-body-wrap">
         <scroll-view class="sheet-body-scroll" scroll-y>
           <view class="sheet-body-inner">
-            <template v-if="createdInviteBook">
+            <template v-if="createdInviteBook && canCreateSharedBook">
               <view class="created-invite-card">
                 <BookAvatar :book="createdInviteBook" :size="92" :icon-size="44" radius="28rpx" />
                 <text class="created-invite-name">「{{ createdInviteBook.name }}」已就绪</text>
@@ -90,7 +92,7 @@
                       <text>封面</text>
                     </view>
                     <text
-                      v-if="!b.personal"
+                      v-if="!b.personal && canCreateSharedBook"
                       class="book-manage-link"
                       @tap.stop="$emit('manage', b.id)"
                     >管理 ›</text>
@@ -214,7 +216,7 @@
         </scroll-view>
       </view>
 
-      <view v-if="createdInviteBook" class="sheet-footer">
+      <view v-if="createdInviteBook && canCreateSharedBook" class="sheet-footer">
         <button class="sheet-btn secondary" @tap="handleClose">先自己记一笔</button>
         <button
           v-if="hasReadyInviteForCreated"

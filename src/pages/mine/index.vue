@@ -112,7 +112,7 @@
         <text class="tile-sub">布局与背景贴图</text>
       </view>
 
-      <view class="menu-tile" @tap="openBooksSheet">
+      <view v-if="canManageCompanions" class="menu-tile" @tap="openBooksSheet">
         <view class="tile-top">
           <view class="tile-ic" :style="tileIconStyle('sky')">
             <AppIcon name="book" :color="theme.isDark ? '#7dd3fc' : '#0284c7'" :size="36" raw-color />
@@ -158,7 +158,7 @@
     </view>
 
     <!-- 账本与同伴管理抽屉 -->
-    <view v-if="booksSheetVisible" class="modal-mask ledger-sheet-root">
+    <view v-if="booksSheetVisible && canManageCompanions" class="modal-mask ledger-sheet-root">
       <view class="modal-backdrop" @tap="booksSheetVisible = false"></view>
       <view class="modal-sheet">
         <view class="sheet-header">
@@ -292,6 +292,7 @@
             使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）
           </button>
           <button
+            v-if="canManageCompanions"
             class="sheet-btn mine-unlock-btn"
             :class="entitlements.tickets > 0 ? 'secondary' : 'primary'"
             open-type="share"
@@ -317,6 +318,7 @@ import AppIcon from '@/components/AppIcon/AppIcon.vue'
 import BookAvatar from '@/components/BookAvatar/BookAvatar.vue'
 import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
 import { navigationLayout } from '@/utils/navigation.js'
+import { useRealWeChatUser } from '@/utils/clientEnv.js'
 import { buildInviteSharePath, useThemeEntitlements } from '@/utils/referral.js'
 import { useScrollCenter } from '@/utils/scrollCenter.js'
 import { setStoredHomeLayout } from '@/utils/homeLayout.js'
@@ -349,6 +351,7 @@ const {
 
 const { previews: officialThemes, syncOfficialThemeCatalog } = useOfficialThemeCatalog()
 const { entitlements, checkPackUnlocked, syncThemeEntitlements, hydrateThemeEntitlements } = useThemeEntitlements()
+const { canManageCompanions, refreshClientEnv } = useRealWeChatUser()
 
 const pendingUnlockPack = ref(null)
 const unlockingPack = ref(false)
@@ -703,6 +706,8 @@ const openHomeDressUp = () => {
 }
 
 const openBooksSheet = () => {
+  refreshClientEnv()
+  if (!canManageCompanions.value) return
   booksSheetVisible.value = true
 }
 
@@ -733,7 +738,9 @@ const switchAndOpenLedger = (b) => {
 }
 
 const openBookManage = (bookId) => {
+  refreshClientEnv()
   booksSheetVisible.value = false
+  if (!canManageCompanions.value || !bookId) return
   uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` })
 }
 
@@ -756,6 +763,7 @@ onMounted(() => {
 })
 
 onShow(() => {
+  refreshClientEnv()
   syncChrome(true)
   centerActiveThemeSwatch()
   refreshData()

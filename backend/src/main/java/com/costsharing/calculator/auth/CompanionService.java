@@ -16,6 +16,7 @@ public class CompanionService {
     private final CompanionRepository companions;
     private final InvitationRepository invitations;
     private final AccountRepository accounts;
+    private final RealWeChatClientGuard realWeChatClientGuard;
     public record Person(Long accountId, String displayName, String role, String avatar) {}
     public record Group(List<Person> people, List<Invitation> invitations, String currentRole) {}
     public record InviteLink(Long id, String token, Instant expiresAt) {}
@@ -38,6 +39,10 @@ public class CompanionService {
                 .filter(i -> !i.isRevoked() && i.getAcceptedBy()==null && i.getExpiresAt().isAfter(Instant.now())).toList() : List.of(), calculator.getCurrentRole());
     }
     @Transactional public InviteLink invite(Long id) {
+        return invite(id, null, null, null, null);
+    }
+    @Transactional public InviteLink invite(Long id, String envVersion, String platform, String scene, String host) {
+        realWeChatClientGuard.assertAllowed(CurrentAccount.id(), "邀请同伴", envVersion, platform, scene, host);
         lockCalculator(id); calculators.requireOwner(id);
         String token=Tokens.create();
         var invite=new Invitation(); invite.setCalculatorId(id); invite.setTokenHash(Tokens.hash(token));
@@ -54,6 +59,10 @@ public class CompanionService {
         return new InvitePreview(calculator.getName(), owner, joined);
     }
     @Transactional public Long accept(String token) {
+        return accept(token, null, null, null, null);
+    }
+    @Transactional public Long accept(String token, String envVersion, String platform, String scene, String host) {
+        realWeChatClientGuard.assertAllowed(CurrentAccount.id(), "加入分账方案", envVersion, platform, scene, host);
         if (token==null || token.length()!=43) throw invalid();
         Long id=invitations.findCalculatorIdByHash(Tokens.hash(token)).orElseThrow(this::invalid);
         lockCalculator(id);

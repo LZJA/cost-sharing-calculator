@@ -279,7 +279,7 @@
           <text class="dlp-label">快捷范围预设</text>
           <view class="dlp-grid-3">
             <view
-              v-for="bp in BUDGET_PRESETS"
+              v-for="bp in visibleBudgetPresets"
               :key="bp.key"
               class="dlp-chip center"
               :class="{ active: !hasExplicitBudgetSlides && (rawCard.cfg?.bookFilter || 'all') === bp.key }"
@@ -621,6 +621,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 import {
   FONT_SCALE_OPTIONS,
   QUICK_TEXT_BG_COLORS,
@@ -727,6 +728,10 @@ const BUDGET_PRESETS = [
   { key: "personal", label: "个人账本" },
   { key: "shared", label: "共享账本" },
 ];
+const { isRealUser } = useRealWeChatUser();
+const visibleBudgetPresets = computed(() =>
+  isRealUser.value ? BUDGET_PRESETS : BUDGET_PRESETS.filter((o) => o.key !== "shared")
+);
 
 const COUNTDOWN_MODES = [
   { key: "countdown", label: "倒计时" },

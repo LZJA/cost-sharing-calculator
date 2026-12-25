@@ -198,6 +198,7 @@
                   <text>个人账本</text>
                 </view>
                 <view
+                  v-if="isRealUser"
                   class="ed-seg"
                   :class="{ active: !hasExplicitBudgetSlides && draft.cfg.bookFilter === 'shared' }"
                   @tap="pickBudgetPreset('shared')"
@@ -654,6 +655,8 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
+const { isRealUser } = useRealWeChatUser();
 import HsvColorPad from "@/components/HsvColorPad/HsvColorPad.vue";
 import {
   CARD_TYPE_CATALOG,

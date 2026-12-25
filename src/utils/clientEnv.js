@@ -320,10 +320,14 @@ export function isRealWeChatUser() {
 
 export function useRealWeChatUser() {
   const clientEnv = computed(() => clientEnvStateRef.value);
-  const canCreateSharedBook = computed(() => Boolean(clientEnvStateRef.value?.isRealUser));
+  const isRealUser = computed(() => Boolean(clientEnvStateRef.value?.isRealUser));
+  const canCreateSharedBook = isRealUser;
+  const canManageCompanions = isRealUser;
   return {
     clientEnv,
+    isRealUser,
     canCreateSharedBook,
+    canManageCompanions,
     refreshClientEnv,
   };
 }

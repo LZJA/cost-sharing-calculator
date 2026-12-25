@@ -1304,13 +1304,13 @@
         <view v-if="isSaveThemeQuotaFull" class="stp-quota-warn">
           <text>
             {{
-              !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots
+              canCreateSharedBook && !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots
                 ? `我的主题位置已满（${savedCustomThemes.length}/${entitlements.maxSlots}），邀请 1 位新好友即可免费加 1 套我的主题位置并获赠 1 张装扮券，或删除旧主题后再新建。`
                 : `已达 ${entitlements.maxSlots} 套保存上限，请前往「我的 → 外观主题 → 我的主题」删除旧主题后再新建，或切换上方更新已有主题。`
             }}
           </text>
           <button
-            v-if="!entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots"
+            v-if="canCreateSharedBook && !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots"
             class="stp-expand-btn"
             open-type="share"
             data-share-scene="theme"
@@ -1352,6 +1352,7 @@
             使用 1 张兑换券永久解锁并换上（余 {{ entitlements.tickets }} 张）
           </button>
           <button
+            v-if="canCreateSharedBook"
             class="stp-btn ov-full-btn"
             :class="entitlements.tickets > 0 ? 'secondary' : 'primary'"
             open-type="share"
@@ -1367,7 +1368,7 @@
     </view>
 
     <!-- 弹窗 7：新用户通过好友邀请进入时弹出的「好友送你同款装扮」实景预览欢迎礼卡 -->
-    <view v-if="referralWelcomeModal" class="ov-sheet-mask">
+    <view v-if="referralWelcomeModal && canCreateSharedBook" class="ov-sheet-mask">
       <view class="ov-sheet-backdrop" @tap.stop="referralWelcomeModal = null" @touchmove.stop.prevent></view>
       <view class="ov-sheet ov-unlock-sheet" @tap.stop>
         <ThemeHomePreview
@@ -1979,19 +1980,21 @@ onShow(async () => {
     syncThemeEntitlements(() => api.themeEntitlements.getSilent(), { force: true })
   ])
   trackEvent('page_view', { page: 'overview', bookId: activeBookId.value })
-  const welcome = consumeReferralWelcome()
-  if (welcome?.rewarded) {
-    referralWelcomeModal.value = welcome
-  } else {
-    const newInvites = consumeNewInviteArrivalDelta(entitlements.value)
-    if (newInvites > 0) {
-      uni.showToast({
-        title: entitlements.value.unlimited
-          ? `🎉 ${newInvites} 位新好友已通过你的邀请加入并领券！`
-          : `🎉 ${newInvites} 位新好友加入啦！+${newInvites} 张装扮券，多 ${newInvites} 套我的主题位置`,
-        icon: 'none',
-        duration: 2800
-      })
+  if (canCreateSharedBook.value) {
+    const welcome = consumeReferralWelcome()
+    if (welcome?.rewarded) {
+      referralWelcomeModal.value = welcome
+    } else {
+      const newInvites = consumeNewInviteArrivalDelta(entitlements.value)
+      if (newInvites > 0) {
+        uni.showToast({
+          title: entitlements.value.unlimited
+            ? `🎉 ${newInvites} 位新好友已通过你的邀请加入并领券！`
+            : `🎉 ${newInvites} 位新好友加入啦！+${newInvites} 张装扮券，多 ${newInvites} 套我的主题位置`,
+          icon: 'none',
+          duration: 2800
+        })
+      }
     }
   }
   try {
@@ -2763,8 +2766,9 @@ const onBookCreated = async (created) => {
 }
 
 const goManageBook = (bookId) => {
+  refreshClientEnv()
   closeBookPicker()
-  if (!bookId) return
+  if (!canCreateSharedBook.value || !bookId) return
   uni.navigateTo({ url: `/subpackages/manage/ledgerMembers/index?bookId=${bookId}` })
 }
 
@@ -2787,6 +2791,8 @@ const loadBookSheetCalculators = async () => {
 }
 
 const generateQuickBookInvite = async (targetBook) => {
+  refreshClientEnv()
+  if (!canCreateSharedBook.value) return
   const bookObj = targetBook || currentBook.value
   if (!bookObj?.id || creatingQuickBookInvite.value) return
   creatingQuickBookInvite.value = true

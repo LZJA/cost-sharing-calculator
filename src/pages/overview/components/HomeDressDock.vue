@@ -526,7 +526,7 @@
             </view>
             <view class="dk-quick-grid-3">
               <view
-                v-for="bp in BUDGET_QUICK_PRESETS"
+                v-for="bp in visibleBudgetQuickPresets"
                 :key="bp.key"
                 class="dk-q-chip center"
                 :class="{ active: !hasExplicitBudgetSlides && (rawCardObj.cfg?.bookFilter || 'all') === bp.key }"
@@ -1614,6 +1614,7 @@
 <script setup>
 import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 import HsvColorPad from "@/components/HsvColorPad/HsvColorPad.vue";
 import DockAddPanel from "./DockAddPanel.vue";
 import DockGlobalBgPanel from "./DockGlobalBgPanel.vue";
@@ -1793,6 +1794,10 @@ const BUDGET_QUICK_PRESETS = [
   { key: "personal", label: "个人账本" },
   { key: "shared", label: "共享账本" },
 ];
+const { isRealUser } = useRealWeChatUser();
+const visibleBudgetQuickPresets = computed(() =>
+  isRealUser.value ? BUDGET_QUICK_PRESETS : BUDGET_QUICK_PRESETS.filter((o) => o.key !== "shared")
+);
 
 const SUMMARY_QUICK_FIELDS = [
   { key: "expense", label: "支出" },

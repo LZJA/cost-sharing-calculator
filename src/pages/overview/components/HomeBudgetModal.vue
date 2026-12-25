@@ -30,7 +30,7 @@
             </view>
             <view class="bm-filter-seg">
               <view
-                v-for="opt in FILTER_OPTIONS"
+                v-for="opt in visibleFilterOptions"
                 :key="opt.key"
                 class="bm-filter-opt"
                 :class="{ active: !usingCustomSlides && selectedFilter === opt.key }"
@@ -151,6 +151,7 @@
 import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -173,6 +174,10 @@ const FILTER_OPTIONS = [
   { key: "personal", label: "个人账本", hint: "预算卡片固定展示你的个人账本本月预算" },
   { key: "shared", label: "共享账本", hint: "预算卡片仅展示共享账本（若有多本共享账本支持左右滑动）" },
 ];
+const { isRealUser } = useRealWeChatUser();
+const visibleFilterOptions = computed(() =>
+  isRealUser.value ? FILTER_OPTIONS : FILTER_OPTIONS.filter((o) => o.key !== "shared")
+);
 
 const instance = getCurrentInstance();
 const {

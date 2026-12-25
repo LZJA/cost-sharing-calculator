@@ -295,6 +295,7 @@ test("AI 生成的分账配置应用到编辑器后可直接通过表单校验�
     onLoad() {}, onMounted() {}, onShow() {},
     createVoiceRecorder: () => null,
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useRealWeChatUser: () => ({ canManageCompanions: ref(true), canCreateSharedBook: ref(true), isRealUser: ref(true), refreshClientEnv() {} }),
     useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     console: { error() {} },
   };
@@ -377,6 +378,7 @@ test("共享账本邀请页默认只预览，确认后设置称呼并写入激�
     onLoad: (fn) => { loadFn = fn; },
     onShow() {},
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useRealWeChatUser: () => ({ canManageCompanions: ref(true), canCreateSharedBook: ref(true), isRealUser: ref(true), refreshClientEnv() {} }),
     useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     setActiveLedgerBookId: (id) => { activeBook = id; },
     api: {
@@ -445,6 +447,7 @@ test("共享账本成员页不会自动生成邀请，仅明确按钮分享携�
     onShareAppMessage: (fn) => { shareFn = fn; },
     buildInviteSharePath: (p) => p,
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useRealWeChatUser: () => ({ canManageCompanions: ref(true), canCreateSharedBook: ref(true), isRealUser: ref(true), refreshClientEnv() {} }),
     useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     getBookVisual,
     LEDGER_BOOK_ICONS,
@@ -1080,6 +1083,7 @@ test("分账计算页接收记账簿跳转后按服务端最新费用项重算�
     onLoad: (cb) => { onLoadCb = cb; },
     onShow() {},
     useAppTheme: () => ({ themeClass: ref("theme-root theme-light"), themeStyle: ref({}), syncChrome() {} }),
+    useRealWeChatUser: () => ({ canManageCompanions: ref(true), canCreateSharedBook: ref(true), isRealUser: ref(true), refreshClientEnv() {} }),
     useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     uni: { showToast() {}, navigateTo() {} },
     console: { error() {} },

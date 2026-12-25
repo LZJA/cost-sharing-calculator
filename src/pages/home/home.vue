@@ -43,7 +43,7 @@
     </view>
 
     <view class="section-heading">
-      <text class="section-title">我的计算器 <text class="section-sub">（含同伴共享）</text></text>
+      <text class="section-title">我的计算器 <text v-if="isRealUser" class="section-sub">（含同伴共享）</text></text>
     </view>
 
     <view v-if="loadError" class="account-error" @tap="loadCardData">{{ loadError }} · 点击重试</view>
@@ -52,7 +52,13 @@
         <AppIcon name="calculator" color="#ff6b9d" :size="48" />
       </view>
       <text class="empty-title">还没有分账计算器</text>
-      <text class="empty-desc">点击上方「口述快捷新建」或「手动新建」，也可以通过同伴的微信邀请直接加入共享计算器。</text>
+      <text class="empty-desc">
+        {{
+          isRealUser
+            ? "点击上方「口述快捷新建」或「手动新建」，也可以通过同伴的微信邀请直接加入共享计算器。"
+            : "点击上方「口述快捷新建」或「手动新建」，快速创建你的分账计算器。"
+        }}
+      </text>
     </view>
 
     <!-- 现代化计算器卡片列表 -->
@@ -183,8 +189,10 @@ import {
   resolveCloudImageUrlsBatch,
 } from "@/utils/uploadImage.js";
 import { useAppTheme } from "@/utils/theme.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 
 const { theme, themeClass, themeStyle, syncChrome } = useAppTheme();
+const { isRealUser, refreshClientEnv } = useRealWeChatUser();
 
 // 状态栏与胶囊对齐高度
 const statusBarHeight = ref(20);
@@ -460,6 +468,7 @@ onMounted(() => {
 
 // 从配置页返回时刷新列表
 onShow(() => {
+  refreshClientEnv();
   syncChrome(true);
   trackEvent("page_view", { page: "home" });
   loadCardData();

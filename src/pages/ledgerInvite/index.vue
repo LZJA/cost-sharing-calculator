@@ -21,7 +21,7 @@
         <text class="sharing-note">
           确认后可在此账本内记录收支明细、核对分类统计与月度结算。本人录入的账目随时可改删，账本配置由管理员维护，你的个人账本数据仍完全独立。
         </text>
-        <form @submit="accept">
+        <form v-if="canManageCompanions" @submit="accept">
           <template v-if="!invitation.alreadyJoined">
             <text class="field-label">对账备注名</text>
             <input
@@ -39,6 +39,7 @@
             {{ invitation.alreadyJoined ? "打开账本" : "确认接入账本" }}
           </button>
         </form>
+        <text v-else class="sharing-note">请在真实微信客户端正式版小程序中打开并确认接入账本。</text>
         <button class="home-button" @tap="goLedger">返回我的记账簿</button>
       </template>
 
@@ -59,9 +60,11 @@ import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import api from "@/api/costSharingApi.js";
 import { useAppTheme } from "@/utils/theme.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
-onShow(() => { syncChrome(false); });
+const { canManageCompanions, refreshClientEnv } = useRealWeChatUser();
+onShow(() => { refreshClientEnv(); syncChrome(false); });
 import { trackEvent } from "@/utils/analytics.js";
 import { setActiveLedgerBookId } from "@/utils/ledger.js";
 
@@ -111,7 +114,8 @@ const onNicknameSync = (e) => {
 };
 
 const accept = async (e) => {
-  if (busy.value || !invitation.value) return;
+  refreshClientEnv();
+  if (busy.value || !invitation.value || !canManageCompanions.value) return;
   if (invitation.value.alreadyJoined) {
     setActiveLedgerBookId(invitation.value.bookId);
     goLedger();

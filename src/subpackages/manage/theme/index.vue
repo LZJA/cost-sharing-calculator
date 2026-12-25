@@ -29,8 +29,8 @@
       </view>
     </view>
 
-    <!-- 装扮权益与邀新送券条（白名单免限用户同样常驻「送好友装扮券」入口） -->
-    <view class="entitlement-bar">
+    <!-- 装扮权益与邀新送券条（白名单免限用户同样常驻「送好友装扮券」入口；仅真实微信用户可见） -->
+    <view v-if="isRealUser" class="entitlement-bar">
       <view class="ent-left" @tap="openReferralModal">
         <view class="ent-title-row">
           <text v-if="entitlements.unlimited" class="ent-vip-tag">✨ 专属免限</text>
@@ -66,7 +66,7 @@
           </view>
           <text class="ct-sub">
             {{
-              entitlements.unlimited
+              entitlements.unlimited || !isRealUser
                 ? `去首页自由调色、换贴图与排布局，可存 ${entitlements.maxSlots} 套`
                 : `免费可存 ${entitlements.freeSlots} 套，邀新好友每次加 1 套我的主题位置（封顶 ${entitlements.capSlots} 套）`
             }}
@@ -106,7 +106,7 @@
           {{ savedCustomThemes.length }} / {{ entitlements.maxSlots }} 套
         </text>
         <button
-          v-if="!entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots"
+          v-if="isRealUser && !entitlements.unlimited && entitlements.maxSlots < entitlements.capSlots"
           class="section-expand-btn"
           open-type="share"
           data-share-scene="theme"
@@ -188,7 +188,7 @@
               item.unlockMode === 'FREE' ? '免费' : entitlements.unlimited ? item.badge || '免限' : '已解锁'
             }}</view>
           </view>
-          <button class="tile-gift-btn" open-type="share" :data-pack-key="item.key" @tap.stop>送同款</button>
+          <button v-if="isRealUser" class="tile-gift-btn" open-type="share" :data-pack-key="item.key" @tap.stop>送同款</button>
           <view class="tile-official-fab" :style="{ background: item.cardSolid }">
             <image class="tile-official-fab-img" :src="item.fabThumb" mode="aspectFit" lazy-load webp />
           </view>
@@ -272,6 +272,7 @@
             <text class="sm-btn-desc">当前可用 {{ entitlements.tickets }} 张装扮券，解锁后永久拥有</text>
           </button>
           <button
+            v-if="isRealUser"
             class="sm-btn um-native-btn"
             :class="entitlements.tickets > 0 ? 'secondary' : 'primary'"
             open-type="share"
@@ -288,7 +289,7 @@
     </view>
 
     <!-- 我的邀请记录轻弹层 -->
-    <view v-if="referralListVisible" class="skin-modal-mask" @tap="referralListVisible = false" @touchmove.stop.prevent>
+    <view v-if="referralListVisible && isRealUser" class="skin-modal-mask" @tap="referralListVisible = false" @touchmove.stop.prevent>
       <view class="skin-modal ref-modal" @tap.stop>
         <view class="ref-head">
           <view>
@@ -374,6 +375,7 @@ import {
   setActiveCategorySkin
 } from '@/utils/categorySkin.js'
 import { buildInviteSharePath, consumeNewInviteArrivalDelta, useThemeEntitlements } from '@/utils/referral.js'
+import { useRealWeChatUser } from '@/utils/clientEnv.js'
 import { APP_THEMES, buildCustomThemeDefinition, useAppTheme } from '@/utils/theme.js'
 
 const {
@@ -395,6 +397,7 @@ const {
 const { categories: officialCategories, previews: officialThemes, maintenanceMode, maintenanceMessage, syncOfficialThemeCatalog } = useOfficialThemeCatalog()
 
 const { entitlements, checkPackUnlocked, syncThemeEntitlements, hydrateThemeEntitlements } = useThemeEntitlements()
+const { isRealUser, refreshClientEnv } = useRealWeChatUser()
 
 const pendingUnlockPack = ref(null)
 const unlockingPack = ref(false)
@@ -649,6 +652,8 @@ const confirmUnlockAndApplyPack = async () => {
 }
 
 const openReferralModal = async () => {
+  refreshClientEnv()
+  if (!isRealUser.value) return
   referralListVisible.value = true
   try {
     const list = await api.themeEntitlements.referrals()
@@ -724,6 +729,7 @@ const onPickTheme = async (item) => {
 }
 
 onShow(async () => {
+  refreshClientEnv()
   syncChrome(false)
   resolveInitialSection()
   if (sectionMode.value !== 'mine') {
@@ -737,7 +743,7 @@ onShow(async () => {
   trackEvent('page_view', { page: 'theme' })
   resolveInitialSection()
   const newInvites = consumeNewInviteArrivalDelta(entitlements.value)
-  if (newInvites > 0) {
+  if (newInvites > 0 && isRealUser.value) {
     uni.showToast({
       title: entitlements.value.unlimited
         ? `🎉 ${newInvites} 位新好友已加入并领券！`
