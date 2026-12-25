@@ -2121,32 +2121,49 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8rpx;
-  padding: 8rpx 18rpx;
+  padding: 10rpx 20rpx;
   border-radius: 999rpx;
-  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.72));
-  border: 1rpx solid transparent;
-  font-size: 22rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.72));
+  border: 1.5rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.08));
+  font-size: 23rpx;
+  font-weight: 500;
   color: var(--theme-text-sub, #64748b);
+  opacity: 0.82;
+  transition: all 0.18s ease;
 }
 .book-chip.active {
-  background: var(--theme-card-solid, #ffffff);
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  color: var(--theme-text-main, #0f172a);
-  font-weight: 600;
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff5c93 100%));
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+  font-weight: 700;
+  opacity: 1;
+  box-shadow: 0 6rpx 16rpx rgba(15, 23, 42, 0.14);
 }
 .book-chip-dot {
   width: 10rpx;
   height: 10rpx;
   border-radius: 50%;
   background: #22c55e;
+  flex-shrink: 0;
 }
 .book-chip-dot.shared {
   background: var(--theme-accent-solid, #ff6b9d);
+}
+.book-chip.active .book-chip-dot,
+.book-chip.active .book-chip-dot.shared {
+  background: var(--theme-accent-text, #ffffff);
 }
 .book-chip-tag {
   font-size: 19rpx;
   color: var(--theme-accent-solid, #ff6b9d);
   opacity: 0.9;
+}
+.book-chip.active .book-chip-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--theme-accent-text, #ffffff);
+  opacity: 1;
 }
 
 .sort-tip-bar {

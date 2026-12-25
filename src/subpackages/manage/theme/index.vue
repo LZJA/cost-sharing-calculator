@@ -24,9 +24,6 @@
         <view class="cb-go-home" @tap="goCategorySkin">
           <text>类目皮肤 ›</text>
         </view>
-        <view v-if="activeOfficialPreview" class="cb-go-home" @tap="goHomePreview">
-          <text>看首页 ›</text>
-        </view>
       </view>
     </view>
 
@@ -421,10 +418,6 @@ const currentThemeBadge = computed(() => {
   }
   return theme.value.isDark ? '暗夜玻璃' : '浅色意境'
 })
-
-const goHomePreview = () => {
-  uni.switchTab({ url: '/pages/overview/index' })
-}
 
 const goCategorySkin = () => {
   uni.navigateTo({ url: '/subpackages/manage/category/index?tab=skin' })
