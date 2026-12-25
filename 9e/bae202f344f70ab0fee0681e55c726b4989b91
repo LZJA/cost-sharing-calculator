@@ -1,0 +1,22 @@
+src/subpackages/manage/category/index.vue
+  s_8ff75ace7c0437::t_d8edea6987226d 2124,2126-2129,2131-2132,2135-2140,2147,2152-2155,2161-2167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "9ebae202f344f70ab0fee0681e55c726b4989b91",
+  "prompts": {},
+  "sessions": {
+    "s_8ff75ace7c0437": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "a49e905c-f5cd-4771-961c-cdce2f4337d6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
