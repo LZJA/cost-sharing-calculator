@@ -1,0 +1,37 @@
+src/App.vue
+  s_ac3690c6b02770::t_5f448e52d99687 2,4,7-8
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_ac3690c6b02770::t_1a0ed56df944b2 40-41,60-61
+src/utils/clientEnv.js
+  s_ac3690c6b02770::t_0f2bb32a23e5e9 36-37,169-177,324-334,359
+tests/clientEnv.test.mjs
+  s_ac3690c6b02770::t_981145f1f11da0 9,195-234,237
+src/utils/referral.js
+  s_ac3690c6b02770::t_15fcb8d15ebe05 2,222,231
+backend/src/main/java/com/costsharing/calculator/auth/RealWeChatClientGuard.java
+  s_ac3690c6b02770::t_da8482ad891c7f 24,36-42
+  s_ac3690c6b02770::t_f1fd1496c47705 43
+src/api/costSharingApi.js
+  s_ac3690c6b02770::t_7b67e005247612 33-45,194,217,334-340,353
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerServiceTest.java
+  s_ac3690c6b02770::t_721c54ea24431f 5-6,53,2732-2758
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "a3e4e00bbcdb71e89ba8ba858b0e00cca7406bb1",
+  "prompts": {},
+  "sessions": {
+    "s_ac3690c6b02770": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3018a275-fcef-463c-afcd-515a6a467732",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
