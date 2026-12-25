@@ -1,0 +1,72 @@
+src/subpackages/manage/wallet/wishes.vue
+  s_6f96874d2acf9a::t_6c22c67d73d804 193-195,206-213,217-222,287-290,416,420-421,423,425,428-447,453-457,475-485,513,573-574,577-580,597-604,669-672,674,680-701,758,760-761,845,856,858,860,868-889,1081-1096
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_6f96874d2acf9a::t_e18fc4e2551440 45-52,903,906-911,930,933-938,1020-1059,1079-1090,1112-1128,1159-1162,1172-1186,1237-1239
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_6f96874d2acf9a::t_70f9ad66f8473f 56-57
+src/components/WishDepositSheet/WishDepositSheet.vue
+  s_6f96874d2acf9a::t_9fc9f73e2c2583 87,129,192-196,208-214
+  s_6f96874d2acf9a::t_8ab61094127346 215
+src/pages/ledger/index.vue
+  s_6f96874d2acf9a::t_685cb34ca68ae1 4399-4413
+  s_6f96874d2acf9a::t_2fbd959d902ef9 632-636
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryService.java
+  s_6f96874d2acf9a::t_0c1c731755f3de 115-124,154-164
+src/api/costSharingApi.js
+  s_6f96874d2acf9a::t_589050fee734bf 409-410
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletService.java
+  s_6f96874d2acf9a::t_f1133c987ac738 35,52,63-64,67,197-198,204-205,270-281,306,312-314,343-351,364-367,372,406-411,414,416-419,428-438
+  s_6f96874d2acf9a::t_433dfbd489527e 412-413,415,614-616,728-738,1040,1043,1233,1275-1277,1283
+  s_6f96874d2acf9a::t_1987d4d6b55b30 1344,1349-1360,1363,1382-1389,1396-1399,1407-1410,1415,1417-1428,1433-1435,1439,1442,1447-1459,1462,1470-1471,1479-1480,1494-1502,1509-1512,1516-1517,1519-1530,1535-1537,1549-1550,1576,1598,1602-1609
+  s_6f96874d2acf9a::t_b816e8abd4fb01 1007,1610,1698-2044,2062,2070-2071,2085-2122,2141-2144,2204-2209,2228-2229,2236,2238,2240-2241,2268,2278-2281,2290-2291,2308,2318-2321
+  s_6f96874d2acf9a::t_77bafd37f148e0 693-699,771,780,784-791,795-847,849-971,994-995,999-1006
+  s_6f96874d2acf9a::t_aeba6ed8152090 1611
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletTransaction.java
+  s_6f96874d2acf9a::t_20e8cb3f484fb5 37-41,97,101,105-111
+  s_6f96874d2acf9a::t_43820b59b44022 112
+backend/src/main/resources/schema.sql
+  s_6f96874d2acf9a::t_aec12137ee8096 202-204,259-262
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerWalletServiceTest.java
+  s_6f96874d2acf9a::t_202b2ff942e3c3 713,722-723,725-729,735-743,748,751-752,754-755,759,761-794,809,812-814,816-823,825-830,834,837-838,840-846,848-1055
+src/components/WishFulfillSheet/WishFulfillSheet.vue
+  s_6f96874d2acf9a::t_cd38f0d43fdf21 1-598
+src/subpackages/manage/wallet/detail.vue
+  s_6f96874d2acf9a::t_aa1e32243321c2 360-361,376-382,386-391,1301,1406-1407,1409-1412,1451-1453,1496-1520,1828,1830-1831,1856,1867,1869,1871,1879-1922,2147-2148,2167-2168,2170,2172,2174,2195,2197-2198,2201,2211-2212,2215,2223-2251,2617,2622-2633,2890-2982
+  s_6f96874d2acf9a::t_e3f2c4204f211e 107-124,270-271,286-292,296-301,613-619,736,752,761,770,801-807,810,818,1128,1132-1133,1135,1141,1148-1173,1178-1182,1185-1193,1247-1258
+src/pages/overview/index.vue
+  s_6f96874d2acf9a::t_2a60b1b29257db 3757
+  s_6f96874d2acf9a::t_4baf7367345ead 188,195,206,548,550-551,558-569,573,577-584,855-865,1411,3554-3579,5484-5485,5998-5999,6051-6056
+  s_6f96874d2acf9a::t_21ea8c9c542128 3591-3595,3598
+  s_6f96874d2acf9a::t_9cefc35e273168 3580
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerService.java
+  s_6f96874d2acf9a::t_ab350f43c9f673 305-314
+src/pages/overview/components/DockLayoutPanel.vue
+  s_6f96874d2acf9a::t_df62b4404ac14b 467
+src/utils/homeLayout.js
+  s_6f96874d2acf9a::t_6d6e8204821857 2358-2359,2361-2364,2370,2372-2373,2390-2392,2394-2397
+src/pages/ledger/components/LedgerManualSheet.vue
+  s_6f96874d2acf9a::t_1e3b05e415b358 210-262,288,349-383,458-532,537-538,540-561,581-583,670-672,760-762,779-781,786-799,806-808,850-855,873-876,900-989,1428-1584
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntry.java
+  s_6f96874d2acf9a::t_13add796126a79 117-125
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_6f96874d2acf9a::t_a6eb84b69b5275 545-568
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "5ae80464641d875e8b6b85644a0e998fdf75a194",
+  "prompts": {},
+  "sessions": {
+    "s_6f96874d2acf9a": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "d1d1f638-55de-4913-8426-80ef473f1d56",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
