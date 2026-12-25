@@ -23,9 +23,14 @@ public class LedgerBookController {
     }
 
     @PostMapping("/books")
-    public ApiResponse<LedgerDtos.BookSummary> createBook(@Valid @RequestBody LedgerDtos.CreateBookRequest request) {
+    public ApiResponse<LedgerDtos.BookSummary> createBook(
+            @Valid @RequestBody LedgerDtos.CreateBookRequest request,
+            @RequestHeader(value = "X-Client-Env-Version", required = false) String envVersion,
+            @RequestHeader(value = "X-Client-Platform", required = false) String platform,
+            @RequestHeader(value = "X-Client-Scene", required = false) String scene,
+            @RequestHeader(value = "X-Client-Host", required = false) String host) {
         try {
-            return ApiResponse.success(bookService.createBook(request));
+            return ApiResponse.success(bookService.createBook(request, envVersion, platform, scene, host));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

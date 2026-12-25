@@ -1,5 +1,7 @@
 package com.costsharing.calculator.ledger;
 
+import com.costsharing.calculator.analytics.AnalyticsExcludedAccount;
+import com.costsharing.calculator.analytics.AnalyticsExcludedAccountRepository;
 import com.costsharing.calculator.auth.WechatIdentity;
 import com.costsharing.calculator.entity.Calculator;
 import com.costsharing.calculator.formula.DefaultConfigs;
@@ -46,6 +48,7 @@ class LedgerServiceTest {
     @Autowired ObjectMapper json;
     @Autowired LedgerEntryRepository entryRepository;
     @Autowired CalculatorRepository calculatorRepository;
+    @Autowired AnalyticsExcludedAccountRepository excludedAccountRepository;
     @MockBean WechatIdentity wechat;
 
     String userA;
@@ -2601,5 +2604,90 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(900.0))
                 .andExpect(jsonPath("$.data.budget.used").value(400.0));
+    }
+
+    @Test
+    void createSharedBookBlocksSandboxBotsAndAllowsRealWeChatRelease() throws Exception {
+        String payload = json.writeValueAsString(Map.of("name", "情侣小家", "icon", "💑"));
+
+        // 1. 体验版/审核沙箱(trial)、开发版(develop) 直接拒绝
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "trial")
+                        .header("X-Client-Platform", "android")
+                        .header("X-Client-Scene", "1001")
+                        .header("X-Client-Host", "wechat")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "develop")
+                        .header("X-Client-Platform", "ios")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        // 2. 开发者工具(devtools)、微信爬虫(1129)、单页沙箱(1154)、非微信宿主 均拒绝
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "release")
+                        .header("X-Client-Platform", "devtools")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "release")
+                        .header("X-Client-Platform", "ios")
+                        .header("X-Client-Scene", "1129")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "release")
+                        .header("X-Client-Platform", "ios")
+                        .header("X-Client-Scene", "1154")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "release")
+                        .header("X-Client-Platform", "android")
+                        .header("X-Client-Host", "wxwork")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        // 3. 真实微信正式版客户端正常创建成功
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userA)
+                        .header("X-Client-Env-Version", "release")
+                        .header("X-Client-Platform", "ios")
+                        .header("X-Client-Scene", "1001")
+                        .header("X-Client-Host", "wechat")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("情侣小家"))
+                .andExpect(jsonPath("$.data.personal").value(false));
+
+        // 4. 已在后台标记为机器人/排除账号的 userB 即使带上真实头也禁止新建共享账本
+        excludedAccountRepository.save(new AnalyticsExcludedAccount(accountB, "review bot"));
+        mvc.perform(post("/ledger/books")
+                        .header("Authorization", userB)
+                        .header("X-Client-Env-Version", "release")
+                        .header("X-Client-Platform", "android")
+                        .header("X-Client-Scene", "1001")
+                        .header("X-Client-Host", "wechat")
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isForbidden());
     }
 }

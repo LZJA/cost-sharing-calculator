@@ -73,6 +73,33 @@ function networkFailure(nativeError, method, url, baseUrl) {
   return error
 }
 
+function readClientEnvHeaders() {
+  const headers = {}
+  if (typeof wx === 'undefined' || !wx) return headers
+  try {
+    const envVersion = String(wx.getAccountInfoSync?.()?.miniProgram?.envVersion || '').trim().toLowerCase()
+    if (envVersion) headers['X-Client-Env-Version'] = envVersion
+  } catch (_) {}
+  try {
+    const dev = typeof wx.getDeviceInfo === 'function' ? wx.getDeviceInfo() : wx.getSystemInfoSync?.()
+    const platform = String(dev?.platform || '').trim().toLowerCase()
+    if (platform) headers['X-Client-Platform'] = platform
+  } catch (_) {}
+  try {
+    const base = typeof wx.getAppBaseInfo === 'function' ? wx.getAppBaseInfo() : wx.getSystemInfoSync?.()
+    const hostEnv = String(base?.host?.env || '').trim().toLowerCase()
+    if (hostEnv) headers['X-Client-Host'] = hostEnv
+  } catch (_) {}
+  try {
+    const opts = typeof wx.getEnterOptionsSync === 'function'
+      ? wx.getEnterOptionsSync()
+      : (typeof wx.getLaunchOptionsSync === 'function' ? wx.getLaunchOptionsSync() : null)
+    const scene = Number(opts?.scene)
+    if (Number.isFinite(scene) && scene > 0) headers['X-Client-Scene'] = String(Math.floor(scene))
+  } catch (_) {}
+  return headers
+}
+
 function transport(url, method = 'GET', data = null, token = '') {
   if (method === 'GET' && data) {
     const params = Object.entries(data)
@@ -84,7 +111,7 @@ function transport(url, method = 'GET', data = null, token = '') {
   }
   return new Promise((resolve, reject) => {
     const baseUrl = requestBaseUrl()
-    const header = { 'Content-Type': 'application/json' }
+    const header = { 'Content-Type': 'application/json', ...readClientEnvHeaders() }
     if (token) header.Authorization = `Bearer ${token}`
     const options = {
       method,

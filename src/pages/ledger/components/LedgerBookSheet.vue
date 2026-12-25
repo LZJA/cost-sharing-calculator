@@ -98,7 +98,7 @@
                 </view>
               </view>
 
-              <view class="book-option create-trigger" @tap="enterCreateMode">
+              <view v-if="canCreateSharedBook" class="book-option create-trigger" @tap="enterCreateMode">
                 <view class="calc-icon-circle ai">
                   <AppIcon name="users" color="#ff6b9d" :size="36" />
                 </view>
@@ -250,6 +250,7 @@ import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 import { getBookVisual } from "@/utils/icons.js";
 import { LEDGER_BOOK_ICONS, SHARED_BOOK_SCENE_TEMPLATES } from "@/utils/ledger.js";
 
@@ -259,12 +260,16 @@ const props = defineProps({
   currentBook: { type: Object, default: null },
   calculators: { type: Array, default: () => [] },
   initialCreateMode: { type: Boolean, default: false },
+  allowCreate: { type: Boolean, default: true },
   quickInviteLink: { type: Object, default: null },
   creatingInvite: { type: Boolean, default: false },
   draftAvatar: { type: String, default: "" },
 });
 
 const emit = defineEmits(["close", "switch", "created", "manage", "cover", "avatar", "pick-draft-avatar", "clear-draft-avatar", "open-account", "open-theme", "request-calculators", "create-invite"]);
+
+const { canCreateSharedBook: isRealUserEnv } = useRealWeChatUser();
+const canCreateSharedBook = computed(() => Boolean(props.allowCreate) && isRealUserEnv.value);
 
 const bookIconOptions = LEDGER_BOOK_ICONS;
 const sceneTemplates = SHARED_BOOK_SCENE_TEMPLATES;
@@ -301,9 +306,10 @@ watch(
   (val) => {
     if (val) {
       createdInviteBook.value = null;
-      createBookMode.value = Boolean(props.initialCreateMode);
+      const shouldStartCreate = Boolean(props.initialCreateMode) && canCreateSharedBook.value;
+      createBookMode.value = shouldStartCreate;
       newBookForm.value = { name: "", icon: "💑", defaultCalculatorId: null };
-      if (props.initialCreateMode) emit("request-calculators");
+      if (shouldStartCreate) emit("request-calculators");
     } else {
       createBookMode.value = false;
       createdInviteBook.value = null;
@@ -312,6 +318,12 @@ watch(
   { immediate: true }
 );
 
+watch(canCreateSharedBook, (allowed) => {
+  if (!allowed) {
+    createBookMode.value = false;
+  }
+});
+
 const handleClose = () => {
   createBookMode.value = false;
   createdInviteBook.value = null;
@@ -319,6 +331,7 @@ const handleClose = () => {
 };
 
 const enterCreateMode = () => {
+  if (!canCreateSharedBook.value) return;
   createdInviteBook.value = null;
   newBookForm.value = { name: "", icon: "💑", defaultCalculatorId: null };
   createBookMode.value = true;
@@ -340,7 +353,7 @@ const onCreateBookCalcPick = (e) => {
 };
 
 const submitCreateBook = async () => {
-  if (creatingBook.value) return;
+  if (!canCreateSharedBook.value || creatingBook.value) return;
   const name = newBookForm.value.name.trim();
   if (!name) {
     uni.showToast({ title: "请填写共享账本名称", icon: "none" });

@@ -1,5 +1,6 @@
 package com.costsharing.calculator.ledger;
 
+import com.costsharing.calculator.analytics.AnalyticsExcludedAccountRepository;
 import com.costsharing.calculator.auth.AccessException;
 import com.costsharing.calculator.auth.Account;
 import com.costsharing.calculator.auth.AccountRepository;
@@ -32,6 +33,9 @@ public class LedgerBookService {
     public static final String DEFAULT_PERSONAL_BOOK_ICON = "📒";
     public static final String DEFAULT_SHARED_BOOK_ICON = "💑";
 
+    private static final Set<String> REAL_WECHAT_PLATFORMS = Set.of("ios", "android", "ohos", "mac", "windows");
+    private static final Set<Integer> BLOCKED_WECHAT_SCENES = Set.of(1129, 1154);
+
     private final LedgerBookRepository bookRepository;
     private final LedgerBookMemberRepository memberRepository;
     private final LedgerBookInvitationRepository invitationRepository;
@@ -43,6 +47,7 @@ public class LedgerBookService {
     private final AccountRepository accountRepository;
     private final CalculatorRepository calculatorRepository;
     private final CompanionRepository companionRepository;
+    private final AnalyticsExcludedAccountRepository excludedAccountRepository;
 
     public record AccessibleBook(LedgerBook book, String currentRole) {
         public boolean isOwner() {
@@ -183,7 +188,18 @@ public class LedgerBookService {
 
     @Transactional
     public LedgerDtos.BookSummary createBook(LedgerDtos.CreateBookRequest request) {
+        return createBook(request, null, null, null, null);
+    }
+
+    @Transactional
+    public LedgerDtos.BookSummary createBook(
+            LedgerDtos.CreateBookRequest request,
+            String envVersion,
+            String platform,
+            String scene,
+            String host) {
         Long accountId = CurrentAccount.id();
+        assertRealWeChatClientForBookCreation(accountId, envVersion, platform, scene, host);
         ensurePersonalBook(accountId);
 
         String name = request.getName() == null ? "" : request.getName().trim();
@@ -535,6 +551,48 @@ public class LedgerBookService {
             ));
         }
         return result;
+    }
+
+    private void assertRealWeChatClientForBookCreation(
+            Long accountId,
+            String envVersion,
+            String platform,
+            String scene,
+            String host) {
+        if (accountId != null && excludedAccountRepository.existsById(accountId)) {
+            log.warn("拦截已标记机器/排除账号新建共享账本: accountId={}", accountId);
+            throw new AccessException(403, "当前账号暂不支持新建共享账本");
+        }
+        String normEnv = envVersion == null ? "" : envVersion.trim().toLowerCase(Locale.ROOT);
+        if (!normEnv.isEmpty() && !"release".equals(normEnv)) {
+            log.warn("拦截非正式版环境新建共享账本: accountId={}, envVersion={}, platform={}, scene={}",
+                    accountId, normEnv, platform, scene);
+            throw new AccessException(403, "当前环境不支持新建共享账本");
+        }
+        String normPlatform = platform == null ? "" : platform.trim().toLowerCase(Locale.ROOT);
+        if (!normPlatform.isEmpty() && !REAL_WECHAT_PLATFORMS.contains(normPlatform)) {
+            log.warn("拦截非真实微信设备平台新建共享账本: accountId={}, platform={}, envVersion={}",
+                    accountId, normPlatform, normEnv);
+            throw new AccessException(403, "当前环境不支持新建共享账本");
+        }
+        String normHost = host == null ? "" : host.trim().toLowerCase(Locale.ROOT);
+        if (!normHost.isEmpty() && !"wechat".equals(normHost)) {
+            log.warn("拦截非微信宿主新建共享账本: accountId={}, host={}", accountId, normHost);
+            throw new AccessException(403, "当前环境不支持新建共享账本");
+        }
+        String normScene = scene == null ? "" : scene.trim();
+        if (!normScene.isEmpty()) {
+            try {
+                int sceneCode = Integer.parseInt(normScene);
+                if (sceneCode <= 0 || BLOCKED_WECHAT_SCENES.contains(sceneCode)) {
+                    log.warn("拦截受限/爬虫场景新建共享账本: accountId={}, scene={}", accountId, sceneCode);
+                    throw new AccessException(403, "当前环境不支持新建共享账本");
+                }
+            } catch (NumberFormatException e) {
+                log.warn("拦截异常场景值新建共享账本: accountId={}, scene={}", accountId, normScene);
+                throw new AccessException(403, "当前环境不支持新建共享账本");
+            }
+        }
     }
 
     private String normalizeBackground(String raw) {

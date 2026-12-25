@@ -1,10 +1,12 @@
 <script>
 import { startAccountSession } from "@/api/costSharingApi.js";
 import { flushAnalytics, trackAppOpen } from "@/utils/analytics.js";
+import { refreshClientEnv } from "@/utils/clientEnv.js";
 import { captureReferralFromQuery } from "@/utils/referral.js";
 import { getStoredThemeKey, syncThemeSystemChrome } from "@/utils/theme.js";
 export default {
   onLaunch: async function (options) {
+    refreshClientEnv(options);
     captureReferralFromQuery(options?.query);
     startAccountSession();
     syncThemeSystemChrome(getStoredThemeKey(), { includeTabBar: true });
@@ -25,6 +27,7 @@ export default {
   },
   onShow: function (options) {
     console.log("App Show");
+    refreshClientEnv(options);
     captureReferralFromQuery(options?.query);
     trackAppOpen(options?.scene);
   },

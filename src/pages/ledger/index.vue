@@ -123,8 +123,8 @@
           </text>
         </view>
         <view class="summary-links">
-          <text v-if="isPersonalBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
-          <text v-else class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
+          <text v-if="isPersonalBook && canCreateSharedBook" class="summary-link" @tap="openBookModal(true)">邀请共记 ›</text>
+          <text v-else-if="!isPersonalBook" class="summary-link" @tap="openBookMembers">管理同伴 ›</text>
         </view>
       </view>
 
@@ -924,6 +924,7 @@
       :current-book="currentBook"
       :calculators="calculators"
       :initial-create-mode="bookModalCreateMode"
+      :allow-create="canCreateSharedBook"
       :quick-invite-link="quickInviteLink"
       :creating-invite="creatingQuickInvite"
       :draft-avatar="newBookAvatarDraft"
@@ -1110,10 +1111,12 @@ import {
   uploadImageWithCompress,
 } from "@/utils/uploadImage.js";
 import { hydrateThemeFromAccount, resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
+import { useRealWeChatUser } from "@/utils/clientEnv.js";
 import { consumePendingLedgerAction } from "@/utils/homeLayout.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 
 const { theme, isDarkTheme, themeClass, themeStyle, syncChrome } = useAppTheme();
+const { canCreateSharedBook, refreshClientEnv } = useRealWeChatUser();
 const {
   scrollLeft: memberFilterScrollLeft,
   onScroll: onMemberFilterScroll,
@@ -1995,7 +1998,8 @@ const loadMonthData = async () => {
 
 // 账本切换 & 新建
 const openBookModal = (startCreate = false) => {
-  bookModalCreateMode.value = Boolean(startCreate);
+  refreshClientEnv();
+  bookModalCreateMode.value = Boolean(startCreate) && canCreateSharedBook.value;
   bookModalVisible.value = true;
 };
 
@@ -2726,6 +2730,10 @@ const openTransferModal = () => {
   if (!selectedIds.value.length) return;
   const others = (books.value || []).filter((b) => String(b.id) !== String(currentBook.value?.id));
   if (!others.length) {
+    if (!canCreateSharedBook.value) {
+      uni.showToast({ title: "暂无其他账本可转移", icon: "none" });
+      return;
+    }
     uni.showModal({
       title: "暂无其他账本",
       content: "新建一个共享账本后，即可将选中的记录复制或移动到目标账本，现在去新建吗？",
@@ -3258,6 +3266,7 @@ onMounted(() => {
 });
 
 onShow(async () => {
+  refreshClientEnv();
   syncChrome(true);
   summaryPrivacyHidden.value = isSummaryPrivacyHidden();
   walletPrivacyHidden.value = isWalletPrivacyHidden();

@@ -421,7 +421,13 @@
                           {{ budgetEmptyTitle(card, sl) }}
                         </text>
                         <text class="bud-empty-cta">
-                          {{ sl?.kind === 'empty_shared' ? '点此切换展示范围或去创建共享账本 ›' : '点此设置，开启圆环进度提醒 ›' }}
+                          {{
+                            sl?.kind === 'empty_shared'
+                              ? canCreateSharedBook
+                                ? '点此切换展示范围或去创建共享账本 ›'
+                                : '点此切换预算展示范围 ›'
+                              : '点此设置，开启圆环进度提醒 ›'
+                          }}
                         </text>
                       </view>
                     </view>
@@ -1135,6 +1141,7 @@
         :current-book="currentBook"
         :calculators="bookSheetCalculators"
         :initial-create-mode="bookModalCreateMode"
+        :allow-create="canCreateSharedBook"
         :quick-invite-link="quickBookInviteLink"
         :creating-invite="creatingQuickBookInvite"
         :draft-avatar="newBookAvatarDraft"
@@ -1427,6 +1434,7 @@ import { extractPaletteFromImagePath } from '@/utils/colorExtract.js'
 import { navigationLayout } from '@/utils/navigation.js'
 import { VOICE_MAX_SECONDS, createVoiceRecorder } from '@/utils/voiceRecorder.js'
 import { trackEvent } from '@/utils/analytics.js'
+import { useRealWeChatUser } from '@/utils/clientEnv.js'
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_EXPENSE_GROUPS,
@@ -1494,6 +1502,7 @@ import { getActiveCategorySkin, hydrateCategorySkinFromAccount, serializeCategor
 import { chooseCardBackground, deleteFromCloud, resolveCloudImageUrl, resolveCloudImageUrlsBatch, uploadImageWithCompress } from '@/utils/uploadImage.js'
 
 const instance = getCurrentInstance()
+const { canCreateSharedBook, refreshClientEnv } = useRealWeChatUser()
 const statusBarHeight = ref(20)
 const navHeight = ref(44)
 const rightInset = ref(104)
@@ -1957,6 +1966,7 @@ const loadBooksAndOverview = async () => {
 }
 
 onShow(async () => {
+  refreshClientEnv()
   syncChrome(true)
   layout.value = getStoredHomeLayout()
   privacyHidden.value = isSummaryPrivacyHidden()
@@ -2718,7 +2728,8 @@ const togglePrivacy = () => {
 }
 
 const openBookPicker = (startCreate = false) => {
-  bookModalCreateMode.value = startCreate === true
+  refreshClientEnv()
+  bookModalCreateMode.value = startCreate === true && canCreateSharedBook.value
   bookPickerVisible.value = true
 }
 
