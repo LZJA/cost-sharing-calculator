@@ -1,0 +1,48 @@
+tests/categorySkin.test.mjs
+  s_8ff75ace7c0437::t_0ea3a2b8fff314 85-95
+  s_8ff75ace7c0437::t_a2171d3b94faeb 125
+  s_8cece85187838c::t_49792d2e4f8680 120-121
+backend/src/main/java/com/costsharing/calculator/theme/UserCustomThemeService.java
+  s_8ff75ace7c0437::t_108909f416b40d 22
+src/utils/categorySkin.js
+  s_8ff75ace7c0437::t_d169fc54c259a8 298-303,305-307,309,315-316
+src/subpackages/manage/category/index.vue
+  s_8ff75ace7c0437::t_b32192ca45aac8 301,319,1859-1867
+  s_8ff75ace7c0437::t_774c164f2412a5 296,1868-1870
+  s_8cece85187838c::t_ce9442e6c19c53 44-52,57,767,822-823,1066-1104,1117-1120,1124,1143,1871
+  s_8cece85187838c::t_38795723f6b9f2 1872
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_8ff75ace7c0437::t_6e987796ad79da 177
+backend/src/main/java/com/costsharing/calculator/auth/AuthController.java
+  s_8ff75ace7c0437::t_18a18ce0b4428c 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "4ecaf7689fdae56328d532c52c209441ccdfe35f",
+  "prompts": {},
+  "sessions": {
+    "s_8cece85187838c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c6a9dfad-d2a5-42a0-a544-b6e7ae037b36",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_8ff75ace7c0437": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "a49e905c-f5cd-4771-961c-cdce2f4337d6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
