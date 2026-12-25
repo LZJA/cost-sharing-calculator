@@ -601,6 +601,7 @@ import { buildInviteSharePath } from "@/utils/referral.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
+import { hydrateCategorySkinFromAccount } from "@/utils/categorySkin.js";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";
@@ -902,6 +903,7 @@ const loadCurrentAccount = async () => {
   if (currentAccount.value?.id != null) return;
   try {
     currentAccount.value = await api.auth.me();
+    hydrateCategorySkinFromAccount(currentAccount.value);
   } catch (_) {}
 };
 

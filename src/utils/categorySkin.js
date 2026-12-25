@@ -322,7 +322,7 @@ function optimizeIconUrl(rawUrl) {
  * 核心 4 级解析引擎：计算任意类目在当前皮肤与主题下的渲染结果
  *
  * 优先级：
- * 1. 用户单类目锁定图片（skin.customIcons[key] 或 item.iconUrl）
+ * 1. 当前用户个人皮肤的单类目 DIY 图（skin.customIcons[key]，仅对当前账号生效，不污染共享账本同伴）
  * 2. 当前皮肤精确子类图（skin.itemIcons[key]）
  * 3. 当前皮肤大类图 / 语义槽位图（groupIcons[key] / semanticIcons[iconName] / subMode==='sticker' 下的大类或贴纸池）
  * 4. 矢量风格兜底（按 presetKey + 当前主题强调色渲染）
@@ -402,8 +402,8 @@ export function resolveCategorySkinVisual(itemInput, skinInput = null, themeInpu
     }
   }
 
-  // 1. 单类目锁定图片（皮肤内用户 DIY > 类目本身 iconUrl）
-  const directCustomUrl = skin.customIcons[key] || item.iconUrl || ''
+  // 1. 单类目锁定图片（仅读当前用户个人皮肤 skin.customIcons，彻底隔离共享账本同伴的主题配色）
+  const directCustomUrl = skin.customIcons[key] || ''
   if (directCustomUrl) {
     return {
       mode: 'image',

@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  * <p>
  * 仅作用于 {@code cost-sharing/} 前缀下的图片对象：
  * <ol>
- *   <li>全库扫描 8 张业务表（官方主题、用户首页布局与头像、用户收藏主题、账本、荷包、心愿、计算器、卡片）构建活跃引用白名单；</li>
+ *   <li>全库扫描 9 张业务表（官方主题、用户账号/首页布局/类目皮肤、用户收藏主题、账本、账本自定义分类、荷包、心愿、计算器、卡片）构建活跃引用白名单；</li>
+ *   <li>支持按 {@code official-themes} / {@code category-icons} / {@code user-uploads} / {@code all} 范围精准筛选；</li>
  *   <li>额外比对 classpath 种子文件 {@code official-themes-seed.json}，区分「完全无引用」与「兜底种子仍有引用」；</li>
  *   <li>默认保护最近 N 小时内上传的文件（宽限期），防止误删上传中/未保存的临时图；</li>
  *   <li>真正删除前再次实时扫描全库白名单做二次复检，确保零误删。</li>
@@ -78,7 +79,11 @@ public class OssCleanupService {
         int minAgeHours = rawMinAgeHours == null ? 24 : Math.max(0, Math.min(720, rawMinAgeHours));
 
         String basePrefix = ossService.getNormalizedPrefix();
-        String subPrefix = "official-themes".equals(scope) ? "official-themes/" : "";
+        String subPrefix = switch (scope) {
+            case "official-themes" -> "official-themes/";
+            case "category-icons" -> "category-icons/";
+            default -> "";
+        };
 
         List<OssService.OssObjectInfo> ossObjects = ossService.listObjects(subPrefix, MAX_SCAN_OBJECTS);
         ReferenceSnapshot refs = collectReferenceSnapshot(basePrefix);
@@ -203,35 +208,39 @@ public class OssCleanupService {
         Set<String> dbKeys = new HashSet<>();
         Pattern keyPattern = buildPrefixPattern(basePrefix);
 
-        // 1. 官方主题表（含启用与已下架主题）
+        // 1. 官方主题表（含启用与已下架主题，及配套类目皮肤 JSON）
         collectFromQuery(
-                "SELECT poster_url, fab_url, fab_anim_url, backgrounds_json, stickers_json, quick_menu_icons_json, cards_json FROM official_theme_packs",
+                "SELECT poster_url, fab_url, fab_anim_url, backgrounds_json, stickers_json, quick_menu_icons_json, cards_json, category_skin_json FROM official_theme_packs",
                 keyPattern, dbKeys);
-        // 2. 用户账号表（头像、自定义主题、首页布局）
+        // 2. 用户账号表（头像、自定义主题、首页布局、个人类目皮肤）
         collectFromQuery(
-                "SELECT avatar_url, custom_theme_json, home_layout_json FROM app_accounts",
+                "SELECT avatar_url, custom_theme_json, home_layout_json, category_skin_json FROM app_accounts",
                 keyPattern, dbKeys);
-        // 3. 用户保存的自定义主题表
+        // 3. 用户保存的自定义主题表（含打包的类目皮肤）
         collectFromQuery(
-                "SELECT page_bg_image, cover_image, home_layout_json FROM user_custom_themes",
+                "SELECT page_bg_image, cover_image, home_layout_json, category_skin_json FROM user_custom_themes",
                 keyPattern, dbKeys);
         // 4. 记账本头像与封面
         collectFromQuery(
                 "SELECT avatar_url, background FROM ledger_books",
                 keyPattern, dbKeys);
-        // 5. 攒钱荷包封面
+        // 5. 账本自定义分类历史图标（兜底兼容历史写入）
+        collectFromQuery(
+                "SELECT icon_url FROM ledger_custom_categories",
+                keyPattern, dbKeys);
+        // 6. 攒钱荷包封面
         collectFromQuery(
                 "SELECT background FROM ledger_wallets",
                 keyPattern, dbKeys);
-        // 6. 荷包心愿单背景图
+        // 7. 荷包心愿单背景图
         collectFromQuery(
                 "SELECT background FROM ledger_wallet_wishes",
                 keyPattern, dbKeys);
-        // 7. 分账计算器封面
+        // 8. 分账计算器封面
         collectFromQuery(
                 "SELECT background FROM calculators",
                 keyPattern, dbKeys);
-        // 8. 历史卡片封面
+        // 9. 历史卡片封面
         collectFromQuery(
                 "SELECT background FROM cards",
                 keyPattern, dbKeys);
@@ -293,7 +302,7 @@ public class OssCleanupService {
     private static String normalizeScope(String rawScope) {
         if (rawScope == null) return "official-themes";
         String s = rawScope.trim().toLowerCase(Locale.ROOT);
-        if ("all".equals(s) || "user-uploads".equals(s) || "official-themes".equals(s)) {
+        if ("all".equals(s) || "user-uploads".equals(s) || "official-themes".equals(s) || "category-icons".equals(s)) {
             return s;
         }
         return "official-themes";

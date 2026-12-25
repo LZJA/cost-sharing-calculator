@@ -442,7 +442,13 @@
             :class="{ active: activeFilterParentKey === grp.key }"
             @tap="selectFilterGroup(grp.key, idx)"
           >
-            <AppIcon :name="catVisual(grp.key).icon" :color="activeFilterParentKey === grp.key ? '#ff6b9d' : catVisual(grp.key).color" :size="22" />
+            <CategoryIcon
+              :category-key="grp.key"
+              :categories="[...allCategories, ...allGroups]"
+              :size="28"
+              :icon-size="18"
+              radius="50%"
+            />
             <text>{{ grp.name }}</text>
           </view>
         </view>
@@ -460,7 +466,14 @@
           :class="{ active: filterCategoryKey === sub.key }"
           @tap="selectFilterSubCategory(sub.key)"
         >
-          <AppIcon :name="catVisual(sub.key).icon" :color="filterCategoryKey === sub.key ? '#ff6b9d' : catVisual(sub.key).color" :size="20" />
+          <CategoryIcon
+            :category-key="sub.key"
+            :parent-key="activeFilterParentKey"
+            :categories="[...allCategories, ...allGroups]"
+            :size="26"
+            :icon-size="16"
+            radius="50%"
+          />
           <text>{{ sub.name }}</text>
         </view>
       </view>
@@ -1085,6 +1098,7 @@ import api from "@/api/costSharingApi.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
+import { hydrateCategorySkinFromAccount } from "@/utils/categorySkin.js";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import LedgerAiDraftSheet from "./components/LedgerAiDraftSheet.vue";
 import LedgerAiUpdateSheet from "./components/LedgerAiUpdateSheet.vue";
@@ -1693,7 +1707,10 @@ const loadBooks = async () => {
     ]);
     if (me) {
       currentAccount.value = me;
-      if (needFetchAccount) hydrateThemeFromAccount(me);
+      if (needFetchAccount) {
+        hydrateThemeFromAccount(me);
+        hydrateCategorySkinFromAccount(me);
+      }
     }
     const rawBooks = Array.isArray(list) ? list : [];
     await Promise.all(

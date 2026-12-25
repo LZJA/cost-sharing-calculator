@@ -132,4 +132,50 @@ class OssCleanupServiceTest {
         verify(ossService, never()).deleteObjectByAdmin(usedKey);
         verify(ossService, never()).deleteObjectByAdmin("chat-images/other.jpg");
     }
+
+    @Test
+    void scansCategoryIconsScopeAndProtectsAccountCategorySkinReferences() throws Exception {
+        Account acc = new Account();
+        acc.setOpenid("wx-oss-cat-test");
+        acc.setOpenidHash("hash-oss-cat-test");
+        acc.setDisplayName("类目贴图用户");
+        acc.setCategorySkinJson("{\"skinKey\":\"preset-macaron\",\"customIcons\":{\"subway\":\"https://image.higheq.top/cost-sharing/category-icons/9/used_subway.png\"}}");
+        accountRepo.save(acc);
+
+        Instant oldTime = Instant.now().minus(48, ChronoUnit.HOURS);
+        String usedCatKey = "cost-sharing/category-icons/9/used_subway.png";
+        String orphanCatKey = "cost-sharing/category-icons/9/unused_old_cat.png";
+
+        when(ossService.listObjects(eq("category-icons/"), anyInt())).thenReturn(List.of(
+                new OssService.OssObjectInfo(usedCatKey, 18_000, oldTime, "https://image.higheq.top/" + usedCatKey),
+                new OssService.OssObjectInfo(orphanCatKey, 22_000, oldTime, "https://image.higheq.top/" + orphanCatKey)
+        ));
+        when(ossService.listObjects(eq(""), anyInt())).thenReturn(List.of(
+                new OssService.OssObjectInfo(usedCatKey, 18_000, oldTime, "https://image.higheq.top/" + usedCatKey),
+                new OssService.OssObjectInfo(orphanCatKey, 22_000, oldTime, "https://image.higheq.top/" + orphanCatKey)
+        ));
+        when(ossService.deleteObjectByAdmin(orphanCatKey)).thenReturn(true);
+
+        mvc.perform(get("/internal/admin/official-themes/oss/orphans")
+                        .header("X-Internal-Admin-Key", "test-admin-secret")
+                        .param("scope", "category-icons")
+                        .param("minAgeHours", "24"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scope").value("category-icons"))
+                .andExpect(jsonPath("$.data.totalOssScanned").value(2))
+                .andExpect(jsonPath("$.data.orphanCount").value(1))
+                .andExpect(jsonPath("$.data.orphans[0].key").value(orphanCatKey))
+                .andExpect(jsonPath("$.data.orphans[0].group").value("category-icons"));
+
+        String body = "{\"keys\":[\"" + orphanCatKey + "\",\"" + usedCatKey + "\"]}";
+        mvc.perform(post("/internal/admin/official-themes/oss/orphans/delete")
+                        .header("X-Internal-Admin-Key", "test-admin-secret")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletedCount").value(1))
+                .andExpect(jsonPath("$.data.skippedReferencedCount").value(1))
+                .andExpect(jsonPath("$.data.deletedKeys[0]").value(orphanCatKey))
+                .andExpect(jsonPath("$.data.skippedReferencedKeys[0]").value(usedCatKey));
+    }
 }

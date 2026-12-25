@@ -1,5 +1,6 @@
 <template>
-  <view class="cat-page" :class="themeClass" :style="themeStyle">
+  <page-meta :page-style="isDragLocked ? 'overflow: hidden;' : ''" />
+  <view class="cat-page" :class="[themeClass, { 'is-drag-locked': isDragLocked }]" :style="themeStyle">
     <!-- 顶部状态栏 + 胶囊对齐导航栏（参考图风格：左返回圆钮 · 中央支出/收入玻璃胶囊 · 右侧排序钮） -->
     <view class="top-header-wrap" :style="{ paddingTop: statusBarHeight + 'px' }">
       <view class="top-nav-row" :style="{ height: navHeight + 'px', paddingRight: rightInset + 'px' }">
@@ -59,12 +60,20 @@
 
       <!-- 排序模式提示条 -->
       <view v-if="activeTab === 'book' && sortMode" class="sort-tip-bar">
-        <text class="sort-tip-txt">点击 ↑ ↓ 调整一级大类顺序，展开大类后点击子类可左右微调，点右上角「完成」保存</text>
+        <text class="sort-tip-txt">按住大类右侧手柄拖动调整大类顺序；展开后按住二级类目拖动排序，点「完成」保存</text>
       </view>
     </view>
 
     <!-- 主内容滚动区 -->
-    <scroll-view class="cat-scroll" scroll-y :show-scrollbar="false">
+    <scroll-view
+      id="cat-main-scroll"
+      class="cat-scroll"
+      :scroll-y="dragActive ? true : !isDragHandleTouching"
+      :scroll-top="catScrollTop"
+      :scroll-with-animation="catScrollAnimated"
+      :show-scrollbar="false"
+      @scroll="onCatScroll"
+    >
       <view class="cat-scroll-inner">
         <!-- ==================== Tab 1：账本分类（手风琴大类 + 6 列清晰网格） ==================== -->
         <template v-if="activeTab === 'book'">
@@ -76,14 +85,18 @@
             <view
               v-for="(grp, gIdx) in activeGroups"
               :key="grp.key"
-              class="group-card"
-              :class="{ expanded: isGroupExpanded(grp.key) }"
+              class="group-card cat-group-item"
+              :class="{
+                expanded: isGroupExpanded(grp.key),
+                'is-dragging': dragKind === 'group' && dragFromIndex === gIdx,
+                'is-drop-target': dragKind === 'group' && dragFromIndex !== -1 && dragOverIndex === gIdx && dragFromIndex !== gIdx
+              }"
             >
               <!-- 一级大类头部 -->
               <view class="group-header" @tap="toggleGroupExpand(grp.key)">
                 <view class="group-header-left">
                   <view class="group-arrow" :class="{ open: isGroupExpanded(grp.key) }">
-                    <text>▸</text>
+                    <AppIcon name="chevron-right" :color="theme.textSub" :size="30" :stroke-width="2.4" />
                   </view>
                   <CategoryIcon
                     :category-key="grp.key"
@@ -105,18 +118,14 @@
                 <view class="group-header-right" @tap.stop>
                   <template v-if="sortMode">
                     <view
-                      class="sort-step-btn"
-                      :class="{ disabled: gIdx === 0 }"
-                      @tap="moveGroup(gIdx, -1)"
+                      class="group-drag-handle"
+                      :class="{ active: dragKind === 'group' && dragFromIndex === gIdx }"
+                      @touchstart.stop="onGroupDragTouchStart(gIdx, grp, $event)"
+                      @touchmove.stop.prevent="onDragTouchMove($event)"
+                      @touchend.stop="onDragTouchEnd"
+                      @touchcancel.stop="onDragTouchEnd"
                     >
-                      <text>↑</text>
-                    </view>
-                    <view
-                      class="sort-step-btn"
-                      :class="{ disabled: gIdx === activeGroups.length - 1 }"
-                      @tap="moveGroup(gIdx, 1)"
-                    >
-                      <text>↓</text>
+                      <AppIcon name="grip" :color="dragKind === 'group' && dragFromIndex === gIdx ? (theme.accentText || '#ffffff') : theme.accentSolid" :size="30" raw-color />
                     </view>
                   </template>
                   <template v-else>
@@ -128,14 +137,21 @@
                 </view>
               </view>
 
-              <!-- 展开后的 6 列子类网格（不截断、紧凑美观） -->
+              <!-- 展开后的 6 列子类网格（不截断、紧凑美观；排序态支持全格拖拽换位） -->
               <view v-if="isGroupExpanded(grp.key)" class="sub-grid-wrap">
                 <view class="sub-grid-6">
                   <view
                     v-for="(sub, sIdx) in childrenOfGroup(grp.key)"
                     :key="sub.key"
                     class="sub-cell"
-                    :class="{ 'is-sort-picked': sortMode && pickedSortSubKey === sub.key }"
+                    :class="[
+                      'sub-drag-g-' + gIdx,
+                      {
+                        'is-sortable': sortMode,
+                        'is-dragging': dragKind === 'sub' && dragSubGroupKey === grp.key && dragFromIndex === sIdx,
+                        'is-drop-target': dragKind === 'sub' && dragSubGroupKey === grp.key && dragFromIndex !== -1 && dragOverIndex === sIdx && dragFromIndex !== sIdx
+                      }
+                    ]"
                     @tap="onSubItemTap(sub, grp)"
                   >
                     <view class="sub-ic-wrap">
@@ -150,13 +166,20 @@
                         :icon-size="36"
                         radius="50%"
                       />
-                      <view v-if="sub.custom" class="sub-dot-custom"></view>
+                      <view v-if="sortMode" class="sub-drag-badge">
+                        <AppIcon name="grip" :color="theme.accentSolid" :size="18" raw-color />
+                      </view>
+                      <view v-else-if="sub.custom" class="sub-dot-custom"></view>
                     </view>
                     <text class="sub-name">{{ sub.name }}</text>
-                    <view v-if="sortMode && pickedSortSubKey === sub.key" class="sub-sort-bar" @tap.stop>
-                      <text class="sub-sort-arrow" :class="{ disabled: sIdx === 0 }" @tap="moveSub(grp.key, sIdx, -1)">‹</text>
-                      <text class="sub-sort-arrow" :class="{ disabled: sIdx === childrenOfGroup(grp.key).length - 1 }" @tap="moveSub(grp.key, sIdx, 1)">›</text>
-                    </view>
+                    <view
+                      v-if="sortMode"
+                      class="sub-sort-touch-overlay"
+                      @touchstart.stop="onSubDragTouchStart(grp.key, gIdx, sIdx, sub, $event)"
+                      @touchmove.stop.prevent="onDragTouchMove($event)"
+                      @touchend.stop="onDragTouchEnd"
+                      @touchcancel.stop="onDragTouchEnd"
+                    ></view>
                   </view>
 
                   <!-- 末尾「+ 添加」按钮 -->
@@ -384,7 +407,7 @@
               <view class="group-header" @tap="toggleSysExpand(grp.key)">
                 <view class="group-header-left">
                   <view class="group-arrow" :class="{ open: isSysExpanded(grp.key) }">
-                    <text>▸</text>
+                    <AppIcon name="chevron-right" :color="theme.textSub" :size="30" :stroke-width="2.4" />
                   </view>
                   <CategoryIcon
                     :category-key="grp.key"
@@ -458,6 +481,23 @@
       </view>
     </scroll-view>
 
+    <!-- 拖拽排序全屏手势捕获层 + 悬浮幽灵胶囊（同首页手柄拖拽方案） -->
+    <view
+      v-if="dragActive"
+      class="drag-capture-layer"
+      @touchmove.stop.prevent="onDragTouchMove"
+      @touchend.stop="onDragTouchEnd"
+      @touchcancel.stop="onDragTouchEnd"
+    ></view>
+    <view
+      v-if="dragActive"
+      class="cat-drag-ghost"
+      :style="{ transform: `translate3d(${dragGhostX}px, ${dragGhostY}px, 0)` }"
+    >
+      <AppIcon name="grip" :color="theme.accentText || '#ffffff'" :size="24" raw-color />
+      <text class="cat-drag-ghost-txt">{{ dragGhostLabel }}</text>
+    </view>
+
     <!-- 底部悬浮毛玻璃导航栏 + 右下角圆形 + 按钮（精准对齐参考图） -->
     <view class="floating-dock-wrap">
       <view class="floating-tab-pill">
@@ -530,10 +570,11 @@
             <view class="editor-preview-row">
               <CategoryIcon
                 :category-key="editorForm.key || 'tag'"
+                :parent-key="editorForm.level === 'CATEGORY' ? editorForm.parentKey : ''"
                 :icon-name="editorForm.iconName"
                 :color="editorForm.color"
                 :bg-color="editorForm.bgColor"
-                :icon-url="editorForm.iconUrl"
+                :skin-override="editorPreviewSkin"
                 :size="92"
                 :icon-size="46"
                 radius="50%"
@@ -565,11 +606,11 @@
               </view>
             </template>
 
-            <!-- 自定义图片图标上传（可选） -->
+            <!-- 自定义图片图标上传（仅存当前用户个人类目皮肤，不影响共享账本同伴） -->
             <view class="custom-img-row">
               <view>
-                <text class="field-label">自定义图片图标（可选）</text>
-                <text class="field-hint">不传则跟随当前类目皮肤矢量/贴纸样式</text>
+                <text class="field-label">我的专属图标图片（可选）</text>
+                <text class="field-hint">仅对你自己的主题生效，不影响共享同伴；不传则跟随当前皮肤样式</text>
               </view>
               <view class="custom-img-btns">
                 <view v-if="editorForm.iconUrl" class="mini-ghost-btn danger" @tap="clearEditorIconUrl">
@@ -608,7 +649,12 @@
                 :class="{ active: editorForm.iconName === ic.name }"
                 @tap="editorForm.iconName = ic.name"
               >
-                <AppIcon :name="ic.name" :color="editorForm.iconName === ic.name ? editorForm.color : theme.textSub" :size="30" />
+                <AppIcon
+                  :name="ic.name"
+                  :color="editorForm.iconName === ic.name ? editorForm.color : theme.textSub"
+                  :size="32"
+                  raw-color
+                />
                 <text class="icon-pick-label">{{ ic.label }}</text>
               </view>
             </view>
@@ -709,7 +755,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, getCurrentInstance, onUnmounted, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import api from '@/api/costSharingApi.js'
 import AppIcon from '@/components/AppIcon/AppIcon.vue'
@@ -725,7 +771,7 @@ import {
   setActiveCategorySkin,
   useCategorySkin
 } from '@/utils/categorySkin.js'
-import { CUSTOM_CATEGORY_ICON_GROUPS, CUSTOM_CATEGORY_ICON_OPTIONS, getCategoryVisual } from '@/utils/icons.js'
+import { CUSTOM_CATEGORY_ICON_GROUPS, getCategoryVisual } from '@/utils/icons.js'
 import { getAllOfficialThemePacks, syncOfficialThemeCatalog } from '@/utils/officialThemes.js'
 import {
   isOfficialPackUnlocked,
@@ -735,9 +781,10 @@ import {
 import { useAppTheme } from '@/utils/theme.js'
 import { uploadImageWithCompress } from '@/utils/uploadImage.js'
 
-const { theme, themeClass, themeStyle, savedCustomThemes, syncSavedCustomThemes } = useAppTheme()
+const { theme, themeClass, themeStyle, savedCustomThemes, syncSavedCustomThemes, syncChrome } = useAppTheme()
 const { categorySkin } = useCategorySkin()
 const { entitlements } = useThemeEntitlements()
+const instance = getCurrentInstance()
 
 const COLOR_PALETTE = [
   { color: '#ff6b9d', bg: '#fff0f6' },
@@ -773,12 +820,41 @@ const rawIncomeItems = ref([])
 const expandedGroupKeys = ref(new Set())
 const expandedSysKeys = ref(new Set())
 
-// 排序态
+// 排序态与手柄拖拽状态（一级大类 + 二级类目统一复用首页顺滑拖拽机制）
 const sortMode = ref(false)
 const savingSort = ref(false)
-const pickedSortSubKey = ref('')
 const dirtyGroupOrder = ref(false)
 const dirtySubGroupKeys = ref(new Set())
+
+const isDragHandleTouching = ref(false)
+const dragKind = ref('') // '' | 'group' | 'sub'
+const dragSubGroupKey = ref('')
+const dragFromIndex = ref(-1)
+const dragOverIndex = ref(-1)
+const dragGhostLabel = ref('')
+const dragGhostX = ref(0)
+const dragGhostY = ref(0)
+const catScrollTop = ref(0)
+const catScrollAnimated = ref(false)
+
+const dragActive = computed(() => dragFromIndex.value !== -1 && Boolean(dragKind.value))
+const isDragLocked = computed(() => isDragHandleTouching.value || dragActive.value)
+
+let windowHeightPx = 760
+let lastScrollTopPx = 0
+let lastScrollHeightPx = 0
+let scrollViewportHeightPx = 0
+let cachedDragRects = []
+let dragSessionToken = 0
+let pendingHandleDrag = null
+let pendingHandleTimer = null
+let dragAutoScrollTimer = null
+let dragAutoScrollStepPx = 0
+let dragPointerX = 0
+let dragPointerY = 0
+let lastDragMoveAt = 0
+const DRAG_MOVE_THROTTLE_MS = 16
+const DRAG_EDGE_SCROLL_INTERVAL_MS = 24
 
 // 官方主题包（用于皮肤页）
 const officialPacks = ref(getAllOfficialThemePacks())
@@ -811,6 +887,7 @@ function initNavMetrics() {
   try {
     const sys = uni.getSystemInfoSync()
     statusBarHeight.value = sys.statusBarHeight || 20
+    windowHeightPx = sys.windowHeight || 760
     const screenW = sys.windowWidth || 375
     if (typeof uni.getMenuButtonBoundingClientRect === 'function') {
       const mb = uni.getMenuButtonBoundingClientRect()
@@ -893,10 +970,12 @@ const availableStickerPalette = computed(() => {
   return out.slice(0, 24)
 })
 
+const ALL_ICON_OPTIONS = CUSTOM_CATEGORY_ICON_GROUPS.flatMap((g) => (Array.isArray(g.items) ? g.items : []))
+
 const filteredIconOptions = computed(() => {
-  if (iconGroupFilter.value === 'all') return CUSTOM_CATEGORY_ICON_OPTIONS
+  if (iconGroupFilter.value === 'all') return ALL_ICON_OPTIONS
   const grp = CUSTOM_CATEGORY_ICON_GROUPS.find((g) => g.key === iconGroupFilter.value)
-  return grp ? grp.icons : CUSTOM_CATEGORY_ICON_OPTIONS
+  return grp && Array.isArray(grp.items) ? grp.items : ALL_ICON_OPTIONS
 })
 
 const editorTitle = computed(() => {
@@ -967,27 +1046,28 @@ function goThemeStore() {
 }
 
 function switchTab(tab) {
+  resetDragState()
   if (sortMode.value && tab !== 'book') {
+    savePendingReorder()
     sortMode.value = false
-    pickedSortSubKey.value = ''
   }
   activeTab.value = tab
 }
 
 function switchType(type) {
   if (activeType.value === type) return
+  resetDragState()
   if (sortMode.value) {
     savePendingReorder()
   }
   activeType.value = type
-  pickedSortSubKey.value = ''
 }
 
 async function switchBook(book) {
   if (!book || Number(book.id) === Number(activeBookId.value)) return
+  resetDragState()
   activeBookId.value = book.id
   sortMode.value = false
-  pickedSortSubKey.value = ''
   await loadCategories()
 }
 
@@ -1048,46 +1128,305 @@ async function loadSkinSources() {
   } catch (_) {}
 }
 
-// ==================== 排序逻辑 ====================
+// ==================== 手柄拖拽排序逻辑（大类 + 二级类目） ====================
+function triggerHaptic(type = 'light') {
+  try {
+    if (typeof uni.vibrateShort === 'function') uni.vibrateShort({ type })
+  } catch (_) {}
+}
+
+function onCatScroll(e) {
+  const st = Number(e?.detail?.scrollTop)
+  const sh = Number(e?.detail?.scrollHeight)
+  if (Number.isFinite(st)) lastScrollTopPx = Math.max(0, st)
+  if (Number.isFinite(sh) && sh > 0) lastScrollHeightPx = sh
+}
+
+function stopDragAutoScroll() {
+  if (dragAutoScrollTimer) {
+    clearInterval(dragAutoScrollTimer)
+    dragAutoScrollTimer = null
+  }
+  dragAutoScrollStepPx = 0
+}
+
+function clearPendingHandleDrag() {
+  if (pendingHandleTimer) {
+    clearTimeout(pendingHandleTimer)
+    pendingHandleTimer = null
+  }
+  pendingHandleDrag = null
+}
+
+function resetDragState() {
+  clearPendingHandleDrag()
+  stopDragAutoScroll()
+  dragSessionToken++
+  isDragHandleTouching.value = false
+  dragKind.value = ''
+  dragSubGroupKey.value = ''
+  dragFromIndex.value = -1
+  dragOverIndex.value = -1
+  dragGhostLabel.value = ''
+  cachedDragRects = []
+}
+
+function measureDragItems(selector) {
+  return new Promise((resolve) => {
+    const query = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery()
+    query.selectAll(selector).boundingClientRect()
+    query.select('#cat-main-scroll').scrollOffset()
+    query.select('#cat-main-scroll').boundingClientRect()
+    query.exec((res) => {
+      const rects = Array.isArray(res?.[0]) ? res[0] : []
+      const scrollMeta = res?.[1]
+      const scrollBox = res?.[2]
+      if (scrollMeta) {
+        if (Number.isFinite(Number(scrollMeta.scrollTop))) lastScrollTopPx = Math.max(0, Number(scrollMeta.scrollTop))
+        if (Number.isFinite(Number(scrollMeta.scrollHeight)) && Number(scrollMeta.scrollHeight) > 0) {
+          lastScrollHeightPx = Number(scrollMeta.scrollHeight)
+        }
+      }
+      if (scrollBox && Number(scrollBox.height) > 0) {
+        scrollViewportHeightPx = Number(scrollBox.height)
+      }
+      resolve(rects.map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })))
+    })
+  })
+}
+
+function hitTestDragTarget(x, y) {
+  if (!cachedDragRects.length) return
+  let hitIdx = -1
+  if (dragKind.value === 'group') {
+    // 纵向列表：按中心 Y 就近匹配，拖动时即使滑到卡片间隙也能平滑切换落点
+    for (let i = 0; i < cachedDragRects.length; i++) {
+      const r = cachedDragRects[i]
+      if (y >= r.top && y <= r.bottom) {
+        hitIdx = i
+        break
+      }
+    }
+    if (hitIdx === -1) {
+      let bestDist = Infinity
+      for (let i = 0; i < cachedDragRects.length; i++) {
+        const cy = (cachedDragRects[i].top + cachedDragRects[i].bottom) / 2
+        const d = Math.abs(y - cy)
+        if (d < bestDist) {
+          bestDist = d
+          hitIdx = i
+        }
+      }
+    }
+  } else {
+    // 二级 6 列网格：先做精确命中，再在合理距离内做最近中心点回退（顺滑跨行/跨列）
+    for (let i = 0; i < cachedDragRects.length; i++) {
+      const r = cachedDragRects[i]
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        hitIdx = i
+        break
+      }
+    }
+    if (hitIdx === -1) {
+      let bestDist = 56
+      for (let i = 0; i < cachedDragRects.length; i++) {
+        const r = cachedDragRects[i]
+        const cx = (r.left + r.right) / 2
+        const cy = (r.top + r.bottom) / 2
+        const d = Math.hypot(x - cx, y - cy)
+        if (d < bestDist) {
+          bestDist = d
+          hitIdx = i
+        }
+      }
+    }
+  }
+  if (hitIdx !== -1 && hitIdx !== dragOverIndex.value) {
+    dragOverIndex.value = hitIdx
+    triggerHaptic('light')
+  }
+}
+
+function updateDragEdgeAutoScroll(y) {
+  if (!dragActive.value) {
+    stopDragAutoScroll()
+    return
+  }
+  const topZone = statusBarHeight.value + navHeight.value + 110
+  const bottomLimit = windowHeightPx - 120
+  let step = 0
+  if (y < topZone) {
+    const ratio = Math.min(1, Math.max(0, (topZone - y) / 96))
+    step = -(5 + Math.round(ratio * 10))
+  } else if (y > bottomLimit) {
+    const ratio = Math.min(1, Math.max(0, (y - bottomLimit) / 96))
+    step = 5 + Math.round(ratio * 10)
+  }
+  dragAutoScrollStepPx = step
+  if (step === 0) {
+    stopDragAutoScroll()
+    return
+  }
+  if (!dragAutoScrollTimer) {
+    catScrollAnimated.value = false
+    dragAutoScrollTimer = setInterval(() => {
+      if (!dragActive.value || !dragAutoScrollStepPx) {
+        stopDragAutoScroll()
+        return
+      }
+      const maxScroll = lastScrollHeightPx > scrollViewportHeightPx
+        ? Math.max(0, lastScrollHeightPx - scrollViewportHeightPx)
+        : Math.max(0, lastScrollTopPx + 400)
+      const nextTop = Math.max(0, Math.min(maxScroll, Math.round(lastScrollTopPx + dragAutoScrollStepPx)))
+      const actualDelta = nextTop - lastScrollTopPx
+      if (Math.abs(actualDelta) < 1) return
+      lastScrollTopPx = nextTop
+      catScrollTop.value = nextTop
+      for (let i = 0; i < cachedDragRects.length; i++) {
+        cachedDragRects[i].top -= actualDelta
+        cachedDragRects[i].bottom -= actualDelta
+      }
+      hitTestDragTarget(dragPointerX, dragPointerY)
+    }, DRAG_EDGE_SCROLL_INTERVAL_MS)
+  }
+}
+
+async function activateDrag(meta, touch) {
+  const token = ++dragSessionToken
+  isDragHandleTouching.value = true
+  dragKind.value = meta.kind
+  dragSubGroupKey.value = meta.groupKey || ''
+  dragFromIndex.value = meta.idx
+  dragOverIndex.value = meta.idx
+  dragGhostLabel.value = meta.label || ''
+  if (touch) {
+    dragPointerX = touch.clientX
+    dragPointerY = touch.clientY
+    dragGhostX.value = Math.round(Math.max(12, touch.clientX - 64))
+    dragGhostY.value = Math.round(Math.max(54, touch.clientY - 34))
+  }
+  triggerHaptic('medium')
+  const selector = meta.kind === 'group' ? '.cat-group-item' : `.sub-drag-g-${meta.groupIdx}`
+  const rects = await measureDragItems(selector)
+  if (token !== dragSessionToken || dragFromIndex.value !== meta.idx || dragKind.value !== meta.kind) return
+  cachedDragRects = rects
+}
+
+function beginPendingHandleDrag(meta, event) {
+  if (!sortMode.value) return
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0]
+  clearPendingHandleDrag()
+  isDragHandleTouching.value = true
+  pendingHandleDrag = {
+    meta,
+    startX: touch?.clientX || 0,
+    startY: touch?.clientY || 0,
+    touch,
+    started: false
+  }
+  pendingHandleTimer = setTimeout(() => {
+    if (pendingHandleDrag && !pendingHandleDrag.started) {
+      pendingHandleDrag.started = true
+      activateDrag(pendingHandleDrag.meta, pendingHandleDrag.touch)
+    }
+  }, 110)
+}
+
+function onGroupDragTouchStart(gIdx, grp, event) {
+  beginPendingHandleDrag({ kind: 'group', idx: gIdx, label: grp?.name || '大类' }, event)
+}
+
+function onSubDragTouchStart(groupKey, groupIdx, sIdx, sub, event) {
+  beginPendingHandleDrag({ kind: 'sub', groupKey, groupIdx, idx: sIdx, label: sub?.name || '子类' }, event)
+}
+
+function onDragTouchMove(event) {
+  const touch = event?.touches?.[0]
+  if (pendingHandleDrag && !pendingHandleDrag.started && touch) {
+    const dx = Math.abs(touch.clientX - pendingHandleDrag.startX)
+    const dy = Math.abs(touch.clientY - pendingHandleDrag.startY)
+    pendingHandleDrag.touch = touch
+    if (dx > 6 || dy > 6) {
+      if (pendingHandleTimer) {
+        clearTimeout(pendingHandleTimer)
+        pendingHandleTimer = null
+      }
+      pendingHandleDrag.started = true
+      activateDrag(pendingHandleDrag.meta, touch)
+    }
+  }
+  if (!dragActive.value || !touch) return
+  const now = Date.now()
+  if (now - lastDragMoveAt < DRAG_MOVE_THROTTLE_MS) return
+  lastDragMoveAt = now
+
+  const x = touch.clientX
+  const y = touch.clientY
+  dragPointerX = x
+  dragPointerY = y
+  const nextX = Math.round(Math.max(12, x - 64))
+  const nextY = Math.round(Math.max(54, y - 34))
+  if (Math.abs(nextX - dragGhostX.value) >= 2 || Math.abs(nextY - dragGhostY.value) >= 2) {
+    dragGhostX.value = nextX
+    dragGhostY.value = nextY
+  }
+  updateDragEdgeAutoScroll(y)
+  hitTestDragTarget(x, y)
+}
+
+function commitGroupReorder(fromIdx, toIdx) {
+  const listRef = activeType.value === 'INCOME' ? rawIncomeGroups : rawExpenseGroups
+  const visible = listRef.value.filter((g) => !g.hidden)
+  if (fromIdx < 0 || toIdx < 0 || fromIdx >= visible.length || toIdx >= visible.length || fromIdx === toIdx) return
+  const next = [...visible]
+  const [moved] = next.splice(fromIdx, 1)
+  next.splice(toIdx, 0, moved)
+  const hiddenOnes = listRef.value.filter((g) => g.hidden)
+  listRef.value = [...next, ...hiddenOnes]
+  dirtyGroupOrder.value = true
+}
+
+function commitSubReorder(groupKey, fromIdx, toIdx) {
+  const listRef = activeType.value === 'INCOME' ? rawIncomeItems : rawExpenseItems
+  const siblings = listRef.value.filter((i) => !i.hidden && i.parentKey === groupKey)
+  if (fromIdx < 0 || toIdx < 0 || fromIdx >= siblings.length || toIdx >= siblings.length || fromIdx === toIdx) return
+  const next = [...siblings]
+  const [moved] = next.splice(fromIdx, 1)
+  next.splice(toIdx, 0, moved)
+  const others = listRef.value.filter((i) => i.hidden || i.parentKey !== groupKey)
+  listRef.value = [...others, ...next]
+  const nextDirty = new Set(dirtySubGroupKeys.value)
+  nextDirty.add(groupKey)
+  dirtySubGroupKeys.value = nextDirty
+}
+
+function onDragTouchEnd() {
+  const wasActive = dragActive.value
+  const kind = dragKind.value
+  const from = dragFromIndex.value
+  const to = dragOverIndex.value
+  const groupKey = dragSubGroupKey.value
+  resetDragState()
+  if (wasActive && from !== -1 && to !== -1 && from !== to) {
+    if (kind === 'group') {
+      commitGroupReorder(from, to)
+    } else if (kind === 'sub' && groupKey) {
+      commitSubReorder(groupKey, from, to)
+    }
+    triggerHaptic('light')
+  }
+}
+
 async function toggleSortMode() {
+  resetDragState()
   if (!sortMode.value) {
     sortMode.value = true
-    pickedSortSubKey.value = ''
     dirtyGroupOrder.value = false
     dirtySubGroupKeys.value = new Set()
     return
   }
   await savePendingReorder()
   sortMode.value = false
-  pickedSortSubKey.value = ''
-}
-
-function moveGroup(idx, delta) {
-  const listRef = activeType.value === 'INCOME' ? rawIncomeGroups : rawExpenseGroups
-  const visible = listRef.value.filter((g) => !g.hidden)
-  const targetIdx = idx + delta
-  if (targetIdx < 0 || targetIdx >= visible.length) return
-  const swapped = [...visible]
-  const [moved] = swapped.splice(idx, 1)
-  swapped.splice(targetIdx, 0, moved)
-  const hiddenOnes = listRef.value.filter((g) => g.hidden)
-  listRef.value = [...swapped, ...hiddenOnes]
-  dirtyGroupOrder.value = true
-}
-
-function moveSub(groupKey, idx, delta) {
-  const listRef = activeType.value === 'INCOME' ? rawIncomeItems : rawExpenseItems
-  const siblings = listRef.value.filter((i) => !i.hidden && i.parentKey === groupKey)
-  const targetIdx = idx + delta
-  if (targetIdx < 0 || targetIdx >= siblings.length) return
-  const swapped = [...siblings]
-  const [moved] = swapped.splice(idx, 1)
-  swapped.splice(targetIdx, 0, moved)
-  const others = listRef.value.filter((i) => i.hidden || i.parentKey !== groupKey)
-  listRef.value = [...others, ...swapped]
-  const nextDirty = new Set(dirtySubGroupKeys.value)
-  nextDirty.add(groupKey)
-  dirtySubGroupKeys.value = nextDirty
 }
 
 async function savePendingReorder() {
@@ -1150,10 +1489,7 @@ function openGroupMenu(grp) {
 }
 
 function onSubItemTap(sub, grp) {
-  if (sortMode.value) {
-    pickedSortSubKey.value = pickedSortSubKey.value === sub.key ? '' : sub.key
-    return
-  }
+  if (sortMode.value) return
   openEditSheet(sub, 'CATEGORY', grp.key)
 }
 
@@ -1181,6 +1517,8 @@ function openEditSheet(item, level, fallbackParentKey = '') {
   editorMode.value = 'edit'
   iconGroupFilter.value = 'all'
   const vis = getCategoryVisual(item.key, [...activeItems.value, ...activeGroups.value])
+  const normalizedKey = String(item.key || '').trim().toLowerCase()
+  const personalIconUrl = categorySkin.value?.customIcons?.[normalizedKey] || ''
   editorForm.value = {
     key: item.key,
     level,
@@ -1189,12 +1527,44 @@ function openEditSheet(item, level, fallbackParentKey = '') {
     iconName: item.iconName || vis.icon || 'tag',
     color: item.color || vis.color || '#ff6b9d',
     bgColor: item.bgColor || vis.bg || '#fff0f6',
-    iconUrl: item.iconUrl || '',
+    iconUrl: personalIconUrl,
     clearIconUrl: false,
     custom: Boolean(item.custom),
     overridden: Boolean(item.overridden)
   }
   editorVisible.value = true
+}
+
+const editorPreviewSkin = computed(() => {
+  const baseSkin = normalizeCategorySkin(categorySkin.value)
+  const targetKey = String(editorForm.value.key || 'tag').trim().toLowerCase()
+  const nextCustomIcons = { ...(baseSkin.customIcons || {}) }
+  if (editorForm.value.iconUrl) {
+    nextCustomIcons[targetKey] = editorForm.value.iconUrl
+  } else {
+    delete nextCustomIcons[targetKey]
+  }
+  return {
+    ...baseSkin,
+    customIcons: nextCustomIcons
+  }
+})
+
+async function savePersonalCustomIcon(key, url) {
+  const normalizedKey = String(key || '').trim().toLowerCase()
+  if (!normalizedKey) return true
+  const nextIcons = { ...(categorySkin.value?.customIcons || {}) }
+  const cleanUrl = String(url || '').trim()
+  if (cleanUrl) {
+    nextIcons[normalizedKey] = cleanUrl
+  } else {
+    delete nextIcons[normalizedKey]
+  }
+  const next = normalizeCategorySkin({
+    ...categorySkin.value,
+    customIcons: nextIcons
+  })
+  return persistCategorySkin(next, '')
 }
 
 function closeEditor() {
@@ -1252,8 +1622,10 @@ async function submitEditor() {
   }
   savingEditor.value = true
   try {
+    const nextPersonalUrl = editorForm.value.clearIconUrl ? '' : String(editorForm.value.iconUrl || '').trim()
+    let skinSynced = true
     if (editorMode.value === 'create') {
-      await api.ledger.createCustomCategory({
+      const created = await api.ledger.createCustomCategory({
         bookId: activeBookId.value,
         type: activeType.value,
         level: editorForm.value.level,
@@ -1262,9 +1634,12 @@ async function submitEditor() {
         iconName: editorForm.value.iconName,
         color: editorForm.value.color,
         bgColor: editorForm.value.bgColor,
-        iconUrl: editorForm.value.iconUrl || null
+        iconUrl: null
       })
-      uni.showToast({ title: '已新增分类', icon: 'success' })
+      if (created?.key && nextPersonalUrl) {
+        skinSynced = await savePersonalCustomIcon(created.key, nextPersonalUrl)
+      }
+      if (skinSynced) uni.showToast({ title: '已新增分类', icon: 'success' })
     } else {
       await api.ledger.updateCategory(editorForm.value.key, {
         bookId: activeBookId.value,
@@ -1274,11 +1649,14 @@ async function submitEditor() {
         parentKey: editorForm.value.level === 'CATEGORY' ? editorForm.value.parentKey : null,
         iconName: editorForm.value.iconName,
         color: editorForm.value.color,
-        bgColor: editorForm.value.bgColor,
-        iconUrl: editorForm.value.clearIconUrl ? null : (editorForm.value.iconUrl || null),
-        clearIconUrl: Boolean(editorForm.value.clearIconUrl)
+        bgColor: editorForm.value.bgColor
       })
-      uni.showToast({ title: '已保存修改', icon: 'success' })
+      const targetKey = String(editorForm.value.key || '').trim().toLowerCase()
+      const prevPersonalUrl = categorySkin.value?.customIcons?.[targetKey] || ''
+      if (targetKey && nextPersonalUrl !== prevPersonalUrl) {
+        skinSynced = await savePersonalCustomIcon(targetKey, nextPersonalUrl)
+      }
+      if (skinSynced) uni.showToast({ title: '已保存修改', icon: 'success' })
     }
     editorVisible.value = false
     await loadCategories()
@@ -1399,9 +1777,11 @@ async function persistCategorySkin(nextSkin, toastMsg = '已切换类目皮肤')
   try {
     await api.auth.updateCategorySkin(serializeCategorySkin(applied))
     if (toastMsg) uni.showToast({ title: toastMsg, icon: 'success' })
+    return true
   } catch (e) {
     setActiveCategorySkin(prev)
     uni.showToast({ title: e?.message || '皮肤同步失败', icon: 'none' })
+    return false
   }
 }
 
@@ -1539,24 +1919,30 @@ onLoad((options) => {
 })
 
 onShow(() => {
+  syncChrome(false)
   trackEvent('page_view', { page: 'category' })
   loadBooksAndCategories()
   loadSkinSources()
+})
+
+onUnmounted(() => {
+  resetDragState()
 })
 </script>
 
 <style scoped lang="scss">
 .cat-page {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: var(--theme-bg, #f4f6f9);
   color: var(--theme-text-main, #1e293b);
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
 }
 
 .top-header-wrap {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 20;
   background: var(--theme-bg, #f4f6f9);
   padding-bottom: 10rpx;
@@ -1708,7 +2094,10 @@ onShow(() => {
 
 .cat-scroll {
   flex: 1;
-  height: 0;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .cat-scroll-inner {
   padding: 12rpx 24rpx 40rpx;
@@ -1730,12 +2119,28 @@ onShow(() => {
   gap: 18rpx;
 }
 
+.cat-page.is-drag-locked .cat-scroll {
+  touch-action: none;
+}
+
 .group-card {
   background: var(--theme-card-solid, #ffffff);
   border-radius: 28rpx;
   border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.04));
   box-shadow: var(--theme-card-shadow, 0 4rpx 18rpx rgba(15, 23, 42, 0.04));
   overflow: hidden;
+  transition: transform 0.16s ease, opacity 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.group-card.is-dragging {
+  opacity: 0.42;
+  border: 2rpx dashed var(--theme-accent-solid, #ff6b9d);
+}
+
+.group-card.is-drop-target {
+  border: 2rpx solid var(--theme-accent-solid, #ff6b9d);
+  box-shadow: 0 0 0 4rpx rgba(255, 107, 157, 0.14);
+  transform: scale(0.99);
 }
 
 .group-card.is-hidden-card {
@@ -1758,10 +2163,11 @@ onShow(() => {
 }
 
 .group-arrow {
-  width: 28rpx;
-  text-align: center;
-  font-size: 24rpx;
-  color: var(--theme-text-muted, #94a3b8);
+  width: 40rpx;
+  height: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: transform 0.2s ease;
   flex-shrink: 0;
 }
@@ -1825,20 +2231,52 @@ onShow(() => {
   line-height: 1;
 }
 
-.sort-step-btn {
-  width: 52rpx;
-  height: 52rpx;
-  border-radius: 50%;
-  background: var(--theme-pill-bg, rgba(15, 23, 42, 0.06));
+.group-drag-handle {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 20rpx;
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
+  border: 1rpx solid var(--theme-card-border, rgba(255, 107, 157, 0.2));
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 26rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #334155);
+  flex-shrink: 0;
 }
-.sort-step-btn.disabled {
-  opacity: 0.3;
+.group-drag-handle.active {
+  background: var(--theme-accent, #ff6b9d);
+  border-color: transparent;
+}
+
+.drag-capture-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1180;
+  background: transparent;
+}
+
+.cat-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1200;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 14rpx 24rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 25rpx;
+  font-weight: 800;
+  box-shadow: 0 12rpx 28rpx rgba(15, 23, 42, 0.24);
+  will-change: transform;
+}
+.cat-drag-ghost-txt {
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 25rpx;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 /* ==================== 6 列清晰子类网格（零截断） ==================== */
@@ -1856,16 +2294,53 @@ onShow(() => {
 }
 
 .sub-cell {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  padding: 4rpx 2rpx;
-  border-radius: 16rpx;
+  padding: 6rpx 2rpx;
+  border-radius: 18rpx;
+  border: 2rpx solid transparent;
+  transition: transform 0.14s ease, opacity 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
 
-.sub-cell.is-sort-picked {
-  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
+.sub-cell.is-sortable {
+  background: var(--theme-surface-soft, rgba(15, 23, 42, 0.025));
+}
+
+.sub-cell.is-dragging {
+  opacity: 0.35;
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  border-style: dashed;
+}
+
+.sub-cell.is-drop-target {
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.14));
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  transform: scale(1.04);
+}
+
+.sub-drag-badge {
+  position: absolute;
+  top: -6rpx;
+  right: -6rpx;
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.1));
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.sub-sort-touch-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
 }
 
 .sub-ic-wrap {
@@ -2334,6 +2809,7 @@ onShow(() => {
 }
 .tall-sheet {
   height: 82vh;
+  overflow: hidden;
 }
 .sheet-header {
   display: flex;
@@ -2341,6 +2817,7 @@ onShow(() => {
   justify-content: space-between;
   padding: 28rpx 30rpx 18rpx;
   border-bottom: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
+  flex-shrink: 0;
 }
 .sheet-title {
   display: block;
@@ -2367,7 +2844,9 @@ onShow(() => {
 }
 .sheet-scroll {
   flex: 1;
-  height: 0;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .sheet-inner {
   padding: 24rpx 28rpx 32rpx;
@@ -2553,6 +3032,7 @@ onShow(() => {
   gap: 16rpx;
   padding: 18rpx 28rpx 24rpx;
   border-top: 1rpx solid var(--theme-divider, rgba(15, 23, 42, 0.06));
+  flex-shrink: 0;
 }
 .footer-btn {
   height: 82rpx;

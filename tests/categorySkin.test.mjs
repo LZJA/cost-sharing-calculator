@@ -11,7 +11,7 @@ import {
   normalizeCategorySkin,
   resolveCategorySkinVisual
 } from '../src/utils/categorySkin.js'
-import { getCategoryVisual } from '../src/utils/icons.js'
+import { CUSTOM_CATEGORY_ICON_GROUPS, getCategoryVisual, ICON_PATHS } from '../src/utils/icons.js'
 
 test('类目皮肤 4 级解析：单类目 DIY 图 > 贴纸皮肤精确子类 > 大类/语义图 > 矢量风格兜底', () => {
   const imageSkin = normalizeCategorySkin({
@@ -45,8 +45,12 @@ test('类目皮肤 4 级解析：单类目 DIY 图 > 贴纸皮肤精确子类 > 
   assert.equal(v3.mode, 'image')
   assert.match(v3.imageUrl, /cat_food\.png/)
 
-  // 4. 未命中贴纸时平滑回退矢量风格
-  const v4 = resolveCategorySkinVisual({ key: 'medical', parentKey: 'cat_medical' }, imageSkin, { isDark: false, accentSolid: '#FF6B9D' })
+  // 4. 未命中贴纸时平滑回退矢量风格，且不被共享账本历史 item.iconUrl 污染个人主题
+  const v4 = resolveCategorySkinVisual(
+    { key: 'medical', parentKey: 'cat_medical', iconUrl: 'https://image.higheq.top/shared-other-user.png' },
+    imageSkin,
+    { isDark: true, accentSolid: '#38BDF8' }
+  )
   assert.equal(v4.mode, 'vector')
   assert.ok(v4.icon)
 })
@@ -89,12 +93,27 @@ test('getCategoryVisual 优先尊重内置分类的自定义图标与配色覆�
   assert.equal(vis.bg, '#fdf2f8')
 })
 
-test('独立分类管理页已注册 6 列不截断网格与完整页面路由', () => {
+test('独立分类管理页已注册 6 列不截断网格、清晰箭头、大类与二级类目手柄拖拽排序、完整矢量图标选择器与个人皮肤隔离', () => {
   const pagesJson = fs.readFileSync(path.resolve('src/pages.json'), 'utf8')
   assert.match(pagesJson, /"path":\s*"category\/index"/)
   const pageSrc = fs.readFileSync(path.resolve('src/subpackages/manage/category/index.vue'), 'utf8')
   assert.match(pageSrc, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/)
+  assert.match(pageSrc, /height:\s*100vh;/)
+  assert.match(pageSrc, /name="chevron-right"/)
+  assert.match(pageSrc, /onGroupDragTouchStart/)
+  assert.match(pageSrc, /onSubDragTouchStart/)
+  assert.match(pageSrc, /class="cat-drag-ghost"/)
+  assert.match(pageSrc, /const ALL_ICON_OPTIONS =/)
+  assert.doesNotMatch(pageSrc, /CUSTOM_CATEGORY_ICON_OPTIONS/)
+  assert.match(pageSrc, /savePersonalCustomIcon/)
   assert.match(pageSrc, /账本分类/)
   assert.match(pageSrc, /类目皮肤/)
   assert.match(pageSrc, /系统分类/)
+
+  const allItems = CUSTOM_CATEGORY_ICON_GROUPS.flatMap((g) => g.items || [])
+  assert.ok(allItems.length >= 50)
+  for (const item of allItems) {
+    assert.ok(item.name && item.label, `图标项缺少 name/label: ${JSON.stringify(item)}`)
+    assert.ok(ICON_PATHS[item.name], `ICON_PATHS 缺少图标: ${item.name}`)
+  }
 })
