@@ -84,6 +84,7 @@
               <input v-model="form.amount" type="digit" class="wds-amt-input" placeholder="0.00" />
             </view>
             <text v-if="overLimitText" class="wds-error">{{ overLimitText }}</text>
+            <text v-else-if="wishOverflowTip" class="wds-sub-tip">{{ wishOverflowTip }}</text>
           </view>
 
           <!-- 荷包模式：日期 + 标题同行；心愿模式：日期单独一行 -->
@@ -125,7 +126,7 @@
                 <text>{{ w.title }} · 差¥{{ formatMoney(w.remainingAmount || 0) }}</text>
               </view>
             </view>
-            <text class="wds-sub-tip">金额会全额加入荷包总余额；选中某心愿后将同步推进该心愿进度，攒满自动点亮收藏</text>
+            <text class="wds-sub-tip">金额会全额加入荷包总余额；选中某心愿后专款将锁定在该心愿内，攒满 100% 即可去圆梦</text>
           </view>
 
           <view class="wds-field">
@@ -188,7 +189,11 @@ const hasTarget = computed(() => Boolean(targetWalletId.value));
 const selectableWishes = computed(() => {
   if (isWishMode.value || !targetWalletId.value) return [];
   return (props.wishes || []).filter(
-    (w) => w && !w.achieved && String(w.walletId) === String(targetWalletId.value)
+    (w) =>
+      w &&
+      !w.achieved &&
+      Number(w.remainingAmount || 0) > 0 &&
+      String(w.walletId) === String(targetWalletId.value)
   );
 });
 
@@ -199,6 +204,14 @@ const activeWishObj = computed(() => {
 });
 
 const activeWishRemaining = computed(() => Number(activeWishObj.value?.remainingAmount || 0));
+
+const wishOverflowTip = computed(() => {
+  if (!activeWishObj.value) return "";
+  const rem = activeWishRemaining.value;
+  const amt = Number(form.value.amount || 0);
+  if (rem <= 0 || !Number.isFinite(amt) || amt <= rem + 0.0001) return "";
+  return `超出心愿差额的 ¥${formatMoney(amt - rem)} 将自动存入荷包自由余额`;
+});
 
 const pad2 = (n) => String(Number(n) || 0).padStart(2, "0");
 

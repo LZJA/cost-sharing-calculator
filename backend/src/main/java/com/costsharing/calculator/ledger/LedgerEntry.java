@@ -114,6 +114,15 @@ public class LedgerEntry {
     @Column(name = "wallet_category_name", length = 60)
     private String walletCategoryName;
 
+    @Column(name = "wallet_wish_id")
+    private Long walletWishId;
+
+    @Column(name = "wallet_wish_title", length = 60)
+    private String walletWishTitle;
+
+    @Column(name = "wallet_wish_effect", length = 16)
+    private String walletWishEffect;
+
     @Column(name = "exclude_from_budget")
     private Boolean excludeFromBudget = false;
 

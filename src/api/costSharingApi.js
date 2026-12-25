@@ -406,6 +406,8 @@ export default {
     createWalletWish: (walletId, data) => request(`/ledger/wallets/${walletId}/wishes`, 'POST', data),
     updateWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'PUT', data),
     allocateWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}/allocate`, 'POST', data),
+    deallocateWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}/deallocate`, 'POST', data),
+    fulfillWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}/fulfill`, 'POST', data),
     deleteWalletWish: (walletId, wishId) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'DELETE'),
     walletWishes: (params = {}) => request('/ledger/wishes', 'GET', params)
   },

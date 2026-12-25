@@ -629,6 +629,11 @@
                           <AppIcon name="piggy-bank" color="#d64580" :size="18" />
                           <text>{{ entry.walletName }}{{ entry.walletCategoryName ? ` · ${entry.walletCategoryName}` : "" }}支付 ›</text>
                         </view>
+                        <text
+                          v-if="entry.walletWishTitle"
+                          class="tag-wallet-wish"
+                          :class="{ borrow: entry.walletWishEffect === 'BORROW' }"
+                        >{{ entry.walletWishEffect === "BORROW" ? `挪用 · ${entry.walletWishTitle}` : `✨ ${entry.walletWishTitle}` }}</text>
                         <text class="tag-cat">{{ entry.categoryName }}</text>
                         <text class="tag-pay">{{ entry.paymentMethod }}</text>
                         <text v-if="entry.excludeFromSummary" class="tag-exclude">不计收支</text>
@@ -4390,6 +4395,21 @@ defineExpose({
   font-size: 20rpx;
   font-weight: 700;
   line-height: 1;
+}
+.tag-wallet-wish {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+.tag-wallet-wish.borrow {
+  background: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
 }
 .entry-note { display: block; margin-top: 8rpx; font-size: 22rpx; color: var(--theme-text-muted, #829ab1); }
 

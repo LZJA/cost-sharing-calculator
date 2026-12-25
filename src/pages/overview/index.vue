@@ -185,14 +185,14 @@
                     <view class="hwish-orb orb-b"></view>
                   </view>
                   <view
-                    v-if="!sl.empty && !sl.achieved && sl.progressPercent < 100"
+                    v-if="!sl.empty && !sl.achieved && !sl.ready && sl.progressPercent < 100"
                     class="hwish-veil"
                     :class="(card.cfg?.maskStyle || 'gray') === 'gray' ? 'is-gray' : 'is-frost'"
                     :style="{ left: sl.progressPercent + '%' }"
                   ></view>
                   <view
                     class="hwish-scrim"
-                    :class="{ 'is-gray': (card.cfg?.maskStyle || 'gray') === 'gray', achieved: sl.achieved }"
+                    :class="{ 'is-gray': (card.cfg?.maskStyle || 'gray') === 'gray', achieved: sl.achieved || sl.ready }"
                   ></view>
                   <view
                     v-if="!sl.empty && sl.progressPercent > 0 && sl.progressPercent < 100"
@@ -203,7 +203,7 @@
                   <view v-if="!sl.empty" class="hwish-hairline">
                     <view
                       class="hwish-hairline-fill"
-                      :class="{ achieved: sl.achieved }"
+                      :class="{ achieved: sl.achieved || sl.ready }"
                       :style="{ width: sl.progressPercent + '%' }"
                     ></view>
                   </view>
@@ -545,27 +545,43 @@
                           </view>
                           <text v-if="sl.note && isTallSpan(card.span)" class="hwish-note">{{ sl.note }}</text>
                         </view>
-                        <view class="hwish-pct-badge" :class="{ achieved: sl.achieved, empty: sl.empty }">
+                        <view class="hwish-pct-badge" :class="{ achieved: sl.achieved, ready: sl.ready, empty: sl.empty }">
                           <text v-if="sl.empty">去许愿 ›</text>
-                          <text v-else-if="sl.achieved">已点亮</text>
+                          <text v-else-if="sl.achieved">已圆梦</text>
+                          <text v-else-if="sl.ready">{{ isWideSpan(card.span) ? '已攒满 · 待圆梦' : '待圆梦' }}</text>
                           <text v-else>{{ sl.progressPercent }}%</text>
                         </view>
                       </view>
 
                       <view v-if="!sl.empty" class="hwish-bottom">
                         <view v-if="card.cfg?.showAmount !== false" class="hwish-money">
-                          <text class="hwish-saved">{{ formatMaskedMoney(sl.savedAmount, privacyHidden) }}</text>
-                          <text v-if="!isNarrowSpan(card.span)" class="hwish-target">
-                            / {{ formatMaskedMoney(sl.targetAmount, privacyHidden) }}
-                          </text>
+                          <template v-if="!sl.achieved && Number(sl.wishSpentAmount || 0) > 0 && isWideSpan(card.span)">
+                            <text class="hwish-saved">剩 {{ formatMaskedMoney(sl.wishBalance, privacyHidden) }}</text>
+                            <text class="hwish-target">
+                              · 已花 {{ formatMaskedMoney(sl.wishSpentAmount, privacyHidden) }}
+                            </text>
+                          </template>
+                          <template v-else>
+                            <text class="hwish-saved">{{ formatMaskedMoney(sl.savedAmount, privacyHidden) }}</text>
+                            <text v-if="!isNarrowSpan(card.span)" class="hwish-target">
+                              / {{ formatMaskedMoney(sl.targetAmount, privacyHidden) }}
+                            </text>
+                          </template>
                         </view>
                         <view v-else class="hwish-money">
                           <text class="hwish-target">
-                            {{ sl.achieved ? '心愿已达成' : `进度 ${sl.progressPercent}%` }}
+                            {{ sl.achieved ? '心愿已圆梦' : (sl.ready ? '已攒满 · 待圆梦' : `进度 ${sl.progressPercent}%`) }}
                           </text>
                         </view>
                         <view
-                          v-if="!editMode && !sl.achieved && sl.walletId && !isNarrowSpan(card.span)"
+                          v-if="!editMode && !sl.achieved && sl.ready && sl.walletId && !isNarrowSpan(card.span)"
+                          class="hwish-save-pill fulfill"
+                          @tap.stop="openWishFulfillPad(card, sl)"
+                        >
+                          <text>{{ isHalfSpan(card.span) ? '去圆梦' : '✨ 去圆梦' }}</text>
+                        </view>
+                        <view
+                          v-else-if="!editMode && !sl.achieved && sl.walletId && !isNarrowSpan(card.span)"
                           class="hwish-save-pill"
                           @tap.stop="openWishQuickPad(card, sl)"
                         >
@@ -834,6 +850,17 @@
       :book-id="activeBookId"
       @close="closeDepositSheet"
       @submitted="handleWishDepositSubmitted"
+    />
+
+    <!-- 首页心愿单「去圆梦」弹窗（已攒满心愿直接原地圆梦并可选同步记账） -->
+    <WishFulfillSheet
+      :visible="wishFulfillVisible"
+      :wish="wishFulfillTarget"
+      :wallet-categories="wishFulfillWalletCategories"
+      :free-balance="wishFulfillWalletFreeBalance"
+      :book-id="activeBookId"
+      @close="wishFulfillVisible = false"
+      @fulfilled="handleWishFulfilled"
     />
 
     <!-- 单分类明细抽屉（轻点分类卡原地查看该分类在当前周期的流水，不打断首页心流） -->
@@ -1381,6 +1408,7 @@ import BookAvatar from '@/components/BookAvatar/BookAvatar.vue'
 import ColorPickerSheet from '@/components/ColorPickerSheet/ColorPickerSheet.vue'
 import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
 import WishDepositSheet from '@/components/WishDepositSheet/WishDepositSheet.vue'
+import WishFulfillSheet from '@/components/WishFulfillSheet/WishFulfillSheet.vue'
 import HomeAddCardSheet from './components/HomeAddCardSheet.vue'
 import HomeBudgetModal from './components/HomeBudgetModal.vue'
 import HomeCardEditorSheet from './components/HomeCardEditorSheet.vue'
@@ -3523,6 +3551,33 @@ const openWishQuickPad = (card, slide = null) => {
   wishDepositVisible.value = true
 }
 
+const wishFulfillVisible = ref(false)
+const wishFulfillTarget = ref(null)
+const wishFulfillWallet = computed(() =>
+  (overview.value?.wallets || []).find((w) => String(w.id) === String(wishFulfillTarget.value?.walletId)) || null
+)
+const wishFulfillWalletCategories = computed(() => wishFulfillWallet.value?.categories || [])
+const wishFulfillWalletFreeBalance = computed(() =>
+  Number(wishFulfillWallet.value?.freeBalance ?? wishFulfillWallet.value?.balance ?? 0)
+)
+
+const openWishFulfillPad = (card, slide = null) => {
+  const sl = slide || activeCardSlide(card)
+  if (!sl?.id || !sl?.walletId || sl.achieved) return
+  wishFulfillTarget.value = sl
+  wishFulfillVisible.value = true
+}
+
+const handleWishFulfilled = async (updatedWish) => {
+  triggerHaptic('medium')
+  await loadBooksAndOverview()
+  uni.showToast({
+    title: updatedWish?.title ? `「${updatedWish.title}」已圆梦收藏` : '心愿已圆梦收藏',
+    icon: 'success',
+    duration: 2400
+  })
+}
+
 const handleWishDepositSubmitted = async ({ mode, wish, amount }) => {
   triggerHaptic('light')
   trackEvent('entry_saved', {
@@ -3533,9 +3588,14 @@ const handleWishDepositSubmitted = async ({ mode, wish, amount }) => {
   await loadBooksAndOverview()
   if (wish?.id) {
     const updated = (overview.value?.wishes || []).find((w) => String(w.id) === String(wish.id))
+    if (updated?.status === 'READY') {
+      triggerHaptic('medium')
+      uni.showToast({ title: `「${updated.title}」已攒满 100%，可去心愿单圆梦`, icon: 'none', duration: 2600 })
+      return
+    }
     if (updated?.achieved) {
       triggerHaptic('medium')
-      uni.showToast({ title: `🎉「${updated.title}」已 100% 点亮收藏！`, icon: 'none', duration: 2400 })
+      uni.showToast({ title: `「${updated.title}」已圆梦收藏！`, icon: 'none', duration: 2400 })
       return
     }
     uni.showToast({ title: `已存入 ¥${amount} 并推进心愿进度`, icon: 'success' })
@@ -3694,7 +3754,7 @@ const hasLedgerOverlayOpen = computed(
     quickCustomCatModalVisible.value
 )
 
-const isQuickLedgerModalOpen = computed(() => quickAiModalVisible.value || hasLedgerOverlayOpen.value)
+const isQuickLedgerModalOpen = computed(() => quickAiModalVisible.value || hasLedgerOverlayOpen.value || wishFulfillVisible.value)
 
 const loadQuickLedgerCategories = async (force = false) => {
   const bid = activeBookId.value
@@ -5421,8 +5481,8 @@ onShareTimeline(() => ({
 .card-carousel-slide.has-custom-text .hwish-title,
 .card-carousel-slide.has-custom-text .hwish-saved,
 .card-carousel-slide.has-custom-text .hwish-wallet-tag,
-.card-carousel-slide.has-custom-text .hwish-pct-badge:not(.achieved),
-.card-carousel-slide.has-custom-text .hwish-save-pill {
+.card-carousel-slide.has-custom-text .hwish-pct-badge:not(.achieved):not(.ready),
+.card-carousel-slide.has-custom-text .hwish-save-pill:not(.fulfill) {
   color: inherit;
   text-shadow: 0 1rpx 4rpx rgba(0, 0, 0, 0.16);
 }
@@ -5935,7 +5995,8 @@ onShareTimeline(() => ({
   line-height: 1.3;
 }
 
-.hwish-pct-badge.achieved {
+.hwish-pct-badge.achieved,
+.hwish-pct-badge.ready {
   background: linear-gradient(135deg, rgba(251, 191, 36, 0.94), rgba(245, 158, 11, 0.94));
   border-color: rgba(254, 243, 199, 0.82);
   color: #451a03;
@@ -5986,6 +6047,12 @@ onShareTimeline(() => ({
   font-weight: 700;
   flex-shrink: 0;
   line-height: 1.2;
+}
+.hwish-save-pill.fulfill {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.94), rgba(245, 158, 11, 0.94));
+  border-color: rgba(254, 243, 199, 0.82);
+  color: #451a03;
+  font-weight: 800;
 }
 
 .hwish-empty-foot {

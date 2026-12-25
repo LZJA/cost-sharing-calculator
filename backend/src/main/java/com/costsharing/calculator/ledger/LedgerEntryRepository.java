@@ -53,6 +53,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     List<LedgerEntry> findByWalletIdAndWalletCategoryId(Long walletId, Long walletCategoryId);
 
+    List<LedgerEntry> findByWalletIdAndWalletWishId(Long walletId, Long walletWishId);
+
     void deleteByBookId(Long bookId);
 
     boolean existsByAccountIdAndBookIdIsNull(Long accountId);

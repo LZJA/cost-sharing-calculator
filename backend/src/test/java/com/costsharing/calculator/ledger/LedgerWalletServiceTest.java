@@ -710,7 +710,7 @@ class LedgerWalletServiceTest {
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message", containsString("可划拨自由余额")));
 
-        // 存入 800 并指定计入心愿1 -> 心愿1 满 2000 自动永久点亮收藏(ACHIEVED)，心愿2 仍独立为 0%，荷包余额 3300
+        // 存入 800 并指定计入心愿1 -> 心愿1 满 2000 进入 READY（已攒满·待圆梦，专款继续锁定不自动释放），心愿2 仍独立为 0%，荷包余额 3300
         String depWish1Resp = mvc.perform(post("/ledger/wallets/" + travelWalletId + "/deposit")
                         .header("Authorization", userA)
                         .contentType("application/json")
@@ -719,36 +719,79 @@ class LedgerWalletServiceTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.wallet.balance").value(3300.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(1300.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(2000.0))
                 .andExpect(jsonPath("$.data.litWishCount").value(1))
-                .andExpect(jsonPath("$.data.achievedWishCount").value(1))
+                .andExpect(jsonPath("$.data.achievedWishCount").value(0))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("READY"))
+                .andExpect(jsonPath("$.data.wishes[0].lit").value(true))
+                .andExpect(jsonPath("$.data.wishes[0].achieved").value(false))
+                .andExpect(jsonPath("$.data.wishes[0].wishBalance").value(2000.0))
                 .andExpect(jsonPath("$.data.transactions[0].wishId").value(wish1Id))
                 .andExpect(jsonPath("$.data.transactions[0].wishTitle").value("三亚五日游"))
                 .andReturn().getResponse().getContentAsString();
         long depWish1TxId = json.readTree(depWish1Resp).path("data").path("transactions").get(0).path("id").asLong();
 
-        // 存入 400 指定计入心愿2 -> 心愿2 独立变为 40% (depositCount=1)
+        // 撤销那笔 800 存入心愿1 的流水 -> 心愿1 回退为 60% 进行中，自由余额保持 1300
+        mvc.perform(delete("/ledger/wallets/" + travelWalletId + "/transactions/" + depWish1TxId)
+                        .header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.litWishCount").value(0))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.wishes[0].progressPercent").value(60.0));
+
+        // 再存 800 指定心愿1 -> 再次进入 READY（100%）
         mvc.perform(post("/ledger/wallets/" + travelWalletId + "/deposit")
                         .header("Authorization", userA)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of(
-                                "amount", 400, "sourceType", "DIRECT", "txDate", "2026-12-06", "wishId", wish2Id
+                                "amount", 800, "sourceType", "DIRECT", "txDate", "2026-12-06", "wishId", wish1Id
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.wallet.balance").value(3700.0));
+                .andExpect(jsonPath("$.data.litWishCount").value(1))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("READY"));
 
-        // 真正去海南花了 1800（走荷包分类）-> 已点亮收藏的心愿1 不会熄灭，且展示关联分类实际花费 1800；心愿2 仍为 40%
-        mvc.perform(post("/ledger/entries")
+        // 存入 400 指定计入心愿2 -> 心愿2 独立变为 40% (depositCount=1)，总余额 3700 = 自由 1300 + 心愿1(2000) + 心愿2(400)
+        mvc.perform(post("/ledger/wallets/" + travelWalletId + "/deposit")
                         .header("Authorization", userA)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of(
-                                "bookId", sharedBookId,
-                                "entries", List.of(Map.of(
-                                        "type", "EXPENSE", "amount", 1800, "categoryKey", "travel",
-                                        "title", "海南全程开销", "entryDate", "2026-12-10",
-                                        "walletId", travelWalletId, "walletCategoryId", hainanCatId
-                                ))
+                                "amount", 400, "sourceType", "DIRECT", "txDate", "2026-12-07", "wishId", wish2Id
                         ))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(3700.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(1300.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(2400.0));
+
+        // 真正去海南花了 1800（点击「去圆梦」消费圆梦，自动带入关联分类「海南旅行」，同步记账，未花完的 200 自动释放回自由余额）
+        mvc.perform(post("/ledger/wallets/" + travelWalletId + "/wishes/" + wish1Id + "/fulfill")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "mode", "EXPENSE",
+                                "actualAmount", 1800,
+                                "recordLedgerEntry", true,
+                                "categoryKey", "travel",
+                                "txDate", "2026-12-10",
+                                "title", "海南全程开销"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ACHIEVED"))
+                .andExpect(jsonPath("$.data.achieved").value(true))
+                .andExpect(jsonPath("$.data.wishSpentAmount").value(1800.0))
+                .andExpect(jsonPath("$.data.wishBalance").value(0.0))
+                .andExpect(jsonPath("$.data.categorySpent").value(1800.0));
+
+        // 验证余额守恒：总余额 3700 - 1800 = 1900 = 自由余额(1300 + 200退回 = 1500) + 心愿2锁定(400)
+        mvc.perform(get("/ledger/wallets/" + travelWalletId)
+                        .header("Authorization", userA)
+                        .param("scope", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(1900.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(1500.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(400.0))
+                .andExpect(jsonPath("$.data.unallocatedBalance").value(1500.0))
+                .andExpect(jsonPath("$.data.achievedWishCount").value(1));
 
         // 独立心愿墙接口：返回「进行中 1 个(川西自驾 40%)」+「已点亮收藏 1 个(三亚五日游, 实花 1800)」
         mvc.perform(get("/ledger/wishes")
@@ -763,30 +806,252 @@ class LedgerWalletServiceTest {
                 .andExpect(jsonPath("$.data.inProgressWishes[0].depositCount").value(1))
                 .andExpect(jsonPath("$.data.collectedWishes[0].title").value("三亚五日游"))
                 .andExpect(jsonPath("$.data.collectedWishes[0].status").value("ACHIEVED"))
+                .andExpect(jsonPath("$.data.collectedWishes[0].wishSpentAmount").value(1800.0))
                 .andExpect(jsonPath("$.data.collectedWishes[0].categorySpent").value(1800.0));
 
-        // 撤销那笔 800 存入心愿1 的流水 -> 心愿1 回退为 60% 进行中
-        mvc.perform(delete("/ledger/wallets/" + travelWalletId + "/transactions/" + depWish1TxId)
-                        .header("Authorization", userA))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.achievedWishCount").value(0));
-
-        // 再存 800 指定心愿1 -> 再次点亮收藏
-        mvc.perform(post("/ledger/wallets/" + travelWalletId + "/deposit")
-                        .header("Authorization", userA)
-                        .contentType("application/json")
-                        .content(json.writeValueAsString(Map.of(
-                                "amount", 800, "sourceType", "DIRECT", "txDate", "2026-12-12", "wishId", wish1Id
-                        ))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.achievedWishCount").value(1));
-
-        // 荷包列表接口同步返回 categories 与心愿收藏计数
+        // 荷包列表接口同步返回 categories、freeBalance、activeWishes 与心愿收藏计数
         mvc.perform(get("/ledger/wallets").header("Authorization", userA)
                         .param("bookId", String.valueOf(sharedBookId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.wallets[0].categories[0].name").value("海南旅行"))
                 .andExpect(jsonPath("$.data.wallets[0].litWishCount").value(1))
-                .andExpect(jsonPath("$.data.wallets[0].totalWishCount").value(2));
+                .andExpect(jsonPath("$.data.wallets[0].totalWishCount").value(2))
+                .andExpect(jsonPath("$.data.wallets[0].freeBalance").value(1500.0))
+                .andExpect(jsonPath("$.data.wallets[0].wishLockedBalance").value(400.0))
+                .andExpect(jsonPath("$.data.wallets[0].activeWishes", hasSize(1)))
+                .andExpect(jsonPath("$.data.wallets[0].activeWishes[0].title").value("川西自驾"));
+    }
+
+    @Test
+    void wishEnvelopeSpendDoesNotRollbackAndDepositOverflowAndDeallocateWorkCleanly() throws Exception {
+        long walletId = createWallet(userA, sharedBookId, "心愿专款荷包", "travel", "teal", null);
+
+        // 创建心愿（目标 1000）
+        String wResp = mvc.perform(post("/ledger/wallets/" + walletId + "/wishes")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "title", "换新手机", "icon", "gift", "targetAmount", 1000
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long wishId = json.readTree(wResp).path("data").path("id").asLong();
+
+        // 超额存入 1200 到目标 1000 的心愿 -> 1000 填满心愿进入 READY，多出 200 自动进自由余额
+        mvc.perform(post("/ledger/wallets/" + walletId + "/deposit")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "amount", 1200, "sourceType", "DIRECT", "txDate", "2026-12-01", "wishId", wishId
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(1200.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(200.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(1000.0))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("READY"))
+                .andExpect(jsonPath("$.data.wishes[0].progressPercent").value(100.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishBalance").value(1000.0))
+                .andExpect(jsonPath("$.data.transactions[0].wishAmount").value(1000.0));
+
+        // 记账本分笔为心愿买单：先买配件 300（walletWishId=wishId, SPEND）-> 进度保持 100% 不回退，wishBalance=700，freeBalance=200
+        String e1Resp = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "bookId", sharedBookId,
+                                "entries", List.of(Map.of(
+                                        "type", "EXPENSE", "amount", 300, "categoryKey", "shopping",
+                                        "title", "买手机壳充电器", "entryDate", "2026-12-03",
+                                        "walletId", walletId, "walletWishId", wishId, "walletWishEffect", "SPEND"
+                                ))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].walletWishId").value(wishId))
+                .andExpect(jsonPath("$.data[0].walletWishTitle").value("换新手机"))
+                .andExpect(jsonPath("$.data[0].walletWishEffect").value("SPEND"))
+                .andReturn().getResponse().getContentAsString();
+        long entry1Id = json.readTree(e1Resp).path("data").get(0).path("id").asLong();
+
+        mvc.perform(get("/ledger/wallets/" + walletId).header("Authorization", userA).param("scope", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(900.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(200.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(700.0))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("READY"))
+                .andExpect(jsonPath("$.data.wishes[0].progressPercent").value(100.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishSpentAmount").value(300.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishBalance").value(700.0))
+                .andExpect(jsonPath("$.data.wishes[0].spendCount").value(1));
+
+        // 编辑该笔消费金额 300 -> 400 -> wishBalance 精确变为 600，进度依然 100%
+        mvc.perform(put("/ledger/entries/" + entry1Id)
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "type", "EXPENSE", "amount", 400, "categoryKey", "shopping",
+                                "title", "买配件升级", "entryDate", "2026-12-03",
+                                "walletId", walletId, "walletWishId", wishId, "walletWishEffect", "SPEND"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        mvc.perform(get("/ledger/wallets/" + walletId).header("Authorization", userA).param("scope", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(800.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(200.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishBalance").value(600.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishSpentAmount").value(400.0));
+
+        // 主动退回 200 到自由余额（deallocate）-> 进度真实回退到 80%（IN_PROGRESS），freeBalance=400, wishBalance=400
+        mvc.perform(post("/ledger/wallets/" + walletId + "/wishes/" + wishId + "/deallocate")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("amount", 200))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.progressPercent").value(80.0))
+                .andExpect(jsonPath("$.data.wishBalance").value(400.0));
+
+        // 退回超过当前 wishBalance(400) 被拦截
+        mvc.perform(post("/ledger/wallets/" + walletId + "/wishes/" + wishId + "/deallocate")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("amount", 450))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("可退回专款")));
+
+        // 仅标记已圆梦释放尾款（RELEASE_ONLY）-> ACHIEVED，剩余 400 全部回流到自由余额（400+400=800）
+        mvc.perform(post("/ledger/wallets/" + walletId + "/wishes/" + wishId + "/fulfill")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("mode", "RELEASE_ONLY"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ACHIEVED"))
+                .andExpect(jsonPath("$.data.wishBalance").value(0.0))
+                .andExpect(jsonPath("$.data.wishSpentAmount").value(400.0));
+
+        mvc.perform(get("/ledger/wallets/" + walletId).header("Authorization", userA).param("scope", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(800.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(800.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(0.0));
+    }
+
+    @Test
+    void walletOutflowA1BorrowProtectionAndReversibility() throws Exception {
+        long walletId = createWallet(userA, sharedBookId, "综合攒钱荷包", "wallet", "blue", null);
+
+        String wResp = mvc.perform(post("/ledger/wallets/" + walletId + "/wishes")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "title", "买Switch", "icon", "gift", "targetAmount", 1000
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long wishId = json.readTree(wResp).path("data").path("id").asLong();
+
+        // 存入 100 到自由余额 + 存入 1000 到心愿（总 1100：自由 100 + 锁定 1000）
+        mvc.perform(post("/ledger/wallets/" + walletId + "/deposit")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "amount", 100, "sourceType", "DIRECT", "txDate", "2026-12-01"
+                        ))))
+                .andExpect(status().isOk());
+        mvc.perform(post("/ledger/wallets/" + walletId + "/deposit")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "amount", 1000, "sourceType", "DIRECT", "txDate", "2026-12-02", "wishId", wishId
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wishes[0].status").value("READY"));
+
+        // 1. 记一笔普通支出 300（未开启 allowBorrowFromWishes）-> 超过自由余额 100，被 A1 保护机制拦截！
+        mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "bookId", sharedBookId,
+                                "entries", List.of(Map.of(
+                                        "type", "EXPENSE", "amount", 300, "categoryKey", "dining",
+                                        "title", "聚餐大餐", "entryDate", "2026-12-05", "walletId", walletId
+                                ))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("自由余额不足")));
+
+        // 2. 用户经 A1 二次确认允许临时挪用（allowBorrowFromWishes=true）-> 自由余额 100 清零 + 心愿挪用 200 -> 进度真实回退至 80%！
+        String borrowEntryResp = mvc.perform(post("/ledger/entries")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "bookId", sharedBookId,
+                                "entries", List.of(Map.of(
+                                        "type", "EXPENSE", "amount", 300, "categoryKey", "dining",
+                                        "title", "聚餐大餐", "entryDate", "2026-12-05",
+                                        "walletId", walletId, "walletWishId", wishId,
+                                        "walletWishEffect", "BORROW", "allowBorrowFromWishes", true
+                                ))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].walletWishId").value(wishId))
+                .andExpect(jsonPath("$.data[0].walletWishEffect").value("BORROW"))
+                .andReturn().getResponse().getContentAsString();
+        long borrowEntryId = json.readTree(borrowEntryResp).path("data").get(0).path("id").asLong();
+
+        mvc.perform(get("/ledger/wallets/" + walletId).header("Authorization", userA).param("scope", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(800.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(0.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(800.0))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.wishes[0].progressPercent").value(80.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishBalance").value(800.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishSpentAmount").value(0.0));
+
+        // 3. 删除该笔挪用记账流水 -> 余额恢复 1100，自由余额恢复 100，心愿进度自动恢复 100% READY！
+        mvc.perform(delete("/ledger/entries/" + borrowEntryId).header("Authorization", userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        mvc.perform(get("/ledger/wallets/" + walletId).header("Authorization", userA).param("scope", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wallet.balance").value(1100.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(100.0))
+                .andExpect(jsonPath("$.data.wallet.wishLockedBalance").value(1000.0))
+                .andExpect(jsonPath("$.data.wishes[0].status").value("READY"))
+                .andExpect(jsonPath("$.data.wishes[0].progressPercent").value(100.0));
+
+        // 4. 手动转出同样受 A1 保护：转出 250 未确认被拦截，确认后成功挪用 150
+        mvc.perform(post("/ledger/wallets/" + walletId + "/withdraw")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "amount", 250, "txDate", "2026-12-06", "title", "应急取现"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("自由余额不足")));
+
+        mvc.perform(post("/ledger/wallets/" + walletId + "/withdraw")
+                        .header("Authorization", userA)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "amount", 250, "txDate", "2026-12-06", "title", "应急取现",
+                                "allowBorrowFromWishes", true
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.wallet.balance").value(850.0))
+                .andExpect(jsonPath("$.data.wallet.freeBalance").value(0.0))
+                .andExpect(jsonPath("$.data.wishes[0].progressPercent").value(85.0))
+                .andExpect(jsonPath("$.data.wishes[0].wishBalance").value(850.0))
+                .andExpect(jsonPath("$.data.transactions[0].wishEffect").value("BORROW"))
+                .andExpect(jsonPath("$.data.transactions[0].wishAmount").value(150.0));
     }
 }

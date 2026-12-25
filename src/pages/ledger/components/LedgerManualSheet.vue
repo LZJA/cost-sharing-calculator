@@ -207,6 +207,59 @@
                   <text class="wallet-opt-bal">{{ walletPrivacyHidden ? "****" : `¥${formatMoney(w.balance)}` }}</text>
                 </view>
               </view>
+              <!-- 资金来源：自由余额 vs 心愿专款 -->
+              <view v-if="selectedWallet && spendableWishes.length" class="wallet-subcat-box">
+                <view class="wallet-source-head">
+                  <text class="wallet-subcat-label" style="margin-bottom:0">资金来源</text>
+                  <text class="wallet-source-meta">
+                    {{
+                      walletPrivacyHidden
+                        ? "自由 **** · 专款 ****"
+                        : `自由 ¥${formatMoney(effectiveFreeBalance)} · 专款 ¥${formatMoney(selectedWallet.wishLockedBalance || 0)}`
+                    }}
+                  </text>
+                </view>
+                <view class="pay-chips" style="margin-top:10rpx">
+                  <view
+                    class="wallet-subcat-chip"
+                    :class="{ active: !isWishSpendSelected }"
+                    @tap="!editingReadOnly && selectFundingWish(null)"
+                  >
+                    <text>自由余额</text>
+                    <text class="wallet-opt-bal">{{ walletPrivacyHidden ? "****" : `¥${formatMoney(effectiveFreeBalance)}` }}</text>
+                  </view>
+                  <view
+                    v-for="w in spendableWishes"
+                    :key="w.id"
+                    class="wallet-subcat-chip wish-chip"
+                    :class="{ active: isWishSpendSelected && String(form.walletWishId) === String(w.id) }"
+                    @tap="!editingReadOnly && selectFundingWish(w)"
+                  >
+                    <text>✨ {{ w.title }}</text>
+                    <text class="wallet-opt-bal">{{ walletPrivacyHidden ? "****" : `¥${formatMoney(effectiveWishBal(w))}` }}</text>
+                  </view>
+                </view>
+                <view v-if="selectedFundingWish" class="wish-spend-extra">
+                  <text class="wish-spend-tip">从「{{ selectedFundingWish.title }}」专款支出，不回退攒钱进度</text>
+                  <view
+                    v-if="!editingReadOnly"
+                    class="wish-fulfill-toggle"
+                    :class="{ checked: form.fulfillWish }"
+                    @tap="form.fulfillWish = !form.fulfillWish"
+                  >
+                    <view class="wish-fulfill-box">{{ form.fulfillWish ? "✓" : "" }}</view>
+                    <text class="wish-fulfill-text">记完即标记该心愿已圆梦（余款退回自由余额）</text>
+                  </view>
+                </view>
+                <view
+                  v-else-if="matchedCategoryWish && !editingReadOnly"
+                  class="wish-match-hint"
+                  @tap="selectFundingWish(matchedCategoryWish)"
+                >
+                  <text>💡 该分类关联心愿「{{ matchedCategoryWish.title }}」，点此改用其专款支付 ›</text>
+                </view>
+              </view>
+
               <view v-if="selectedWallet?.categories?.length" class="wallet-subcat-box">
                 <text class="wallet-subcat-label">荷包分类（可选）</text>
                 <view class="pay-chips">
@@ -232,6 +285,7 @@
                 </view>
               </view>
               <text v-if="walletInsufficientText" class="wallet-warn-text">{{ walletInsufficientText }}</text>
+              <text v-else-if="walletBorrowNoticeText" class="wallet-borrow-text">{{ walletBorrowNoticeText }}</text>
             </view>
             <view class="form-row">
               <text class="form-row-label">支付方式</text>
@@ -290,6 +344,41 @@
           确认记账
         </button>
         <button v-else class="sheet-btn primary" @tap="handleClose">关闭</button>
+      </view>
+    </view>
+
+    <!-- A1 应急挪用二次确认弹层（含防呆切换「为该心愿买单」） -->
+    <view v-if="borrowDialog.visible" class="borrow-modal-mask" @tap="borrowDialog.visible = false">
+      <view class="borrow-modal-card" @tap.stop>
+        <text class="borrow-modal-title">自由余额不足，请选择处理方式</text>
+        <text class="borrow-modal-desc">
+          荷包「{{ selectedWallet?.name }}」当前自由余额 ¥{{ formatMoney(effectiveFreeBalance) }}，本次支出 ¥{{ formatMoney(borrowDialog.amount) }}，尚缺 ¥{{ formatMoney(borrowDialog.shortfall) }} 锁定在心愿专款中。
+        </text>
+        <view v-if="spendableWishes.length > 1" class="borrow-wish-picker">
+          <text class="borrow-wish-label">选择涉及的心愿：</text>
+          <view class="pay-chips">
+            <view
+              v-for="w in spendableWishes"
+              :key="w.id"
+              class="wallet-subcat-chip"
+              :class="{ active: String(borrowDialog.wishId) === String(w.id) }"
+              @tap="borrowDialog.wishId = w.id"
+            >
+              <text>{{ w.title }} ¥{{ formatMoney(effectiveWishBal(w)) }}</text>
+            </view>
+          </view>
+        </view>
+        <view class="borrow-modal-actions">
+          <view class="borrow-btn primary" @tap="confirmBorrowChoice('BORROW')">
+            <text class="borrow-btn-title">临时挪用「{{ borrowTargetWish?.title || "心愿专款" }}」¥{{ formatMoney(borrowDialog.shortfall) }}</text>
+            <text class="borrow-btn-sub">属于日常/应急支出，被挪用心愿的攒钱进度将相应回退</text>
+          </view>
+          <view class="borrow-btn spend" @tap="confirmBorrowChoice('SPEND')">
+            <text class="borrow-btn-title">✨ 这笔就是为「{{ borrowTargetWish?.title || "该心愿" }}」花的</text>
+            <text class="borrow-btn-sub">直接走该心愿圆梦专款，绝不回退攒钱进度</text>
+          </view>
+          <view class="borrow-btn cancel" @tap="borrowDialog.visible = false">取消，回去调整</view>
+        </view>
       </view>
     </view>
   </view>
@@ -366,16 +455,110 @@ const selectedWallet = computed(() =>
 );
 const walletVisual = (w) => getWalletVisual(w?.icon, w?.color);
 
+const isEditingSameWallet = computed(
+  () => Boolean(editingEntryId.value && selectedWallet.value && String(props.entry?.walletId) === String(selectedWallet.value.id))
+);
+
+const spendableWishes = computed(() => {
+  if (!selectedWallet.value) return [];
+  const list = Array.isArray(selectedWallet.value.activeWishes) ? selectedWallet.value.activeWishes : [];
+  return list.filter(
+    (w) =>
+      w &&
+      (Number(w.wishBalance || 0) > 0 ||
+        (isEditingSameWallet.value && String(props.entry?.walletWishId) === String(w.id)))
+  );
+});
+
+const effectiveWishBal = (w) => {
+  if (!w) return 0;
+  let bal = Number(w.wishBalance || 0);
+  if (
+    isEditingSameWallet.value &&
+    String(props.entry?.walletWishId) === String(w.id) &&
+    props.entry?.walletWishEffect !== "BORROW"
+  ) {
+    bal += Number(props.entry?.amount || 0);
+  }
+  return Math.max(0, bal);
+};
+
+const effectiveFreeBalance = computed(() => {
+  if (!selectedWallet.value) return 0;
+  let free = Number(selectedWallet.value.freeBalance ?? selectedWallet.value.balance ?? 0);
+  if (isEditingSameWallet.value && !props.entry?.walletWishId) {
+    free += Number(props.entry?.amount || 0);
+  }
+  return Math.max(0, free);
+});
+
+const effectiveTotalUsable = computed(() => {
+  if (!selectedWallet.value) return 0;
+  let usable = Number(selectedWallet.value.balance || 0);
+  if (isEditingSameWallet.value) {
+    usable += Number(props.entry?.amount || 0);
+  }
+  return Math.max(0, usable);
+});
+
+const isWishSpendSelected = computed(
+  () => form.value.walletWishId != null && form.value.walletWishEffect !== "BORROW"
+);
+
+const selectedFundingWish = computed(() => {
+  if (!isWishSpendSelected.value) return null;
+  return spendableWishes.value.find((w) => String(w.id) === String(form.value.walletWishId)) || null;
+});
+
+const matchedCategoryWish = computed(() => {
+  if (!selectedWallet.value || form.value.walletCategoryId == null || isWishSpendSelected.value) return null;
+  return (
+    spendableWishes.value.find(
+      (w) => w.categoryId != null && String(w.categoryId) === String(form.value.walletCategoryId)
+    ) || null
+  );
+});
+
+const borrowDialog = ref({
+  visible: false,
+  amount: 0,
+  shortfall: 0,
+  wishId: null,
+});
+
+const borrowTargetWish = computed(
+  () => spendableWishes.value.find((w) => String(w.id) === String(borrowDialog.value.wishId)) || spendableWishes.value[0] || null
+);
+
 const walletInsufficientText = computed(() => {
   if (form.value.type !== "EXPENSE" || !selectedWallet.value) return "";
   const amt = Number(form.value.amount || 0);
   if (!Number.isFinite(amt) || amt <= 0) return "";
-  let usable = Number(selectedWallet.value.balance || 0);
-  if (editingEntryId.value && String(props.entry?.walletId) === String(selectedWallet.value.id)) {
-    usable += Number(props.entry?.amount || 0);
+  if (amt > effectiveTotalUsable.value + 0.0001) {
+    return `荷包「${selectedWallet.value.name}」总余额不足（当前可用 ¥${formatMoney(effectiveTotalUsable.value)}）`;
   }
-  if (amt > usable + 0.0001) {
-    return `荷包「${selectedWallet.value.name}」余额不足（可用 ¥${formatMoney(usable)}）`;
+  return "";
+});
+
+const walletBorrowNoticeText = computed(() => {
+  if (form.value.type !== "EXPENSE" || !selectedWallet.value || walletInsufficientText.value) return "";
+  const amt = Number(form.value.amount || 0);
+  if (!Number.isFinite(amt) || amt <= 0) return "";
+  if (!spendableWishes.value.length) return "";
+  if (isWishSpendSelected.value && selectedFundingWish.value) {
+    const wb = effectiveWishBal(selectedFundingWish.value);
+    const maxNoBorrow = wb + effectiveFreeBalance.value;
+    if (amt > maxNoBorrow + 0.0001) {
+      return `超出该心愿专款与自由余额合计（¥${formatMoney(maxNoBorrow)}），提交时需确认从其他心愿补足`;
+    }
+    if (amt > wb + 0.0001) {
+      return `超出该心愿专款 ¥${formatMoney(wb)}，差额 ¥${formatMoney(amt - wb)} 将自动从荷包自由余额补足`;
+    }
+    return "";
+  }
+  if (amt > effectiveFreeBalance.value + 0.0001) {
+    const shortfall = amt - effectiveFreeBalance.value;
+    return `超出自由余额 ¥${formatMoney(effectiveFreeBalance.value)}，提交时可选择临时挪用心愿专款（差 ¥${formatMoney(shortfall)}）或改由心愿买单`;
   }
   return "";
 });
@@ -395,6 +578,9 @@ function createEmptyForm(dateStr) {
     sourceType: "MANUAL",
     walletId: null,
     walletCategoryId: null,
+    walletWishId: null,
+    walletWishEffect: null,
+    fulfillWish: false,
     excludeFromBudget: false,
     excludeFromSummary: false,
   };
@@ -481,6 +667,9 @@ watch(
         sourceType: props.entry.sourceType || "MANUAL",
         walletId: props.entry.walletId ?? null,
         walletCategoryId: props.entry.walletCategoryId ?? null,
+        walletWishId: props.entry.walletWishId ?? null,
+        walletWishEffect: props.entry.walletWishEffect ?? null,
+        fulfillWish: false,
         excludeFromBudget: Boolean(props.entry.excludeFromBudget || props.entry.excludeFromSummary),
         excludeFromSummary: Boolean(props.entry.excludeFromSummary),
       };
@@ -568,6 +757,9 @@ const pickTargetBook = async (bookId) => {
   bookPickerOpen.value = false;
   form.value.walletId = null;
   form.value.walletCategoryId = null;
+  form.value.walletWishId = null;
+  form.value.walletWishEffect = null;
+  form.value.fulfillWish = false;
   if (String(bookId) === String(props.activeBookId)) {
     localWallets.value = [...(props.wallets || [])];
     return;
@@ -584,8 +776,25 @@ const selectWallet = (w) => {
   const nextId = w ? w.id : null;
   if (String(form.value.walletId) !== String(nextId)) {
     form.value.walletCategoryId = null;
+    form.value.walletWishId = null;
+    form.value.walletWishEffect = null;
+    form.value.fulfillWish = false;
   }
   form.value.walletId = nextId;
+};
+
+const selectFundingWish = (w) => {
+  if (!w) {
+    form.value.walletWishId = null;
+    form.value.walletWishEffect = null;
+    form.value.fulfillWish = false;
+    return;
+  }
+  form.value.walletWishId = w.id;
+  form.value.walletWishEffect = "SPEND";
+  if (w.categoryId != null && form.value.walletCategoryId == null) {
+    form.value.walletCategoryId = w.categoryId;
+  }
 };
 
 const switchType = (nextType) => {
@@ -594,6 +803,9 @@ const switchType = (nextType) => {
   if (nextType === "INCOME") {
     form.value.walletId = null;
     form.value.walletCategoryId = null;
+    form.value.walletWishId = null;
+    form.value.walletWishEffect = null;
+    form.value.fulfillWish = false;
     form.value.excludeFromBudget = false;
   } else if (form.value.excludeFromSummary) {
     form.value.excludeFromBudget = true;
@@ -635,13 +847,13 @@ const selectCategory = (cat) => {
   if (cat.parentKey) parentKey.value = cat.parentKey;
 };
 
-const saveEntry = async () => {
-  if (saving.value || editingReadOnly.value) return;
+const submitEntryRequest = async ({
+  walletWishId = null,
+  walletWishEffect = null,
+  allowBorrowFromWishes = false,
+  fulfillWish = false,
+} = {}) => {
   const amount = Number(form.value.amount);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    uni.showToast({ title: "请输入大于 0 的金额", icon: "none" });
-    return;
-  }
   const payload = {
     type: form.value.type,
     amount: Number(amount.toFixed(2)),
@@ -658,6 +870,10 @@ const saveEntry = async () => {
       form.value.type === "EXPENSE" && form.value.walletId != null
         ? (form.value.walletCategoryId ?? null)
         : null,
+    walletWishId: form.value.type === "EXPENSE" && form.value.walletId != null ? walletWishId : null,
+    walletWishEffect: form.value.type === "EXPENSE" && form.value.walletId != null ? walletWishEffect : null,
+    allowBorrowFromWishes: Boolean(allowBorrowFromWishes),
+    fulfillWish: Boolean(fulfillWish),
     excludeFromSummary: Boolean(form.value.excludeFromSummary),
     excludeFromBudget:
       form.value.type === "EXPENSE"
@@ -679,6 +895,96 @@ const saveEntry = async () => {
   } finally {
     saving.value = false;
   }
+};
+
+const confirmBorrowChoice = async (mode) => {
+  const target = borrowTargetWish.value;
+  borrowDialog.value.visible = false;
+  if (mode === "SPEND" && target) {
+    form.value.walletWishId = target.id;
+    form.value.walletWishEffect = "SPEND";
+    await submitEntryRequest({
+      walletWishId: target.id,
+      walletWishEffect: "SPEND",
+      allowBorrowFromWishes: false,
+      fulfillWish: Boolean(form.value.fulfillWish),
+    });
+    return;
+  }
+  await submitEntryRequest({
+    walletWishId: target?.id ?? null,
+    walletWishEffect: "BORROW",
+    allowBorrowFromWishes: true,
+    fulfillWish: false,
+  });
+};
+
+const saveEntry = async () => {
+  if (saving.value || editingReadOnly.value) return;
+  const amount = Number(form.value.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    uni.showToast({ title: "请输入大于 0 的金额", icon: "none" });
+    return;
+  }
+  if (walletInsufficientText.value) {
+    uni.showToast({ title: walletInsufficientText.value, icon: "none" });
+    return;
+  }
+
+  // 检查是否触发 A1 应急挪用二次确认
+  if (form.value.type === "EXPENSE" && selectedWallet.value && spendableWishes.value.length) {
+    if (isWishSpendSelected.value && selectedFundingWish.value) {
+      const wb = effectiveWishBal(selectedFundingWish.value);
+      const maxNoBorrow = wb + effectiveFreeBalance.value;
+      if (amount > maxNoBorrow + 0.0001) {
+        const shortfall = amount - maxNoBorrow;
+        uni.showModal({
+          title: "超出该心愿专款与自由余额",
+          content: `本次支出还差 ¥${formatMoney(shortfall)}，是否从该荷包其他进行中心愿临时挪用补足？（被挪用心愿进度将相应回退）`,
+          confirmText: "确认挪用并记账",
+          confirmColor: "#d97706",
+          success: (res) => {
+            if (res.confirm) {
+              submitEntryRequest({
+                walletWishId: selectedFundingWish.value.id,
+                walletWishEffect: "SPEND",
+                allowBorrowFromWishes: true,
+                fulfillWish: Boolean(form.value.fulfillWish),
+              });
+            }
+          },
+        });
+        return;
+      }
+      await submitEntryRequest({
+        walletWishId: selectedFundingWish.value.id,
+        walletWishEffect: "SPEND",
+        allowBorrowFromWishes: false,
+        fulfillWish: Boolean(form.value.fulfillWish),
+      });
+      return;
+    }
+
+    if (amount > effectiveFreeBalance.value + 0.0001) {
+      const defaultWish =
+        spendableWishes.value.find((w) => String(w.id) === String(form.value.walletWishId)) ||
+        spendableWishes.value[spendableWishes.value.length - 1];
+      borrowDialog.value = {
+        visible: true,
+        amount,
+        shortfall: amount - effectiveFreeBalance.value,
+        wishId: defaultWish?.id ?? null,
+      };
+      return;
+    }
+  }
+
+  await submitEntryRequest({
+    walletWishId: isWishSpendSelected.value ? form.value.walletWishId : null,
+    walletWishEffect: isWishSpendSelected.value ? "SPEND" : null,
+    allowBorrowFromWishes: false,
+    fulfillWish: isWishSpendSelected.value && Boolean(form.value.fulfillWish),
+  });
 };
 
 const deleteEntry = () => {
@@ -1118,5 +1424,162 @@ const deleteEntry = () => {
   border-color: transparent;
   color: var(--theme-accent-text, #ffffff);
   font-weight: 700;
+}
+.wallet-source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+.wallet-source-meta {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+.wallet-subcat-chip.wish-chip.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+.wish-spend-extra {
+  margin-top: 10rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.wish-spend-tip {
+  font-size: 20rpx;
+  color: #b45309;
+  font-weight: 600;
+}
+.wish-fulfill-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 12rpx;
+  background: rgba(245, 158, 11, 0.1);
+}
+.wish-fulfill-box {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20rpx;
+  font-weight: 800;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+.wish-fulfill-toggle.checked .wish-fulfill-box {
+  background: #d97706;
+}
+.wish-fulfill-text {
+  font-size: 21rpx;
+  color: var(--theme-text-main, #334e68);
+  font-weight: 600;
+}
+.wish-match-hint {
+  margin-top: 10rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+  background: rgba(245, 158, 11, 0.12);
+  font-size: 21rpx;
+  color: #b45309;
+  font-weight: 700;
+}
+.wallet-borrow-text {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  color: #d97706;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.borrow-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  background: rgba(15, 23, 42, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36rpx;
+}
+.borrow-modal-card {
+  width: 100%;
+  border-radius: 28rpx;
+  padding: 30rpx 28rpx 26rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-card-border, transparent);
+  box-shadow: 0 20rpx 50rpx rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.borrow-modal-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+}
+.borrow-modal-desc {
+  font-size: 23rpx;
+  color: var(--theme-text-sub, #5a7c9a);
+  line-height: 1.55;
+}
+.borrow-wish-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.borrow-wish-label {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-text-sub, #4b6884);
+}
+.borrow-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+.borrow-btn {
+  padding: 18rpx 22rpx;
+  border-radius: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.borrow-btn.primary {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1rpx solid rgba(245, 158, 11, 0.42);
+}
+.borrow-btn.primary .borrow-btn-title {
+  color: #b45309;
+}
+.borrow-btn.spend {
+  background: var(--theme-badge-bg, rgba(214, 69, 128, 0.12));
+  border: 1rpx solid var(--theme-accent-solid, rgba(214, 69, 128, 0.36));
+}
+.borrow-btn.spend .borrow-btn-title {
+  color: var(--theme-accent-solid, #d64580);
+}
+.borrow-btn.cancel {
+  align-items: center;
+  padding: 16rpx;
+  background: var(--theme-surface-soft, #f1f5f9);
+  color: var(--theme-text-sub, #5a7c9a);
+  font-size: 25rpx;
+  font-weight: 700;
+}
+.borrow-btn-title {
+  font-size: 25rpx;
+  font-weight: 800;
+}
+.borrow-btn-sub {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #64748b);
+  line-height: 1.4;
 }
 </style>

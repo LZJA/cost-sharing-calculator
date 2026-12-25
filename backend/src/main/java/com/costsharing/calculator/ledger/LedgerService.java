@@ -302,6 +302,16 @@ public class LedgerService {
         return walletService.allocateWishFromBalance(walletId, wishId, request);
     }
 
+    public LedgerDtos.WalletWishView deallocateWalletWish(
+            Long walletId, Long wishId, LedgerDtos.DeallocateWalletWishRequest request) {
+        return walletService.deallocateWishToBalance(walletId, wishId, request);
+    }
+
+    public LedgerDtos.WalletWishView fulfillWalletWish(
+            Long walletId, Long wishId, LedgerDtos.FulfillWalletWishRequest request) {
+        return walletService.fulfillWalletWish(walletId, wishId, request);
+    }
+
     public void deleteWalletWish(Long walletId, Long wishId) {
         walletService.deleteWalletWish(walletId, wishId);
     }

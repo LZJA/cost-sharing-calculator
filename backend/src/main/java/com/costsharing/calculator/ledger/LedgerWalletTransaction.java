@@ -34,6 +34,11 @@ public class LedgerWalletTransaction {
     public static final String SOURCE_DIRECT = "DIRECT";
     public static final String SOURCE_LEDGER_ENTRY = "LEDGER_ENTRY";
     public static final String SOURCE_MANUAL = "MANUAL";
+    public static final String SOURCE_WISH_FULFILL = "WISH_FULFILL";
+
+    /** 心愿资金变动效果：SPEND = 为实现该心愿买单（进度不倒退）；BORROW = A1 应急挪用（已筹与进度回退）。 */
+    public static final String WISH_EFFECT_SPEND = "SPEND";
+    public static final String WISH_EFFECT_BORROW = "BORROW";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -89,13 +94,21 @@ public class LedgerWalletTransaction {
     @Column(name = "wallet_category_name", length = 60)
     private String walletCategoryName;
 
-    /** 可选：存入时指定计入的心愿单 ID（仅 DEPOSIT 生效；为空表示不计入任何心愿单）。 */
+    /** 可选：关联心愿单 ID（存入时表示攒入心愿；支取/转出时配合 wishEffect 表示为心愿买单或 A1 应急挪用）。 */
     @Column(name = "wish_id")
     private Long wishId;
 
-    /** 可选：存入时指定计入的心愿单名称快照。 */
+    /** 可选：关联心愿单名称快照。 */
     @Column(name = "wish_title", length = 60)
     private String wishTitle;
+
+    /** 可选：本笔流水中归属到 wishId 的精确金额（存入超额溢出或心愿+自由余额混合支付时可小于 amount；旧数据为空时等价于 amount）。 */
+    @Column(name = "wish_amount", precision = 12, scale = 2)
+    private BigDecimal wishAmount;
+
+    /** 可选：支取/转出对心愿的影响类型：SPEND（心愿买单，不退进度）/ BORROW（A1 应急挪用，进度回退）。 */
+    @Column(name = "wish_effect", length = 16)
+    private String wishEffect;
 
     @Column(nullable = false, length = 100)
     private String title;

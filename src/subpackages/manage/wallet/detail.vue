@@ -104,6 +104,24 @@
 
           <text class="hero-balance">{{ formatMaskedMoney(detail.wallet.balance, walletPrivacyHidden) }}</text>
 
+          <!-- 自由余额 vs 心愿专款拆分条 -->
+          <view
+            v-if="Number(detail.wallet.wishLockedBalance || 0) > 0 || detail.wishes?.length"
+            class="hero-split-strip"
+          >
+            <view class="hero-split-item">
+              <text class="hero-split-dot free"></text>
+              <text class="hero-split-label">自由余额</text>
+              <text class="hero-split-val">{{ formatMaskedMoney(detail.wallet.freeBalance ?? detail.wallet.balance, walletPrivacyHidden) }}</text>
+            </view>
+            <text class="hero-split-sep">·</text>
+            <view class="hero-split-item">
+              <text class="hero-split-dot locked"></text>
+              <text class="hero-split-label">心愿专款</text>
+              <text class="hero-split-val">{{ formatMaskedMoney(detail.wallet.wishLockedBalance || 0, walletPrivacyHidden) }}</text>
+            </view>
+          </view>
+
           <!-- 可选攒钱目标进度条 -->
           <view v-if="detail.wallet.targetAmount > 0" class="goal-wrap">
             <view class="goal-head">
@@ -249,7 +267,8 @@
                   <text v-if="w.note" class="wish-stage-note">{{ w.note }}</text>
                 </view>
                 <view class="wish-pct-badge" :class="String(w.status || 'LOCKED').toLowerCase()">
-                  <text v-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
+                  <text v-if="w.status === 'READY'">已攒满 · 待圆梦</text>
+                  <text v-else-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
                   <text v-else>0% 待存入</text>
                 </view>
               </view>
@@ -264,11 +283,22 @@
                   </text>
                 </view>
                 <view class="wish-stage-foot-right">
-                  <text class="wish-stage-hint">
+                  <text v-if="Number(w.wishSpentAmount || 0) > 0" class="wish-stage-hint">
+                    已花 {{ formatMaskedMoney(w.wishSpentAmount, walletPrivacyHidden) }} · 剩 {{ formatMaskedMoney(w.wishBalance || 0, walletPrivacyHidden) }}
+                  </text>
+                  <text v-else-if="w.status === 'READY'" class="wish-stage-hint">
+                    专款 {{ formatMaskedMoney(w.wishBalance ?? w.savedAmount, walletPrivacyHidden) }}
+                  </text>
+                  <text v-else class="wish-stage-hint">
                     差 {{ formatMaskedMoney(w.remainingAmount, walletPrivacyHidden) }}
                   </text>
                   <text
-                    v-if="!detail.wallet.archived"
+                    v-if="!detail.wallet.archived && w.status === 'READY'"
+                    class="wish-save-pill fulfill"
+                    @tap.stop="openFulfillWishSheet(w)"
+                  >✨ 去圆梦</text>
+                  <text
+                    v-else-if="!detail.wallet.archived"
                     class="wish-save-pill"
                     @tap.stop="openDepositSheet(w.id)"
                   >+ 攒一笔</text>
@@ -327,7 +357,8 @@
                     <text v-if="w.note" class="wish-stage-note">{{ w.note }}</text>
                   </view>
                   <view class="wish-pct-badge" :class="String(w.status || 'LOCKED').toLowerCase()">
-                    <text v-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
+                    <text v-if="w.status === 'READY'">已攒满 · 待圆梦</text>
+                    <text v-else-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
                     <text v-else>0% 待存入</text>
                   </view>
                 </view>
@@ -342,11 +373,22 @@
                     </text>
                   </view>
                   <view class="wish-stage-foot-right">
-                    <text class="wish-stage-hint">
+                    <text v-if="Number(w.wishSpentAmount || 0) > 0" class="wish-stage-hint">
+                      已花 {{ formatMaskedMoney(w.wishSpentAmount, walletPrivacyHidden) }} · 剩 {{ formatMaskedMoney(w.wishBalance || 0, walletPrivacyHidden) }}
+                    </text>
+                    <text v-else-if="w.status === 'READY'" class="wish-stage-hint">
+                      专款 {{ formatMaskedMoney(w.wishBalance ?? w.savedAmount, walletPrivacyHidden) }}
+                    </text>
+                    <text v-else class="wish-stage-hint">
                       差 {{ formatMaskedMoney(w.remainingAmount, walletPrivacyHidden) }}
                     </text>
                     <text
-                      v-if="!detail.wallet.archived"
+                      v-if="!detail.wallet.archived && w.status === 'READY'"
+                      class="wish-save-pill fulfill"
+                      @tap.stop="openFulfillWishSheet(w)"
+                    >✨ 去圆梦</text>
+                    <text
+                      v-else-if="!detail.wallet.archived"
                       class="wish-save-pill"
                       @tap.stop="openDepositSheet(w.id)"
                     >+ 攒一笔</text>
@@ -568,8 +610,13 @@
                 <view class="tx-tags">
                   <text class="tx-tag">{{ formatShortDate(tx.txDate) }}</text>
                   <text class="tx-tag" :class="txSourceTagClass(tx)">{{ formatTxSourceTag(tx) }}</text>
-                  <text v-if="tx.wishTitle" class="tx-tag wish-pill" @tap.stop="openWishWall('progress')">
-                    心愿 · {{ tx.wishTitle }}
+                  <text
+                    v-if="tx.wishTitle"
+                    class="tx-tag"
+                    :class="txWishTagClass(tx)"
+                    @tap.stop="openWishWall('progress')"
+                  >
+                    {{ formatTxWishTag(tx) }}
                   </text>
                   <view
                     v-if="tx.walletCategoryName"
@@ -686,6 +733,7 @@
               />
             </view>
             <text v-if="depositOverLimitText" class="field-error">{{ depositOverLimitText }}</text>
+            <text v-else-if="depositWishOverflowTip" class="field-sub-tip">{{ depositWishOverflowTip }}</text>
           </view>
 
           <view class="field-row-2">
@@ -701,7 +749,7 @@
             </view>
           </view>
 
-          <view v-if="inProgressWishes.length" class="field-group">
+          <view v-if="depositableWishes.length" class="field-group">
             <text class="field-label">计入心愿单（可选）</text>
             <view class="inline-cat-chips">
               <view
@@ -710,7 +758,7 @@
                 @tap="depositForm.wishId = null"
               >不计入心愿单</view>
               <view
-                v-for="w in inProgressWishes"
+                v-for="w in depositableWishes"
                 :key="w.id"
                 class="inline-cat-chip"
                 :class="{ active: String(depositForm.wishId) === String(w.id) }"
@@ -719,7 +767,7 @@
                 <text>{{ w.title }} · 差¥{{ formatMoney(w.remainingAmount) }}</text>
               </view>
             </view>
-            <text class="field-sub-tip">金额会全额加入荷包总余额；选中某心愿后将同步推进该心愿进度，攒满自动点亮收藏</text>
+            <text class="field-sub-tip">金额会全额加入荷包总余额；选中某心愿后专款将锁定在该心愿内，攒满 100% 即可去圆梦</text>
           </view>
 
           <view class="field-group">
@@ -750,11 +798,16 @@
         </view>
         <view class="sheet-body">
           <view class="withdraw-avail-bar">
-            <text>当前可转出余额：¥{{ formatMoney(detail?.wallet?.balance || 0) }}</text>
-            <text class="surplus-fill-btn" @tap="fillAllWithdraw">全部转出</text>
+            <view class="withdraw-avail-col">
+              <text>自由余额：¥{{ formatMoney(detail?.wallet?.freeBalance ?? detail?.wallet?.balance ?? 0) }}</text>
+              <text v-if="Number(detail?.wallet?.wishLockedBalance || 0) > 0" class="withdraw-locked-sub">
+                另有 ¥{{ formatMoney(detail.wallet.wishLockedBalance) }} 锁定在心愿专款（总余额 ¥{{ formatMoney(detail.wallet.balance) }}）
+              </text>
+            </view>
+            <text class="surplus-fill-btn" @tap="fillAllWithdraw">转出自由余额</text>
           </view>
           <view class="direct-tip-box">
-            <text>手动转出仅将资金从荷包取回，不产生记账本消费支出；若需记录消费扣款请直接在记账簿记一笔并选择此荷包。</text>
+            <text>手动转出仅将资金从荷包取回，不产生记账本消费支出；若超出自由余额，需确认临时挪用心愿专款。</text>
           </view>
           <view class="field-group">
             <text class="field-label">转出金额（元）</text>
@@ -762,6 +815,7 @@
               <text class="amt-prefix">¥</text>
               <input v-model="withdrawForm.amount" type="digit" class="amt-input" placeholder="0.00" />
             </view>
+            <text v-if="withdrawBorrowHint" class="field-warn">{{ withdrawBorrowHint }}</text>
           </view>
           <view class="field-row-2">
             <view class="field-group half">
@@ -1071,36 +1125,72 @@
             </view>
 
             <view
-              v-if="wishForm.id && !wishForm.achieved && Number(detail?.unallocatedBalance || 0) > 0 && !detail?.wallet?.archived"
+              v-if="wishForm.id && !wishForm.achieved && wishEditingRemaining > 0 && Number(detail?.unallocatedBalance || 0) > 0 && !detail?.wallet?.archived"
               class="alloc-box"
             >
               <view class="alloc-head">
-                <text class="alloc-title">从荷包已有自由余额划拨</text>
-                <text class="alloc-avail">可划拨 ¥{{ formatMoney(detail.unallocatedBalance) }}</text>
+                <text class="alloc-title">从荷包自由余额划入</text>
+                <text class="alloc-avail">可用 ¥{{ formatMoney(detail.unallocatedBalance) }}</text>
               </view>
-              <text class="alloc-sub">不改变荷包总余额，仅把未分配的荷包余额计入此心愿进度</text>
+              <text class="alloc-sub">不改变荷包总余额，将自由余额转入此心愿专款</text>
               <view class="alloc-row">
                 <input
                   v-model="wishAllocateAmount"
                   type="digit"
                   class="alloc-input"
-                  placeholder="输入划拨金额"
+                  placeholder="输入划入金额"
                 />
                 <text class="alloc-quick-btn" @tap="fillSuggestedAllocate">补满差额</text>
                 <view
                   class="alloc-submit-btn"
                   :class="{ disabled: allocatingWish }"
                   @tap="submitWishAllocate"
-                >{{ allocatingWish ? "划拨中" : "划拨" }}</view>
+                >{{ allocatingWish ? "划入中" : "划入" }}</view>
+              </view>
+            </view>
+
+            <view
+              v-if="wishForm.id && !wishForm.achieved && wishEditingBalance > 0 && !detail?.wallet?.archived"
+              class="alloc-box dealloc"
+            >
+              <view class="alloc-head">
+                <text class="alloc-title">退回荷包自由余额</text>
+                <text class="alloc-avail">可退回 ¥{{ formatMoney(wishEditingBalance) }}</text>
+              </view>
+              <text class="alloc-sub">将心愿专款退回自由余额，心愿攒钱进度会相应回退</text>
+              <view class="alloc-row">
+                <input
+                  v-model="wishDeallocateAmount"
+                  type="digit"
+                  class="alloc-input"
+                  placeholder="输入退回金额"
+                />
+                <text class="alloc-quick-btn" @tap="wishDeallocateAmount = wishEditingBalance.toFixed(2)">全部退回</text>
+                <view
+                  class="alloc-submit-btn neutral"
+                  :class="{ disabled: deallocatingWish }"
+                  @tap="submitWishDeallocate"
+                >{{ deallocatingWish ? "退回中" : "退回" }}</view>
               </view>
             </view>
 
             <view v-if="wishForm.id" class="wish-edit-actions">
-              <view v-if="!wishForm.achieved && !detail?.wallet?.archived" class="wish-act-btn" @tap="depositFromWishModal">
+              <view
+                v-if="!wishForm.achieved && wishEditingRemaining > 0 && !detail?.wallet?.archived"
+                class="wish-act-btn"
+                @tap="depositFromWishModal"
+              >
                 <text>+ 存入一笔到此心愿</text>
               </view>
-              <view class="wish-act-btn gold" @tap="toggleWishAchievedFromModal">
-                <text>{{ wishForm.achieved ? "移回进行中" : "手动标记点亮收藏" }}</text>
+              <view
+                v-if="!wishForm.achieved && !detail?.wallet?.archived"
+                class="wish-act-btn gold"
+                @tap="fulfillFromWishModal"
+              >
+                <text>✨ 去圆梦</text>
+              </view>
+              <view v-else class="wish-act-btn gold" @tap="toggleWishAchievedFromModal">
+                <text>移回进行中</text>
               </view>
             </view>
             <view v-if="wishForm.id" class="danger-zone">
@@ -1154,7 +1244,18 @@
       </view>
     </view>
 
-    <!-- ==================== 弹窗 7：心愿点亮高光庆祝弹层 ==================== -->
+    <!-- ==================== 弹窗 7：心愿圆梦消费弹层 ==================== -->
+    <WishFulfillSheet
+      :visible="fulfillVisible"
+      :wish="fulfillTargetWish"
+      :wallet-categories="detail?.categories || []"
+      :free-balance="Number(detail?.wallet?.freeBalance ?? detail?.wallet?.balance ?? 0)"
+      :book-id="detail?.wallet?.bookId ?? bookId"
+      @close="fulfillVisible = false"
+      @fulfilled="onWishFulfilled"
+    />
+
+    <!-- ==================== 弹窗 8：心愿点亮高光庆祝弹层 ==================== -->
     <view v-if="celebrationWish" class="celebrate-mask" @tap="celebrationWish = null">
       <view class="celebrate-card" @tap.stop>
         <view v-if="wishBgUrl(celebrationWish)" class="celebrate-photo-wrap">
@@ -1197,6 +1298,7 @@ import api from "@/api/costSharingApi.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import AppSwitch from "@/components/AppSwitch/AppSwitch.vue";
+import WishFulfillSheet from "@/components/WishFulfillSheet/WishFulfillSheet.vue";
 import {
   WALLET_COLOR_THEMES,
   WALLET_ICON_OPTIONS,
@@ -1301,7 +1403,13 @@ const wishFormBgPreview = ref("");
 const wishFormOriginalBg = ref("");
 const wishAllocateAmount = ref("");
 const allocatingWish = ref(false);
+const wishDeallocateAmount = ref("");
+const deallocatingWish = ref(false);
 const wishEditingRemaining = ref(0);
+const wishEditingBalance = ref(0);
+const wishEditingObj = ref(null);
+const fulfillVisible = ref(false);
+const fulfillTargetWish = ref(null);
 const celebrationWish = ref(null);
 let hasLoadedOnce = false;
 
@@ -1340,6 +1448,9 @@ const txTypeOptions = [
 const headerTitle = computed(() => detail.value?.wallet?.name || "攒钱荷包");
 const hasHeroBg = computed(() => Boolean(heroBgDisplayUrl.value && detail.value?.wallet?.enableBackground !== false));
 const inProgressWishes = computed(() => (detail.value?.wishes || []).filter((w) => !w.achieved));
+const depositableWishes = computed(() =>
+  inProgressWishes.value.filter((w) => Number(w.remainingAmount || 0) > 0)
+);
 const collectedWishes = computed(() => (detail.value?.wishes || []).filter((w) => w.achieved));
 const currentVisual = computed(() => getWalletVisual(detail.value?.wallet?.icon, detail.value?.wallet?.color));
 const activeTheme = computed(() => WALLET_COLOR_THEMES[walletForm.value.color] || WALLET_COLOR_THEMES.pink);
@@ -1378,6 +1489,31 @@ const depositOverLimitText = computed(() => {
   const avail = Number(surplusInfo.value.availableSurplus || 0);
   if (amt > avail + 0.0001) {
     return `超出本人 ${depositForm.value.sourceYear}年${depositForm.value.sourceMonth}月剩余可转结余（最高 ¥${formatMoney(avail)}）`;
+  }
+  return "";
+});
+
+const depositWishOverflowTip = computed(() => {
+  if (depositForm.value.wishId == null) return "";
+  const w = depositableWishes.value.find((item) => String(item.id) === String(depositForm.value.wishId));
+  if (!w) return "";
+  const rem = Number(w.remainingAmount || 0);
+  const amt = Number(depositForm.value.amount || 0);
+  if (rem <= 0 || !Number.isFinite(amt) || amt <= rem + 0.0001) return "";
+  return `超出心愿差额的 ¥${formatMoney(amt - rem)} 将自动存入荷包自由余额`;
+});
+
+const withdrawBorrowHint = computed(() => {
+  if (!detail.value?.wallet) return "";
+  const amt = Number(withdrawForm.value.amount || 0);
+  if (!Number.isFinite(amt) || amt <= 0) return "";
+  const bal = Number(detail.value.wallet.balance || 0);
+  const free = Number(detail.value.wallet.freeBalance ?? bal);
+  if (amt > bal + 0.0001) {
+    return `超出荷包总余额（当前总余额 ¥${formatMoney(bal)}）`;
+  }
+  if (amt > free + 0.0001) {
+    return `超出自由余额 ¥${formatMoney(free)}，确认后将从心愿专款临时挪用 ¥${formatMoney(amt - free)}（进度会回退）`;
   }
   return "";
 });
@@ -1689,7 +1825,10 @@ const openEditWishSheet = async (w) => {
     ? (wishBgUrl(w) || (await resolveCloudImageUrl(w.background, { slot: "wallet-cover" })))
     : "";
   wishAllocateAmount.value = "";
+  wishDeallocateAmount.value = "";
   wishEditingRemaining.value = Number(w.remainingAmount || 0);
+  wishEditingBalance.value = Number(w.wishBalance ?? (w.achieved ? 0 : w.savedAmount) ?? 0);
+  wishEditingObj.value = w;
   wishForm.value = {
     id: w.id,
     title: w.title || "",
@@ -1714,7 +1853,7 @@ const submitWishAllocate = async () => {
   if (allocatingWish.value || !wishForm.value.id) return;
   const amt = Number(wishAllocateAmount.value);
   if (!Number.isFinite(amt) || amt <= 0) {
-    uni.showToast({ title: "请输入大于 0 的划拨金额", icon: "none" });
+    uni.showToast({ title: "请输入大于 0 的划入金额", icon: "none" });
     return;
   }
   allocatingWish.value = true;
@@ -1725,15 +1864,59 @@ const submitWishAllocate = async () => {
     wishAllocateAmount.value = "";
     wishModalVisible.value = false;
     await loadDetail();
-    if (updated?.achieved) {
+    if (updated?.status === "READY") {
       try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
-      celebrationWish.value = updated;
+      uni.showToast({ title: "已攒满 100%，可随时点击去圆梦", icon: "none", duration: 2400 });
     } else {
-      uni.showToast({ title: "已划拨至心愿单", icon: "success" });
+      uni.showToast({ title: "已划入心愿专款", icon: "success" });
     }
   } catch (_) {
   } finally {
     allocatingWish.value = false;
+  }
+};
+
+const submitWishDeallocate = async () => {
+  if (deallocatingWish.value || !wishForm.value.id) return;
+  const amt = Number(wishDeallocateAmount.value);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    uni.showToast({ title: "请输入大于 0 的退回金额", icon: "none" });
+    return;
+  }
+  deallocatingWish.value = true;
+  try {
+    await api.ledger.deallocateWalletWish(walletId.value, wishForm.value.id, {
+      amount: Number(amt.toFixed(2)),
+    });
+    wishDeallocateAmount.value = "";
+    wishModalVisible.value = false;
+    uni.showToast({ title: "已退回荷包自由余额", icon: "success" });
+    await loadDetail();
+  } catch (_) {
+  } finally {
+    deallocatingWish.value = false;
+  }
+};
+
+const openFulfillWishSheet = (w) => {
+  if (!w?.id || w.achieved) return;
+  fulfillTargetWish.value = w;
+  fulfillVisible.value = true;
+};
+
+const fulfillFromWishModal = () => {
+  const target = wishEditingObj.value;
+  closeWishModal();
+  if (target) openFulfillWishSheet(target);
+};
+
+const onWishFulfilled = async (updatedWish) => {
+  await loadDetail();
+  if (updatedWish?.achieved) {
+    try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+    celebrationWish.value = updatedWish;
+  } else {
+    uni.showToast({ title: "已圆梦收藏", icon: "success" });
   }
 };
 
@@ -1961,8 +2144,8 @@ const submitDeposit = async () => {
     uni.showToast({ title: "请输入大于 0 的存入金额", icon: "none" });
     return;
   }
-  const prevCollectedIds = new Set(
-    (detail.value?.wishes || []).filter((w) => w.achieved).map((w) => String(w.id))
+  const prevReadyIds = new Set(
+    (detail.value?.wishes || []).filter((w) => w.status === "READY" || w.achieved).map((w) => String(w.id))
   );
   depositing.value = true;
   try {
@@ -1981,14 +2164,14 @@ const submitDeposit = async () => {
     await api.ledger.depositWallet(walletId.value, payload);
     depositVisible.value = false;
     await loadDetail();
-    const newlyCollected = (detail.value?.wishes || []).find(
-      (w) => w.achieved && !prevCollectedIds.has(String(w.id))
+    const newlyReady = (detail.value?.wishes || []).find(
+      (w) => w.status === "READY" && !prevReadyIds.has(String(w.id))
     );
-    if (newlyCollected) {
+    if (newlyReady) {
       try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
-      celebrationWish.value = newlyCollected;
+      uni.showToast({ title: `「${newlyReady.title}」已攒满 100%，可点击去圆梦`, icon: "none", duration: 2600 });
     } else {
-      uni.showToast({ title: payload.wishId ? "已存入并计入心愿" : "已存入荷包", icon: "success" });
+      uni.showToast({ title: payload.wishId ? "已存入并锁定至心愿专款" : "已存入荷包自由余额", icon: "success" });
     }
   } catch (_) {
   } finally {
@@ -2009,8 +2192,32 @@ const openWithdrawSheet = () => {
 };
 
 const fillAllWithdraw = () => {
+  const free = Number(detail.value?.wallet?.freeBalance ?? detail.value?.wallet?.balance ?? 0);
   const bal = Number(detail.value?.wallet?.balance || 0);
-  if (bal > 0) withdrawForm.value.amount = bal.toFixed(2);
+  const target = free > 0 ? free : bal;
+  if (target > 0) withdrawForm.value.amount = target.toFixed(2);
+};
+
+const executeWithdraw = async (allowBorrow = false) => {
+  const amt = Number(withdrawForm.value.amount);
+  withdrawing.value = true;
+  try {
+    await api.ledger.withdrawWallet(walletId.value, {
+      amount: Number(amt.toFixed(2)),
+      txDate: withdrawForm.value.txDate || todayISO,
+      title: (withdrawForm.value.title || "").trim(),
+      note: (withdrawForm.value.note || "").trim(),
+      walletCategoryId: withdrawForm.value.walletCategoryId ?? null,
+      allowBorrowFromWishes: Boolean(allowBorrow),
+      wishEffect: allowBorrow ? "BORROW" : null,
+    });
+    withdrawVisible.value = false;
+    uni.showToast({ title: allowBorrow ? "已临时挪用并转出" : "已转出", icon: "success" });
+    await loadDetail();
+  } catch (_) {
+  } finally {
+    withdrawing.value = false;
+  }
 };
 
 const submitWithdraw = async () => {
@@ -2022,25 +2229,24 @@ const submitWithdraw = async () => {
   }
   const bal = Number(detail.value?.wallet?.balance || 0);
   if (amt > bal + 0.0001) {
-    uni.showToast({ title: `余额不足（可用 ¥${formatMoney(bal)}）`, icon: "none" });
+    uni.showToast({ title: `余额不足（当前总余额 ¥${formatMoney(bal)}）`, icon: "none" });
     return;
   }
-  withdrawing.value = true;
-  try {
-    await api.ledger.withdrawWallet(walletId.value, {
-      amount: Number(amt.toFixed(2)),
-      txDate: withdrawForm.value.txDate || todayISO,
-      title: (withdrawForm.value.title || "").trim(),
-      note: (withdrawForm.value.note || "").trim(),
-      walletCategoryId: withdrawForm.value.walletCategoryId ?? null,
+  const free = Number(detail.value?.wallet?.freeBalance ?? bal);
+  if (amt > free + 0.0001) {
+    const shortfall = amt - free;
+    uni.showModal({
+      title: "自由余额不足，是否临时挪用？",
+      content: `荷包当前自由余额 ¥${formatMoney(free)}，其余 ¥${formatMoney(detail.value?.wallet?.wishLockedBalance || 0)} 已锁定在心愿专款中。本次需从心愿专款临时挪用 ¥${formatMoney(shortfall)}，被挪用心愿的进度将相应回退。`,
+      confirmText: "确认临时挪用",
+      confirmColor: "#d97706",
+      success: (res) => {
+        if (res.confirm) executeWithdraw(true);
+      },
     });
-    withdrawVisible.value = false;
-    uni.showToast({ title: "已转出", icon: "success" });
-    await loadDetail();
-  } catch (_) {
-  } finally {
-    withdrawing.value = false;
+    return;
   }
+  await executeWithdraw(false);
 };
 
 // ==================== 撤销单条明细 ====================
@@ -2408,8 +2614,21 @@ const formatTxSourceTag = (tx) => {
     return `${tx.sourceMonth || ""}月结余转入`;
   }
   if (tx.sourceType === "DIRECT") return "直接存入";
+  if (tx.sourceType === "WISH_FULFILL") return "心愿圆梦";
   if (tx.txType === "ENTRY_EXPENSE") return "记账支取";
   return "手动转出";
+};
+
+const txWishTagClass = (tx) => {
+  if (tx.txType === "DEPOSIT") return "wish-pill";
+  if (tx.wishEffect === "BORROW") return "wish-pill borrow";
+  return "wish-pill fulfill";
+};
+
+const formatTxWishTag = (tx) => {
+  if (tx.txType === "DEPOSIT") return `攒入 · ${tx.wishTitle}`;
+  if (tx.wishEffect === "BORROW") return `临时挪用 · ${tx.wishTitle}`;
+  return `✨ 圆梦 · ${tx.wishTitle}`;
 };
 
 onLoad(async (options) => {
@@ -2667,6 +2886,99 @@ defineExpose({
   color: var(--theme-text-main, #2f4860);
   letter-spacing: -1rpx;
   font-variant-numeric: tabular-nums;
+}
+.hero-split-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 10rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, rgba(90, 124, 154, 0.08));
+}
+.hero-split-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+}
+.hero-split-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+}
+.hero-split-dot.free {
+  background: var(--theme-inc-color, #16a34a);
+}
+.hero-split-dot.locked {
+  background: #f59e0b;
+}
+.hero-split-label {
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #64748b);
+}
+.hero-split-val {
+  font-size: 22rpx;
+  font-weight: 800;
+  color: var(--theme-text-main, #2f4860);
+  font-variant-numeric: tabular-nums;
+}
+.hero-split-sep {
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #94a3b8);
+}
+.hero-card.has-bg .hero-split-strip {
+  background: rgba(15, 23, 42, 0.36);
+  border: 1rpx solid rgba(255, 255, 255, 0.22);
+}
+.hero-card.has-bg .hero-split-label,
+.hero-card.has-bg .hero-split-sep {
+  color: rgba(255, 255, 255, 0.8);
+}
+.hero-card.has-bg .hero-split-val {
+  color: #ffffff;
+}
+.withdraw-avail-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.withdraw-locked-sub {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #b45309;
+}
+.field-warn {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #d97706;
+  line-height: 1.45;
+}
+.tx-tag.wish-pill.fulfill {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  font-weight: 700;
+}
+.tx-tag.wish-pill.borrow {
+  background: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+  font-weight: 700;
+}
+.wish-pct-badge.ready {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+.wish-save-pill.fulfill {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+.alloc-box.dealloc {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.26);
+}
+.alloc-submit-btn.neutral {
+  background: #475569;
+  color: #ffffff;
 }
 .goal-wrap {
   margin-top: 16rpx;

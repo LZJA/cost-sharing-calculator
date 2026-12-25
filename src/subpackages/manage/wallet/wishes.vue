@@ -190,8 +190,9 @@
                 </view>
                 <text v-if="w.note" class="wish-stage-note">{{ w.note }}</text>
               </view>
-              <view class="wish-pct-badge">
-                <text v-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
+              <view class="wish-pct-badge" :class="String(w.status || 'LOCKED').toLowerCase()">
+                <text v-if="w.status === 'READY'">已攒满 · 待圆梦</text>
+                <text v-else-if="w.status === 'IN_PROGRESS'">{{ w.progressPercent }}%</text>
                 <text v-else>0% 待存入</text>
               </view>
             </view>
@@ -202,12 +203,23 @@
                   <text class="wish-stage-saved">{{ formatMaskedMoney(w.savedAmount, walletPrivacyHidden) }}</text>
                   <text class="wish-stage-target">/ {{ formatMaskedMoney(w.targetAmount, walletPrivacyHidden) }}</text>
                 </view>
-                <text class="wish-meta-line">
-                  差 {{ formatMaskedMoney(w.remainingAmount, walletPrivacyHidden) }} 点亮{{ w.depositCount > 0 ? ` · 已攒 ${w.depositCount} 笔` : "" }}
+                <text v-if="Number(w.wishSpentAmount || 0) > 0" class="wish-meta-line">
+                  圆梦中 · 已花 {{ formatMaskedMoney(w.wishSpentAmount, walletPrivacyHidden) }} · 专款剩 {{ formatMaskedMoney(w.wishBalance || 0, walletPrivacyHidden) }}
+                </text>
+                <text v-else-if="w.status === 'READY'" class="wish-meta-line">
+                  专款 {{ formatMaskedMoney(w.wishBalance ?? w.savedAmount, walletPrivacyHidden) }} 已就位{{ w.depositCount > 0 ? ` · 共攒 ${w.depositCount} 笔` : "" }}
+                </text>
+                <text v-else class="wish-meta-line">
+                  差 {{ formatMaskedMoney(w.remainingAmount, walletPrivacyHidden) }} 攒满{{ w.depositCount > 0 ? ` · 已攒 ${w.depositCount} 笔` : "" }}
                 </text>
               </view>
               <view class="wish-card-actions">
-                <text class="wish-save-pill" @tap.stop="openQuickDeposit(w)">+ 攒一笔</text>
+                <text
+                  v-if="w.status === 'READY'"
+                  class="wish-save-pill fulfill"
+                  @tap.stop="openFulfillWish(w)"
+                >✨ 去圆梦</text>
+                <text v-else class="wish-save-pill" @tap.stop="openQuickDeposit(w)">+ 攒一笔</text>
               </view>
             </view>
           </view>
@@ -272,7 +284,10 @@
                   <text class="wish-stage-saved">{{ formatMaskedMoney(w.targetAmount, walletPrivacyHidden) }}</text>
                   <text class="wish-stage-target">已达成</text>
                 </view>
-                <text v-if="w.categoryName" class="wish-meta-line gold">
+                <text v-if="Number(w.wishSpentAmount || 0) > 0" class="wish-meta-line gold">
+                  圆梦实际花费 {{ formatMaskedMoney(w.wishSpentAmount, walletPrivacyHidden) }}{{ w.categoryName ? ` · ${w.categoryName}` : "" }}
+                </text>
+                <text v-else-if="w.categoryName" class="wish-meta-line gold">
                   {{ w.categoryName }}实际花费 {{ formatMaskedMoney(w.categorySpent || 0, walletPrivacyHidden) }}
                 </text>
                 <text v-else-if="w.depositCount > 0" class="wish-meta-line gold">
@@ -398,26 +413,48 @@
 
             <!-- 从所属荷包已有自由余额划拨 -->
             <view
-              v-if="wishForm.id && !wishForm.achieved && editingWalletUnallocated > 0"
+              v-if="wishForm.id && !wishForm.achieved && editingWishRemaining > 0 && editingWalletUnallocated > 0"
               class="alloc-box"
             >
               <view class="alloc-head">
-                <text class="alloc-title">从荷包已有自由余额划拨</text>
-                <text class="alloc-avail">可划拨 ¥{{ formatMoney(editingWalletUnallocated) }}</text>
+                <text class="alloc-title">从荷包自由余额划入</text>
+                <text class="alloc-avail">可用 ¥{{ formatMoney(editingWalletUnallocated) }}</text>
               </view>
-              <text class="alloc-sub">不改变荷包总余额，直接将未分配的余额计入此心愿进度</text>
+              <text class="alloc-sub">不改变荷包总余额，将自由余额转入此心愿专款</text>
               <view class="alloc-row">
-                <input v-model="allocateAmount" type="digit" class="alloc-input" placeholder="输入划拨金额" />
+                <input v-model="allocateAmount" type="digit" class="alloc-input" placeholder="输入划入金额" />
                 <text class="alloc-quick-btn" @tap="fillAllocateSuggested">补满差额</text>
                 <view class="alloc-submit-btn" :class="{ disabled: allocating }" @tap="submitAllocate">
-                  {{ allocating ? "划拨中" : "划拨" }}
+                  {{ allocating ? "划入中" : "划入" }}
+                </view>
+              </view>
+            </view>
+
+            <!-- 退回荷包自由余额 -->
+            <view
+              v-if="wishForm.id && !wishForm.achieved && editingWishBalance > 0"
+              class="alloc-box dealloc"
+            >
+              <view class="alloc-head">
+                <text class="alloc-title">退回荷包自由余额</text>
+                <text class="alloc-avail">可退回 ¥{{ formatMoney(editingWishBalance) }}</text>
+              </view>
+              <text class="alloc-sub">将心愿专款退回自由余额，心愿攒钱进度会相应回退</text>
+              <view class="alloc-row">
+                <input v-model="deallocateAmount" type="digit" class="alloc-input" placeholder="输入退回金额" />
+                <text class="alloc-quick-btn" @tap="deallocateAmount = editingWishBalance.toFixed(2)">全部退回</text>
+                <view class="alloc-submit-btn neutral" :class="{ disabled: deallocating }" @tap="submitDeallocate">
+                  {{ deallocating ? "退回中" : "退回" }}
                 </view>
               </view>
             </view>
 
             <view v-if="wishForm.id" class="wish-edit-actions">
-              <view class="wish-act-btn gold" @tap="toggleAchievedFromModal">
-                <text>{{ wishForm.achieved ? "移回进行中" : "手动标记点亮收藏" }}</text>
+              <view v-if="!wishForm.achieved" class="wish-act-btn gold" @tap="fulfillFromModal">
+                <text>✨ 去圆梦</text>
+              </view>
+              <view v-else class="wish-act-btn gold" @tap="toggleAchievedFromModal">
+                <text>移回进行中</text>
               </view>
             </view>
 
@@ -434,6 +471,17 @@
         </view>
       </view>
     </view>
+
+    <!-- ==================== 弹窗 2.5：心愿圆梦消费弹层 ==================== -->
+    <WishFulfillSheet
+      :visible="fulfillVisible"
+      :wish="fulfillTargetWish"
+      :wallet-categories="fulfillWalletCategories"
+      :free-balance="fulfillWalletFreeBalance"
+      :book-id="bookId"
+      @close="fulfillVisible = false"
+      @fulfilled="onWishFulfilled"
+    />
 
     <!-- ==================== 弹窗 3：点亮收藏庆祝弹层 ==================== -->
     <view v-if="celebrationWish" class="celebrate-mask" @tap="celebrationWish = null">
@@ -462,6 +510,7 @@ import api from "@/api/costSharingApi.js";
 import CustomHeader from "@/components/CustomHeader/CustomHeader.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import WishDepositSheet from "@/components/WishDepositSheet/WishDepositSheet.vue";
+import WishFulfillSheet from "@/components/WishFulfillSheet/WishFulfillSheet.vue";
 import { useAppTheme } from "@/utils/theme.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 import {
@@ -521,8 +570,14 @@ const wishFormBgPreview = ref("");
 const wishFormOriginalBg = ref("");
 const editingWalletUnallocated = ref(0);
 const editingWishRemaining = ref(0);
+const editingWishBalance = ref(0);
+const editingWishObj = ref(null);
 const allocateAmount = ref("");
 const allocating = ref(false);
+const deallocateAmount = ref("");
+const deallocating = ref(false);
+const fulfillVisible = ref(false);
+const fulfillTargetWish = ref(null);
 const celebrationWish = ref(null);
 
 const wallets = computed(() => data.value?.wallets || []);
@@ -538,6 +593,14 @@ const editingWalletCategories = computed(() => {
   const w = wallets.value.find((item) => String(item.id) === String(wishForm.value.walletId));
   return w?.categories || [];
 });
+
+const fulfillWalletObj = computed(() =>
+  wallets.value.find((item) => String(item.id) === String(fulfillTargetWish.value?.walletId)) || null
+);
+const fulfillWalletCategories = computed(() => fulfillWalletObj.value?.categories || []);
+const fulfillWalletFreeBalance = computed(() =>
+  Number(fulfillWalletObj.value?.freeBalance ?? fulfillWalletObj.value?.balance ?? 0)
+);
 
 const wishBgUrl = (w) => {
   if (!w?.background) return "";
@@ -603,12 +666,36 @@ const openQuickDeposit = (w) => {
 
 const onQuickDepositSubmitted = async ({ wish }) => {
   await loadWishes();
-  const hitCollected = collectedList.value.find((w) => String(w.id) === String(wish?.id));
-  if (hitCollected) {
+  const hitReady = inProgressList.value.find(
+    (w) => String(w.id) === String(wish?.id) && w.status === "READY"
+  );
+  if (hitReady) {
     try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
-    celebrationWish.value = hitCollected;
+    uni.showToast({ title: `「${hitReady.title}」已攒满 100%，可点击去圆梦`, icon: "none", duration: 2600 });
   } else {
     uni.showToast({ title: "已存入并推进心愿进度", icon: "success" });
+  }
+};
+
+const openFulfillWish = (w) => {
+  if (!w?.id || w.achieved) return;
+  fulfillTargetWish.value = w;
+  fulfillVisible.value = true;
+};
+
+const fulfillFromModal = () => {
+  const target = editingWishObj.value;
+  closeWishModal();
+  if (target) openFulfillWish(target);
+};
+
+const onWishFulfilled = async (updatedWish) => {
+  await loadWishes();
+  if (updatedWish?.achieved) {
+    try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+    celebrationWish.value = updatedWish;
+  } else {
+    uni.showToast({ title: "已圆梦收藏", icon: "success" });
   }
 };
 
@@ -668,7 +755,10 @@ const openEditWish = async (w) => {
     ? (wishBgUrl(w) || (await resolveCloudImageUrl(w.background, { slot: "wallet-cover" })))
     : "";
   allocateAmount.value = "";
+  deallocateAmount.value = "";
   editingWishRemaining.value = Number(w.remainingAmount || 0);
+  editingWishBalance.value = Number(w.wishBalance ?? (w.achieved ? 0 : w.savedAmount) ?? 0);
+  editingWishObj.value = w;
   editingWalletUnallocated.value = 0;
   wishForm.value = {
     id: w.id,
@@ -752,7 +842,7 @@ const submitAllocate = async () => {
   if (allocating.value || !wishForm.value.id || !wishForm.value.walletId) return;
   const amt = Number(allocateAmount.value);
   if (!Number.isFinite(amt) || amt <= 0) {
-    uni.showToast({ title: "请输入大于 0 的划拨金额", icon: "none" });
+    uni.showToast({ title: "请输入大于 0 的划入金额", icon: "none" });
     return;
   }
   allocating.value = true;
@@ -763,15 +853,37 @@ const submitAllocate = async () => {
     allocateAmount.value = "";
     wishModalVisible.value = false;
     await loadWishes();
-    if (updated?.achieved) {
+    if (updated?.status === "READY") {
       try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
-      celebrationWish.value = updated;
+      uni.showToast({ title: "已攒满 100%，可随时点击去圆梦", icon: "none", duration: 2400 });
     } else {
-      uni.showToast({ title: "已划拨至心愿单", icon: "success" });
+      uni.showToast({ title: "已划入心愿专款", icon: "success" });
     }
   } catch (_) {
   } finally {
     allocating.value = false;
+  }
+};
+
+const submitDeallocate = async () => {
+  if (deallocating.value || !wishForm.value.id || !wishForm.value.walletId) return;
+  const amt = Number(deallocateAmount.value);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    uni.showToast({ title: "请输入大于 0 的退回金额", icon: "none" });
+    return;
+  }
+  deallocating.value = true;
+  try {
+    await api.ledger.deallocateWalletWish(wishForm.value.walletId, wishForm.value.id, {
+      amount: Number(amt.toFixed(2)),
+    });
+    deallocateAmount.value = "";
+    wishModalVisible.value = false;
+    uni.showToast({ title: "已退回荷包自由余额", icon: "success" });
+    await loadWishes();
+  } catch (_) {
+  } finally {
+    deallocating.value = false;
   }
 };
 
@@ -965,6 +1077,22 @@ defineExpose({
   font-size: 21rpx;
   color: var(--theme-text-muted, #7a93aa);
   line-height: 1.45;
+}
+.wish-pct-badge.ready {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+.wish-save-pill.fulfill {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+.alloc-box.dealloc {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.26);
+}
+.alloc-submit-btn.neutral {
+  background: #475569;
+  color: #ffffff;
 }
 .create-btn {
   padding: 10rpx 22rpx;

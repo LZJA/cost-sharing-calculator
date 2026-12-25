@@ -2355,15 +2355,22 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
           remainingAmount: 0,
           progressPercent: 0,
           status: "LOCKED",
+          ready: false,
+          lit: false,
           achieved: false,
+          wishBalance: 0,
+          wishSpentAmount: 0,
+          categoryId: null,
+          categoryName: "",
           depositCount: 0,
         },
       ];
     }
     return picked.map((w) => {
-      const achieved = Boolean(w.achieved || w.lit);
+      const achieved = Boolean(w.achieved);
       const rawPct = Number(w.progressPercent || 0);
-      const pct = achieved
+      const ready = !achieved && (w.status === "READY" || Boolean(w.lit) || (Number.isFinite(rawPct) && rawPct >= 100));
+      const pct = achieved || ready
         ? 100
         : (Number.isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct))) : 0);
       return {
@@ -2380,8 +2387,14 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
         targetAmount: Number(w.targetAmount || 0),
         remainingAmount: Number(w.remainingAmount || 0),
         progressPercent: pct,
-        status: w.status || (achieved ? "ACHIEVED" : pct > 0 ? "IN_PROGRESS" : "LOCKED"),
+        status: w.status || (achieved ? "ACHIEVED" : ready ? "READY" : pct > 0 ? "IN_PROGRESS" : "LOCKED"),
+        ready,
+        lit: Boolean(w.lit || achieved || ready),
         achieved,
+        wishBalance: w.wishBalance != null ? Number(w.wishBalance) : (achieved ? 0 : Number(w.savedAmount || 0)),
+        wishSpentAmount: Number(w.wishSpentAmount || 0),
+        categoryId: w.categoryId ?? null,
+        categoryName: w.categoryName || "",
         depositCount: Number(w.depositCount || 0),
       };
     });

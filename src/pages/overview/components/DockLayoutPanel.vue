@@ -464,7 +464,7 @@
               :class="{ active: activeWishIds.includes(String(w.id)) }"
               @tap="toggleWish(String(w.id))"
             >
-              <text>{{ activeWishIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.title }} ({{ w.achieved ? '已点亮' : (w.progressPercent || 0) + '%' }})</text>
+              <text>{{ activeWishIds.includes(String(w.id)) ? "✓ " : "+ " }}{{ w.title }} ({{ w.achieved ? '已圆梦' : w.status === 'READY' ? '待圆梦' : (w.progressPercent || 0) + '%' }})</text>
             </view>
           </view>
           <text v-else class="dlp-empty">暂无心愿，可在荷包心愿墙创建后自动同步到这里。</text>

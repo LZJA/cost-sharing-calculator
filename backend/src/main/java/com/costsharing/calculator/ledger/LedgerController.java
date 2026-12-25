@@ -542,6 +542,30 @@ public class LedgerController {
         }
     }
 
+    @PostMapping("/wallets/{id}/wishes/{wishId}/deallocate")
+    public ApiResponse<LedgerDtos.WalletWishView> deallocateWalletWish(
+            @PathVariable Long id,
+            @PathVariable Long wishId,
+            @Valid @RequestBody LedgerDtos.DeallocateWalletWishRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.deallocateWalletWish(id, wishId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/wallets/{id}/wishes/{wishId}/fulfill")
+    public ApiResponse<LedgerDtos.WalletWishView> fulfillWalletWish(
+            @PathVariable Long id,
+            @PathVariable Long wishId,
+            @Valid @RequestBody(required = false) LedgerDtos.FulfillWalletWishRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.fulfillWalletWish(id, wishId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
     @DeleteMapping("/wallets/{id}/wishes/{wishId}")
     public ApiResponse<Void> deleteWalletWish(
             @PathVariable Long id,

@@ -42,6 +42,14 @@ public final class LedgerDtos {
         private Long walletId;
         /** 可选：所属荷包内子分类 ID（需归属所选荷包，仅支出有效）。 */
         private Long walletCategoryId;
+        /** 可选：指定从荷包内某个心愿单专款支取（或 A1 应急挪用时的目标心愿 ID）。 */
+        private Long walletWishId;
+        /** 可选：心愿支取效果：SPEND（为该心愿买单，不倒退进度，默认）/ BORROW（A1 自由余额不足应急挪用，进度回退）。 */
+        private String walletWishEffect;
+        /** 可选：当自由余额不足以覆盖普通支取时，用户经 A1 二次确认后传 true 允许从心愿专款应急补扣。 */
+        private Boolean allowBorrowFromWishes;
+        /** 可选：从心愿专款买单时，记完后顺手标记该心愿已圆梦并将余款退回荷包自由余额。 */
+        private Boolean fulfillWish;
         /** 可选：不计入月度预算（仅支出有效）。 */
         private Boolean excludeFromBudget;
         /** 可选：不计入总收支与图表统计（支出勾此项时自动不计入预算）。 */
@@ -892,8 +900,14 @@ public final class LedgerDtos {
         /** 可选：归属荷包内子分类 ID。 */
         private Long walletCategoryId;
 
-        /** 可选：计入指定心愿单 ID（null 表示不计入任何心愿单，仅增加荷包自由余额）。 */
+        /** 可选：关联心愿单 ID（SPEND 表示从该心愿专款转出；BORROW 表示 A1 应急挪用优先扣该心愿）。 */
         private Long wishId;
+
+        /** 可选：SPEND（心愿买单，不退进度）或 BORROW（A1 应急挪用，进度回退）。 */
+        private String wishEffect;
+
+        /** 可选：自由余额不足时经 A1 二次确认允许从心愿专款应急挪用。 */
+        private Boolean allowBorrowFromWishes;
 
         @Size(max = 100, message = "标题不能超过 100 个字")
         private String title;
@@ -913,8 +927,14 @@ public final class LedgerDtos {
         /** 可选：归属荷包内子分类 ID。 */
         private Long walletCategoryId;
 
-        /** 可选：计入指定心愿单 ID（null 表示不计入任何心愿单，仅增加荷包自由余额）。 */
+        /** 可选：关联心愿单 ID（SPEND 表示从该心愿专款转出；BORROW 表示 A1 应急挪用优先扣该心愿）。 */
         private Long wishId;
+
+        /** 可选：SPEND（心愿买单，不退进度）或 BORROW（A1 应急挪用，进度回退）。 */
+        private String wishEffect;
+
+        /** 可选：自由余额不足时经 A1 二次确认允许从心愿专款应急挪用。 */
+        private Boolean allowBorrowFromWishes;
 
         @Size(max = 100, message = "标题不能超过 100 个字")
         private String title;
@@ -997,6 +1017,46 @@ public final class LedgerDtos {
         private BigDecimal amount;
     }
 
+    @Data
+    public static class DeallocateWalletWishRequest {
+        @NotNull(message = "退回金额不能为空")
+        @DecimalMin(value = "0.01", message = "退回金额必须大于 0")
+        private BigDecimal amount;
+    }
+
+    @Data
+    public static class FulfillWalletWishRequest {
+        /** EXPENSE（消费圆梦，按实际花费扣减荷包并可选同步记账）/ RELEASE_ONLY（仅标记已圆梦，余款全部退回自由余额）。 */
+        private String mode;
+
+        /** 实际花费金额（mode=EXPENSE 且 >0 时扣减荷包余额；可为 0 表示此前已通过记账分笔花完，仅收尾圆梦并释放尾款）。 */
+        @DecimalMin(value = "0.00", message = "花费金额不能为负数")
+        private BigDecimal actualAmount;
+
+        /** mode=EXPENSE 且 actualAmount>0 时，是否同步生成一条记账本支出流水（默认 true）。 */
+        private Boolean recordLedgerEntry;
+
+        /** 同步记账时的记账分类 key（如 travel / shopping / other）。 */
+        private String categoryKey;
+
+        /** 可选：归属荷包支出分类 ID（不传时若 clearWalletCategory!=true 且心愿已关联分类则自动带入）。 */
+        private Long walletCategoryId;
+
+        /** 明确传 true 表示本次圆梦消费不归类任何荷包分类。 */
+        private Boolean clearWalletCategory;
+
+        /** 当实际花费大于「心愿剩余专款 + 自由余额」时，允许从其他心愿应急补扣。 */
+        private Boolean allowBorrowFromWishes;
+
+        private LocalDate txDate;
+
+        @Size(max = 100, message = "标题不能超过 100 个字")
+        private String title;
+
+        @Size(max = 300, message = "备注不能超过 300 个字")
+        private String note;
+    }
+
     public record WalletCategoryBrief(
             Long id,
             String name,
@@ -1014,6 +1074,18 @@ public final class LedgerDtos {
             BigDecimal depositedAmount,
             int txCount,
             double spentPercent
+    ) {}
+
+    public record WalletWishBrief(
+            Long id,
+            String title,
+            String icon,
+            BigDecimal targetAmount,
+            BigDecimal savedAmount,
+            BigDecimal wishBalance,
+            BigDecimal wishSpentAmount,
+            String status,
+            Long categoryId
     ) {}
 
     public record WalletWishView(
@@ -1037,8 +1109,23 @@ public final class LedgerDtos {
             Long categoryId,
             String categoryName,
             BigDecimal categorySpent,
-            int sortOrder
-    ) {}
+            int sortOrder,
+            BigDecimal wishSpentAmount,
+            BigDecimal wishBalance,
+            int spendCount
+    ) {
+        public WalletWishView(
+                Long id, Long walletId, String walletName, String title, String icon, String background,
+                BigDecimal targetAmount, BigDecimal savedAmount, BigDecimal remainingAmount,
+                BigDecimal allocatedAmount, int depositCount, double progressPercent,
+                String status, boolean lit, boolean achieved, String achievedDate,
+                String note, Long categoryId, String categoryName, BigDecimal categorySpent, int sortOrder) {
+            this(id, walletId, walletName, title, icon, background,
+                    targetAmount, savedAmount, remainingAmount, allocatedAmount, depositCount, progressPercent,
+                    status, lit, achieved, achievedDate, note, categoryId, categoryName, categorySpent, sortOrder,
+                    BigDecimal.ZERO.setScale(2), achieved ? BigDecimal.ZERO.setScale(2) : savedAmount, 0);
+        }
+    }
 
     public record BookWishesResponse(
             Long bookId,
@@ -1069,7 +1156,10 @@ public final class LedgerDtos {
             double progressPercent,
             List<WalletCategoryBrief> categories,
             int litWishCount,
-            int totalWishCount
+            int totalWishCount,
+            BigDecimal freeBalance,
+            BigDecimal wishLockedBalance,
+            List<WalletWishBrief> activeWishes
     ) {
         public WalletSummary(
                 Long id, Long bookId, String name, String icon, String color,
@@ -1079,7 +1169,21 @@ public final class LedgerDtos {
                 BigDecimal totalDeposited, BigDecimal totalWithdrawn, double progressPercent) {
             this(id, bookId, name, icon, color, background, enableBackground, balance,
                     targetAmount, monthlyPlanAmount, excludeFromBudget, archived,
-                    totalDeposited, totalWithdrawn, progressPercent, List.of(), 0, 0);
+                    totalDeposited, totalWithdrawn, progressPercent, List.of(), 0, 0,
+                    balance, BigDecimal.ZERO.setScale(2), List.of());
+        }
+
+        public WalletSummary(
+                Long id, Long bookId, String name, String icon, String color,
+                String background, boolean enableBackground, BigDecimal balance,
+                BigDecimal targetAmount, BigDecimal monthlyPlanAmount,
+                boolean excludeFromBudget, boolean archived,
+                BigDecimal totalDeposited, BigDecimal totalWithdrawn, double progressPercent,
+                List<WalletCategoryBrief> categories, int litWishCount, int totalWishCount) {
+            this(id, bookId, name, icon, color, background, enableBackground, balance,
+                    targetAmount, monthlyPlanAmount, excludeFromBudget, archived,
+                    totalDeposited, totalWithdrawn, progressPercent, categories, litWishCount, totalWishCount,
+                    balance, BigDecimal.ZERO.setScale(2), List.of());
         }
     }
 
@@ -1130,7 +1234,9 @@ public final class LedgerDtos {
             Long walletCategoryId,
             String walletCategoryName,
             Long wishId,
-            String wishTitle
+            String wishTitle,
+            BigDecimal wishAmount,
+            String wishEffect
     ) {}
 
     public record WalletDetailResponse(
