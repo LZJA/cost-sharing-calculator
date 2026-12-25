@@ -1,4 +1,5 @@
 <template>
+  <page-meta page-style="overflow-x: hidden;" />
   <view class="container" :class="themeClass" :style="themeStyle">
     <CustomHeader title="外观主题" />
 
@@ -783,9 +784,12 @@ onShareTimeline(() => ({
 
 <style lang="scss" scoped>
 .container {
+  width: 100%;
+  max-width: 100vw;
   min-height: 100vh;
   padding: 0 24rpx calc(60rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 .maintenance-banner {
@@ -920,6 +924,8 @@ onShareTimeline(() => ({
   display: flex;
   align-items: center;
   gap: 18rpx;
+  flex: 1;
+  min-width: 0;
 }
 .cb-copy {
   min-width: 0;
@@ -1035,15 +1041,16 @@ onShareTimeline(() => ({
 }
 
 .filter-bar-scroll {
-  width: calc(100% + 48rpx);
-  margin: 0 -24rpx 18rpx;
+  width: 100%;
+  margin: 0 0 18rpx;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 .filter-bar {
   display: inline-flex;
   align-items: center;
   gap: 12rpx;
-  padding: 2rpx 24rpx;
+  padding: 2rpx 4rpx;
 }
 .filter-tab {
   display: inline-flex;
