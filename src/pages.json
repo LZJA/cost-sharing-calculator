@@ -130,6 +130,13 @@
           }
         },
         {
+          "path": "category/index",
+          "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "分类管理"
+          }
+        },
+        {
           "path": "wallet/detail",
           "style": {
             "navigationStyle": "custom",

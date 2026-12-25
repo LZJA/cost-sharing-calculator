@@ -43,6 +43,7 @@ public class OfficialThemeService implements ApplicationRunner {
 
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> STRING_MAP_TYPE = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Object>> OBJECT_MAP_TYPE = new TypeReference<>() {};
     private static final TypeReference<List<Map<String, Object>>> CARD_LIST_TYPE = new TypeReference<>() {};
 
     private final OfficialThemeCategoryRepository categoryRepo;
@@ -57,7 +58,7 @@ public class OfficialThemeService implements ApplicationRunner {
 
     private record CachedCatalog(OfficialThemeDtos.CatalogResponse response, long expiresAtMs) {}
 
-    public record DefaultNewUserThemeSeed(String themeKey, String customThemeJson, String homeLayoutJson) {}
+    public record DefaultNewUserThemeSeed(String themeKey, String customThemeJson, String homeLayoutJson, String categorySkinJson) {}
 
     /**
      * 为全新注册账号构建默认免费精品主题初始化包（默认：official-sunlit-meadow 阳光郁金香田野）。
@@ -109,7 +110,10 @@ public class OfficialThemeService implements ApplicationRunner {
         if (customThemeJson.isBlank() || homeLayoutJson.isBlank()) {
             return Optional.empty();
         }
-        return Optional.of(new DefaultNewUserThemeSeed("custom", customThemeJson, homeLayoutJson));
+        String categorySkinJson = (pack.getCategorySkinJson() != null && !pack.getCategorySkinJson().isBlank())
+                ? pack.getCategorySkinJson()
+                : null;
+        return Optional.of(new DefaultNewUserThemeSeed("custom", customThemeJson, homeLayoutJson, categorySkinJson));
     }
 
     @Override
@@ -243,6 +247,9 @@ public class OfficialThemeService implements ApplicationRunner {
                             p.has("quickMenuIcons") ? p.get("quickMenuIcons") : Map.of()));
                     entity.setCardsJson(objectMapper.writeValueAsString(
                             p.has("cards") ? p.get("cards") : List.of()));
+                    if (p.has("categorySkin") && p.get("categorySkin").isObject()) {
+                        entity.setCategorySkinJson(objectMapper.writeValueAsString(p.get("categorySkin")));
+                    }
                     entity.setSortOrder(p.has("sortOrder") ? p.get("sortOrder").asInt(idx * 10) : idx * 10);
                     String seedUnlock = p.path("unlockMode").asText("");
                     if (seedUnlock.isBlank()) {
@@ -400,6 +407,9 @@ public class OfficialThemeService implements ApplicationRunner {
         entity.setStickersJson(writeJson(req.stickers() == null ? Map.of() : req.stickers(), "{}"));
         entity.setQuickMenuIconsJson(writeJson(req.quickMenuIcons() == null ? Map.of() : req.quickMenuIcons(), "{}"));
         entity.setCardsJson(writeJson(req.cards() == null ? List.of() : req.cards(), "[]"));
+        if (req.categorySkin() != null) {
+            entity.setCategorySkinJson(req.categorySkin().isEmpty() ? null : writeJson(req.categorySkin(), null));
+        }
         if (req.sortOrder() != null) entity.setSortOrder(req.sortOrder());
         if (req.unlockMode() != null && !req.unlockMode().isBlank()) {
             entity.setUnlockMode(normalizeUnlockMode(req.unlockMode()));
@@ -508,6 +518,7 @@ public class OfficialThemeService implements ApplicationRunner {
                 readJson(p.getStickersJson(), STRING_MAP_TYPE, Map.of()),
                 readJson(p.getQuickMenuIconsJson(), STRING_MAP_TYPE, Map.of()),
                 readJson(p.getCardsJson(), CARD_LIST_TYPE, List.of()),
+                readJson(p.getCategorySkinJson(), OBJECT_MAP_TYPE, Map.of()),
                 p.getSortOrder() == null ? 0 : p.getSortOrder(),
                 normalizeUnlockMode(p.getUnlockMode()),
                 p.getPriceCents() == null ? 0 : Math.max(0, p.getPriceCents()),

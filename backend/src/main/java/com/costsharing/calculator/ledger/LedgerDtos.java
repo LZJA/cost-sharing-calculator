@@ -319,6 +319,61 @@ public final class LedgerDtos {
 
         @Size(max = 16, message = "背景色格式过长")
         private String bgColor;
+
+        @Size(max = 500, message = "自定义图标地址过长")
+        private String iconUrl;
+
+        private Integer sortOrder;
+    }
+
+    @Data
+    public static class UpdateCategoryRequest {
+        private Long bookId;
+
+        private String type;
+
+        @Size(max = 16, message = "分类层级参数过长")
+        private String level;
+
+        @Size(max = 12, message = "分类名称不能超过 12 个字")
+        private String name;
+
+        @Size(max = 48, message = "所属大类标识过长")
+        private String parentKey;
+
+        @Size(max = 32, message = "图标名称过长")
+        private String iconName;
+
+        @Size(max = 16, message = "颜色格式过长")
+        private String color;
+
+        @Size(max = 16, message = "背景色格式过长")
+        private String bgColor;
+
+        @Size(max = 500, message = "自定义图标地址过长")
+        private String iconUrl;
+
+        private Boolean clearIconUrl;
+
+        private Integer sortOrder;
+    }
+
+    @Data
+    public static class ReorderCategoriesRequest {
+        private Long bookId;
+
+        private String type = LedgerCategoryCatalog.TYPE_EXPENSE;
+
+        /**
+         * GROUP = 排序一级大类；CATEGORY = 排序指定大类下的二级子类
+         */
+        @Size(max = 16, message = "分类层级参数过长")
+        private String level = "GROUP";
+
+        @Size(max = 48, message = "所属大类标识过长")
+        private String parentKey;
+
+        private List<String> keys;
     }
 
     public record CategoryItem(
@@ -333,13 +388,24 @@ public final class LedgerDtos {
             boolean custom,
             String parentKey,
             String parentName,
-            String level
+            String level,
+            boolean hidden,
+            boolean overridden,
+            int sortOrder,
+            String iconUrl
     ) {
         public CategoryItem(
                 Long id, String key, String name, String emoji, String type,
                 String iconName, String color, String bgColor, boolean custom,
                 String parentKey, String parentName) {
-            this(id, key, name, emoji, type, iconName, color, bgColor, custom, parentKey, parentName, "CATEGORY");
+            this(id, key, name, emoji, type, iconName, color, bgColor, custom, parentKey, parentName, "CATEGORY", false, false, 0, null);
+        }
+
+        public CategoryItem(
+                Long id, String key, String name, String emoji, String type,
+                String iconName, String color, String bgColor, boolean custom,
+                String parentKey, String parentName, String level) {
+            this(id, key, name, emoji, type, iconName, color, bgColor, custom, parentKey, parentName, level, false, false, 0, null);
         }
     }
 

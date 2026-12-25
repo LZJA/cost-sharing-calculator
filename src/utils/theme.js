@@ -168,6 +168,15 @@ export function normalizeSavedCustomTheme(raw, idx = 0) {
     } catch (_) {}
   }
   const includeHomeLayout = Boolean(raw.includeHomeLayout && homeLayoutJson)
+  let categorySkinJson = ''
+  if (typeof raw.categorySkinJson === 'string' && raw.categorySkinJson.trim()) {
+    categorySkinJson = raw.categorySkinJson.trim()
+  } else if (raw.categorySkin && typeof raw.categorySkin === 'object') {
+    try {
+      categorySkinJson = JSON.stringify(raw.categorySkin)
+    } catch (_) {}
+  }
+  const includeCategorySkin = Boolean(raw.includeCategorySkin && categorySkinJson)
   const coverImage =
     typeof raw.coverImage === 'string' && raw.coverImage.trim()
       ? raw.coverImage.trim().slice(0, 500)
@@ -186,6 +195,8 @@ export function normalizeSavedCustomTheme(raw, idx = 0) {
     bgMask,
     includeHomeLayout,
     homeLayoutJson: includeHomeLayout ? homeLayoutJson : '',
+    includeCategorySkin,
+    categorySkinJson: includeCategorySkin ? categorySkinJson : '',
     coverImage,
     updatedAt
   }
@@ -258,6 +269,8 @@ export function buildCustomThemeDefinition(rawCustom) {
     isCustomSaved: Boolean(isItemEntry),
     includeHomeLayout: Boolean(entry?.includeHomeLayout),
     homeLayoutJson: entry?.homeLayoutJson || '',
+    includeCategorySkin: Boolean(entry?.includeCategorySkin),
+    categorySkinJson: entry?.categorySkinJson || '',
     coverImage: entry?.coverImage || '',
     category: entry?.category || 'custom',
     name: displayName,
@@ -1458,6 +1471,8 @@ export function useAppTheme() {
           bgMask: entry.bgMask,
           includeHomeLayout: entry.includeHomeLayout,
           homeLayoutJson: entry.includeHomeLayout ? entry.homeLayoutJson : null,
+          includeCategorySkin: entry.includeCategorySkin,
+          categorySkinJson: entry.includeCategorySkin ? entry.categorySkinJson : null,
           coverImage: entry.coverImage || null,
           activate
         })
@@ -1494,7 +1509,7 @@ export function useAppTheme() {
     return { applied, saved: entry }
   }
 
-  const applySavedCustomTheme = async (savedId, remoteActivator = null, { includeTabBar = true, applyLayout = true } = {}) => {
+  const applySavedCustomTheme = async (savedId, remoteActivator = null, { includeTabBar = true, applyLayout = true, applyCategorySkin = true } = {}) => {
     const target = (savedCustomThemesRef.value || []).find((item) => item.id === savedId)
     if (!target) return null
 
@@ -1513,7 +1528,7 @@ export function useAppTheme() {
 
     if (typeof remoteActivator === 'function') {
       try {
-        await remoteActivator(target.id, applyLayout && Boolean(target.includeHomeLayout))
+        await remoteActivator(target.id, applyLayout && Boolean(target.includeHomeLayout), applyCategorySkin && Boolean(target.includeCategorySkin))
       } catch (err) {
         console.warn('云端激活个性化主题失败（本地已生效）:', err?.message || err)
       }
@@ -1522,7 +1537,8 @@ export function useAppTheme() {
     return {
       applied,
       saved: target,
-      homeLayoutJson: applyLayout && target.includeHomeLayout ? target.homeLayoutJson : ''
+      homeLayoutJson: applyLayout && target.includeHomeLayout ? target.homeLayoutJson : '',
+      categorySkinJson: applyCategorySkin && target.includeCategorySkin ? target.categorySkinJson : ''
     }
   }
 

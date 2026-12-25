@@ -38,12 +38,32 @@ public class LedgerService {
         return categoryService.categories(bookId);
     }
 
+    public Map<String, Object> categories(Long bookId, boolean includeHidden) {
+        return categoryService.categories(bookId, includeHidden);
+    }
+
     public List<LedgerCustomCategory> findCustomCategoriesForBook(Long bookId) {
         return categoryService.findCustomCategoriesForBook(bookId);
     }
 
     public LedgerDtos.CategoryItem createCustomCategory(LedgerDtos.CreateCustomCategoryRequest request) {
         return categoryService.createCustomCategory(request);
+    }
+
+    public LedgerDtos.CategoryItem updateCategory(String categoryKey, LedgerDtos.UpdateCategoryRequest request) {
+        return categoryService.updateCategory(categoryKey, request);
+    }
+
+    public void deleteCategory(String categoryKey, Long bookId, String type, boolean migrateChildren) {
+        categoryService.deleteCategory(categoryKey, bookId, type, migrateChildren);
+    }
+
+    public void restoreCategory(String categoryKey, Long bookId, String type) {
+        categoryService.restoreCategory(categoryKey, bookId, type);
+    }
+
+    public void reorderCategories(LedgerDtos.ReorderCategoriesRequest request) {
+        categoryService.reorderCategories(request);
     }
 
     public void deleteCustomCategory(Long id) {

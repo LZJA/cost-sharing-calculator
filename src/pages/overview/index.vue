@@ -451,13 +451,13 @@
                         <text class="cat-period" @tap.stop="cycleCategoryPeriod(card)">{{ categoryPeriodTag(card) }}</text>
                       </view>
                       <view class="cat-bottom">
-                        <view
+                        <CategoryIcon
                           v-if="!effCardForSlide(card, sl).bgImage && !isNarrowSpan(card.span)"
-                          class="cat-badge"
-                          :style="{ background: categoryVisual(card).bg }"
-                        >
-                          <AppIcon :name="categoryVisual(card).icon" :color="categoryVisual(card).color" :size="24" raw-color />
-                        </view>
+                          :category-key="card.cfg?.categoryKey || 'tag'"
+                          :size="isHalfSpan(card.span) ? 38 : 44"
+                          :icon-size="isHalfSpan(card.span) ? 20 : 24"
+                          radius="12rpx"
+                        />
                         <text class="cat-amt" :class="{ income: card.cfg?.entryType === 'INCOME' }">
                           {{ formatMaskedMoney(categoryAmount(card), privacyHidden, '') }}
                         </text>
@@ -663,9 +663,12 @@
                       </view>
                       <view v-if="filteredRecentEntries(card, sl).length" class="rec-list">
                         <view v-for="entry in filteredRecentEntries(card, sl)" :key="entry.id" class="rec-row">
-                          <view class="rec-ic" :style="{ background: entryVisual(entry).bg }">
-                            <AppIcon :name="entryVisual(entry).icon" :color="entryVisual(entry).color" :size="24" raw-color />
-                          </view>
+                          <CategoryIcon
+                            :category-key="entry.categoryKey || 'tag'"
+                            :size="48"
+                            :icon-size="24"
+                            radius="14rpx"
+                          />
                           <view class="rec-copy">
                             <view class="rec-name-row">
                               <text class="rec-name">{{ entry.categoryName || '未分类' }}</text>
@@ -1373,6 +1376,7 @@ import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref } f
 import { onHide, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import api from '@/api/costSharingApi.js'
 import AppIcon from '@/components/AppIcon/AppIcon.vue'
+import CategoryIcon from '@/components/CategoryIcon/CategoryIcon.vue'
 import BookAvatar from '@/components/BookAvatar/BookAvatar.vue'
 import ColorPickerSheet from '@/components/ColorPickerSheet/ColorPickerSheet.vue'
 import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
@@ -1458,6 +1462,7 @@ import {
   isImageReferencedBySavedThemes,
   useAppTheme
 } from '@/utils/theme.js'
+import { getActiveCategorySkin, hydrateCategorySkinFromAccount, serializeCategorySkin } from '@/utils/categorySkin.js'
 import { chooseCardBackground, deleteFromCloud, resolveCloudImageUrl, resolveCloudImageUrlsBatch, uploadImageWithCompress } from '@/utils/uploadImage.js'
 
 const instance = getCurrentInstance()
@@ -1869,6 +1874,7 @@ const hydrateAccountPreferences = async () => {
     if (!profile) return
     if (profile.id != null) currentAccountId.value = profile.id
     hydrateThemeFromAccount(profile)
+    hydrateCategorySkinFromAccount(profile)
     if (profile.homeLayoutJson) {
       const normalized = setStoredHomeLayout(profile.homeLayoutJson)
       layout.value = normalized
@@ -3012,6 +3018,7 @@ const handleSubmitSaveThemePack = async () => {
     const isUpdate = saveThemeMode.value === 'update' && Boolean(saveTargetSavedTheme.value?.savedId)
     const includeLayout = Boolean(saveThemeIncludeLayout.value)
     const homeLayoutJson = includeLayout ? JSON.stringify(layout.value) : ''
+    const categorySkinJson = serializeCategorySkin(getActiveCategorySkin())
     const coverImage = includeLayout ? extractCoverImageFromHomeLayout(layout.value) : bgImage
 
     const { saved } = await upsertSavedCustomTheme(
@@ -3025,6 +3032,8 @@ const handleSubmitSaveThemePack = async () => {
         bgMask,
         includeHomeLayout: includeLayout,
         homeLayoutJson,
+        includeCategorySkin: true,
+        categorySkinJson,
         coverImage
       },
       (payload) => api.customThemes.upsert(payload),

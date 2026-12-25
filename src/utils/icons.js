@@ -3,7 +3,7 @@
  * 动态注入颜色后编码为纯 ASCII Base64 Data URI，兼容微信小程序 iOS/Android/开发者工具。
  */
 
-const ICON_PATHS = {
+export const ICON_PATHS = {
   // 导航与操作
   list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1" fill="{color}" stroke="none"/><circle cx="3.5" cy="12" r="1" fill="{color}" stroke="none"/><circle cx="3.5" cy="18" r="1" fill="{color}" stroke="none"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
@@ -423,6 +423,18 @@ export function getWalletVisual(rawIcon, rawColor = "pink") {
 }
 
 export function getCategoryVisual(categoryKey, customCategories = []) {
+  if (Array.isArray(customCategories) && customCategories.length) {
+    const hit = customCategories.find((c) => c && c.key === categoryKey);
+    if (hit && (hit.overridden || hit.custom || hit.iconUrl || (hit.iconName && hit.iconName !== categoryKey && ICON_PATHS[hit.iconName]))) {
+      const base = CATEGORY_THEME[categoryKey];
+      return {
+        icon: ICON_PATHS[hit.iconName] ? hit.iconName : (base?.icon || "tag"),
+        color: hit.color || base?.color || "#ff6b9d",
+        bg: hit.bgColor || base?.bg || "#fff0f6",
+        iconUrl: hit.iconUrl || "",
+      };
+    }
+  }
   if (CATEGORY_THEME[categoryKey]) {
     return CATEGORY_THEME[categoryKey];
   }
@@ -433,6 +445,7 @@ export function getCategoryVisual(categoryKey, customCategories = []) {
         icon: ICON_PATHS[hit.iconName] ? hit.iconName : "tag",
         color: hit.color || "#ff6b9d",
         bg: hit.bgColor || "#fff0f6",
+        iconUrl: hit.iconUrl || "",
       };
     }
   }

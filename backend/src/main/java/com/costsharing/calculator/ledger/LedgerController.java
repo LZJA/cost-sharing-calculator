@@ -33,8 +33,10 @@ public class LedgerController {
     }
 
     @GetMapping("/categories")
-    public ApiResponse<Map<String, Object>> categories(@RequestParam(required = false) Long bookId) {
-        return ApiResponse.success(ledgerService.categories(bookId));
+    public ApiResponse<Map<String, Object>> categories(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false, defaultValue = "false") boolean includeHidden) {
+        return ApiResponse.success(ledgerService.categories(bookId, includeHidden));
     }
 
     @PostMapping("/categories/custom")
@@ -42,6 +44,55 @@ public class LedgerController {
             @Valid @RequestBody LedgerDtos.CreateCustomCategoryRequest request) {
         try {
             return ApiResponse.success(ledgerService.createCustomCategory(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/categories/reorder")
+    public ApiResponse<Void> reorderCategories(
+            @Valid @RequestBody LedgerDtos.ReorderCategoriesRequest request) {
+        try {
+            ledgerService.reorderCategories(request);
+            return ApiResponse.success();
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/categories/{categoryKey}")
+    public ApiResponse<LedgerDtos.CategoryItem> updateCategory(
+            @PathVariable String categoryKey,
+            @Valid @RequestBody LedgerDtos.UpdateCategoryRequest request) {
+        try {
+            return ApiResponse.success(ledgerService.updateCategory(categoryKey, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/categories/{categoryKey}")
+    public ApiResponse<Void> deleteCategory(
+            @PathVariable String categoryKey,
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false, defaultValue = "true") boolean migrateChildren) {
+        try {
+            ledgerService.deleteCategory(categoryKey, bookId, type, migrateChildren);
+            return ApiResponse.success();
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/categories/{categoryKey}/restore")
+    public ApiResponse<Void> restoreCategory(
+            @PathVariable String categoryKey,
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) String type) {
+        try {
+            ledgerService.restoreCategory(categoryKey, bookId, type);
+            return ApiResponse.success();
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

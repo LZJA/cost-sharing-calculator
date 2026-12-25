@@ -31,7 +31,8 @@ public class UserCustomThemeController {
             @PathVariable String themeUid,
             @RequestBody(required = false) UserCustomThemeService.ActivateRequest request) {
         boolean applyLayout = request == null || !Boolean.FALSE.equals(request.applyLayout());
-        return ApiResponse.success(themeService.activateMine(CurrentAccount.id(), themeUid, applyLayout));
+        boolean applyCategorySkin = request == null || !Boolean.FALSE.equals(request.applyCategorySkin());
+        return ApiResponse.success(themeService.activateMine(CurrentAccount.id(), themeUid, applyLayout, applyCategorySkin));
     }
 
     @DeleteMapping("/{themeUid}")

@@ -19,8 +19,13 @@
           }}</text>
         </view>
       </view>
-      <view v-if="activeOfficialPreview" class="cb-go-home" @tap="goHomePreview">
-        <text>看首页 ›</text>
+      <view class="cb-actions">
+        <view class="cb-go-home" @tap="goCategorySkin">
+          <text>类目皮肤 ›</text>
+        </view>
+        <view v-if="activeOfficialPreview" class="cb-go-home" @tap="goHomePreview">
+          <text>看首页 ›</text>
+        </view>
       </view>
     </view>
 
@@ -361,6 +366,13 @@ import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue
 import { useScrollCenter } from '@/utils/scrollCenter.js'
 import { getStoredHomeLayout, hasHomeLayoutBackgroundImages, setStoredHomeLayout, stripHomeLayoutBackgrounds } from '@/utils/homeLayout.js'
 import { buildOfficialThemeBundle, isOfficialThemeKey, useOfficialThemeCatalog } from '@/utils/officialThemes.js'
+import {
+  buildCategorySkinForBuiltInTheme,
+  buildCategorySkinForCustomTheme,
+  buildCategorySkinForOfficialPack,
+  serializeCategorySkin,
+  setActiveCategorySkin
+} from '@/utils/categorySkin.js'
 import { buildInviteSharePath, consumeNewInviteArrivalDelta, useThemeEntitlements } from '@/utils/referral.js'
 import { APP_THEMES, buildCustomThemeDefinition, useAppTheme } from '@/utils/theme.js'
 
@@ -408,6 +420,10 @@ const currentThemeBadge = computed(() => {
 
 const goHomePreview = () => {
   uni.switchTab({ url: '/pages/overview/index' })
+}
+
+const goCategorySkin = () => {
+  uni.navigateTo({ url: '/subpackages/manage/category/index?tab=skin' })
 }
 
 const goHomeDressUp = () => {
@@ -586,6 +602,8 @@ const applyPureSkinDirect = async (item, { clearBackgrounds = false } = {}) => {
     api.auth.updateHomeLayout(JSON.stringify(cleanedLayout)).catch(() => {})
   }
   await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: false })
+  const skin = setActiveCategorySkin(buildCategorySkinForBuiltInTheme(item))
+  api.auth.updateCategorySkin(serializeCategorySkin(skin)).catch(() => {})
   trackEvent('theme_applied', { page: 'theme', props: { themeKey: item.key, themeType: 'pure' } })
   uni.showToast({
     title: clearBackgrounds ? `已切换「${item.name}」并清除背景图` : `已切换「${item.name}」`,
@@ -606,6 +624,8 @@ const applyOfficialPackBundle = async (item, alreadyActive = false) => {
   await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: false, activate: true })
   const normalizedLayout = setStoredHomeLayout(bundle.homeLayout)
   api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {})
+  const packSkin = setActiveCategorySkin(buildCategorySkinForOfficialPack(bundle.pack))
+  api.auth.updateCategorySkin(serializeCategorySkin(packSkin)).catch(() => {})
   trackEvent('theme_applied', { page: 'theme', props: { themeKey: item.key, themeType: 'official' } })
   uni.showToast({
     title: alreadyActive ? `已刷新「${item.name}」最新装扮 ✨` : `已换上整套「${item.name}」✨`,
@@ -665,14 +685,25 @@ const onPickTheme = async (item) => {
   }
   if (alreadyActive) return
   if (item.isCustomSaved && item.savedId) {
-    const res = await applySavedCustomTheme(item.savedId, (uid, applyLayout) => api.customThemes.activate(uid, applyLayout), {
-      includeTabBar: false,
-      applyLayout: true
-    })
+    const res = await applySavedCustomTheme(
+      item.savedId,
+      (uid, applyLayout, applyCategorySkin) => api.customThemes.activate(uid, applyLayout, applyCategorySkin),
+      {
+        includeTabBar: false,
+        applyLayout: true,
+        applyCategorySkin: true
+      }
+    )
     if (res?.homeLayoutJson) {
       try {
         setStoredHomeLayout(JSON.parse(res.homeLayoutJson))
       } catch (_) {}
+    }
+    if (res?.saved) {
+      const nextSkin = setActiveCategorySkin(buildCategorySkinForCustomTheme(res.saved))
+      if (!res.saved.includeCategorySkin) {
+        api.auth.updateCategorySkin(serializeCategorySkin(nextSkin)).catch(() => {})
+      }
     }
     if (res?.applied) {
       trackEvent('theme_applied', { page: 'theme', props: { themeKey: String(item.savedId), themeType: 'custom' } })
@@ -786,6 +817,13 @@ onShareTimeline(() => ({
   width: 100%;
   height: 100%;
   border-radius: 20rpx;
+}
+.cb-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8rpx;
+  flex-shrink: 0;
 }
 .cb-go-home {
   flex-shrink: 0;

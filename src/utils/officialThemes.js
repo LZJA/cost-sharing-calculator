@@ -803,6 +803,7 @@ function normalizeRemotePack(raw, catLabelMap) {
     stickers: raw.stickers && typeof raw.stickers === "object" ? { ...raw.stickers } : {},
     quickMenuIcons: raw.quickMenuIcons && typeof raw.quickMenuIcons === "object" ? { ...raw.quickMenuIcons } : {},
     cards: Array.isArray(raw.cards) ? raw.cards : [],
+    categorySkin: raw.categorySkin && typeof raw.categorySkin === "object" ? { ...raw.categorySkin } : {},
     sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : 0,
     unlockMode: String(raw.unlockMode || (DEFAULT_FREE_OFFICIAL_PACK_KEYS.has(key) ? "FREE" : "TICKET")).trim().toUpperCase() === "TICKET"
       ? "TICKET"
@@ -935,6 +936,10 @@ export function getOfficialThemeCategories() {
 
 export function getOfficialThemePackByKey(key) {
   return activePackMapRef.value.get(String(key || "").trim().toLowerCase()) || null;
+}
+
+export function getAllOfficialThemePacks() {
+  return [...activePacksRef.value];
 }
 
 export function isOfficialThemeKey(key) {

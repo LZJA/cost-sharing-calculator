@@ -45,7 +45,8 @@ public class OssService {
             "book-backgrounds",
             "wallet-backgrounds",
             "theme-backgrounds",
-            "calc-backgrounds"
+            "calc-backgrounds",
+            "category-icons"
     );
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp", "gif");

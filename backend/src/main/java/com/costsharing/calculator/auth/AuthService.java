@@ -36,7 +36,8 @@ public class AuthService {
             long ledgerEntryCount,
             long ledgerDaysCount,
             String customThemeJson,
-            String homeLayoutJson
+            String homeLayoutJson,
+            String categorySkinJson
     ) {}
 
     public AccountProfile profile(Account account) {
@@ -54,7 +55,8 @@ public class AuthService {
                 count,
                 days,
                 account.getCustomThemeJson(),
-                account.getHomeLayoutJson()
+                account.getHomeLayoutJson(),
+                account.getCategorySkinJson()
         );
     }
 
@@ -89,6 +91,9 @@ public class AuthService {
                 targetAcc.setThemeKey(seed.themeKey());
                 targetAcc.setCustomThemeJson(seed.customThemeJson());
                 targetAcc.setHomeLayoutJson(seed.homeLayoutJson());
+                if (seed.categorySkinJson() != null && !seed.categorySkinJson().isBlank()) {
+                    targetAcc.setCategorySkinJson(seed.categorySkinJson());
+                }
                 accounts.save(targetAcc);
             });
         }
@@ -165,6 +170,31 @@ public class AuthService {
         }
         account.setHomeLayoutJson(normalized);
         return profile(accounts.save(account));
+    }
+
+    @Transactional
+    public AccountProfile updateCategorySkin(String categorySkinJson) {
+        String normalized = validateJsonPayload(categorySkinJson, 16000, "类目皮肤配置");
+        var account = accounts.findById(CurrentAccount.id()).orElseThrow();
+        if (normalized != null) {
+            entitlementService.assertHomeLayoutOfficialAssetsUsable(account, normalized);
+            String sourceThemeKey = extractStringField(normalized, "sourceThemeKey");
+            if (sourceThemeKey != null && sourceThemeKey.startsWith("official-")) {
+                entitlementService.assertOfficialPackUsable(account, sourceThemeKey);
+            }
+        }
+        account.setCategorySkinJson(normalized);
+        return profile(accounts.save(account));
+    }
+
+    private String extractStringField(String normalizedJson, String field) {
+        try {
+            JsonNode node = objectMapper.readTree(normalizedJson);
+            if (node != null && node.has(field) && node.get(field).isTextual()) {
+                return node.get(field).asText("").trim().toLowerCase();
+            }
+        } catch (Exception ignore) {}
+        return null;
     }
 
     private String validateJsonPayload(String raw, int maxLen, String label) {

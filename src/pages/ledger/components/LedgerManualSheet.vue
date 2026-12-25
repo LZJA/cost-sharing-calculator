@@ -107,9 +107,16 @@
                 :class="{ active: parentKey === grp.key }"
                 @tap="!editingReadOnly && selectGroup(grp)"
               >
-                <view class="cat-icon-badge" :style="{ background: catVisual(grp.key).bg }">
-                  <AppIcon :name="catVisual(grp.key).icon" :color="catVisual(grp.key).color" :size="36" />
-                </view>
+                <CategoryIcon
+                  :category-key="grp.key"
+                  :icon-name="grp.iconName || ''"
+                  :color="grp.color || ''"
+                  :bg-color="grp.bgColor || ''"
+                  :icon-url="grp.iconUrl || ''"
+                  :size="76"
+                  :icon-size="36"
+                  radius="50%"
+                />
                 <text class="cat-tile-name">{{ grp.name }}</text>
               </view>
             </view>
@@ -131,7 +138,17 @@
                   :class="{ active: form.categoryKey === sub.key }"
                   @tap="!editingReadOnly && selectCategory(sub)"
                 >
-                  <AppIcon :name="catVisual(sub.key).icon" :color="form.categoryKey === sub.key ? '#d64580' : catVisual(sub.key).color" :size="24" />
+                  <CategoryIcon
+                    :category-key="sub.key"
+                    :parent-key="sub.parentKey || ''"
+                    :icon-name="sub.iconName || ''"
+                    :color="sub.color || ''"
+                    :bg-color="sub.bgColor || ''"
+                    :icon-url="sub.iconUrl || ''"
+                    :size="36"
+                    :icon-size="20"
+                    radius="50%"
+                  />
                   <text>{{ sub.name }}</text>
                 </view>
               </view>
@@ -283,6 +300,7 @@ import { computed, ref, watch } from "vue";
 import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual, getCategoryVisual, getWalletVisual } from "@/utils/icons.js";
 import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";

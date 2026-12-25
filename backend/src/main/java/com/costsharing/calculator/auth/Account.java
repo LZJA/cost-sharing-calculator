@@ -14,6 +14,7 @@ public class Account {
     @Column(name="avatar_url", length=500) private String avatar;
     @Column(name="custom_theme_json", columnDefinition="TEXT") private String customThemeJson;
     @Column(name="home_layout_json", columnDefinition="TEXT") private String homeLayoutJson;
+    @Column(name="category_skin_json", columnDefinition="TEXT") private String categorySkinJson;
     @Column(name="theme_unlimited", nullable=false) private Boolean themeUnlimited = false;
     @Column(name="theme_tickets", nullable=false) private Integer themeTickets = 0;
     @Column(name="extra_theme_slots", nullable=false) private Integer extraThemeSlots = 0;

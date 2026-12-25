@@ -85,6 +85,9 @@ public class OfficialThemePack {
     @Column(name = "cards_json", columnDefinition = "TEXT")
     private String cardsJson;
 
+    @Column(name = "category_skin_json", columnDefinition = "TEXT")
+    private String categorySkinJson;
+
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 0;
 

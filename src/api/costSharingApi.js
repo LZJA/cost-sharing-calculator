@@ -297,6 +297,8 @@ export default {
       request('/auth/me/custom-theme', 'PUT', { customThemeJson, activate }),
     updateHomeLayout: (homeLayoutJson) =>
       request('/auth/me/home-layout', 'PUT', { homeLayoutJson }),
+    updateCategorySkin: (categorySkinJson) =>
+      request('/auth/me/category-skin', 'PUT', { categorySkinJson }),
     logout: async () => {
       await request('/auth/session', 'DELETE')
       uni.removeStorageSync(TOKEN_KEY)
@@ -331,8 +333,29 @@ export default {
   },
   ledger: {
     overview: (params = {}) => request('/ledger/overview', 'GET', params),
-    categories: (bookId = null) => request('/ledger/categories', 'GET', bookId != null ? { bookId } : null),
+    categories: (bookId = null, includeHidden = false) => {
+      const params = {}
+      if (bookId != null) params.bookId = bookId
+      if (includeHidden) params.includeHidden = true
+      return request('/ledger/categories', 'GET', Object.keys(params).length ? params : null)
+    },
     createCustomCategory: (data) => request('/ledger/categories/custom', 'POST', data),
+    updateCategory: (categoryKey, data) => request(`/ledger/categories/${encodeURIComponent(categoryKey)}`, 'PUT', data),
+    deleteCategory: (categoryKey, params = {}) => {
+      const qs = Object.entries(params)
+        .filter(([, v]) => v != null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&')
+      return request(`/ledger/categories/${encodeURIComponent(categoryKey)}${qs ? '?' + qs : ''}`, 'DELETE')
+    },
+    restoreCategory: (categoryKey, params = {}) => {
+      const qs = Object.entries(params)
+        .filter(([, v]) => v != null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&')
+      return request(`/ledger/categories/${encodeURIComponent(categoryKey)}/restore${qs ? '?' + qs : ''}`, 'POST')
+    },
+    reorderCategories: (data) => request('/ledger/categories/reorder', 'PUT', data),
     deleteCustomCategory: (id) => request(`/ledger/categories/custom/${id}`, 'DELETE'),
     getBudgets: (params = {}) => request('/ledger/budgets', 'GET', params),
     saveBudgets: (data) => request('/ledger/budgets', 'PUT', data),
@@ -426,8 +449,8 @@ export default {
     list: () => request('/themes/custom'),
     listSilent: () => authedSilentPostGet('/themes/custom'),
     upsert: (data) => request('/themes/custom', 'POST', data),
-    activate: (themeUid, applyLayout = true) =>
-      request(`/themes/custom/${encodeURIComponent(themeUid)}/activate`, 'POST', { applyLayout }),
+    activate: (themeUid, applyLayout = true, applyCategorySkin = true) =>
+      request(`/themes/custom/${encodeURIComponent(themeUid)}/activate`, 'POST', { applyLayout, applyCategorySkin }),
     remove: (themeUid) => request(`/themes/custom/${encodeURIComponent(themeUid)}`, 'DELETE')
   },
   officialThemes: {

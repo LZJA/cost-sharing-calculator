@@ -19,6 +19,7 @@ public class UserCustomThemeService {
 
     public static final int MAX_THEMES_PER_ACCOUNT = 30;
     private static final int MAX_HOME_LAYOUT_LEN = 32000;
+    private static final int MAX_CATEGORY_SKIN_LEN = 16000;
 
     private final UserCustomThemeRepository repository;
     private final AccountRepository accounts;
@@ -37,6 +38,8 @@ public class UserCustomThemeService {
             Integer bgMask,
             boolean includeHomeLayout,
             String homeLayoutJson,
+            boolean includeCategorySkin,
+            String categorySkinJson,
             String coverImage,
             long updatedAt
     ) {}
@@ -52,11 +55,13 @@ public class UserCustomThemeService {
             Integer bgMask,
             Boolean includeHomeLayout,
             String homeLayoutJson,
+            Boolean includeCategorySkin,
+            String categorySkinJson,
             String coverImage,
             Boolean activate
     ) {}
 
-    public record ActivateRequest(Boolean applyLayout) {}
+    public record ActivateRequest(Boolean applyLayout, Boolean applyCategorySkin) {}
 
     public record MutationResponse(
             ThemeDto theme,
@@ -113,11 +118,19 @@ public class UserCustomThemeService {
         if (validatedLayout == null) {
             includeLayout = false;
         }
+        boolean includeCategorySkin = Boolean.TRUE.equals(req.includeCategorySkin());
+        String validatedCategorySkin = includeCategorySkin
+                ? validateJsonObject(req.categorySkinJson(), MAX_CATEGORY_SKIN_LEN, "类目皮肤配置")
+                : null;
+        if (validatedCategorySkin == null) {
+            includeCategorySkin = false;
+        }
         String coverImage = normalizeOptionalUrl(req.coverImage());
 
         entitlementService.assertHomeLayoutOfficialAssetsUsable(account, bgImage);
         entitlementService.assertHomeLayoutOfficialAssetsUsable(account, coverImage);
         entitlementService.assertHomeLayoutOfficialAssetsUsable(account, validatedLayout);
+        entitlementService.assertHomeLayoutOfficialAssetsUsable(account, validatedCategorySkin);
 
         entity.setName(cleanName);
         entity.setCategory(category);
@@ -128,24 +141,35 @@ public class UserCustomThemeService {
         entity.setBgMask(bgMask);
         entity.setIncludeHomeLayout(includeLayout);
         entity.setHomeLayoutJson(validatedLayout);
+        entity.setIncludeCategorySkin(includeCategorySkin);
+        entity.setCategorySkinJson(validatedCategorySkin);
         entity.setCoverImage(coverImage);
         entity.setUpdatedAt(Instant.now());
 
         UserCustomTheme saved = repository.save(entity);
 
         if (Boolean.TRUE.equals(req.activate())) {
-            applyThemeToAccount(account, saved, includeLayout);
+            applyThemeToAccount(account, saved, includeLayout, includeCategorySkin);
         }
         return new MutationResponse(toDto(saved), authService.profile(account));
     }
 
     @Transactional
     public MutationResponse activateMine(Long accountId, String themeUid, boolean applyLayout) {
+        return activateMine(accountId, themeUid, applyLayout, true);
+    }
+
+    @Transactional
+    public MutationResponse activateMine(Long accountId, String themeUid, boolean applyLayout, boolean applyCategorySkin) {
         Account account = accounts.findById(accountId).orElseThrow(() -> new AccessException(401, "请先登录"));
         UserCustomTheme entity = repository.findByAccountIdAndThemeUid(accountId, sanitizeUid(themeUid))
                 .orElseThrow(() -> new AccessException(404, "个性化主题不存在"));
 
-        applyThemeToAccount(account, entity, applyLayout && Boolean.TRUE.equals(entity.getIncludeHomeLayout()));
+        applyThemeToAccount(
+                account,
+                entity,
+                applyLayout && Boolean.TRUE.equals(entity.getIncludeHomeLayout()),
+                applyCategorySkin && Boolean.TRUE.equals(entity.getIncludeCategorySkin()));
         return new MutationResponse(toDto(entity), authService.profile(account));
     }
 
@@ -160,7 +184,7 @@ public class UserCustomThemeService {
         return authService.profile(account);
     }
 
-    private void applyThemeToAccount(Account account, UserCustomTheme theme, boolean applyLayout) {
+    private void applyThemeToAccount(Account account, UserCustomTheme theme, boolean applyLayout, boolean applyCategorySkin) {
         Map<String, Object> slim = new LinkedHashMap<>();
         slim.put("bgColor", theme.getBgColor());
         slim.put("bgMode", theme.getBgMode());
@@ -177,6 +201,9 @@ public class UserCustomThemeService {
         account.setThemeKey("custom");
         if (applyLayout && theme.getHomeLayoutJson() != null && !theme.getHomeLayoutJson().isBlank()) {
             account.setHomeLayoutJson(theme.getHomeLayoutJson());
+        }
+        if (applyCategorySkin && theme.getCategorySkinJson() != null && !theme.getCategorySkinJson().isBlank()) {
+            account.setCategorySkinJson(theme.getCategorySkinJson());
         }
         accounts.save(account);
     }
@@ -268,6 +295,8 @@ public class UserCustomThemeService {
                 entity.getBgMask() == null ? 15 : entity.getBgMask(),
                 Boolean.TRUE.equals(entity.getIncludeHomeLayout()),
                 entity.getHomeLayoutJson(),
+                Boolean.TRUE.equals(entity.getIncludeCategorySkin()),
+                entity.getCategorySkinJson(),
                 entity.getCoverImage() == null ? "" : entity.getCoverImage(),
                 entity.getUpdatedAt() != null ? entity.getUpdatedAt().toEpochMilli() : System.currentTimeMillis()
         );

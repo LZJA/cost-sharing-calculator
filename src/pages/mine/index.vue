@@ -134,6 +134,17 @@
         <text class="tile-sub">{{ walletSummaryText }}</text>
       </view>
 
+      <view class="menu-tile" @tap="openCategoryManager">
+        <view class="tile-top">
+          <view class="tile-ic" :style="tileIconStyle('rose')">
+            <AppIcon name="tag" :color="theme.isDark ? '#fda4af' : '#e11d48'" :size="36" raw-color />
+          </view>
+          <AppIcon name="chevron-right" :color="theme.textMuted" :size="26" />
+        </view>
+        <text class="tile-title">分类管理</text>
+        <text class="tile-sub">类目配置与类目皮肤</text>
+      </view>
+
       <view class="menu-tile" @tap="openBillHistory">
         <view class="tile-top">
           <view class="tile-ic" :style="tileIconStyle('emerald')">
@@ -313,6 +324,14 @@ import { buildOfficialThemeBundle, isOfficialThemeKey, useOfficialThemeCatalog }
 import { chooseCardBackground, deleteFromCloud, uploadImageWithCompress } from '@/utils/uploadImage.js'
 import { resolveActiveLedgerBook, setActiveLedgerBookId } from '@/utils/ledger.js'
 import { APP_THEMES, hexToRgb, hydrateThemeFromAccount, useAppTheme } from '@/utils/theme.js'
+import {
+  buildCategorySkinForBuiltInTheme,
+  buildCategorySkinForCustomTheme,
+  buildCategorySkinForOfficialPack,
+  hydrateCategorySkinFromAccount,
+  serializeCategorySkin,
+  setActiveCategorySkin
+} from '@/utils/categorySkin.js'
 
 const {
   theme,
@@ -443,6 +462,7 @@ const TILE_PALETTES = {
   violet: { lightBg: '#f3eefe', darkBg: 'rgba(139, 92, 246, 0.22)' },
   sky: { lightBg: '#e8f4fe', darkBg: 'rgba(56, 189, 248, 0.2)' },
   amber: { lightBg: '#fef5df', darkBg: 'rgba(245, 158, 11, 0.2)' },
+  rose: { lightBg: '#fff0f4', darkBg: 'rgba(244, 63, 94, 0.22)' },
   emerald: { lightBg: '#e6f8ef', darkBg: 'rgba(16, 185, 129, 0.2)' }
 }
 
@@ -462,6 +482,7 @@ const refreshData = async () => {
     if (me) {
       account.value = me
       hydrateThemeFromAccount(me)
+      hydrateCategorySkinFromAccount(me)
       centerActiveThemeSwatch()
     }
     books.value = Array.isArray(bookList) ? bookList : []
@@ -482,6 +503,8 @@ const applyOfficialPackBundle = async (item) => {
   await saveCustomTheme(bundle.customTheme, (jsonStr, activate) => api.auth.updateCustomTheme(jsonStr, activate), { includeTabBar: true, activate: true })
   const normalizedLayout = setStoredHomeLayout(bundle.homeLayout)
   api.auth.updateHomeLayout(JSON.stringify(normalizedLayout)).catch(() => {})
+  const packSkin = setActiveCategorySkin(buildCategorySkinForOfficialPack(bundle.pack))
+  api.auth.updateCategorySkin(serializeCategorySkin(packSkin)).catch(() => {})
   uni.showToast({ title: `已换上整套「${item.name}」✨`, icon: 'none' })
 }
 
@@ -512,14 +535,25 @@ const handleQuickSelectTheme = async (item, idx) => {
     return
   }
   if (item.isCustomSaved && item.savedId) {
-    const res = await applySavedCustomTheme(item.savedId, (uid, applyLayout) => api.customThemes.activate(uid, applyLayout), {
-      includeTabBar: true,
-      applyLayout: true
-    })
+    const res = await applySavedCustomTheme(
+      item.savedId,
+      (uid, applyLayout, applyCategorySkin) => api.customThemes.activate(uid, applyLayout, applyCategorySkin),
+      {
+        includeTabBar: true,
+        applyLayout: true,
+        applyCategorySkin: true
+      }
+    )
     if (res?.homeLayoutJson) {
       try {
         setStoredHomeLayout(JSON.parse(res.homeLayoutJson))
       } catch (_) {}
+    }
+    if (res?.saved) {
+      const nextSkin = setActiveCategorySkin(buildCategorySkinForCustomTheme(res.saved))
+      if (!res.saved.includeCategorySkin) {
+        api.auth.updateCategorySkin(serializeCategorySkin(nextSkin)).catch(() => {})
+      }
     }
     if (res?.applied) {
       uni.showToast({
@@ -534,6 +568,8 @@ const handleQuickSelectTheme = async (item, idx) => {
     return
   }
   const applied = await selectTheme(item.key, (k) => api.auth.updateTheme(k), { includeTabBar: true })
+  const skin = setActiveCategorySkin(buildCategorySkinForBuiltInTheme(applied))
+  api.auth.updateCategorySkin(serializeCategorySkin(skin)).catch(() => {})
   uni.showToast({ title: `已切换「${applied.name}」`, icon: 'none' })
 }
 
@@ -651,6 +687,12 @@ const submitRename = async (e) => {
 }
 
 const openThemeCenter = () => uni.navigateTo({ url: '/subpackages/manage/theme/index' })
+const openCategoryManager = () => {
+  const b = currentBook.value
+  const query = b?.id ? `?bookId=${b.id}` : ''
+  uni.navigateTo({ url: `/subpackages/manage/category/index${query}` })
+}
+
 const openBillHistory = () => uni.navigateTo({ url: '/subpackages/manage/billList/index' })
 
 const openHomeDressUp = () => {

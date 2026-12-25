@@ -385,9 +385,13 @@
             :class="{ busy: quickSubmittingId === tpl.id, income: tpl.type === 'INCOME' }"
             @tap="quickRecordFromTemplate(tpl)"
           >
-            <view class="quick-entry-icon" :style="{ background: catVisual(tpl.categoryKey).bg }">
-              <AppIcon :name="catVisual(tpl.categoryKey).icon" :color="catVisual(tpl.categoryKey).color" :size="24" />
-            </view>
+            <CategoryIcon
+              :category-key="tpl.categoryKey"
+              :categories="[...allCategories, ...allGroups]"
+              :size="42"
+              :icon-size="22"
+              radius="12rpx"
+            />
             <text class="quick-entry-name">{{ tpl.name }}</text>
             <text class="quick-entry-amt" :class="{ income: tpl.type === 'INCOME' }">
               {{ tpl.type === "INCOME" ? "+" : "" }}¥{{ formatCompactMoney(tpl.amount) || formatMoney(tpl.amount) }}
@@ -589,9 +593,14 @@
                   <view v-if="selectMode" class="check-box" :class="{ on: isSelected(entry.id) }">
                     {{ isSelected(entry.id) ? "✓" : "" }}
                   </view>
-                  <view class="entry-emoji" :style="{ background: catVisual(entry.categoryKey).bg }">
-                    <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="38" />
-                  </view>
+                  <CategoryIcon
+                    :category-key="entry.categoryKey"
+                    :parent-key="entry.parentCategoryKey || ''"
+                    :categories="[...allCategories, ...allGroups]"
+                    :size="72"
+                    :icon-size="36"
+                    radius="22rpx"
+                  />
                   <view class="entry-main">
                     <view class="entry-top-line">
                       <text class="entry-title">{{ entry.title }}</text>
@@ -1070,6 +1079,7 @@ import dayjs from "dayjs";
 import api from "@/api/costSharingApi.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import LedgerAiDraftSheet from "./components/LedgerAiDraftSheet.vue";
 import LedgerAiUpdateSheet from "./components/LedgerAiUpdateSheet.vue";
@@ -3052,13 +3062,18 @@ const onTemplatesApplied = async () => {
   await Promise.all([loadTemplatesSilent(), loadMonthData()]);
 };
 
-// 自定义分类管理
+// 分类管理（从顶部「分类管理」直接进入独立全能分类管理与皮肤页；记账弹窗内快速新增仍保留弹窗直达）
 const openCustomCategoryModal = (opts = null) => {
   const isCustomOpts = opts && typeof opts === "object" && !opts.currentTarget && !opts.detail;
+  if (!isCustomOpts) {
+    const query = activeBookId.value ? `?bookId=${activeBookId.value}` : "";
+    uni.navigateTo({ url: `/subpackages/manage/category/index${query}` });
+    return;
+  }
   customCatInit.value = {
-    type: isCustomOpts && opts.type === "INCOME" ? "INCOME" : "EXPENSE",
-    parentKey: isCustomOpts && typeof opts.parentKey === "string" ? opts.parentKey : "",
-    level: isCustomOpts && opts.level === "GROUP" ? "GROUP" : "CATEGORY",
+    type: opts.type === "INCOME" ? "INCOME" : "EXPENSE",
+    parentKey: typeof opts.parentKey === "string" ? opts.parentKey : "",
+    level: opts.level === "GROUP" ? "GROUP" : "CATEGORY",
   };
   customCatModalVisible.value = true;
 };

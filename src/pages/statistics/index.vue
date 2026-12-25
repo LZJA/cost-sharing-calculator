@@ -360,9 +360,13 @@
               :class="{ 'is-expanded': isGroupExpanded(grp.groupKey) }"
               @tap="onGroupRowTap(grp)"
             >
-              <view class="rank-emoji" :style="{ background: catVisual(grp.groupKey).bg }">
-                <AppIcon :name="catVisual(grp.groupKey).icon" :color="catVisual(grp.groupKey).color" :size="34" />
-              </view>
+              <CategoryIcon
+                :category-key="grp.groupKey"
+                :categories="[...customCategories, ...(categoryGroups.expense || []), ...(categoryGroups.income || [])]"
+                :size="68"
+                :icon-size="34"
+                radius="20rpx"
+              />
               <view class="rank-main">
                 <view class="rank-top">
                   <view class="rank-name-wrap">
@@ -396,9 +400,14 @@
                 class="sub-rank-row"
                 @tap="openCategoryDrilldown(sub)"
               >
-                <view class="sub-rank-icon" :style="{ background: catVisual(sub.categoryKey).bg }">
-                  <AppIcon :name="catVisual(sub.categoryKey).icon" :color="catVisual(sub.categoryKey).color" :size="26" />
-                </view>
+                <CategoryIcon
+                  :category-key="sub.categoryKey"
+                  :parent-key="grp.groupKey"
+                  :categories="[...customCategories, ...(categoryGroups.expense || []), ...(categoryGroups.income || [])]"
+                  :size="50"
+                  :icon-size="24"
+                  radius="14rpx"
+                />
                 <view class="sub-rank-main">
                   <view class="sub-rank-top">
                     <text class="sub-rank-name">{{ sub.categoryName }} <text class="rank-count">({{ sub.count }}笔)</text></text>
@@ -591,6 +600,7 @@ import { trackEvent } from "@/utils/analytics.js";
 import { buildInviteSharePath } from "@/utils/referral.js";
 import AppAvatar from "@/components/AppAvatar/AppAvatar.vue";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
 import { navigationLayout } from "@/utils/navigation.js";

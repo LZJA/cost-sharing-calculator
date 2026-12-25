@@ -60,6 +60,12 @@ public class UserCustomTheme {
     @Column(name = "home_layout_json", columnDefinition = "TEXT")
     private String homeLayoutJson;
 
+    @Column(name = "include_category_skin")
+    private Boolean includeCategorySkin = false;
+
+    @Column(name = "category_skin_json", columnDefinition = "TEXT")
+    private String categorySkinJson;
+
     @Column(name = "cover_image", length = 500)
     private String coverImage;
 
@@ -74,6 +80,7 @@ public class UserCustomTheme {
         Instant now = Instant.now();
         if (createdAt == null) createdAt = now;
         if (updatedAt == null) updatedAt = now;
+        if (includeCategorySkin == null) includeCategorySkin = false;
     }
 
     @PreUpdate

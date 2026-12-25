@@ -46,7 +46,29 @@ public class LedgerCustomCategory {
     @Column(name = "bg_color", nullable = false, length = 16)
     private String bgColor = "#fff0f6";
 
+    /**
+     * CUSTOM = 用户自建分类；BUILTIN_OVERRIDE = 对内置分类的改名/改图标/换大类/排序/软删除覆写
+     */
+    @Column(name = "origin", length = 24)
+    private String origin = LedgerCategoryCatalog.ORIGIN_CUSTOM;
+
+    @Column(name = "hidden")
+    private Boolean hidden = false;
+
+    @Column(name = "sort_order")
+    private Integer sortOrder = 0;
+
+    @Column(name = "icon_url", length = 500)
+    private String iconUrl;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @PrePersist
+    void onCreateDefaults() {
+        if (origin == null || origin.isBlank()) origin = LedgerCategoryCatalog.ORIGIN_CUSTOM;
+        if (hidden == null) hidden = false;
+        if (sortOrder == null) sortOrder = 0;
+    }
 }
