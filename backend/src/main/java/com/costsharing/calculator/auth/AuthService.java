@@ -174,7 +174,7 @@ public class AuthService {
 
     @Transactional
     public AccountProfile updateCategorySkin(String categorySkinJson) {
-        String normalized = validateJsonPayload(categorySkinJson, 16000, "类目皮肤配置");
+        String normalized = validateJsonPayload(categorySkinJson, 48000, "类目皮肤配置");
         var account = accounts.findById(CurrentAccount.id()).orElseThrow();
         if (normalized != null) {
             entitlementService.assertHomeLayoutOfficialAssetsUsable(account, normalized);

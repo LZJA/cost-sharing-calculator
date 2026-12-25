@@ -19,7 +19,7 @@ public class UserCustomThemeService {
 
     public static final int MAX_THEMES_PER_ACCOUNT = 30;
     private static final int MAX_HOME_LAYOUT_LEN = 32000;
-    private static final int MAX_CATEGORY_SKIN_LEN = 16000;
+    private static final int MAX_CATEGORY_SKIN_LEN = 48000;
 
     private final UserCustomThemeRepository repository;
     private final AccountRepository accounts;

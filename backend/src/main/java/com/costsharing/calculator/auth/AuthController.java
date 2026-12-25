@@ -21,7 +21,7 @@ public class AuthController {
     public record AvatarRequest(@Size(max=500) String avatar) {}
     public record CustomThemeRequest(@Size(max=8000) String customThemeJson, Boolean activate) {}
     public record HomeLayoutRequest(@Size(max=32000) String homeLayoutJson) {}
-    public record CategorySkinRequest(@Size(max=16000) String categorySkinJson) {}
+    public record CategorySkinRequest(@Size(max=48000) String categorySkinJson) {}
     @PostMapping("/login") public ApiResponse<AuthService.LoginResult> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(auth.login(request.code(), request.inviterId(), request.inviteScene(), request.invitePackKey()));
     }

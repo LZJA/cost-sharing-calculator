@@ -82,6 +82,17 @@ test('5 套 0 图矢量预设与官方/我的主题皮肤自动推导可用', ()
 
   const builtInSkin = buildCategorySkinForBuiltInTheme({ key: 'polar-aurora', name: '极光暗夜', isDark: true, accentSolid: '#38BDF8' })
   assert.equal(builtInSkin.presetKey, 'preset-glass-glow')
+
+  // buildSavedThemeList 包装格式（savedId + custom）也能准确读取皮肤与主色
+  const wrappedSavedSkin = buildCategorySkinForCustomTheme({
+    key: 'ut-wrap',
+    savedId: 'ut-wrap',
+    name: '历史保存主题',
+    includeCategorySkin: false,
+    custom: { id: 'ut-wrap', bgColor: '#1E293B', accentColor: '#38BDF8' }
+  })
+  assert.equal(wrappedSavedSkin.skinKey, 'my-skin-ut-wrap')
+  assert.equal(wrappedSavedSkin.accentColor, '#38BDF8')
 })
 
 test('getCategoryVisual 优先尊重内置分类的自定义图标与配色覆写', () => {
@@ -106,9 +117,12 @@ test('独立分类管理页已注册 6 列不截断网格、清晰箭头、大�
   assert.match(pageSrc, /const ALL_ICON_OPTIONS =/)
   assert.doesNotMatch(pageSrc, /CUSTOM_CATEGORY_ICON_OPTIONS/)
   assert.match(pageSrc, /savePersonalCustomIcon/)
+  assert.match(pageSrc, /centerActiveBookChip/)
+  assert.match(pageSrc, /id="cat-book-scroll"/)
   assert.match(pageSrc, /账本分类/)
   assert.match(pageSrc, /类目皮肤/)
   assert.match(pageSrc, /系统分类/)
+  assert.match(pageSrc, /myThemeSkinSummary/)
 
   const allItems = CUSTOM_CATEGORY_ICON_GROUPS.flatMap((g) => g.items || [])
   assert.ok(allItems.length >= 50)

@@ -295,19 +295,25 @@ export function buildCategorySkinForCustomTheme(savedTheme) {
   if (!savedTheme || typeof savedTheme !== 'object') {
     return normalizeCategorySkin(DEFAULT_CATEGORY_SKIN)
   }
-  if (savedTheme.includeCategorySkin && savedTheme.categorySkinJson) {
-    return normalizeCategorySkin(savedTheme.categorySkinJson)
+  const raw = savedTheme.custom && typeof savedTheme.custom === 'object' ? savedTheme.custom : savedTheme
+  const uid = savedTheme.savedId || savedTheme.id || raw.id || savedTheme.key || 'custom'
+  const skinJson = savedTheme.categorySkinJson || raw.categorySkinJson || ''
+  const includeSkin = Boolean((savedTheme.includeCategorySkin ?? raw.includeCategorySkin) && skinJson)
+  if (includeSkin) {
+    return normalizeCategorySkin(skinJson)
   }
-  const dark = isDarkColor(savedTheme.bgColor || '#FFEAF2')
+  const bgColor = savedTheme.bgColor || raw.bgColor || savedTheme.navBg || '#FFEAF2'
+  const accentColor = savedTheme.accentColor || raw.accentColor || savedTheme.accentSolid || '#FF4D8D'
+  const dark = savedTheme.isDark ?? isDarkColor(bgColor)
   return normalizeCategorySkin({
-    skinKey: `my-skin-${savedTheme.id || 'custom'}`,
+    skinKey: `my-skin-${uid}`,
     name: `${savedTheme.name || '我的主题'}·皮肤`,
     sourceThemeKey: '',
     renderMode: 'vector',
     presetKey: dark ? 'preset-glass-glow' : 'preset-theme-tint',
     subMode: 'vector',
-    accentColor: savedTheme.accentColor || '#FF4D8D',
-    isDark: dark
+    accentColor,
+    isDark: Boolean(dark)
   })
 }
 

@@ -41,11 +41,20 @@
 
       <!-- 当前账本切换与协作提示条 -->
       <view v-if="activeTab !== 'skin' && books.length > 0" class="book-context-bar">
-        <scroll-view class="book-chips-scroll" scroll-x :show-scrollbar="false">
+        <scroll-view
+          id="cat-book-scroll"
+          class="book-chips-scroll"
+          scroll-x
+          scroll-with-animation
+          :scroll-left="bookScrollLeft"
+          :show-scrollbar="false"
+          @scroll="onBookChipScroll"
+        >
           <view class="book-chips-row">
             <view
               v-for="b in books"
               :key="b.id"
+              :id="'cat-book-chip-' + b.id"
               class="book-chip"
               :class="{ active: Number(b.id) === Number(activeBookId) }"
               @tap="switchBook(b)"
@@ -284,12 +293,12 @@
           <view v-if="savedCustomThemes.length > 0" class="skin-section">
             <view class="skin-sec-head">
               <text class="skin-sec-title">我的主题类目皮肤</text>
-              <text class="skin-sec-sub">每套「我的主题」都带有一套专属类目皮肤</text>
+              <text class="skin-sec-sub">挑好皮肤后，在首页装扮「存为主题」即可更新</text>
             </view>
             <view class="skin-preset-list">
               <view
                 v-for="st in savedCustomThemes"
-                :key="st.id"
+                :key="st.savedId || st.key"
                 class="skin-card"
                 :class="{ active: isMyThemeSkinActive(st) }"
                 @tap="applyMyThemeSkin(st)"
@@ -307,7 +316,7 @@
                 </view>
                 <view class="skin-card-copy">
                   <text class="skin-card-name">{{ st.name }}</text>
-                  <text class="skin-card-desc">{{ st.includeCategorySkin ? '已打包自定义类目皮肤' : '自动匹配主题配色皮肤' }}</text>
+                  <text class="skin-card-desc">{{ myThemeSkinSummary(st) }}</text>
                 </view>
                 <view class="skin-card-action">
                   <text v-if="isMyThemeSkinActive(st)" class="skin-using-pill">使用中</text>
@@ -755,7 +764,7 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, onUnmounted, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, onUnmounted, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import api from '@/api/costSharingApi.js'
 import AppIcon from '@/components/AppIcon/AppIcon.vue'
@@ -810,6 +819,8 @@ const activeType = ref('EXPENSE') // 'EXPENSE' | 'INCOME'
 const activeBookId = ref(null)
 const books = ref([])
 const loading = ref(false)
+const bookScrollLeft = ref(0)
+let lastBookScrollLeftPx = 0
 
 // 全量含隐藏的类目数据（由 includeHidden=true 拉取，一次请求同时驱动「账本分类」和「系统分类」）
 const rawExpenseGroups = ref([])
@@ -1052,6 +1063,45 @@ function switchTab(tab) {
     sortMode.value = false
   }
   activeTab.value = tab
+  if (tab !== 'skin' && activeBookId.value) {
+    centerActiveBookChip(activeBookId.value)
+  }
+}
+
+function onBookChipScroll(e) {
+  const sl = Number(e?.detail?.scrollLeft)
+  if (Number.isFinite(sl)) lastBookScrollLeftPx = Math.max(0, sl)
+}
+
+function centerActiveBookChip(targetBookId = activeBookId.value) {
+  if (!targetBookId || !instance?.proxy) return
+  nextTick(() => {
+    setTimeout(() => {
+      try {
+        const query = uni.createSelectorQuery().in(instance.proxy)
+        query.select('#cat-book-scroll').boundingClientRect()
+        query.select('#cat-book-scroll').scrollOffset()
+        query.select(`#cat-book-chip-${targetBookId}`).boundingClientRect()
+        query.exec((res) => {
+          const scrollRect = res?.[0]
+          const scrollOffset = res?.[1]
+          const chipRect = res?.[2]
+          if (!scrollRect?.width || !chipRect?.width) return
+          const curLeft = Number.isFinite(Number(scrollOffset?.scrollLeft))
+            ? Number(scrollOffset.scrollLeft)
+            : lastBookScrollLeftPx
+          const chipCenterInContent = curLeft + (chipRect.left - scrollRect.left) + chipRect.width / 2
+          const targetLeft = Math.max(0, Math.round(chipCenterInContent - scrollRect.width / 2))
+          if (Math.abs(targetLeft - curLeft) < 2) return
+          bookScrollLeft.value = curLeft
+          nextTick(() => {
+            bookScrollLeft.value = targetLeft
+            lastBookScrollLeftPx = targetLeft
+          })
+        })
+      } catch (_) {}
+    }, 40)
+  })
 }
 
 function switchType(type) {
@@ -1064,10 +1114,14 @@ function switchType(type) {
 }
 
 async function switchBook(book) {
-  if (!book || Number(book.id) === Number(activeBookId.value)) return
+  if (!book || Number(book.id) === Number(activeBookId.value)) {
+    if (book?.id) centerActiveBookChip(book.id)
+    return
+  }
   resetDragState()
   activeBookId.value = book.id
   sortMode.value = false
+  centerActiveBookChip(book.id)
   await loadCategories()
 }
 
@@ -1086,6 +1140,7 @@ async function loadBooksAndCategories() {
       const personal = books.value.find((b) => b.personal) || books.value[0]
       activeBookId.value = personal.id
     }
+    centerActiveBookChip(activeBookId.value)
     await loadCategories()
   } finally {
     loading.value = false
@@ -1799,6 +1854,20 @@ async function applyPresetSkin(preset) {
     customIcons: existingCustom
   })
   await persistCategorySkin(next, `已切换「${preset.name}」`)
+}
+
+function myThemeSkinSummary(st) {
+  const skin = buildCategorySkinForCustomTheme(st)
+  if (skin.renderMode === 'image') {
+    const itemCount = Object.keys(skin.itemIcons || {}).length
+    const groupCount = Object.keys(skin.groupIcons || {}).length
+    return itemCount > 0
+      ? `已配 ${skin.name || '插画皮肤'} · ${groupCount}大类+${itemCount}子类图`
+      : `已配 ${skin.name || '插画皮肤'} · ${groupCount}大类图`
+  }
+  return st.includeCategorySkin
+    ? `已配矢量皮肤 · ${skin.name || '自定义'}`
+    : '套用喜欢的皮肤后，在首页装扮存为主题即可更新'
 }
 
 async function applyMyThemeSkin(st) {
