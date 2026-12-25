@@ -6,20 +6,8 @@
       <text class="header-title">统计分析</text>
     </view>
 
-    <view class="mode-switch">
-      <view class="mode-tab" :class="{ active: activeDomain === 'ledger' }" @tap="activeDomain = 'ledger'">
-        <AppIcon name="wallet" :color="activeDomain === 'ledger' ? (isDarkTheme ? theme.accentText : theme.accentSolid) : '#5a7c9a'" :size="28" />
-        <text>记账簿</text>
-      </view>
-      <view class="mode-tab" :class="{ active: activeDomain === 'split' }" @tap="switchToSplitDomain">
-        <AppIcon name="calculator" :color="activeDomain === 'split' ? (isDarkTheme ? theme.accentText : theme.accentSolid) : '#5a7c9a'" :size="28" />
-        <text>分账账单</text>
-      </view>
-    </view>
-
     <!-- 记账簿统计视图 -->
-    <template v-if="activeDomain === 'ledger'">
-      <!-- 账本切换条（个人账本 / 共享账本）+ 导出/月报 -->
+    <!-- 账本切换条（个人账本 / 共享账本）+ 导出/月报 -->
       <view v-if="books.length" class="book-bar">
         <view class="book-pill" @tap="bookModalVisible = true">
           <BookAvatar :book="currentBook" :size="40" :icon-size="24" radius="12rpx" />
@@ -457,31 +445,6 @@
           <text class="top-split" @tap="openSplitPicker(entry)">分账</text>
         </view>
       </view>
-    </template>
-
-    <!-- 分账账单统计入口 -->
-    <template v-else>
-      <view class="section-card split-entry-card">
-        <view class="split-hero-badge">
-          <AppIcon name="chart-bar" color="#ff6b9d" :size="56" />
-        </view>
-        <text class="split-hero-title">分账计算器深度图表统计</text>
-        <text class="split-hero-desc">查看各分账计算器的月度趋势折线图、费用构成饼图、成员分摊占比及生成分享报表海报。</text>
-        <button class="split-open-btn" @tap="openFullSplitStatistics">进入分账统计报表 →</button>
-      </view>
-
-      <view v-if="calculators.length" class="section-card">
-        <text class="card-title">我的分账计算器</text>
-        <view v-for="calc in calculators" :key="calc.id" class="calc-link-row" @tap="openFullSplitStatistics">
-          <text class="calc-icon">{{ calc.avatar || "📒" }}</text>
-          <view class="calc-copy">
-            <text class="calc-name">{{ calc.name }}</text>
-            <text class="calc-desc">{{ calc.description || "查看历史账单与趋势图表" }}</text>
-          </view>
-          <text class="calc-arrow">查看 ›</text>
-        </view>
-      </view>
-    </template>
 
     <!-- 账本切换弹窗 -->
     <view v-if="bookModalVisible" class="modal-mask">
@@ -638,7 +601,6 @@ const pageInstance = getCurrentInstance();
 const statusBarHeight = ref(20);
 const navHeight = ref(44);
 const rightInset = ref(100);
-const activeDomain = ref("ledger");
 const periodType = ref("MONTH");
 const year = ref(dayjs().year());
 const month = ref(dayjs().month() + 1);
@@ -1157,15 +1119,6 @@ const loadCalculators = async () => {
   } catch (_) {}
 };
 
-const switchToSplitDomain = () => {
-  activeDomain.value = "split";
-  loadCalculators();
-};
-
-const openFullSplitStatistics = () => {
-  uni.navigateTo({ url: "/subpackages/statistics/index" });
-};
-
 const openSplitPicker = async (entry) => {
   targetEntries.value = Array.isArray(entry) ? entry : [entry];
   await loadCalculators();
@@ -1238,7 +1191,6 @@ onShow(async () => {
   await Promise.all([loadCurrentAccount(), loadBooks()]);
   trackEvent("page_view", { page: "statistics", bookId: activeBookId.value });
   await Promise.all([loadCategories(), loadStatistics()]);
-  if (activeDomain.value === "split") loadCalculators();
 });
 
 onShareAppMessage(() => ({
@@ -1265,32 +1217,6 @@ onShareTimeline(() => ({
   box-sizing: border-box;
 }
 .header-title { font-size: 38rpx; font-weight: 800; color: var(--theme-nav-text, #3c5873); }
-.mode-switch {
-  display: flex;
-  margin: 10rpx 0 18rpx;
-  background: var(--theme-pill-bg, rgba(255, 255, 255, 0.6));
-  border: 1rpx solid var(--theme-card-border, transparent);
-  border-radius: 999rpx;
-  padding: 6rpx;
-}
-.mode-tab {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rpx;
-  padding: 14rpx 0;
-  border-radius: 999rpx;
-  font-size: 28rpx;
-  line-height: 1;
-  font-weight: 600;
-  color: var(--theme-text-sub, #5a7c9a);
-}
-.mode-tab.active {
-  background: var(--theme-card-solid, #fff);
-  color: var(--theme-accent-solid, #ff6b9d);
-  box-shadow: var(--theme-card-shadow, 0 4rpx 14rpx rgba(90, 124, 154, 0.14));
-}
 
 .period-bar {
   display: flex;
@@ -1493,22 +1419,6 @@ onShareTimeline(() => ({
   font-weight: 600;
 }
 
-.split-entry-card { text-align: center; padding: 48rpx 32rpx; }
-.split-hero-emoji { display: block; font-size: 76rpx; margin-bottom: 14rpx; }
-.split-hero-title { display: block; font-size: 34rpx; font-weight: 800; color: var(--theme-text-main, #334e68); }
-.split-hero-desc { display: block; margin: 14rpx 0 28rpx; font-size: 25rpx; color: var(--theme-text-muted, #64748b); line-height: 1.6; }
-.split-open-btn {
-  height: 86rpx;
-  line-height: 86rpx;
-  border-radius: 999rpx;
-  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%));
-  color: var(--theme-accent-text, #fff);
-  font-size: 30rpx;
-  font-weight: 700;
-  border: none;
-}
-.split-open-btn::after { border: none; }
-
 .calc-link-row {
   display: flex;
   align-items: center;
@@ -1599,6 +1509,7 @@ onShareTimeline(() => ({
   display: flex;
   justify-content: space-between;
   align-items: center;
+  margin-top: 12rpx;
   margin-bottom: 18rpx;
   gap: 12rpx;
 }

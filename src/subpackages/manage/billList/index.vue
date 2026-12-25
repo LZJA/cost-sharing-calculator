@@ -5,6 +5,38 @@
       <CustomHeader :title="pageTitle" />
     </view>
 
+    <!-- 分账计算器横向切换栏（从「我的 → 历史分账」进入或拥有多个计算器时自动展示，点击自动居中） -->
+    <scroll-view
+      v-if="calculators.length > 0"
+      class="calc-tabs-scroll"
+      scroll-x
+      scroll-with-animation
+      :scroll-left="calcTabScrollLeft"
+      :show-scrollbar="false"
+      @scroll="onCalcTabScroll"
+    >
+      <view class="calc-tabs-row">
+        <view
+          v-for="calc in calculators"
+          :key="calc.id"
+          :id="'bill-calc-tab-' + calc.id"
+          class="calc-tab-chip"
+          :class="{ active: String(calculatorId) === String(calc.id) }"
+          @tap="switchCalculator(calc)"
+        >
+          <text v-if="calc.avatar && calc.avatar !== '📒'" class="calc-tab-emoji">{{ calc.avatar }}</text>
+          <AppIcon
+            v-else
+            name="calculator"
+            :color="String(calculatorId) === String(calc.id) ? '#ffffff' : '#5a7c9a'"
+            :size="24"
+          />
+          <text class="calc-tab-name">{{ calc.name }}</text>
+          <text v-if="calc.billCount > 0" class="calc-tab-cnt">{{ calc.billCount }}</text>
+        </view>
+      </view>
+    </scroll-view>
+
     <!-- 顶部筛选与统计控制区 -->
     <view class="filter-panel">
       <view class="preset-bar">
@@ -146,11 +178,20 @@
           <view class="empty-icon-circle">
             <AppIcon name="file-text" color="#ff6b9d" :size="52" />
           </view>
-          <text class="empty-title">{{ loadError || "该时间范围内暂无账单" }}</text>
-          <text v-if="!loadError && activePreset !== 'all'" class="empty-sub">可以切换其他时间范围或查看全部历史账单</text>
-          <view v-if="!loadError && activePreset !== 'all'" class="empty-action-btn" @tap="resetFilter">
-            查看全部账单
-          </view>
+          <template v-if="calculatorsLoaded && calculators.length === 0 && !calculatorId">
+            <text class="empty-title">还没有分账计算器</text>
+            <text class="empty-sub">创建分账计算器并保存账单后，可在此查看历史分账与收款进度</text>
+            <view class="empty-action-btn" @tap="goCreateCalculator">
+              去分账计算器
+            </view>
+          </template>
+          <template v-else>
+            <text class="empty-title">{{ loadError || "该时间范围内暂无账单" }}</text>
+            <text v-if="!loadError && activePreset !== 'all'" class="empty-sub">可以切换其他时间范围或查看全部历史账单</text>
+            <view v-if="!loadError && activePreset !== 'all'" class="empty-action-btn" @tap="resetFilter">
+              查看全部账单
+            </view>
+          </template>
         </view>
 
         <!-- 没有更多数据 -->
@@ -404,8 +445,14 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import SharePoster from "../components/SharePoster/SharePoster.vue";
 import SplitSyncLedgerSheet from "../components/SplitSyncLedgerSheet/SplitSyncLedgerSheet.vue";
 import { useAppTheme } from "@/utils/theme.js";
+import { useScrollCenter } from "@/utils/scrollCenter.js";
 
 const { themeClass, themeStyle, syncChrome } = useAppTheme();
+const {
+  scrollLeft: calcTabScrollLeft,
+  onScroll: onCalcTabScroll,
+  centerById: centerCalcTab,
+} = useScrollCenter(".calc-tabs-scroll");
 
 const swipeOptions = ref([
   {
@@ -427,22 +474,85 @@ const quickPresets = [
   { key: "last12", label: "近1年" },
 ];
 
+const calculators = ref([]);
+const calculatorsLoaded = ref(false);
 const calculatorId = ref("");
 const calculatorDisplayName = ref("");
 const loadError = ref("");
-const pageTitle = ref("账单列表");
+const pageTitle = ref("历史分账");
 const expandedDetailShares = ref({});
 const syncSheetVisible = ref(false);
 const syncTargetBill = ref(null);
 const unsettledOnly = ref(false);
+const enteredWithSpecificCalc = ref(false);
 
 const billUnpaidCount = (bill) =>
   (Array.isArray(bill?.transfers) ? bill.transfers : []).filter((t) => !t.paid).length;
 
 const toggleUnsettledOnly = () => {
   unsettledOnly.value = !unsettledOnly.value;
-  centerPresetChip("unsettled");
+  scrollPresetToCenter("unsettled");
   reloadFromFirstPage();
+};
+
+const goCreateCalculator = () => {
+  uni.navigateTo({
+    url: "/pages/home/home",
+    fail: () => uni.switchTab({ url: "/pages/overview/index" }),
+  });
+};
+
+const switchCalculator = (calc) => {
+  if (!calc || String(calc.id) === String(calculatorId.value)) {
+    if (calc?.id != null) centerCalcTab(`bill-calc-tab-${calc.id}`);
+    return;
+  }
+  calculatorId.value = String(calc.id);
+  calculatorDisplayName.value = calc.name || "";
+  pageTitle.value = enteredWithSpecificCalc.value && calc.name ? `${calc.name}账单` : "历史分账";
+  centerCalcTab(`bill-calc-tab-${calc.id}`);
+  reloadFromFirstPage();
+};
+
+const loadCalculatorsAndInit = async (preferredId = "") => {
+  try {
+    const list = (await api.calculator.getAll()) || [];
+    const activeOnes = list.filter((c) => !c.archived);
+    let visible = activeOnes.length ? [...activeOnes] : [...list];
+    if (preferredId) {
+      const matchedInAll = list.find((c) => String(c.id) === String(preferredId));
+      if (matchedInAll && !visible.some((c) => String(c.id) === String(preferredId))) {
+        visible.unshift(matchedInAll);
+      }
+    }
+    calculators.value = visible;
+    calculatorsLoaded.value = true;
+
+    let target = preferredId
+      ? visible.find((c) => String(c.id) === String(preferredId))
+      : null;
+    if (!target && visible.length) {
+      target = visible.find((c) => Number(c.billCount || 0) > 0) || visible[0];
+    }
+    if (target) {
+      calculatorId.value = String(target.id);
+      calculatorDisplayName.value = target.name || calculatorDisplayName.value;
+      pageTitle.value = enteredWithSpecificCalc.value && target.name ? `${target.name}账单` : "历史分账";
+      centerCalcTab(`bill-calc-tab-${target.id}`);
+      reloadFromFirstPage();
+    } else if (preferredId) {
+      calculatorId.value = String(preferredId);
+      reloadFromFirstPage();
+    }
+  } catch (e) {
+    calculatorsLoaded.value = true;
+    if (preferredId) {
+      calculatorId.value = String(preferredId);
+      reloadFromFirstPage();
+    } else {
+      loadError.value = e?.message || "加载分账计算器失败";
+    }
+  }
 };
 
 const billList = ref([]);
@@ -734,8 +844,9 @@ const resetFilter = () => {
 };
 
 const navigateToStatistics = () => {
+  const query = calculatorId.value ? `?calculatorId=${calculatorId.value}` : "";
   uni.navigateTo({
-    url: `/subpackages/statistics/index?calculatorId=${calculatorId.value}`,
+    url: `/subpackages/statistics/index${query}`,
     fail: (err) => {
       console.error("导航失败", err);
       uni.showToast({ title: "页面跳转失败", icon: "none" });
@@ -923,6 +1034,7 @@ const openDetailPoster = () => {
 
 onShow(() => {
   syncChrome(false);
+  if (!calculatorsLoaded.value) return;
   if (!calculatorId.value || loading.value) return;
   reloadFromFirstPage();
 });
@@ -932,18 +1044,19 @@ onMounted(() => {
   const current = pages[pages.length - 1];
   const options = current?.options || {};
 
-  calculatorId.value = options.calculatorId || options.id || "";
+  const incomingId = options.calculatorId || options.id || "";
+  enteredWithSpecificCalc.value = Boolean(incomingId);
   const calculatorName = options.name || "";
   let decodedName = calculatorName;
   try {
     decodedName = decodeURIComponent(calculatorName);
   } catch {}
   calculatorDisplayName.value = decodedName || "";
-  pageTitle.value = decodedName ? `${decodedName}账单` : "历史账单";
+  pageTitle.value = decodedName ? `${decodedName}账单` : "历史分账";
 
   activePreset.value = "last12";
   filterParams.value = buildRangeForPreset("last12");
-  loadBills();
+  loadCalculatorsAndInit(incomingId);
   setTimeout(() => {
     scrollPresetToCenter(activePreset.value);
   }, 80);
@@ -962,6 +1075,60 @@ onMounted(() => {
 .header-wrap {
   flex-shrink: 0;
   padding: 0 24rpx;
+}
+
+/* 分账计算器横向切换栏 */
+.calc-tabs-scroll {
+  flex-shrink: 0;
+  width: 100%;
+  white-space: nowrap;
+  padding: 4rpx 0 12rpx;
+}
+.calc-tabs-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 24rpx;
+}
+.calc-tab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  height: 62rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, rgba(255, 255, 255, 0.88));
+  border: 1.5rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.06));
+  color: var(--theme-text-sub, #4b6884);
+  font-size: 25rpx;
+  font-weight: 600;
+  box-shadow: var(--theme-card-shadow, 0 4rpx 12rpx rgba(90, 124, 154, 0.08));
+}
+.calc-tab-chip.active {
+  background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff5c93 100%));
+  border-color: transparent;
+  color: var(--theme-accent-text, #ffffff);
+  font-weight: 700;
+}
+.calc-tab-emoji {
+  font-size: 26rpx;
+  line-height: 1;
+}
+.calc-tab-name {
+  max-width: 240rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calc-tab-cnt {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+.calc-tab-chip.active .calc-tab-cnt {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 /* 筛选与汇总控制区 */
