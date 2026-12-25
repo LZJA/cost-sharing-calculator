@@ -1,0 +1,26 @@
+src/pages/statistics/index.vue
+  s_8ff75ace7c0437::t_87b47e73208a43 10
+  s_8ff75ace7c0437::t_e9d427e36e012c 1512
+src/subpackages/manage/billList/index.vue
+  s_8ff75ace7c0437::t_478708ccbcfdc4 8-39,181-194,448,451-455,477-478,482,487,494-513,517-557,847,849,1037,1047-1048,1055,1059,1080-1132
+  s_8ff75ace7c0437::t_fed34523a9e3fe 1133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "724b1cb8bf413b71c086159017211918d03572ac",
+  "prompts": {},
+  "sessions": {
+    "s_8ff75ace7c0437": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "a49e905c-f5cd-4771-961c-cdce2f4337d6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
