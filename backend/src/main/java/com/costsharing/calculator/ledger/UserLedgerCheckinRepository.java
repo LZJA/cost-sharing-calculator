@@ -26,6 +26,9 @@ public interface UserLedgerCheckinRepository extends JpaRepository<UserLedgerChe
     @Query("SELECT DISTINCT c.checkinDate FROM UserLedgerCheckin c WHERE c.accountId = :accountId")
     List<LocalDate> findDistinctCheckinDatesByAccountId(@Param("accountId") Long accountId);
 
+    @Query("SELECT DISTINCT c.checkinDate FROM UserLedgerCheckin c WHERE c.accountId = :accountId AND c.bookId = :bookId")
+    List<LocalDate> findDistinctCheckinDatesByAccountIdAndBookId(@Param("accountId") Long accountId, @Param("bookId") Long bookId);
+
     List<UserLedgerCheckin> findByBookIdAndCheckinDateIn(Long bookId, Collection<LocalDate> checkinDates);
 
     long deleteByAccountIdAndBookIdAndCheckinDate(Long accountId, Long bookId, LocalDate checkinDate);

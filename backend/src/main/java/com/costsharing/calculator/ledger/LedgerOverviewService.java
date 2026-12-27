@@ -217,7 +217,7 @@ public class LedgerOverviewService {
             }
         }
 
-        long userEntries = currentUserId != null ? entryRepository.countByAccountId(currentUserId) : 0L;
+        long userEntries = resolvedBookId != null ? entryRepository.countByBookId(resolvedBookId) : 0L;
         LedgerCheckinService.StreakSnapshot streakSnapshot = currentUserId != null
                 ? checkinService.computeSnapshot(currentUserId, resolvedBookId, targetYear, targetMonth)
                 : LedgerCheckinService.StreakSnapshot.empty();

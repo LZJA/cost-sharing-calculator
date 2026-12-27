@@ -98,13 +98,17 @@ public class LedgerCheckinService implements ApplicationRunner {
         }
         LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
         Set<LocalDate> activeDates = new HashSet<>();
-        List<LocalDate> entryDates = entryRepository.findDistinctEntryDatesByAccountId(accountId);
+        List<LocalDate> entryDates = bookId != null
+                ? entryRepository.findDistinctEntryDatesByBookId(bookId)
+                : entryRepository.findDistinctEntryDatesByAccountId(accountId);
         if (entryDates != null) {
             activeDates.addAll(entryDates);
         }
-        List<LocalDate> allCheckinDates = checkinRepository.findDistinctCheckinDatesByAccountId(accountId);
-        if (allCheckinDates != null) {
-            activeDates.addAll(allCheckinDates);
+        List<LocalDate> checkinDates = bookId != null
+                ? checkinRepository.findDistinctCheckinDatesByAccountIdAndBookId(accountId, bookId)
+                : checkinRepository.findDistinctCheckinDatesByAccountId(accountId);
+        if (checkinDates != null) {
+            activeDates.addAll(checkinDates);
         }
 
         long totalDays = activeDates.size();

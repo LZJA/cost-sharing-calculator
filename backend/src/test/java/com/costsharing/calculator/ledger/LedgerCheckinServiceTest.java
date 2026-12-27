@@ -181,9 +181,12 @@ class LedgerCheckinServiceTest {
         Long personalBookId = personalBook.getId();
         Long sharedBookId = sharedSummary.id();
 
-        // 1. 共享账本今天记了一笔支出，个人账本今天仍是 0 支出
-        LedgerDtos.EntryRequest sharedExp = buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today, "68.00", "买菜");
-        entryService.createBatch(sharedBookId, List.of(sharedExp));
+        // 1. 共享账本连续 3 天有支出（今天、昨天、前天），个人账本仍是 0 条记录
+        entryService.createBatch(sharedBookId, List.of(
+                buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today.minusDays(2), "30.00", "午餐"),
+                buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today.minusDays(1), "40.00", "晚餐"),
+                buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today, "68.00", "买菜")
+        ));
 
         // 2. 共享账本今天不能打无消费卡
         LedgerDtos.NoSpendCheckinRequest sharedCheckin = new LedgerDtos.NoSpendCheckinRequest();
@@ -191,7 +194,7 @@ class LedgerCheckinServiceTest {
         sharedCheckin.setDate(today);
         assertThrows(IllegalArgumentException.class, () -> checkinService.checkinNoSpend(sharedCheckin));
 
-        // 3. 个人账本今天未消费，仍可独立打无消费卡！
+        // 3. 个人账本今天未消费，仍可独立打无消费卡，且连续坚持天数/累计记账天数严格隔离为 1 天（不串入共享账本的 3 天）
         LedgerDtos.NoSpendCheckinRequest personalCheckin = new LedgerDtos.NoSpendCheckinRequest();
         personalCheckin.setBookId(personalBookId);
         personalCheckin.setDate(today);
@@ -200,14 +203,23 @@ class LedgerCheckinServiceTest {
         assertTrue(personalRes.newlyCreated());
         assertTrue(personalRes.todayNoSpendCheckedIn());
         assertEquals(1, personalRes.monthNoSpendDays());
+        assertEquals(1, personalRes.streakDays());
+        assertEquals(1L, personalRes.ledgerDaysCount());
 
-        // 4. 首页/统计按账本严格隔离无消费状态
+        // 4. 首页/统计按账本严格隔离无消费状态、累计记账天数与连续坚持天数
         LedgerDtos.OverviewResponse personalOv = overviewService.getOverview(personalBookId, today.getYear(), today.getMonthValue());
         LedgerDtos.OverviewResponse sharedOv = overviewService.getOverview(sharedBookId, today.getYear(), today.getMonthValue());
         assertTrue(personalOv.todayNoSpendCheckedIn());
         assertEquals(1, personalOv.monthNoSpendDays());
+        assertEquals(1, personalOv.streakDays());
+        assertEquals(1L, personalOv.ledgerDaysCount());
+        assertEquals(0L, personalOv.ledgerEntryCount());
+
         assertFalse(sharedOv.todayNoSpendCheckedIn());
         assertEquals(0, sharedOv.monthNoSpendDays());
+        assertEquals(3, sharedOv.streakDays());
+        assertEquals(3L, sharedOv.ledgerDaysCount());
+        assertEquals(3L, sharedOv.ledgerEntryCount());
 
         LedgerDtos.StatisticsResponse personalStats = statisticsService.getStatistics(personalBookId, today.getYear(), today.getMonthValue());
         LedgerDtos.StatisticsResponse sharedStats = statisticsService.getStatistics(sharedBookId, today.getYear(), today.getMonthValue());
