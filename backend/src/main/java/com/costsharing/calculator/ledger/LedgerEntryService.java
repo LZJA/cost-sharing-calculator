@@ -34,6 +34,7 @@ public class LedgerEntryService {
     private final LedgerBudgetService budgetService;
     private final LedgerTemplateService templateService;
     private final LedgerWalletService walletService;
+    private final LedgerCheckinService checkinService;
     private final LedgerSupport support;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -128,6 +129,14 @@ public class LedgerEntryService {
         if (anyWalletLinked) {
             saved = repository.saveAll(saved);
         }
+        Set<LocalDate> clearedNoSpendDates = checkinService.clearIfExpenseRecorded(accountId, saved);
+        if (!clearedNoSpendDates.isEmpty()) {
+            for (LedgerEntry entry : saved) {
+                if (entry.getEntryDate() != null && clearedNoSpendDates.contains(entry.getEntryDate())) {
+                    entry.setClearedNoSpendCheckin(true);
+                }
+            }
+        }
         support.enrichEntries(saved, access, accountId, customs);
         publishSharedEntriesEventIfNeeded(access.book(), accountId, saved);
         log.info("记账簿批量入账成功: bookId={}, accountId={}, count={}", access.book().getId(), accountId, saved.size());
@@ -163,6 +172,10 @@ public class LedgerEntryService {
                 accountId
         );
         LedgerEntry saved = repository.save(entry);
+        Set<LocalDate> clearedNoSpendDates = checkinService.clearIfExpenseRecorded(saved.getAccountId(), List.of(saved));
+        if (!clearedNoSpendDates.isEmpty()) {
+            saved.setClearedNoSpendCheckin(true);
+        }
         support.enrichEntries(List.of(saved), access, accountId, customs);
         return saved;
     }
@@ -782,6 +795,9 @@ public class LedgerEntryService {
         LedgerDtos.BudgetSummary budget = budgetService.buildBudgetSummary(book.getId(), targetYear, targetMonth, allMonthEntries);
         int pendingRecurring = templateService.countPendingRecurring(book.getId(), accountId, targetYear, targetMonth);
 
+        List<LedgerDtos.NoSpendCheckinItem> noSpendCheckins = checkinService.listMonthCheckins(accountId, targetYear, targetMonth);
+        LedgerCheckinService.StreakSnapshot streakSnapshot = checkinService.computeSnapshot(accountId, targetYear, targetMonth);
+
         return new LedgerDtos.MonthLedgerResponse(
                 book.getId(),
                 book.getName(),
@@ -803,7 +819,11 @@ public class LedgerEntryService {
                 slice.total(),
                 slice.page(),
                 slice.pageSize(),
-                slice.hasMore()
+                slice.hasMore(),
+                noSpendCheckins,
+                streakSnapshot.streakDays(),
+                streakSnapshot.ledgerDaysCount(),
+                streakSnapshot.todayNoSpendCheckedIn()
         );
     }
 

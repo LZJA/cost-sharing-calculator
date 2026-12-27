@@ -23,6 +23,7 @@ public class LedgerStatisticsService {
     private final LedgerBookService bookService;
     private final LedgerCustomCategoryRepository customCategoryRepository;
     private final LedgerBudgetService budgetService;
+    private final LedgerCheckinService checkinService;
     private final LedgerSupport support;
 
     @Transactional
@@ -271,6 +272,9 @@ public class LedgerStatisticsService {
                 ? budgetService.buildBudgetSummary(book.getId(), year, month, allEntries)
                 : null;
 
+        Long checkinAccountId = memberId != null ? memberId : accountId;
+        int noSpendDays = checkinService.countCheckinsInMonth(checkinAccountId, year, month);
+
         return new LedgerDtos.StatisticsResponse(
                 book.getId(),
                 book.getName(),
@@ -299,7 +303,8 @@ public class LedgerStatisticsService {
                 selectedMemberName,
                 LedgerSupport.scale(prevSamePeriodExpense),
                 samePeriodChangePercent,
-                samePeriodCompared
+                samePeriodCompared,
+                noSpendDays
         );
     }
 
@@ -380,6 +385,9 @@ public class LedgerStatisticsService {
         String defaultCalcName = bookService.resolveCalculatorName(book.getDefaultCalculatorId());
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
 
+        Long checkinAccountId = memberId != null ? memberId : accountId;
+        int noSpendDays = checkinService.countCheckinsInYear(checkinAccountId, year);
+
         return new LedgerDtos.StatisticsResponse(
                 book.getId(),
                 book.getName(),
@@ -408,7 +416,8 @@ public class LedgerStatisticsService {
                 selectedMemberName,
                 LedgerSupport.scale(prevSamePeriodExpense),
                 samePeriodChangePercent,
-                samePeriodCompared
+                samePeriodCompared,
+                noSpendDays
         );
     }
 

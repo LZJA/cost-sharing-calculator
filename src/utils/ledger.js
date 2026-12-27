@@ -243,12 +243,16 @@ export function formatDateISO(year, month, day) {
 }
 
 /**
- * 构建周一至周日的月历网格，并挂载每日支出/收入汇总。
+ * 构建周一至周日的月历网格，并挂载每日支出/收入汇总与无消费打卡标记。
  */
-export function buildCalendarGrid(year, month, dailySummaries = [], todayISO = "") {
+export function buildCalendarGrid(year, month, dailySummaries = [], todayISO = "", noSpendCheckins = []) {
   const summaryMap = new Map();
   for (const item of dailySummaries || []) {
     summaryMap.set(item.date, item);
+  }
+  const checkinMap = new Map();
+  for (const item of noSpendCheckins || []) {
+    if (item?.date) checkinMap.set(String(item.date), item);
   }
   const firstDay = new Date(year, month - 1, 1);
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -262,6 +266,7 @@ export function buildCalendarGrid(year, month, dailySummaries = [], todayISO = "
   for (let day = 1; day <= daysInMonth; day++) {
     const date = formatDateISO(year, month, day);
     const summary = summaryMap.get(date);
+    const checkin = checkinMap.get(date);
     cells.push({
       empty: false,
       key: date,
@@ -271,6 +276,8 @@ export function buildCalendarGrid(year, month, dailySummaries = [], todayISO = "
       expense: Number(summary?.expense || 0),
       income: Number(summary?.income || 0),
       count: Number(summary?.count || 0),
+      isNoSpend: Boolean(checkin),
+      noSpendReasonTag: checkin?.reasonTag || "",
     });
   }
   const remainder = cells.length % 7;
@@ -2288,21 +2295,27 @@ function shiftIsoDate(isoDate, deltaDays) {
 }
 
 /**
- * 基于月度 dailySummaries 计算截至 referenceDateISO 的连续记账天数。
+ * 基于月度 dailySummaries（以及可选的 noSpendCheckins）计算截至 referenceDateISO 的连续记账天数。
  * 若今日尚未记账但昨日已记，也保留截至昨日的连续天数，避免当天还没记就归零打击积极性。
  */
-export function computeLedgerStreak(dailySummaries = [], referenceDateISO = "") {
-  if (!referenceDateISO || !Array.isArray(dailySummaries) || !dailySummaries.length) {
+export function computeLedgerStreak(dailySummaries = [], referenceDateISO = "", noSpendCheckins = []) {
+  if (!referenceDateISO) {
     return { streakDays: 0, recordedToday: false };
   }
   const activeDates = new Set();
-  for (const item of dailySummaries) {
+  for (const item of dailySummaries || []) {
     if (!item?.date) continue;
     const count = Number(item.count || 0);
     const total = Number(item.expense || 0) + Number(item.income || 0);
     if (count > 0 || total > 0) {
       activeDates.add(String(item.date));
     }
+  }
+  for (const item of noSpendCheckins || []) {
+    if (item?.date) activeDates.add(String(item.date));
+  }
+  if (!activeDates.size) {
+    return { streakDays: 0, recordedToday: false };
   }
   const recordedToday = activeDates.has(referenceDateISO);
   let cursor = recordedToday ? referenceDateISO : shiftIsoDate(referenceDateISO, -1);

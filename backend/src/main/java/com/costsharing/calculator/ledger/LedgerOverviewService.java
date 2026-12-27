@@ -30,6 +30,7 @@ public class LedgerOverviewService {
     private final LedgerWalletService walletService;
     private final LedgerTemplateService templateService;
     private final LedgerCustomCategoryRepository customCategoryRepository;
+    private final LedgerCheckinService checkinService;
     private final CalculatorRepository calculatorRepository;
     private final BillRepository billRepository;
 
@@ -217,9 +218,10 @@ public class LedgerOverviewService {
         }
 
         long userEntries = currentUserId != null ? entryRepository.countByAccountId(currentUserId) : 0L;
-        long userDays = (currentUserId != null && userEntries > 0)
-                ? entryRepository.countDistinctEntryDateByAccountId(currentUserId)
-                : 0L;
+        LedgerCheckinService.StreakSnapshot streakSnapshot = currentUserId != null
+                ? checkinService.computeSnapshot(currentUserId, targetYear, targetMonth)
+                : LedgerCheckinService.StreakSnapshot.empty();
+        long userDays = streakSnapshot.ledgerDaysCount();
 
         List<LedgerDtos.OverviewBookBudget> bookBudgets = buildAccessibleBookBudgets(
                 currentUserId, book, budgetSummary, monthSummary, memberCount, targetYear, targetMonth, elapsedMonthDays);
@@ -247,7 +249,11 @@ public class LedgerOverviewService {
                 userDays,
                 bookBudgets,
                 calculators,
-                memberBreakdowns
+                memberBreakdowns,
+                streakSnapshot.streakDays(),
+                streakSnapshot.todayNoSpendCheckedIn(),
+                streakSnapshot.todayNoSpendReasonTag(),
+                streakSnapshot.monthNoSpendDays()
         );
     }
 

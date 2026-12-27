@@ -495,10 +495,26 @@
                           <text v-if="countdownMilestoneHint(card, sl)" class="cd-milestone">
                             {{ countdownMilestoneHint(card, sl) }}
                           </text>
+                          <view
+                            v-if="!editMode && countdownInfo(card, sl).mode === 'ledger_days' && (overview.todayNoSpendCheckedIn || Number(overview.dayExpense || 0) <= 0)"
+                            class="cd-nospend-pill"
+                            :class="{ checked: overview.todayNoSpendCheckedIn }"
+                            @tap.stop="handleHomeNoSpendTap"
+                          >
+                            <text>{{ overview.todayNoSpendCheckedIn ? '✓ 今日0消费' : '今日无消费' }}</text>
+                          </view>
                         </template>
                         <template v-else>
                           <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
                           <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
+                          <view
+                            v-if="!editMode && countdownInfo(card, sl).mode === 'ledger_days' && (overview.todayNoSpendCheckedIn || Number(overview.dayExpense || 0) <= 0)"
+                            class="cd-nospend-pill compact"
+                            :class="{ checked: overview.todayNoSpendCheckedIn }"
+                            @tap.stop="handleHomeNoSpendTap"
+                          >
+                            <text>{{ overview.todayNoSpendCheckedIn ? '✓ 今日0消费' : '今日无消费' }}</text>
+                          </view>
                         </template>
                       </view>
                     </view>
@@ -723,6 +739,14 @@
                         :style="posterOverlayStyle(effCardForSlide(card, sl))"
                       >
                         <text class="poster-caption" :style="posterCaptionStyle(effCardForSlide(card, sl))">{{ posterCaption(card, sl) }}</text>
+                        <view
+                          v-if="!editMode && sl.overlayMode === 'streak' && (overview.todayNoSpendCheckedIn || Number(overview.dayExpense || 0) <= 0)"
+                          class="cd-nospend-pill compact"
+                          :class="{ checked: overview.todayNoSpendCheckedIn }"
+                          @tap.stop="handleHomeNoSpendTap"
+                        >
+                          <text>{{ overview.todayNoSpendCheckedIn ? '✓ 今日0消费' : '今日无消费' }}</text>
+                        </view>
                         <text v-if="sl.subSlogan && sl.overlayMode === 'slogan'" class="poster-sub" :style="posterSubStyle(effCardForSlide(card, sl))">
                           {{ sl.subSlogan }}
                         </text>
@@ -1399,6 +1423,22 @@
         </view>
       </view>
     </view>
+
+    <!-- 今日无消费打卡 · 主题人物鼓励弹窗 -->
+    <NoSpendCheckinModal
+      :visible="noSpendModal.visible"
+      :date="noSpendModal.date"
+      :is-makeup="false"
+      :newly-created="noSpendModal.newlyCreated"
+      :streak-days="noSpendModal.streakDays"
+      :ledger-days-count="noSpendModal.ledgerDaysCount"
+      :month-no-spend-days="noSpendModal.monthNoSpendDays"
+      :reason-tag="noSpendModal.reasonTag"
+      :undo-loading="noSpendModal.undoLoading"
+      @close="noSpendModal.visible = false"
+      @select-reason="handleHomeNoSpendReason"
+      @undo="handleHomeNoSpendUndo"
+    />
   </view>
 </template>
 
@@ -1417,6 +1457,7 @@ import ColorPickerSheet from '@/components/ColorPickerSheet/ColorPickerSheet.vue
 import ThemeHomePreview from '@/components/ThemeHomePreview/ThemeHomePreview.vue'
 import WishDepositSheet from '@/components/WishDepositSheet/WishDepositSheet.vue'
 import WishFulfillSheet from '@/components/WishFulfillSheet/WishFulfillSheet.vue'
+import NoSpendCheckinModal from '@/components/NoSpendCheckinModal/index.vue'
 import HomeAddCardSheet from './components/HomeAddCardSheet.vue'
 import HomeBudgetModal from './components/HomeBudgetModal.vue'
 import HomeCardEditorSheet from './components/HomeCardEditorSheet.vue'
@@ -1680,6 +1721,95 @@ const closeDepositSheet = () => {
   wishDepositVisible.value = false
 }
 
+const noSpendModal = ref({
+  visible: false,
+  date: '',
+  newlyCreated: true,
+  streakDays: 0,
+  ledgerDaysCount: 0,
+  monthNoSpendDays: 1,
+  reasonTag: '',
+  undoLoading: false
+})
+const noSpendBusy = ref(false)
+
+const handleHomeNoSpendTap = async () => {
+  if (noSpendBusy.value) return
+  const today = new Date()
+  const todayStr = formatDateISO(today.getFullYear(), today.getMonth() + 1, today.getDate())
+  if (overview.value?.todayNoSpendCheckedIn) {
+    noSpendModal.value = {
+      visible: true,
+      date: todayStr,
+      newlyCreated: false,
+      streakDays: Number(overview.value.streakDays || overview.value.ledgerDaysCount || 1),
+      ledgerDaysCount: Number(overview.value.ledgerDaysCount || 1),
+      monthNoSpendDays: Math.max(1, Number(overview.value.monthNoSpendDays || 1)),
+      reasonTag: overview.value.todayNoSpendReasonTag || '',
+      undoLoading: false
+    }
+    return
+  }
+  noSpendBusy.value = true
+  try {
+    const res = await api.ledger.checkinNoSpend({ date: todayStr })
+    triggerHaptic('medium')
+    overview.value = {
+      ...overview.value,
+      ledgerDaysCount: Number(res?.ledgerDaysCount ?? overview.value.ledgerDaysCount ?? 0),
+      streakDays: Number(res?.streakDays ?? overview.value.streakDays ?? 0),
+      monthNoSpendDays: Number(res?.monthNoSpendDays ?? 1),
+      todayNoSpendCheckedIn: true,
+      todayNoSpendReasonTag: res?.reasonTag || ''
+    }
+    noSpendModal.value = {
+      visible: true,
+      date: res?.date || todayStr,
+      newlyCreated: Boolean(res?.newlyCreated ?? true),
+      streakDays: Number(res?.streakDays || res?.ledgerDaysCount || 1),
+      ledgerDaysCount: Number(res?.ledgerDaysCount || 1),
+      monthNoSpendDays: Math.max(1, Number(res?.monthNoSpendDays || 1)),
+      reasonTag: res?.reasonTag || '',
+      undoLoading: false
+    }
+  } catch (_) {
+  } finally {
+    noSpendBusy.value = false
+  }
+}
+
+const handleHomeNoSpendReason = async ({ date, reasonTag }) => {
+  try {
+    const res = await api.ledger.checkinNoSpend({ date, reasonTag: reasonTag || '' })
+    noSpendModal.value.reasonTag = res?.reasonTag || ''
+    overview.value = {
+      ...overview.value,
+      todayNoSpendReasonTag: res?.reasonTag || ''
+    }
+  } catch (_) {}
+}
+
+const handleHomeNoSpendUndo = async ({ date }) => {
+  if (noSpendModal.value.undoLoading) return
+  noSpendModal.value.undoLoading = true
+  try {
+    const res = await api.ledger.cancelNoSpendCheckin(date)
+    overview.value = {
+      ...overview.value,
+      ledgerDaysCount: Number(res?.ledgerDaysCount ?? overview.value.ledgerDaysCount ?? 0),
+      streakDays: Number(res?.streakDays ?? overview.value.streakDays ?? 0),
+      monthNoSpendDays: Number(res?.monthNoSpendDays ?? 0),
+      todayNoSpendCheckedIn: Boolean(res?.todayNoSpendCheckedIn),
+      todayNoSpendReasonTag: ''
+    }
+    noSpendModal.value.visible = false
+    uni.showToast({ title: '已撤销今日无消费标记', icon: 'none' })
+  } catch (_) {
+  } finally {
+    noSpendModal.value.undoLoading = false
+  }
+}
+
 const categoryDrilldownVisible = ref(false)
 const categoryDrilldownMeta = ref({
   categoryKey: '',
@@ -1720,6 +1850,10 @@ const overview = ref({
   dayIncome: 0,
   ledgerEntryCount: 0,
   ledgerDaysCount: 0,
+  streakDays: 0,
+  todayNoSpendCheckedIn: false,
+  todayNoSpendReasonTag: '',
+  monthNoSpendDays: 0,
   walletTotalBalance: 0,
   budget: null,
   bookBudgets: [],
@@ -8112,6 +8246,31 @@ onShareTimeline(() => ({
 }
 .card-carousel-slide.fs-xl .cd-milestone {
   font-size: 26rpx;
+}
+.cd-nospend-pill {
+  margin-top: 10rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent-solid, #ff6b9d);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.14);
+}
+.cd-nospend-pill.compact {
+  margin-top: 6rpx;
+  padding: 4rpx 14rpx;
+  font-size: 18rpx;
+}
+.cd-nospend-pill.checked {
+  background: var(--theme-badge-bg, rgba(255, 255, 255, 0.88));
+  color: var(--theme-accent-solid, #1f8a4c);
+  border: 1rpx solid var(--theme-accent-solid, rgba(31, 138, 76, 0.35));
+  box-shadow: none;
 }
 
 /* ⑥ 攒钱荷包卡（含小卡 compact） */

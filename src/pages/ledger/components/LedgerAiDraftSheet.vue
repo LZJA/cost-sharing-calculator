@@ -513,8 +513,14 @@ const confirmSave = async () => {
   const resolvedTargetId = targetBookId.value ?? props.activeBookId;
   saving.value = true;
   try {
-    await api.ledger.createBatch(payload, resolvedTargetId);
-    emit("saved", { targetBookId: resolvedTargetId, firstDate: payload[0].entryDate, savedCount: payload.length });
+    const saved = await api.ledger.createBatch(payload, resolvedTargetId);
+    const clearedNoSpend = Array.isArray(saved) && saved.some((e) => Boolean(e?.clearedNoSpendCheckin));
+    emit("saved", {
+      targetBookId: resolvedTargetId,
+      firstDate: payload[0].entryDate,
+      savedCount: payload.length,
+      clearedNoSpend,
+    });
   } catch (_) {
   } finally {
     saving.value = false;

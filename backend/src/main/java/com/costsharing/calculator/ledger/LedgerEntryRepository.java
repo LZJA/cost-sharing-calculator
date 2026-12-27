@@ -36,6 +36,11 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
     @Query("SELECT COUNT(DISTINCT e.entryDate) FROM LedgerEntry e WHERE e.accountId = :accountId")
     long countDistinctEntryDateByAccountId(@Param("accountId") Long accountId);
 
+    @Query("SELECT DISTINCT e.entryDate FROM LedgerEntry e WHERE e.accountId = :accountId")
+    List<LocalDate> findDistinctEntryDatesByAccountId(@Param("accountId") Long accountId);
+
+    boolean existsByAccountIdAndEntryDateAndType(Long accountId, LocalDate entryDate, String type);
+
     boolean existsByAccountIdAndCreatedAtGreaterThanEqual(Long accountId, LocalDateTime createdAt);
 
     Optional<LedgerEntry> findByIdAndAccountId(Long id, Long accountId);

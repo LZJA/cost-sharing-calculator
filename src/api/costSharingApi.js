@@ -458,7 +458,12 @@ export default {
     deallocateWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}/deallocate`, 'POST', data),
     fulfillWalletWish: (walletId, wishId, data) => request(`/ledger/wallets/${walletId}/wishes/${wishId}/fulfill`, 'POST', data),
     deleteWalletWish: (walletId, wishId) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'DELETE'),
-    walletWishes: (params = {}) => request('/ledger/wishes', 'GET', params)
+    walletWishes: (params = {}) => request('/ledger/wishes', 'GET', params),
+    checkinNoSpend: (data = {}) => request('/ledger/checkins/no-spend', 'POST', data),
+    cancelNoSpendCheckin: (date = '') => {
+      const qs = date ? `?date=${encodeURIComponent(date)}` : ''
+      return request(`/ledger/checkins/no-spend${qs}`, 'DELETE')
+    }
   },
   ai: {
     asr: (filePath) => uploadRequest('/ai/asr', filePath, {}, '正在转写语音…'),

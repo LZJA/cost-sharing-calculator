@@ -19,6 +19,7 @@ public class LedgerController {
 
     private final LedgerService ledgerService;
     private final LedgerOverviewService overviewService;
+    private final LedgerCheckinService checkinService;
 
     @GetMapping("/overview")
     public ApiResponse<LedgerDtos.OverviewResponse> overview(
@@ -573,6 +574,26 @@ public class LedgerController {
         try {
             ledgerService.deleteWalletWish(id, wishId);
             return ApiResponse.success();
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/checkins/no-spend")
+    public ApiResponse<LedgerDtos.NoSpendCheckinResponse> checkinNoSpend(
+            @Valid @RequestBody(required = false) LedgerDtos.NoSpendCheckinRequest request) {
+        try {
+            return ApiResponse.success(checkinService.checkinNoSpend(request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/checkins/no-spend")
+    public ApiResponse<LedgerDtos.NoSpendCheckinResponse> cancelNoSpend(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        try {
+            return ApiResponse.success(checkinService.cancelNoSpend(date));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

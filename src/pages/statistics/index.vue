@@ -120,6 +120,29 @@
         </view>
       </view>
 
+      <!-- 本月/本年无消费打卡汇总条 -->
+      <view class="nospend-stat-strip" @tap="goLedgerFromNoSpendStat">
+        <view class="nospend-stat-left">
+          <view class="nospend-stat-ico">
+            <text>🌱</text>
+          </view>
+          <view class="nospend-stat-info">
+            <view class="nospend-stat-title-row">
+              <text class="nospend-stat-label">
+                {{ periodType === "MONTH" ? (periodPhase.isCurrent ? "本月无消费" : `${month}月无消费`) : (periodPhase.isCurrent ? "本年无消费" : `${year}年无消费`) }}
+              </text>
+              <text class="nospend-stat-num">{{ Number(stats.noSpendDays || 0) }} 天</text>
+            </view>
+            <text class="nospend-stat-desc">
+              {{ Number(stats.noSpendDays || 0) > 0 ? "已计入坚持记账天数，克制消费超棒" : "没花钱的日子也能打卡续上连续记账" }}
+            </text>
+          </view>
+        </view>
+        <text class="nospend-stat-action">
+          {{ Number(stats.noSpendDays || 0) > 0 ? "看日历 ›" : "去打卡 ›" }}
+        </text>
+      </view>
+
       <!-- 月度预算达成卡片（仅月度且已设置预算时展示） -->
       <view v-if="periodType === 'MONTH' && hasBudget" class="section-card budget-stats-card">
         <view class="card-head">
@@ -699,6 +722,7 @@ const stats = ref({
   balance: 0,
   avgExpense: 0,
   entryCount: 0,
+  noSpendDays: 0,
   previousExpense: 0,
   expenseChangePercent: 0,
   previousSamePeriodExpense: 0,
@@ -959,6 +983,10 @@ const setPeriodType = (next) => {
   if (periodType.value === next) return;
   periodType.value = next;
   loadStatistics();
+};
+
+const goLedgerFromNoSpendStat = () => {
+  uni.switchTab({ url: "/pages/ledger/index" });
 };
 
 const shiftPeriod = (delta) => {
@@ -1428,6 +1456,69 @@ onShareTimeline(() => ({
 }
 .calc-link-row:last-child { border-bottom: none; }
 .calc-icon { font-size: 42rpx; }
+
+.nospend-stat-strip {
+  margin-top: 16rpx;
+  margin-bottom: 18rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 22rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.88));
+  border: 1rpx solid var(--theme-card-border, rgba(31, 138, 76, 0.14));
+  box-shadow: var(--theme-card-shadow, 0 6rpx 18rpx rgba(90, 124, 154, 0.06));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.nospend-stat-left {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-width: 0;
+  flex: 1;
+}
+.nospend-stat-ico {
+  width: 62rpx;
+  height: 62rpx;
+  border-radius: 18rpx;
+  background: rgba(31, 138, 76, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  flex-shrink: 0;
+}
+.nospend-stat-info {
+  min-width: 0;
+  flex: 1;
+}
+.nospend-stat-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+.nospend-stat-label {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #334e68);
+}
+.nospend-stat-num {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #1f8a4c;
+}
+.nospend-stat-desc {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.nospend-stat-action {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
 .calc-copy { flex: 1; min-width: 0; }
 .calc-name { display: block; font-size: 28rpx; font-weight: 700; color: var(--theme-text-main, #334e68); }
 .calc-desc { display: block; font-size: 22rpx; color: var(--theme-text-muted, #7a93aa); margin-top: 4rpx; }

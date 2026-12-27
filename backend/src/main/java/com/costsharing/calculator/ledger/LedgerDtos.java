@@ -636,8 +636,40 @@ public final class LedgerDtos {
             int totalEntries,
             int page,
             int pageSize,
-            boolean hasMore
+            boolean hasMore,
+            List<NoSpendCheckinItem> noSpendCheckins,
+            int streakDays,
+            long ledgerDaysCount,
+            boolean todayNoSpendCheckedIn
     ) {
+        public MonthLedgerResponse(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                String currentRole,
+                Long defaultCalculatorId,
+                String defaultCalculatorName,
+                int year,
+                int month,
+                BigDecimal totalExpense,
+                BigDecimal totalIncome,
+                BigDecimal balance,
+                int entryCount,
+                List<DailySummary> dailySummaries,
+                List<MemberStat> memberStats,
+                List<LedgerEntry> entries,
+                BudgetSummary budget,
+                int pendingRecurringCount,
+                int totalEntries,
+                int page,
+                int pageSize,
+                boolean hasMore) {
+            this(bookId, bookName, personal, currentRole, defaultCalculatorId, defaultCalculatorName,
+                    year, month, totalExpense, totalIncome, balance, entryCount,
+                    dailySummaries, memberStats, entries, budget, pendingRecurringCount,
+                    totalEntries, page, pageSize, hasMore, List.of(), 0, 0L, false);
+        }
+
         public MonthLedgerResponse(
                 Long bookId,
                 String bookName,
@@ -659,7 +691,8 @@ public final class LedgerDtos {
             this(bookId, bookName, personal, currentRole, defaultCalculatorId, defaultCalculatorName,
                     year, month, totalExpense, totalIncome, balance, entryCount,
                     dailySummaries, memberStats, entries, budget, pendingRecurringCount,
-                    entries == null ? 0 : entries.size(), 1, entries == null ? 0 : entries.size(), false);
+                    entries == null ? 0 : entries.size(), 1, entries == null ? 0 : entries.size(), false,
+                    List.of(), 0, 0L, false);
         }
     }
 
@@ -823,8 +856,46 @@ public final class LedgerDtos {
             String selectedMemberName,
             BigDecimal previousSamePeriodExpense,
             double samePeriodChangePercent,
-            boolean samePeriodCompared
-    ) {}
+            boolean samePeriodCompared,
+            int noSpendDays
+    ) {
+        public StatisticsResponse(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                Long defaultCalculatorId,
+                String defaultCalculatorName,
+                String periodType,
+                int year,
+                Integer month,
+                BigDecimal totalExpense,
+                BigDecimal totalIncome,
+                BigDecimal balance,
+                BigDecimal avgExpense,
+                int entryCount,
+                BigDecimal previousExpense,
+                double expenseChangePercent,
+                List<CategoryStat> expenseCategories,
+                List<CategoryStat> incomeCategories,
+                List<CategoryGroupStat> expenseCategoryGroups,
+                List<CategoryGroupStat> incomeCategoryGroups,
+                List<MemberStat> memberStats,
+                List<TrendPoint> trend,
+                List<LedgerEntry> topExpenses,
+                BudgetSummary budget,
+                Long selectedMemberId,
+                String selectedMemberName,
+                BigDecimal previousSamePeriodExpense,
+                double samePeriodChangePercent,
+                boolean samePeriodCompared) {
+            this(bookId, bookName, personal, defaultCalculatorId, defaultCalculatorName,
+                    periodType, year, month, totalExpense, totalIncome, balance, avgExpense,
+                    entryCount, previousExpense, expenseChangePercent,
+                    expenseCategories, incomeCategories, expenseCategoryGroups, incomeCategoryGroups,
+                    memberStats, trend, topExpenses, budget, selectedMemberId, selectedMemberName,
+                    previousSamePeriodExpense, samePeriodChangePercent, samePeriodCompared, 0);
+        }
+    }
 
     // ======================== 攒钱荷包（按记账本隔离） ========================
 
@@ -1364,6 +1435,38 @@ public final class LedgerDtos {
             boolean pinned
     ) {}
 
+    // ======================== 每日无消费打卡 ========================
+
+    @Data
+    public static class NoSpendCheckinRequest {
+        private LocalDate date;
+
+        @Size(max = 32, message = "原因标签长度不能超过 32 字")
+        private String reasonTag;
+
+        @Size(max = 100, message = "备注长度不能超过 100 字")
+        private String note;
+    }
+
+    public record NoSpendCheckinItem(
+            String date,
+            int day,
+            String reasonTag,
+            String note
+    ) {}
+
+    public record NoSpendCheckinResponse(
+            String date,
+            String reasonTag,
+            String note,
+            boolean newlyCreated,
+            boolean canceled,
+            long ledgerDaysCount,
+            int streakDays,
+            int monthNoSpendDays,
+            boolean todayNoSpendCheckedIn
+    ) {}
+
     public record OverviewResponse(
             Long bookId,
             String bookName,
@@ -1386,8 +1489,42 @@ public final class LedgerDtos {
             long ledgerDaysCount,
             List<OverviewBookBudget> bookBudgets,
             List<OverviewCalculatorItem> calculators,
-            List<OverviewMemberBreakdown> memberBreakdowns
+            List<OverviewMemberBreakdown> memberBreakdowns,
+            int streakDays,
+            boolean todayNoSpendCheckedIn,
+            String todayNoSpendReasonTag,
+            int monthNoSpendDays
     ) {
+        public OverviewResponse(
+                Long bookId,
+                String bookName,
+                boolean personal,
+                int memberCount,
+                String currentRole,
+                int year,
+                int month,
+                PeriodTotals monthSummary,
+                PeriodTotals yearSummary,
+                PeriodTotals weekSummary,
+                PeriodTotals daySummary,
+                BudgetSummary budget,
+                List<OverviewCategoryAmount> categoryAmounts,
+                List<WalletSummary> wallets,
+                BigDecimal walletTotalBalance,
+                List<OverviewRecentEntry> recentEntries,
+                List<TemplateView> quickTemplates,
+                long ledgerEntryCount,
+                long ledgerDaysCount,
+                List<OverviewBookBudget> bookBudgets,
+                List<OverviewCalculatorItem> calculators,
+                List<OverviewMemberBreakdown> memberBreakdowns) {
+            this(bookId, bookName, personal, memberCount, currentRole, year, month,
+                    monthSummary, yearSummary, weekSummary, daySummary, budget, categoryAmounts,
+                    wallets, walletTotalBalance, recentEntries, quickTemplates,
+                    ledgerEntryCount, ledgerDaysCount, bookBudgets, calculators, memberBreakdowns,
+                    0, false, null, 0);
+        }
+
         public OverviewResponse(
                 Long bookId,
                 String bookName,
@@ -1413,7 +1550,8 @@ public final class LedgerDtos {
             this(bookId, bookName, personal, memberCount, currentRole, year, month,
                     monthSummary, yearSummary, weekSummary, daySummary, budget, categoryAmounts,
                     wallets, walletTotalBalance, recentEntries, quickTemplates,
-                    ledgerEntryCount, ledgerDaysCount, bookBudgets, calculators, List.of());
+                    ledgerEntryCount, ledgerDaysCount, bookBudgets, calculators, List.of(),
+                    0, false, null, 0);
         }
 
         public OverviewResponse(
@@ -1438,7 +1576,8 @@ public final class LedgerDtos {
             this(bookId, bookName, personal, memberCount, currentRole, year, month,
                     monthSummary, yearSummary, weekSummary, null, budget, categoryAmounts,
                     wallets, walletTotalBalance, recentEntries, quickTemplates,
-                    ledgerEntryCount, ledgerDaysCount, List.of(), List.of(), List.of());
+                    ledgerEntryCount, ledgerDaysCount, List.of(), List.of(), List.of(),
+                    0, false, null, 0);
         }
     }
 }

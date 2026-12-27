@@ -884,12 +884,16 @@ const submitEntryRequest = async ({
   saving.value = true;
   try {
     if (editingEntryId.value) {
-      await api.ledger.update(editingEntryId.value, payload);
-      uni.showToast({ title: "已更新", icon: "success" });
-      emit("saved", { isEdit: true, targetBookId: props.activeBookId });
+      const updated = await api.ledger.update(editingEntryId.value, payload);
+      const clearedNoSpend = Boolean(updated?.clearedNoSpendCheckin);
+      if (!clearedNoSpend) {
+        uni.showToast({ title: "已更新", icon: "success" });
+      }
+      emit("saved", { isEdit: true, targetBookId: props.activeBookId, clearedNoSpend });
     } else {
-      await api.ledger.createBatch([payload], resolvedTargetId);
-      emit("saved", { isEdit: false, targetBookId: resolvedTargetId, savedCount: 1 });
+      const created = await api.ledger.createBatch([payload], resolvedTargetId);
+      const clearedNoSpend = Array.isArray(created) && created.some((e) => Boolean(e?.clearedNoSpendCheckin));
+      emit("saved", { isEdit: false, targetBookId: resolvedTargetId, savedCount: 1, clearedNoSpend });
     }
   } catch (_) {
   } finally {

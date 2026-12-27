@@ -143,6 +143,12 @@ public class LedgerEntry {
     @Transient
     private Boolean canEdit;
 
+    /**
+     * 本次保存支出时是否自动消解了同日期的「无消费打卡」，用于前端温柔提示。
+     */
+    @Transient
+    private Boolean clearedNoSpendCheckin;
+
     @Transient
     private String parentCategoryKey;
 

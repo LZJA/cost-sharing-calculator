@@ -494,6 +494,7 @@
             today: cell.isToday,
             selected: !cell.empty && selectedDate === cell.date,
             'has-data': !cell.empty && cell.count > 0,
+            'is-nospend': !cell.empty && cell.isNoSpend && cell.expense <= 0,
           }"
           @tap="!cell.empty && toggleCalendarDate(cell.date)"
         >
@@ -501,13 +502,35 @@
             <text class="cal-day">{{ cell.day }}</text>
             <text v-if="cell.expense > 0" class="cal-expense">-{{ formatCompactMoney(cell.expense) }}</text>
             <text v-if="cell.income > 0" class="cal-income">+{{ formatCompactMoney(cell.income) }}</text>
+            <text v-if="cell.isNoSpend && cell.expense <= 0" class="cal-nospend">0消费</text>
           </template>
         </view>
       </view>
+      <view v-if="monthNoSpendCount > 0" class="cal-nospend-summary">
+        <text class="cal-nospend-summary-text">🌱 本月已无消费打卡 {{ monthNoSpendCount }} 天（与消费日共同计入连续记账）</text>
+      </view>
       <view v-if="selectedDate" class="selected-date-bar">
-        <text class="selected-date-text">已筛日期：{{ selectedDate }}</text>
-        <view class="clear-date-pill" @tap="clearSelectedDate">
-          <text>清除筛选</text>
+        <text class="selected-date-text">
+          已筛日期：{{ selectedDate }}{{ selectedDateCheckin ? " · 0消费日" : "" }}
+        </text>
+        <view class="selected-date-actions">
+          <view
+            v-if="selectedDateCheckin"
+            class="nospend-action-pill checked"
+            @tap="openNoSpendModalForDate(selectedDate)"
+          >
+            <text>✓ 看鼓励</text>
+          </view>
+          <view
+            v-else-if="canCheckinSelectedDate"
+            class="nospend-action-pill"
+            @tap="triggerNoSpendCheckin(selectedDate)"
+          >
+            <text>{{ selectedDate === todayISO ? "今日无消费" : "补打无消费" }}</text>
+          </view>
+          <view class="clear-date-pill" @tap="clearSelectedDate">
+            <text>清除筛选</text>
+          </view>
         </view>
       </view>
     </view>
@@ -533,18 +556,73 @@
       >{{ isAllSelected ? "取消全选" : "全选" }}</text>
     </view>
 
+    <!-- 今日无消费轻打卡提示条（仅当前月列表态、今日无支出或已打卡时出现） -->
+    <view
+      v-if="showTodayNoSpendBanner"
+      class="nospend-today-card"
+      :class="{ checked: Boolean(todayNoSpendCheckin) }"
+      @tap="todayNoSpendCheckin ? openNoSpendModalForDate(todayISO) : triggerNoSpendCheckin(todayISO)"
+    >
+      <view class="nospend-today-avatar">
+        <image
+          v-if="ledgerBannerPersona.avatarUrl"
+          class="nospend-today-img"
+          :src="ledgerBannerPersona.avatarUrl"
+          mode="aspectFit"
+        />
+        <text v-else class="nospend-today-emoji">🌱</text>
+      </view>
+      <view class="nospend-today-body">
+        <text class="nospend-today-title">
+          {{ todayNoSpendCheckin ? "今日无消费已打卡 · 省钱小能手" : "今天一分没花？点此「今日无消费」打卡" }}
+        </text>
+        <text class="nospend-today-desc">
+          {{
+            todayNoSpendCheckin
+              ? `${todayNoSpendReasonText ? `标签：${todayNoSpendReasonText} · ` : ""}若晚些有支出将自动转为正常记账`
+              : "标记今天没有消费，稳稳续上你的连续记账天数～"
+          }}
+        </text>
+      </view>
+      <text class="nospend-today-arrow">
+        {{ todayNoSpendCheckin ? "看鼓励 ›" : "去打卡 ›" }}
+      </text>
+    </view>
+
     <!-- 错误与空状态 -->
     <view v-if="loadError" class="state-card error-card" @tap="loadMonthData">
       <text>{{ loadError }} · 点击重试</text>
     </view>
     <view v-else-if="loaded && !groupedEntries.length" class="state-card empty-card">
       <view class="empty-icon-ring">
-        <AppIcon name="mic" color="#ff6b9d" :size="52" />
+        <AppIcon :name="selectedDateCheckin ? 'sparkles' : 'mic'" color="#ff6b9d" :size="52" />
       </view>
-      <text class="empty-title">{{ selectedDate ? "这一天还没有记账记录" : "本月还没有记账记录" }}</text>
-      <text class="empty-desc">
-        {{ selectedDate ? "可按住下方麦克风说话、切换打字速记或手动补记一笔" : "说一句或打一句话，自动拆分多笔并归类；点下方示例立刻试一试" }}
+      <text class="empty-title">
+        {{
+          selectedDate
+            ? (selectedDateCheckin ? "这一天已标记为无消费日 🌱" : "这一天还没有记账记录")
+            : "本月还没有记账记录"
+        }}
       </text>
+      <text class="empty-desc">
+        {{
+          selectedDate
+            ? (selectedDateCheckin
+                ? `${selectedDateCheckinReasonText ? `原因：${selectedDateCheckinReasonText} · ` : ""}已计入连续坚持记账天数，如有支出直接记账将自动覆盖`
+                : "可按住下方麦克风说话、切换打字速记，若当天未消费也可直接打卡")
+            : "说一句或打一句话，自动拆分多笔并归类；点下方示例立刻试一试"
+        }}
+      </text>
+      <view v-if="selectedDate && selectedDateCheckin" class="empty-nospend-actions">
+        <view class="empty-nospend-btn checked" @tap="openNoSpendModalForDate(selectedDate)">
+          <text>查看主题人物鼓励 / 撤销</text>
+        </view>
+      </view>
+      <view v-else-if="selectedDate && canCheckinSelectedDate" class="empty-nospend-actions">
+        <view class="empty-nospend-btn" @tap="triggerNoSpendCheckin(selectedDate)">
+          <text>🌱 {{ selectedDate === todayISO ? "标记今日无消费打卡" : "补打无消费卡" }}</text>
+        </view>
+      </view>
       <template v-if="!selectedDate">
         <view class="empty-samples">
           <view
@@ -1061,6 +1139,21 @@
       @completed="onTransferCompleted"
     />
 
+    <NoSpendCheckinModal
+      :visible="noSpendModal.visible"
+      :date="noSpendModal.date"
+      :is-makeup="noSpendModal.isMakeup"
+      :newly-created="noSpendModal.newlyCreated"
+      :streak-days="noSpendModal.streakDays"
+      :ledger-days-count="noSpendModal.ledgerDaysCount"
+      :month-no-spend-days="noSpendModal.monthNoSpendDays"
+      :reason-tag="noSpendModal.reasonTag"
+      :undo-loading="noSpendModal.undoLoading"
+      @close="noSpendModal.visible = false"
+      @select-reason="handleNoSpendReasonUpdate"
+      @undo="handleNoSpendUndo"
+    />
+
     <!-- 离屏海报画布（用于生成月报与 AA 对账单长图） -->
     <canvas
       canvas-id="ledgerPosterCanvas"
@@ -1101,6 +1194,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import { hydrateCategorySkinFromAccount } from "@/utils/categorySkin.js";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
+import NoSpendCheckinModal from "@/components/NoSpendCheckinModal/index.vue";
 import LedgerAiDraftSheet from "./components/LedgerAiDraftSheet.vue";
 import LedgerAiUpdateSheet from "./components/LedgerAiUpdateSheet.vue";
 import LedgerBookSheet from "./components/LedgerBookSheet.vue";
@@ -1112,10 +1206,15 @@ import {
 } from "@/utils/uploadImage.js";
 import { hydrateThemeFromAccount, resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
 import { useRealWeChatUser } from "@/utils/clientEnv.js";
-import { consumePendingLedgerAction } from "@/utils/homeLayout.js";
+import { consumePendingLedgerAction, getStoredHomeLayout } from "@/utils/homeLayout.js";
+import {
+  getNoSpendDateEligibility,
+  getNoSpendReasonLabel,
+  resolveThemeCheckinPersona,
+} from "@/utils/noSpendCheckin.js";
 import { useScrollCenter } from "@/utils/scrollCenter.js";
 
-const { theme, isDarkTheme, themeClass, themeStyle, syncChrome } = useAppTheme();
+const { theme, themeKey, activeSavedThemeId, isDarkTheme, themeClass, themeStyle, syncChrome } = useAppTheme();
 const { canCreateSharedBook, refreshClientEnv } = useRealWeChatUser();
 const {
   scrollLeft: memberFilterScrollLeft,
@@ -1341,6 +1440,10 @@ const ledger = ref({
   entries: [],
   budget: null,
   pendingRecurringCount: 0,
+  noSpendCheckins: [],
+  streakDays: 0,
+  ledgerDaysCount: 0,
+  todayNoSpendCheckedIn: false,
 });
 
 const hasMonthlyBudget = computed(
@@ -1429,8 +1532,157 @@ const typeFilterOptions = [
 
 const pickerMonthValue = computed(() => `${year.value}-${pad2(month.value)}`);
 const calendarCells = computed(() =>
-  buildCalendarGrid(year.value, month.value, ledger.value.dailySummaries, todayISO)
+  buildCalendarGrid(
+    year.value,
+    month.value,
+    ledger.value.dailySummaries,
+    todayISO,
+    ledger.value.noSpendCheckins || []
+  )
 );
+const noSpendCheckinMap = computed(() => {
+  const m = new Map();
+  for (const item of ledger.value?.noSpendCheckins || []) {
+    if (item?.date) m.set(String(item.date), item);
+  }
+  return m;
+});
+const monthNoSpendCount = computed(() => noSpendCheckinMap.value.size);
+const todaySummary = computed(() =>
+  (ledger.value?.dailySummaries || []).find((d) => String(d?.date || "") === todayISO) || null
+);
+const todayHasExpense = computed(() => Number(todaySummary.value?.expense || 0) > 0);
+const todayNoSpendCheckin = computed(() => {
+  const hit = noSpendCheckinMap.value.get(todayISO);
+  if (hit) return hit;
+  if (ledger.value?.todayNoSpendCheckedIn) {
+    return { date: todayISO, reasonTag: "" };
+  }
+  return null;
+});
+const todayNoSpendReasonText = computed(() => getNoSpendReasonLabel(todayNoSpendCheckin.value?.reasonTag));
+const showTodayNoSpendBanner = computed(() =>
+  loaded.value &&
+  !loadError.value &&
+  !selectMode.value &&
+  viewMode.value === "list" &&
+  !selectedDate.value &&
+  isCurrentMonth.value &&
+  !hasActiveSearchFilter.value &&
+  !filterType.value &&
+  selectedMemberId.value === null &&
+  (Boolean(todayNoSpendCheckin.value) || !todayHasExpense.value)
+);
+const selectedDateCheckin = computed(() =>
+  selectedDate.value ? noSpendCheckinMap.value.get(selectedDate.value) || null : null
+);
+const selectedDateCheckinReasonText = computed(() =>
+  getNoSpendReasonLabel(selectedDateCheckin.value?.reasonTag)
+);
+const selectedDateHasExpense = computed(() => {
+  if (!selectedDate.value) return false;
+  const sum = (ledger.value?.dailySummaries || []).find((d) => String(d?.date || "") === selectedDate.value);
+  return Number(sum?.expense || 0) > 0;
+});
+const canCheckinSelectedDate = computed(() => {
+  if (!selectedDate.value || selectedDateCheckin.value || selectedDateHasExpense.value) return false;
+  return getNoSpendDateEligibility(selectedDate.value, todayISO).eligible;
+});
+const ledgerBannerPersona = computed(() => {
+  let fabImg = "";
+  try {
+    fabImg = String(getStoredHomeLayout()?.fabImage || "").trim();
+  } catch (_) {}
+  return resolveThemeCheckinPersona({
+    themeKey: themeKey.value,
+    activeSavedId: activeSavedThemeId.value,
+    fabImageUrl: fabImg,
+    themeName: theme.value?.name || "",
+    streakDays: ledgerStreak.value.streakDays,
+    monthNoSpendDays: monthNoSpendCount.value,
+  });
+});
+
+const noSpendModal = ref({
+  visible: false,
+  date: "",
+  isMakeup: false,
+  newlyCreated: true,
+  streakDays: 0,
+  ledgerDaysCount: 0,
+  monthNoSpendDays: 1,
+  reasonTag: "",
+  undoLoading: false,
+});
+const noSpendSubmitting = ref(false);
+
+const triggerNoSpendCheckin = async (dateStr = todayISO) => {
+  if (noSpendSubmitting.value) return;
+  const targetDate = dateStr || todayISO;
+  const elig = getNoSpendDateEligibility(targetDate, todayISO);
+  if (!elig.eligible) {
+    uni.showToast({ title: elig.reason || "该日期不支持无消费打卡", icon: "none" });
+    return;
+  }
+  noSpendSubmitting.value = true;
+  try {
+    const res = await api.ledger.checkinNoSpend({ date: targetDate });
+    try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
+    await loadMonthData();
+    noSpendModal.value = {
+      visible: true,
+      date: res?.date || targetDate,
+      isMakeup: targetDate !== todayISO,
+      newlyCreated: Boolean(res?.newlyCreated ?? true),
+      streakDays: Number(res?.streakDays || ledger.value?.streakDays || 1),
+      ledgerDaysCount: Number(res?.ledgerDaysCount || ledger.value?.ledgerDaysCount || 1),
+      monthNoSpendDays: Math.max(1, Number(res?.monthNoSpendDays || monthNoSpendCount.value || 1)),
+      reasonTag: res?.reasonTag || "",
+      undoLoading: false,
+    };
+  } catch (_) {
+  } finally {
+    noSpendSubmitting.value = false;
+  }
+};
+
+const openNoSpendModalForDate = (dateStr = todayISO) => {
+  const targetDate = dateStr || todayISO;
+  const hit = noSpendCheckinMap.value.get(targetDate);
+  noSpendModal.value = {
+    visible: true,
+    date: targetDate,
+    isMakeup: targetDate !== todayISO,
+    newlyCreated: false,
+    streakDays: Number(ledger.value?.streakDays || ledgerStreak.value.streakDays || 1),
+    ledgerDaysCount: Number(ledger.value?.ledgerDaysCount || 1),
+    monthNoSpendDays: Math.max(1, monthNoSpendCount.value || 1),
+    reasonTag: hit?.reasonTag || "",
+    undoLoading: false,
+  };
+};
+
+const handleNoSpendReasonUpdate = async ({ date, reasonTag }) => {
+  try {
+    const res = await api.ledger.checkinNoSpend({ date: date || todayISO, reasonTag: reasonTag || "" });
+    noSpendModal.value.reasonTag = res?.reasonTag || "";
+    await loadMonthData();
+  } catch (_) {}
+};
+
+const handleNoSpendUndo = async ({ date }) => {
+  if (noSpendModal.value.undoLoading) return;
+  noSpendModal.value.undoLoading = true;
+  try {
+    await api.ledger.cancelNoSpendCheckin(date || todayISO);
+    noSpendModal.value.visible = false;
+    await loadMonthData();
+    uni.showToast({ title: "已撤销无消费标记", icon: "none" });
+  } catch (_) {
+  } finally {
+    noSpendModal.value.undoLoading = false;
+  }
+};
 const visibleEntries = computed(() => (ledger.value.entries || []).slice(0, visibleEntryLimit.value));
 const remainingEntryCount = computed(() =>
   Math.max(0, (ledger.value.entries || []).length - visibleEntryLimit.value)
@@ -1541,9 +1793,18 @@ const dismissedNudgeState = ref({
   reminder_nudge: isNudgeDismissed("reminder_nudge"),
 });
 
-const ledgerStreak = computed(() =>
-  computeLedgerStreak(ledger.value?.dailySummaries || [], todayISO)
-);
+const ledgerStreak = computed(() => {
+  const local = computeLedgerStreak(
+    ledger.value?.dailySummaries || [],
+    todayISO,
+    ledger.value?.noSpendCheckins || []
+  );
+  const serverStreak = Number(ledger.value?.streakDays || 0);
+  return {
+    streakDays: serverStreak > 0 ? serverStreak : local.streakDays,
+    recordedToday: Boolean(ledger.value?.todayNoSpendCheckedIn || local.recordedToday),
+  };
+});
 const hasReadyQuickInviteForCurrent = computed(() => {
   const link = quickInviteLink.value;
   if (!currentBook.value?.id || !link?.token) return false;
@@ -1990,6 +2251,10 @@ const loadMonthData = async () => {
       entries: [],
       budget: null,
       pendingRecurringCount: 0,
+      noSpendCheckins: [],
+      streakDays: 0,
+      ledgerDaysCount: 0,
+      todayNoSpendCheckedIn: false,
     };
     visibleEntryLimit.value = ENTRY_PAGE_STEP;
     loadError.value = "";
@@ -2418,7 +2683,7 @@ const submitTextAiParse = async () => {
   }
 };
 
-const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1 }) => {
+const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1, clearedNoSpend = false }) => {
   draftModalVisible.value = false;
   if (targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
     activeBookId.value = targetBookId;
@@ -2438,6 +2703,9 @@ const onDraftsSaved = async ({ targetBookId, firstDate, savedCount = 1 }) => {
     props: { source: inputMode.value === "text" ? "TEXT" : "VOICE", count: savedCount, bookType: isPersonalBook.value ? "personal" : "shared" },
   });
   celebrateLedgerSave(savedCount);
+  if (clearedNoSpend) {
+    uni.showToast({ title: "已记账，当日已转为正常记账日，连续天数继续保持~", icon: "none", duration: 2800 });
+  }
 };
 
 const onUpdatesSaved = async ({ lastDateStr }) => {
@@ -2466,7 +2734,7 @@ const closeManualModal = () => {
   manualFocusAmount.value = false;
 };
 
-const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1 }) => {
+const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1, clearedNoSpend = false }) => {
   closeManualModal();
   if (!isEdit && targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
     activeBookId.value = targetBookId;
@@ -2481,6 +2749,9 @@ const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1 }) => {
       props: { source: "MANUAL", count: savedCount, bookType: isPersonalBook.value ? "personal" : "shared" },
     });
     celebrateLedgerSave(savedCount);
+  }
+  if (clearedNoSpend) {
+    uni.showToast({ title: "已记账，当日已转为正常记账日，连续天数继续保持~", icon: "none", duration: 2800 });
   }
 };
 
@@ -3033,6 +3304,7 @@ const quickRecordFromTemplate = async (tpl) => {
   };
   try {
     const created = await api.ledger.createBatch([payload], activeBookId.value);
+    const clearedNoSpend = Array.isArray(created) && created.some((e) => Boolean(e?.clearedNoSpendCheckin));
     try { uni.vibrateShort({ type: "light" }); } catch (_) {}
     await loadMonthData();
     const first = Array.isArray(created) ? created[0] : null;
@@ -3044,6 +3316,9 @@ const quickRecordFromTemplate = async (tpl) => {
     });
     celebrateLedgerSave(1, { showBar: !first?.id });
     if (first?.id) showQuickFeedback(first);
+    if (clearedNoSpend) {
+      uni.showToast({ title: "已记账，当日已转为正常记账日，连续天数继续保持~", icon: "none", duration: 2800 });
+    }
   } catch (_) {
   } finally {
     quickSubmittingId.value = null;
@@ -4146,13 +4421,137 @@ defineExpose({
 .cal-cell.empty { background: transparent; }
 .cal-cell.today { border: 2rpx solid var(--theme-accent-solid, #ff9a9e); }
 .cal-cell.has-data { background: var(--theme-badge-bg, rgba(255, 241, 246, 0.78)); }
+.cal-cell.is-nospend {
+  background: rgba(31, 138, 76, 0.11);
+  border: 1rpx solid rgba(31, 138, 76, 0.28);
+}
 .cal-cell.selected { background: var(--theme-accent, linear-gradient(135deg, #ff7eb3 0%, #ff9a9e 100%)); }
 .cal-cell.selected .cal-day,
 .cal-cell.selected .cal-expense,
-.cal-cell.selected .cal-income { color: var(--theme-accent-text, #fff); }
+.cal-cell.selected .cal-income,
+.cal-cell.selected .cal-nospend { color: var(--theme-accent-text, #fff); }
 .cal-day { font-size: 24rpx; font-weight: 700; color: var(--theme-text-main, #3c5873); line-height: 1.2; }
 .cal-expense { font-size: 18rpx; color: var(--theme-accent-solid, #e05279); margin-top: 4rpx; line-height: 1.1; }
 .cal-income { font-size: 18rpx; color: var(--theme-inc-color, #1f9d6b); margin-top: 2rpx; line-height: 1.1; }
+.cal-nospend {
+  margin-top: 4rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 999rpx;
+  background: rgba(31, 138, 76, 0.14);
+  color: #1f8a4c;
+  font-size: 17rpx;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.cal-cell.selected .cal-nospend {
+  background: rgba(255, 255, 255, 0.22);
+}
+.cal-nospend-summary {
+  margin-top: 14rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 14rpx;
+  background: rgba(31, 138, 76, 0.08);
+}
+.cal-nospend-summary-text {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #1f8a4c;
+}
+.selected-date-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.nospend-action-pill {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #1f8a4c;
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.nospend-action-pill.checked {
+  background: rgba(31, 138, 76, 0.12);
+  color: #1f8a4c;
+  border: 1rpx solid rgba(31, 138, 76, 0.3);
+}
+
+/* 记账页今日无消费轻提示条 */
+.nospend-today-card {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 22rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.9));
+  border: 1rpx solid var(--theme-card-border, rgba(31, 138, 76, 0.18));
+  box-shadow: var(--theme-card-shadow, 0 6rpx 18rpx rgba(90, 124, 154, 0.07));
+}
+.nospend-today-card.checked {
+  border-color: rgba(31, 138, 76, 0.3);
+}
+.nospend-today-avatar {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 20rpx;
+  background: var(--theme-badge-bg, rgba(255, 240, 246, 0.85));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.nospend-today-img {
+  width: 58rpx;
+  height: 58rpx;
+}
+.nospend-today-emoji {
+  font-size: 34rpx;
+}
+.nospend-today-body {
+  flex: 1;
+  min-width: 0;
+}
+.nospend-today-title {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #334e68);
+}
+.nospend-today-desc {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: var(--theme-text-muted, #7a93aa);
+}
+.nospend-today-arrow {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+.empty-nospend-actions {
+  margin-top: 22rpx;
+  display: flex;
+  justify-content: center;
+}
+.empty-nospend-btn {
+  padding: 16rpx 34rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent-solid, #1f8a4c);
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(15, 23, 42, 0.12);
+}
+.empty-nospend-btn.checked {
+  background: rgba(31, 138, 76, 0.12);
+  color: #1f8a4c;
+  border: 1rpx solid rgba(31, 138, 76, 0.3);
+  box-shadow: none;
+}
 .selected-date-bar {
   margin-top: 16rpx;
   padding-top: 14rpx;

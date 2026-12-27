@@ -9,6 +9,7 @@ import com.costsharing.calculator.ledger.LedgerBookMemberRepository;
 import com.costsharing.calculator.ledger.LedgerBookRepository;
 import com.costsharing.calculator.ledger.LedgerEntryRepository;
 import com.costsharing.calculator.ledger.LedgerSupport;
+import com.costsharing.calculator.ledger.UserLedgerCheckinRepository;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,6 +50,7 @@ public class ReminderService {
     private final UserReminderPreferenceRepository prefRepository;
     private final AccountRepository accountRepository;
     private final LedgerEntryRepository entryRepository;
+    private final UserLedgerCheckinRepository checkinRepository;
     private final LedgerBookRepository bookRepository;
     private final LedgerBookMemberRepository memberRepository;
     private final WechatSubscribeClient subscribeClient;
@@ -67,6 +69,7 @@ public class ReminderService {
             UserReminderPreferenceRepository prefRepository,
             AccountRepository accountRepository,
             LedgerEntryRepository entryRepository,
+            UserLedgerCheckinRepository checkinRepository,
             LedgerBookRepository bookRepository,
             LedgerBookMemberRepository memberRepository,
             WechatSubscribeClient subscribeClient,
@@ -77,6 +80,7 @@ public class ReminderService {
         this.prefRepository = prefRepository;
         this.accountRepository = accountRepository;
         this.entryRepository = entryRepository;
+        this.checkinRepository = checkinRepository;
         this.bookRepository = bookRepository;
         this.memberRepository = memberRepository;
         this.subscribeClient = subscribeClient;
@@ -301,9 +305,10 @@ public class ReminderService {
             if (currentTime.isBefore(scheduled)) {
                 continue;
             }
-            // 今天已有记账行为（按入账日期或创建时间判断），静默跳过不打扰且保留额度
+            // 今天已有记账行为（按入账日期、创建时间或无消费打卡判断），静默跳过不打扰且保留额度
             boolean recordedToday = entryRepository.existsByAccountIdAndEntryDate(pref.getAccountId(), today)
-                    || entryRepository.existsByAccountIdAndCreatedAtGreaterThanEqual(pref.getAccountId(), todayStart);
+                    || entryRepository.existsByAccountIdAndCreatedAtGreaterThanEqual(pref.getAccountId(), todayStart)
+                    || checkinRepository.existsByAccountIdAndCheckinDate(pref.getAccountId(), today);
             if (recordedToday) {
                 continue;
             }
