@@ -2426,11 +2426,19 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
     }));
   }
 
-  // ⑥ 纪念日 / 倒计时（1～5 条自由叠放）
+  // ⑥ 纪念日 / 倒计时（1～5 条自由叠放，支持周/月/年/春节循环）
   if (card.type === "countdown") {
     const rawItems = Array.isArray(cfg.items) && cfg.items.length
       ? cfg.items.slice(0, 5)
-      : [{ id: "main", mode: cfg.mode || "countdown", label: cfg.label || "距离春节", targetDate: cfg.targetDate || "2027-02-06" }];
+      : [{
+          id: "main",
+          mode: cfg.mode || "countdown",
+          repeat: cfg.repeat || "",
+          repeatWeekday: cfg.repeatWeekday,
+          repeatDay: cfg.repeatDay,
+          label: cfg.label || "距离春节",
+          targetDate: cfg.targetDate || "2027-02-06",
+        }];
     return rawItems.map((item, idx) => {
       const id = String(item?.id || `cd_${idx}`);
       const disp = computeCountdownDisplay(item || {}, ov.ledgerDaysCount || 0, nowInput);
@@ -2438,8 +2446,13 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
         key: `cd:${id}`,
         id,
         mode: item?.mode || "countdown",
+        repeat: disp.repeat || "none",
+        repeatWeekday: item?.repeatWeekday ?? null,
+        repeatDay: item?.repeatDay ?? null,
         label: item?.label || disp.sub,
         targetDate: item?.targetDate || "",
+        nextDate: disp.nextDate || "",
+        cycleLabel: disp.cycleLabel || "",
         shortTitle: disp.sub,
         headline: disp.headline,
         sub: disp.sub,
@@ -2681,47 +2694,237 @@ export function reorderCards(cards, fromIdx, toIdx) {
   return next;
 }
 
+export const COUNTDOWN_REPEAT_OPTIONS = [
+  { key: "none", label: "不循环" },
+  { key: "weekly", label: "每周" },
+  { key: "monthly", label: "每月" },
+  { key: "yearly", label: "每年" },
+  { key: "yearly_cny", label: "每年春节" },
+];
+
+export const COUNTDOWN_WEEKDAY_OPTIONS = [
+  { key: 1, short: "一", label: "周一" },
+  { key: 2, short: "二", label: "周二" },
+  { key: 3, short: "三", label: "周三" },
+  { key: 4, short: "四", label: "周四" },
+  { key: 5, short: "五", label: "周五" },
+  { key: 6, short: "六", label: "周六" },
+  { key: 7, short: "日", label: "周日" },
+];
+
+export const COUNTDOWN_MONTHLY_QUICK_DAYS = [1, 5, 10, 15, 20, 25, 31];
+
+export const COUNTDOWN_QUICK_PRESETS = [
+  { key: "payday", icon: "💰", title: "发薪日", label: "发薪日", mode: "countdown", repeat: "monthly", repeatDay: 15 },
+  { key: "cny", icon: "🧧", title: "过年", label: "距离过年", mode: "countdown", repeat: "yearly_cny" },
+  { key: "anniv", icon: "🎂", title: "纪念日", label: "纪念日", mode: "countdown", repeat: "yearly", targetDate: "2026-05-20" },
+  { key: "weekend", icon: "🎈", title: "周末", label: "距离周末", mode: "countdown", repeat: "weekly", repeatWeekday: 6 },
+];
+
+// 2024–2040 农历正月初一（春节）公历表，保证「每年春节」倒计时自动滚动不失效
+const LUNAR_CNY_DATES = [
+  "2024-02-10", "2025-01-29", "2026-02-17", "2027-02-06", "2028-01-26",
+  "2029-02-13", "2030-02-03", "2031-01-23", "2032-02-11", "2033-01-31",
+  "2034-02-19", "2035-02-08", "2036-01-28", "2037-02-15", "2038-02-04",
+  "2039-01-24", "2040-02-12",
+];
+
+function formatUtcIso(utcMs) {
+  const d = new Date(utcMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function clampedMonthDateUtc(year, month1To12, day) {
+  const maxDay = new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
+  const safeDay = Math.max(1, Math.min(maxDay, Number(day) || 1));
+  return Date.UTC(year, month1To12 - 1, safeDay);
+}
+
+function parseIsoYmd(raw) {
+  const parts = String(raw || "").split("-").map((n) => Number(n));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const [y, m, d] = parts;
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return { y, m, d };
+}
+
 /**
- * 计算纪念日/倒计时/打卡天数卡片文案
+ * 归一化纪念日/倒计时条目的主模式与循环周期（兼容旧版 annual / anniversary / ledger_days）。
+ */
+export function resolveCountdownModeAndRepeat(cfg = {}) {
+  const rawMode = String(cfg?.mode || "countdown").trim();
+  const rawRepeat = String(cfg?.repeat || "").trim();
+
+  if (rawMode === "streak" || rawMode === "ledger_days") {
+    return { baseMode: "streak", repeat: "none" };
+  }
+  if (rawMode === "countup" || rawMode === "anniversary") {
+    return { baseMode: "countup", repeat: "none" };
+  }
+  if (rawMode === "weekly" || rawRepeat === "weekly") {
+    return { baseMode: "countdown", repeat: "weekly" };
+  }
+  if (rawMode === "monthly" || rawRepeat === "monthly") {
+    return { baseMode: "countdown", repeat: "monthly" };
+  }
+  if (rawMode === "yearly_cny" || rawRepeat === "yearly_cny") {
+    return { baseMode: "countdown", repeat: "yearly_cny" };
+  }
+  if (rawMode === "annual" || rawMode === "yearly" || rawRepeat === "yearly") {
+    return { baseMode: "countdown", repeat: "yearly" };
+  }
+  return { baseMode: "countdown", repeat: "none" };
+}
+
+/**
+ * 计算纪念日/倒计时/打卡天数卡片文案（支持不循环、每周、每月、每年公历及每年春节循环）
  */
 export function computeCountdownDisplay(cfg = {}, ledgerDaysCount = 0, nowInput = null) {
-  const mode = cfg.mode || "countdown";
-  const label = String(cfg.label || "").trim() || (mode === "streak" ? "坚持记账" : "重要日子");
-  if (mode === "streak") {
+  const { baseMode, repeat } = resolveCountdownModeAndRepeat(cfg);
+  const label = String(cfg.label || "").trim() || (baseMode === "streak" ? "坚持记账" : "重要日子");
+  if (baseMode === "streak") {
     const days = Math.max(0, Number(ledgerDaysCount || 0));
-    return { headline: `${days}天`, sub: label, days };
+    return { headline: `${days}天`, sub: label, days, repeat: "none", nextDate: "", cycleLabel: "" };
   }
 
   const now = nowInput instanceof Date ? nowInput : new Date();
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const parts = String(cfg.targetDate || "").split("-").map((n) => Number(n));
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
-    return { headline: "设日期", sub: label, days: 0 };
-  }
-  const [ty, tm, td] = parts;
+  const nowYear = now.getFullYear();
+  const nowMonth = now.getMonth() + 1;
+  const nowDay = now.getDate();
+  const todayUtc = Date.UTC(nowYear, nowMonth - 1, nowDay);
   const DAY_MS = 86400000;
+  const parsed = parseIsoYmd(cfg.targetDate);
 
-  if (mode === "countup") {
-    const targetUtc = Date.UTC(ty, tm - 1, td);
-    const diff = Math.max(0, Math.floor((todayUtc - targetUtc) / DAY_MS) + 1);
-    return { headline: `${diff}天`, sub: label, days: diff };
+  // 每周循环（1=周一 .. 7=周日）
+  if (baseMode === "countdown" && repeat === "weekly") {
+    let targetWeekday = Number(cfg.repeatWeekday);
+    if (!Number.isFinite(targetWeekday) || targetWeekday < 1 || targetWeekday > 7) {
+      if (parsed) {
+        const d = new Date(Date.UTC(parsed.y, parsed.m - 1, parsed.d)).getUTCDay();
+        targetWeekday = d === 0 ? 7 : d;
+      } else {
+        targetWeekday = 5;
+      }
+    }
+    const todayWeekday = now.getDay() === 0 ? 7 : now.getDay();
+    const diff = (targetWeekday - todayWeekday + 7) % 7;
+    const nextUtc = todayUtc + diff * DAY_MS;
+    const wdMeta = COUNTDOWN_WEEKDAY_OPTIONS.find((w) => w.key === targetWeekday);
+    return {
+      headline: diff === 0 ? "就是今天" : `剩${diff}天`,
+      sub: label,
+      days: diff,
+      repeat: "weekly",
+      nextDate: formatUtcIso(nextUtc),
+      cycleLabel: `每${wdMeta ? wdMeta.label : "周"}循环`,
+    };
   }
 
-  if (mode === "annual") {
-    let nextUtc = Date.UTC(now.getFullYear(), tm - 1, td);
+  // 每月循环（1~31 日；小月/2月自动贴合当月最后一天）
+  if (baseMode === "countdown" && repeat === "monthly") {
+    let targetDay = Number(cfg.repeatDay);
+    if (!Number.isFinite(targetDay) || targetDay < 1 || targetDay > 31) {
+      targetDay = parsed ? parsed.d : 15;
+    }
+    targetDay = Math.max(1, Math.min(31, Math.round(targetDay)));
+    let nextUtc = clampedMonthDateUtc(nowYear, nowMonth, targetDay);
     if (nextUtc < todayUtc) {
-      nextUtc = Date.UTC(now.getFullYear() + 1, tm - 1, td);
+      const nextY = nowMonth === 12 ? nowYear + 1 : nowYear;
+      const nextM = nowMonth === 12 ? 1 : nowMonth + 1;
+      nextUtc = clampedMonthDateUtc(nextY, nextM, targetDay);
     }
     const diff = Math.max(0, Math.round((nextUtc - todayUtc) / DAY_MS));
-    return { headline: diff === 0 ? "就是今天" : `剩${diff}天`, sub: label, days: diff };
+    return {
+      headline: diff === 0 ? "就是今天" : `剩${diff}天`,
+      sub: label,
+      days: diff,
+      repeat: "monthly",
+      nextDate: formatUtcIso(nextUtc),
+      cycleLabel: targetDay === 31 ? "每月底循环" : `每月${targetDay}日循环`,
+    };
   }
 
-  // countdown
+  // 每年春节循环（农历正月初一自动滚动）
+  if (baseMode === "countdown" && repeat === "yearly_cny") {
+    let nextUtc = null;
+    for (const iso of LUNAR_CNY_DATES) {
+      const p = parseIsoYmd(iso);
+      if (!p) continue;
+      const u = Date.UTC(p.y, p.m - 1, p.d);
+      if (u >= todayUtc) {
+        nextUtc = u;
+        break;
+      }
+    }
+    if (nextUtc == null) {
+      nextUtc = Date.UTC(nowYear + 1, 1, 1);
+    }
+    const diff = Math.max(0, Math.round((nextUtc - todayUtc) / DAY_MS));
+    return {
+      headline: diff === 0 ? "就是今天" : `剩${diff}天`,
+      sub: label,
+      days: diff,
+      repeat: "yearly_cny",
+      nextDate: formatUtcIso(nextUtc),
+      cycleLabel: "每年春节循环",
+    };
+  }
+
+  if (!parsed) {
+    return { headline: "设日期", sub: label, days: 0, repeat, nextDate: "", cycleLabel: "" };
+  }
+  const { y: ty, m: tm, d: td } = parsed;
+
+  if (baseMode === "countup") {
+    const targetUtc = Date.UTC(ty, tm - 1, td);
+    const diff = Math.max(0, Math.floor((todayUtc - targetUtc) / DAY_MS) + 1);
+    return {
+      headline: `${diff}天`,
+      sub: label,
+      days: diff,
+      repeat: "none",
+      nextDate: "",
+      cycleLabel: `起始日 · ${cfg.targetDate}`,
+    };
+  }
+
+  // 每年公历循环（生日/纪念日）
+  if (repeat === "yearly") {
+    let nextUtc = clampedMonthDateUtc(nowYear, tm, td);
+    if (nextUtc < todayUtc) {
+      nextUtc = clampedMonthDateUtc(nowYear + 1, tm, td);
+    }
+    const diff = Math.max(0, Math.round((nextUtc - todayUtc) / DAY_MS));
+    return {
+      headline: diff === 0 ? "就是今天" : `剩${diff}天`,
+      sub: label,
+      days: diff,
+      repeat: "yearly",
+      nextDate: formatUtcIso(nextUtc),
+      cycleLabel: `每年${tm}月${td}日循环`,
+    };
+  }
+
+  // 单次倒计时
   const targetUtc = Date.UTC(ty, tm - 1, td);
   const diff = Math.round((targetUtc - todayUtc) / DAY_MS);
-  if (diff === 0) return { headline: "就是今天", sub: label, days: 0 };
-  if (diff > 0) return { headline: `剩${diff}天`, sub: label, days: diff };
-  return { headline: `已过${Math.abs(diff)}天`, sub: label, days: Math.abs(diff) };
+  if (diff === 0) {
+    return { headline: "就是今天", sub: label, days: 0, repeat: "none", nextDate: cfg.targetDate, cycleLabel: "" };
+  }
+  if (diff > 0) {
+    return { headline: `剩${diff}天`, sub: label, days: diff, repeat: "none", nextDate: cfg.targetDate, cycleLabel: "" };
+  }
+  return {
+    headline: `已过${Math.abs(diff)}天`,
+    sub: label,
+    days: Math.abs(diff),
+    repeat: "none",
+    nextDate: cfg.targetDate,
+    cycleLabel: "",
+  };
 }
 
 export function setPendingLedgerAction(action) {

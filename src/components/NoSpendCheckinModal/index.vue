@@ -47,7 +47,7 @@
         </view>
         <view class="nsc-metric-card">
           <text class="nsc-metric-val">第 {{ displayMonthZeroDays }} 天</text>
-          <text class="nsc-metric-lbl">{{ dateCaption }} · 本月无消费</text>
+          <text class="nsc-metric-lbl">{{ isMakeup ? `${dateCaption}补卡 · 本月无消费` : "本月累计无消费" }}</text>
         </view>
       </view>
 
@@ -159,12 +159,14 @@ const dateCaption = computed(() => {
 
 const modalVarsStyle = computed(() => {
   const accent = theme.value?.accentSolid || "#FF6B9D";
-  const soft = theme.value?.accentSoft || "rgba(255, 107, 157, 0.12)";
-  const accentText = theme.value?.accentText || accent;
+  const onAccent = theme.value?.accentText || "#FFFFFF";
+  const soft = theme.value?.badgeBg || theme.value?.accentSoft || "rgba(255, 107, 157, 0.12)";
+  const inkAccent = theme.value?.badgeText || accent;
   return {
     "--nsc-accent": accent,
+    "--nsc-on-accent": onAccent,
     "--nsc-soft": soft,
-    "--nsc-accent-text": accentText,
+    "--nsc-ink-accent": inkAccent,
   };
 });
 
@@ -236,7 +238,7 @@ function handleClose() {
   padding: 8rpx 22rpx;
   border-radius: 999rpx;
   background: var(--nsc-soft);
-  color: var(--nsc-accent-text);
+  color: var(--nsc-ink-accent);
   font-size: 23rpx;
   font-weight: 700;
 }
@@ -335,8 +337,8 @@ function handleClose() {
   padding: 6rpx 16rpx;
   font-size: 22rpx;
   font-weight: 600;
-  color: var(--nsc-accent-text);
-  opacity: 0.88;
+  color: var(--nsc-ink-accent);
+  opacity: 0.92;
 }
 
 .nsc-metrics {
@@ -363,9 +365,9 @@ function handleClose() {
 }
 
 .nsc-metric-val {
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 800;
-  color: var(--nsc-accent-text);
+  color: var(--nsc-ink-accent);
 }
 
 .nsc-metric-lbl {
@@ -414,7 +416,7 @@ function handleClose() {
 }
 .nsc-reason-chip.active {
   background: var(--nsc-accent);
-  color: #ffffff;
+  color: var(--nsc-on-accent);
   border-color: var(--nsc-accent);
 }
 
@@ -432,7 +434,7 @@ function handleClose() {
   height: 82rpx;
   border-radius: 999rpx;
   background: var(--nsc-accent);
-  color: #ffffff;
+  color: var(--nsc-on-accent);
   font-size: 28rpx;
   font-weight: 700;
   display: flex;

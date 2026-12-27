@@ -496,7 +496,7 @@
                             {{ countdownMilestoneHint(card, sl) }}
                           </text>
                           <view
-                            v-if="!editMode && countdownInfo(card, sl).mode === 'ledger_days' && (overview.todayNoSpendCheckedIn || Number(overview.dayExpense || 0) <= 0)"
+                            v-if="!editMode && isStreakCountdownSlide(card, sl) && showHomeNoSpendPill"
                             class="cd-nospend-pill"
                             :class="{ checked: overview.todayNoSpendCheckedIn }"
                             @tap.stop="handleHomeNoSpendTap"
@@ -508,7 +508,7 @@
                           <text class="cd-headline">{{ countdownInfo(card, sl).headline }}</text>
                           <text class="cd-sub">{{ countdownInfo(card, sl).sub }}</text>
                           <view
-                            v-if="!editMode && countdownInfo(card, sl).mode === 'ledger_days' && (overview.todayNoSpendCheckedIn || Number(overview.dayExpense || 0) <= 0)"
+                            v-if="!editMode && isStreakCountdownSlide(card, sl) && showHomeNoSpendPill"
                             class="cd-nospend-pill compact"
                             :class="{ checked: overview.todayNoSpendCheckedIn }"
                             @tap.stop="handleHomeNoSpendTap"
@@ -740,7 +740,7 @@
                       >
                         <text class="poster-caption" :style="posterCaptionStyle(effCardForSlide(card, sl))">{{ posterCaption(card, sl) }}</text>
                         <view
-                          v-if="!editMode && sl.overlayMode === 'streak' && (overview.todayNoSpendCheckedIn || Number(overview.dayExpense || 0) <= 0)"
+                          v-if="!editMode && sl.overlayMode === 'streak' && showHomeNoSpendPill"
                           class="cd-nospend-pill compact"
                           :class="{ checked: overview.todayNoSpendCheckedIn }"
                           @tap.stop="handleHomeNoSpendTap"
@@ -1733,6 +1733,22 @@ const noSpendModal = ref({
 })
 const noSpendBusy = ref(false)
 
+const currentUserTodayExpense = computed(() => {
+  const ov = overview.value || {}
+  if (ov.personal !== false) return Number(ov.dayExpense || 0)
+  const me = (ov.memberBreakdowns || []).find((m) => m?.currentUser)
+  return me ? Number(me.dayExpense || 0) : Number(ov.dayExpense || 0)
+})
+
+const showHomeNoSpendPill = computed(
+  () => Boolean(overview.value?.todayNoSpendCheckedIn) || currentUserTodayExpense.value <= 0
+)
+
+const isStreakCountdownSlide = (card, slide = null) => {
+  const mode = countdownInfo(card, slide).mode || card?.cfg?.mode || ''
+  return mode === 'streak' || mode === 'ledger_days'
+}
+
 const handleHomeNoSpendTap = async () => {
   if (noSpendBusy.value) return
   const today = new Date()
@@ -2696,12 +2712,23 @@ const categoryVisual = (card) => {
   return getCategoryVisual(stat?.icon || card?.cfg?.categoryKey || 'tag')
 }
 
-// ⑤ Countdown 卡片（支持 1～5 条叠放滑动）
+// ⑤ Countdown 卡片（支持 1～5 条叠放滑动，支持周/月/年/春节循环）
 const countdownInfo = (card, slide = null) => {
   const sl = slide || activeCardSlide(card)
-  if (sl) return { headline: sl.headline, sub: sl.sub, days: sl.days, mode: sl.mode, targetDate: sl.targetDate }
+  if (sl) {
+    return {
+      headline: sl.headline,
+      sub: sl.sub,
+      days: sl.days,
+      mode: sl.mode,
+      repeat: sl.repeat || 'none',
+      targetDate: sl.targetDate,
+      nextDate: sl.nextDate || '',
+      cycleLabel: sl.cycleLabel || ''
+    }
+  }
   const base = computeCountdownDisplay(card?.cfg || {}, overview.value?.ledgerDaysCount || 0)
-  return { ...base, mode: card?.cfg?.mode || 'ledger_days', targetDate: card?.cfg?.targetDate || '' }
+  return { ...base, mode: card?.cfg?.mode || 'streak', targetDate: card?.cfg?.targetDate || '' }
 }
 
 const countdownDisplayParts = (card, slide = null) => {
@@ -2715,13 +2742,16 @@ const countdownDisplayParts = (card, slide = null) => {
 
 const countdownMilestoneHint = (card, slide = null) => {
   const info = countdownInfo(card, slide)
-  const mode = info.mode || card?.cfg?.mode || 'ledger_days'
-  if (mode === 'ledger_days') {
+  const mode = info.mode || card?.cfg?.mode || 'streak'
+  if (mode === 'streak' || mode === 'ledger_days') {
     const days = Math.max(0, Number(info.days || 0))
     if (days <= 0) return '今天开始记第一笔 ✨'
     const milestones = [7, 14, 21, 30, 50, 60, 100, 180, 365, 500, 1000]
     const next = milestones.find((m) => m > days)
     return next ? `距 ${next} 天目标还差 ${next - days} 天` : `已达成 ${days} 天超长坚持 ✨`
+  }
+  if (info.cycleLabel) {
+    return info.nextDate ? `${info.cycleLabel} · ${info.nextDate}` : info.cycleLabel
   }
   if (info.targetDate) {
     return `目标日 · ${info.targetDate}`
@@ -8255,7 +8285,7 @@ onShareTimeline(() => ({
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
   background: var(--theme-accent-solid, #ff6b9d);
-  color: #ffffff;
+  color: var(--theme-accent-text, #ffffff);
   font-size: 20rpx;
   font-weight: 700;
   line-height: 1.25;
@@ -8267,9 +8297,9 @@ onShareTimeline(() => ({
   font-size: 18rpx;
 }
 .cd-nospend-pill.checked {
-  background: var(--theme-badge-bg, rgba(255, 255, 255, 0.88));
-  color: var(--theme-accent-solid, #1f8a4c);
-  border: 1rpx solid var(--theme-accent-solid, rgba(31, 138, 76, 0.35));
+  background: var(--theme-badge-bg, rgba(255, 255, 255, 0.92));
+  color: var(--theme-badge-text, #1f8a4c);
+  border: 1rpx solid var(--theme-badge-text, rgba(31, 138, 76, 0.35));
   box-shadow: none;
 }
 

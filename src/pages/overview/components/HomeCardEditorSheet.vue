@@ -257,7 +257,7 @@
               </view>
             </template>
 
-            <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条） -->
+            <!-- ⑤ 纪念日 / 倒计时卡（支持叠放 1～5 条，支持周/月/年/春节循环） -->
             <template v-else-if="draft.type === 'countdown'">
               <view class="ed-multi-head">
                 <text class="ed-label no-top">卡内纪念日（{{ countdownItems.length }}/5，1条固定、多条左右滑动）</text>
@@ -267,39 +267,131 @@
               </view>
 
               <text class="ed-label">当前页计时方式</text>
-              <view class="ed-seg-2">
+              <view class="ed-seg-3">
                 <view
                   v-for="m in COUNTDOWN_MODES"
                   :key="m.key"
                   class="ed-seg"
-                  :class="{ active: currentCountdownItem.mode === m.key }"
-                  @tap="updateCountdownItem({ mode: m.key })"
+                  :class="{ active: currentCountdownResolved.baseMode === m.key }"
+                  @tap="setCountdownBaseMode(m.key)"
                 >
                   <text>{{ m.label }}</text>
                 </view>
               </view>
 
-              <text class="ed-label">卡片名称（如：相恋纪念 / 距离过年 / 生日）</text>
+              <template v-if="currentCountdownResolved.baseMode === 'countdown'">
+                <text class="ed-label">快捷场景（一键填入）</text>
+                <view class="ed-chips">
+                  <view
+                    v-for="p in COUNTDOWN_QUICK_PRESETS"
+                    :key="p.key"
+                    class="ed-chip"
+                    @tap="applyCountdownPreset(p)"
+                  >
+                    <text>{{ p.icon }} {{ p.title }}</text>
+                  </view>
+                </view>
+
+                <text class="ed-label">循环周期</text>
+                <view class="ed-chips">
+                  <view
+                    v-for="r in COUNTDOWN_REPEAT_OPTIONS"
+                    :key="r.key"
+                    class="ed-chip"
+                    :class="{ active: currentCountdownResolved.repeat === r.key }"
+                    @tap="setCountdownRepeat(r.key)"
+                  >
+                    <text>{{ r.label }}</text>
+                  </view>
+                </view>
+              </template>
+
+              <text class="ed-label">卡片名称（如：发薪日 / 距离过年 / 纪念日）</text>
               <input
                 :value="currentCountdownItem.label"
                 class="ed-input"
                 maxlength="12"
-                placeholder="例如：距离过年"
+                placeholder="例如：发薪日"
                 @input="(e) => updateCountdownItem({ label: e.detail.value })"
               />
 
-              <template v-if="currentCountdownItem.mode !== 'streak'">
-                <text class="ed-label">目标 / 起始日期</text>
-                <picker
-                  mode="date"
-                  :value="currentCountdownItem.targetDate || '2027-02-06'"
-                  @change="onCountdownDateChange"
-                >
-                  <view class="ed-picker">
-                    <text>{{ currentCountdownItem.targetDate || "点击选择日期" }}</text>
-                    <text class="ed-picker-arrow">›</text>
+              <template v-if="currentCountdownResolved.baseMode !== 'streak'">
+                <template v-if="currentCountdownResolved.baseMode === 'countdown' && currentCountdownResolved.repeat === 'weekly'">
+                  <text class="ed-label">每周几循环</text>
+                  <view class="ed-weekday-grid">
+                    <view
+                      v-for="w in COUNTDOWN_WEEKDAY_OPTIONS"
+                      :key="w.key"
+                      class="ed-weekday-chip"
+                      :class="{ active: currentCountdownWeekday === w.key }"
+                      @tap="updateCountdownItem({ repeat: 'weekly', repeatWeekday: w.key })"
+                    >
+                      <text>{{ w.short }}</text>
+                    </view>
                   </view>
-                </picker>
+                </template>
+
+                <template v-else-if="currentCountdownResolved.baseMode === 'countdown' && currentCountdownResolved.repeat === 'monthly'">
+                  <text class="ed-label">每月几号循环（小月自动贴合月底）</text>
+                  <view class="ed-chips" style="margin-bottom: 10rpx;">
+                    <view
+                      v-for="d in COUNTDOWN_MONTHLY_QUICK_DAYS"
+                      :key="d"
+                      class="ed-chip"
+                      :class="{ active: currentCountdownMonthDay === d }"
+                      @tap="updateCountdownItem({ repeat: 'monthly', repeatDay: d })"
+                    >
+                      <text>{{ d === 31 ? "月底(31)" : `${d}日` }}</text>
+                    </view>
+                  </view>
+                  <picker
+                    mode="selector"
+                    :range="MONTHLY_DAY_RANGE_LABELS"
+                    :value="Math.max(0, Math.min(30, currentCountdownMonthDay - 1))"
+                    @change="(e) => updateCountdownItem({ repeat: 'monthly', repeatDay: Number(e.detail.value) + 1 })"
+                  >
+                    <view class="ed-picker">
+                      <text>{{ currentCountdownMonthDay === 31 ? "每月底（31日，小月自动按月末）" : `每月 ${currentCountdownMonthDay} 日` }}</text>
+                      <text class="ed-picker-arrow">›</text>
+                    </view>
+                  </picker>
+                </template>
+
+                <template v-else-if="currentCountdownResolved.baseMode === 'countdown' && currentCountdownResolved.repeat === 'yearly_cny'">
+                  <view class="ed-cycle-preview">
+                    <text>🧧 已开启农历正月初一每年自动循环，下次春节：{{ currentCountdownPreview.nextDate }}（{{ currentCountdownPreview.headline }}）</text>
+                  </view>
+                </template>
+
+                <template v-else>
+                  <text class="ed-label">
+                    {{
+                      currentCountdownResolved.baseMode === "countup"
+                        ? "起始日期"
+                        : (currentCountdownResolved.repeat === "yearly" ? "每年的月日（自动按年循环）" : "目标日期")
+                    }}
+                  </text>
+                  <picker
+                    mode="date"
+                    :value="currentCountdownItem.targetDate || '2027-02-06'"
+                    @change="onCountdownDateChange"
+                  >
+                    <view class="ed-picker">
+                      <text>
+                        {{
+                          currentCountdownResolved.repeat === "yearly"
+                            ? formatYearlyMonthDay(currentCountdownItem.targetDate)
+                            : (currentCountdownItem.targetDate || "点击选择日期")
+                        }}
+                      </text>
+                      <text class="ed-picker-arrow">›</text>
+                    </view>
+                  </picker>
+                </template>
+
+                <view v-if="currentCountdownPreview.cycleLabel && currentCountdownResolved.repeat !== 'yearly_cny'" class="ed-cycle-preview">
+                  <text>预览：{{ currentCountdownPreview.headline }} · {{ currentCountdownPreview.cycleLabel }}{{ currentCountdownPreview.nextDate ? `（下次 ${currentCountdownPreview.nextDate}）` : "" }}</text>
+                </view>
               </template>
 
               <view v-if="countdownItems.length > 1" class="ed-del-slide-row">
@@ -660,6 +752,10 @@ const { isRealUser } = useRealWeChatUser();
 import HsvColorPad from "@/components/HsvColorPad/HsvColorPad.vue";
 import {
   CARD_TYPE_CATALOG,
+  COUNTDOWN_MONTHLY_QUICK_DAYS,
+  COUNTDOWN_QUICK_PRESETS,
+  COUNTDOWN_REPEAT_OPTIONS,
+  COUNTDOWN_WEEKDAY_OPTIONS,
   FONT_SCALE_OPTIONS,
   GRID_SPANS,
   QUICK_CARD_BG_COLORS,
@@ -667,7 +763,9 @@ import {
   QUICK_TEXT_BG_COLORS,
   TEXT_POSITION_GRID,
   buildCardSlides,
+  computeCountdownDisplay,
   patchCardSlideStyle,
+  resolveCountdownModeAndRepeat,
   resolveEffectiveSlideCard,
 } from "@/utils/homeLayout.js";
 
@@ -828,11 +926,14 @@ const RECENT_FILTER_OPTIONS = [
 ];
 
 const COUNTDOWN_MODES = [
-  { key: "countdown", label: "倒计时（距目标剩几天）" },
-  { key: "countup", label: "正计时（已过多少天）" },
-  { key: "annual", label: "每年循环（生日/纪念日）" },
-  { key: "streak", label: "记账累计天数" },
+  { key: "countdown", label: "倒计时" },
+  { key: "countup", label: "正计时" },
+  { key: "streak", label: "坚持记账" },
 ];
+
+const MONTHLY_DAY_RANGE_LABELS = Array.from({ length: 31 }, (_, i) =>
+  i === 30 ? "每月 31 日（月底）" : `每月 ${i + 1} 日`
+);
 
 const POSTER_MODES = [
   { key: "pure", label: "纯图无字" },
@@ -979,6 +1080,9 @@ const countdownItems = computed(() => {
   return [{
     id: "main",
     mode: draft.value?.cfg?.mode || "countdown",
+    repeat: draft.value?.cfg?.repeat || "",
+    repeatWeekday: draft.value?.cfg?.repeatWeekday,
+    repeatDay: draft.value?.cfg?.repeatDay,
     label: draft.value?.cfg?.label || "距离春节",
     targetDate: draft.value?.cfg?.targetDate || "2027-02-06",
   }];
@@ -987,6 +1091,26 @@ const countdownItems = computed(() => {
 const currentCountdownItem = computed(() =>
   countdownItems.value[Math.min(activeSlideIndex.value, countdownItems.value.length - 1)] || countdownItems.value[0]
 );
+const currentCountdownResolved = computed(() => resolveCountdownModeAndRepeat(currentCountdownItem.value));
+const currentCountdownWeekday = computed(() => {
+  const v = Number(currentCountdownItem.value?.repeatWeekday);
+  return Number.isFinite(v) && v >= 1 && v <= 7 ? v : 5;
+});
+const currentCountdownMonthDay = computed(() => {
+  const v = Number(currentCountdownItem.value?.repeatDay);
+  if (Number.isFinite(v) && v >= 1 && v <= 31) return Math.round(v);
+  const parts = String(currentCountdownItem.value?.targetDate || "").split("-").map(Number);
+  if (parts.length === 3 && parts[2] >= 1 && parts[2] <= 31) return parts[2];
+  return 15;
+});
+const currentCountdownPreview = computed(() => computeCountdownDisplay(currentCountdownItem.value, 0));
+const formatYearlyMonthDay = (raw) => {
+  const parts = String(raw || "").split("-").map(Number);
+  if (parts.length === 3 && parts[1] >= 1 && parts[1] <= 12 && parts[2] >= 1 && parts[2] <= 31) {
+    return `每年 ${parts[1]} 月 ${parts[2]} 日`;
+  }
+  return "点击选择月日";
+};
 
 const ensureCountdownItemsArray = () => {
   if (!Array.isArray(draft.value.cfg.items) || !draft.value.cfg.items.length) {
@@ -994,15 +1118,58 @@ const ensureCountdownItemsArray = () => {
   }
 };
 
+const syncFirstDraftCountdown = () => {
+  const first = draft.value.cfg.items?.[0];
+  if (!first) return;
+  draft.value.cfg.mode = first.mode;
+  draft.value.cfg.repeat = first.repeat || "none";
+  draft.value.cfg.repeatWeekday = first.repeatWeekday ?? null;
+  draft.value.cfg.repeatDay = first.repeatDay ?? null;
+  draft.value.cfg.label = first.label;
+  draft.value.cfg.targetDate = first.targetDate;
+};
+
 const updateCountdownItem = (patch) => {
   ensureCountdownItemsArray();
   const idx = Math.min(activeSlideIndex.value, draft.value.cfg.items.length - 1);
   draft.value.cfg.items[idx] = { ...draft.value.cfg.items[idx], ...patch };
-  if (idx === 0) {
-    draft.value.cfg.mode = draft.value.cfg.items[0].mode;
-    draft.value.cfg.label = draft.value.cfg.items[0].label;
-    draft.value.cfg.targetDate = draft.value.cfg.items[0].targetDate;
+  if (idx === 0) syncFirstDraftCountdown();
+};
+
+const setCountdownBaseMode = (baseMode) => {
+  if (baseMode === "streak") {
+    updateCountdownItem({ mode: "streak", repeat: "none", label: currentCountdownItem.value?.label || "坚持记账" });
+  } else if (baseMode === "countup") {
+    updateCountdownItem({ mode: "countup", repeat: "none" });
+  } else {
+    const keepRepeat = currentCountdownResolved.value.baseMode === "countdown"
+      ? currentCountdownResolved.value.repeat
+      : "none";
+    updateCountdownItem({ mode: "countdown", repeat: keepRepeat });
   }
+};
+
+const setCountdownRepeat = (repeatKey) => {
+  const patch = { mode: "countdown", repeat: repeatKey };
+  if (repeatKey === "weekly" && !currentCountdownItem.value?.repeatWeekday) {
+    patch.repeatWeekday = 5;
+  }
+  if (repeatKey === "monthly" && !currentCountdownItem.value?.repeatDay) {
+    patch.repeatDay = currentCountdownMonthDay.value || 15;
+  }
+  updateCountdownItem(patch);
+};
+
+const applyCountdownPreset = (preset) => {
+  if (!preset) return;
+  updateCountdownItem({
+    mode: preset.mode || "countdown",
+    repeat: preset.repeat || "none",
+    repeatWeekday: preset.repeatWeekday ?? null,
+    repeatDay: preset.repeatDay ?? null,
+    label: preset.label,
+    ...(preset.targetDate ? { targetDate: preset.targetDate } : {}),
+  });
 };
 
 const addCountdownItem = () => {
@@ -1011,7 +1178,9 @@ const addCountdownItem = () => {
   draft.value.cfg.items.push({
     id: `cd_${Date.now().toString(36).slice(-4)}`,
     mode: "countdown",
-    label: "重要日子",
+    repeat: "monthly",
+    repeatDay: 15,
+    label: "发薪日",
     targetDate: "2027-01-01",
   });
   pickEditorSlide(draft.value.cfg.items.length - 1);
@@ -1022,6 +1191,7 @@ const removeCurrentCountdownItem = () => {
   if (draft.value.cfg.items.length <= 1) return;
   const idx = Math.min(activeSlideIndex.value, draft.value.cfg.items.length - 1);
   draft.value.cfg.items.splice(idx, 1);
+  syncFirstDraftCountdown();
   pickEditorSlide(Math.max(0, idx - 1));
 };
 
@@ -1705,5 +1875,37 @@ const handleSave = () => {
 .ed-btn.primary {
   background: var(--theme-accent, #ff6b9d);
   color: var(--theme-accent-text, #ffffff);
+}
+.ed-weekday-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8rpx;
+}
+.ed-weekday-chip {
+  height: 62rpx;
+  border-radius: 14rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 2rpx solid var(--theme-divider, rgba(90, 124, 154, 0.14));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #2f4860);
+}
+.ed-weekday-chip.active {
+  background: var(--theme-accent-solid, #ff6b9d);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+}
+.ed-cycle-preview {
+  margin-top: 12rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 14rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.45;
 }
 </style>

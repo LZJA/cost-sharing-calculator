@@ -95,6 +95,8 @@ test("首页只在坚持记账卡片内露出入口，记账页与统计页集�
 
   assert.match(overviewSrc, /NoSpendCheckinModal/);
   assert.match(overviewSrc, /cd-nospend-pill/);
+  assert.match(overviewSrc, /isStreakCountdownSlide/);
+  assert.match(overviewSrc, /mode === 'streak'/);
   assert.match(ledgerSrc, /nospend-today-card/);
   assert.match(ledgerSrc, /cal-nospend/);
   assert.match(ledgerSrc, /补打无消费/);
