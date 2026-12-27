@@ -1,0 +1,69 @@
+src/pages/ledger/index.vue
+  s_8cece85187838c::t_63527d29e35185 1629-1630,1668-1669,1679-1680
+tests/homeLayout.test.mjs
+  s_8cece85187838c::t_ab9851e03dd5cb 2043-2101
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryService.java
+  s_8cece85187838c::t_55024d0a6b1d15 132,175,798-799
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerBookService.java
+  s_8cece85187838c::t_c5984aaf396e05 40,285
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerCheckinService.java
+  s_8cece85187838c::t_2554fc813bbc7a 6-8,11,18-22,27,37-39,54-93,95,105-107,119,122-127,129-131,145-146,151-152,164-165,167-168,172-175,181-184,196-197,201-202,210-211,226,235-237,253,255,259-262,278,282-283,297,306
+tests/noSpendCheckin.test.mjs
+  s_8cece85187838c::t_d87d29a14f49fb 105-108
+backend/src/test/java/com/costsharing/calculator/ledger/LedgerCheckinServiceTest.java
+  s_8cece85187838c::t_9fa1b1f643edb9 46,171-179,181-185,187-218,220-224,226-227
+  s_8cece85187838c::t_133aa0272ab0c4 180,186,219,225
+  s_8cece85187838c::t_65e0c999eaaa62 228
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerDtos.java
+  s_8cece85187838c::t_b11d0259e3ddea 1442-1443
+src/utils/homeLayout.js
+  s_8cece85187838c::t_a454017e8b873e 437,2085-2096,2117,2121-2122,2155,2158-2160
+src/pages/overview/components/DockLayoutPanel.vue
+  s_8cece85187838c::t_3c8bbf3ff5b0fd 198-211,963-967,972-974
+  s_8cece85187838c::t_6a5c5e74c5c9f1 975
+src/pages/overview/index.vue
+  s_8cece85187838c::t_d6c550f1cb79c1 436,440-454,2677-2681,6915-6920,8207-8210,8215-8218,8223-8226
+  s_8cece85187838c::t_5cc4c854b6fe40 1783-1784,1812-1813,1826-1827
+src/pages/overview/components/HomeDressDock.vue
+  s_8cece85187838c::t_a99ae3ae801ed6 486,503-516,1806-1811,2050-2052
+  s_8cece85187838c::t_4e9dfa1eaaa593 2053-2054
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerStatisticsService.java
+  s_8cece85187838c::t_27de5609cf81ab 276,389
+src/pages/overview/components/HomeCardEditorSheet.vue
+  s_8cece85187838c::t_5fec053bf41a4f 89,104-116,896-905
+  s_8cece85187838c::t_bcd978eca0fb04 906
+src/components/ThemeHomePreview/ThemeHomePreview.vue
+  s_8cece85187838c::t_7eb8f19b77d1ea 407
+backend/src/main/java/com/costsharing/calculator/ledger/UserLedgerCheckinRepository.java
+  s_8cece85187838c::t_932e6de74625e8 4,15-17,21-22,24,29-36,38-40
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_8cece85187838c::t_cd2c4d77ddd3b6 44-45
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerController.java
+  s_8cece85187838c::t_ced15814341d28 594,597
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerOverviewService.java
+  s_8cece85187838c::t_90184516e457fd 222
+src/api/costSharingApi.js
+  s_8cece85187838c::t_b97a84a2696800 463-467
+backend/src/main/java/com/costsharing/calculator/ledger/UserLedgerCheckin.java
+  s_8cece85187838c::t_f7af33ca6370c4 13,19,21-22,35-36
+  s_8cece85187838c::t_de014020e29b7e 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "71421ca9a2bd72148d3c265d2ea62ab9188a71fa",
+  "prompts": {},
+  "sessions": {
+    "s_8cece85187838c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c6a9dfad-d2a5-42a0-a544-b6e7ae037b36",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
