@@ -114,10 +114,52 @@ test('类目图片解析引擎：个人单类目 DIY > 外部相册图 > 当前�
   assert.equal(vFallback.source, 'default-library')
   assert.match(vFallback.imageUrl, /category-library\/default\/lipstick\.png/)
 
-  // 6. 提取主题专属图标库供类目选择器展示
+  // 6. 提取主题专属图标库供类目选择器展示，且自动折叠重复大类/同名图标
   const themeLibItems = buildThemeLibraryItems(themeSkin, '海星方方')
   assert.equal(themeLibItems.length, 2)
   assert.ok(themeLibItems.every((i) => i.isThemeIcon))
+
+  const dedupedThemeItems = buildThemeLibraryItems({
+    name: '海绵清风物语',
+    groupIcons: {
+      cat_food: 'https://image.higheq.top/t/cat_food.png',
+      cat_travel: 'https://image.higheq.top/t/cat_travel.png',
+      cat_other_expense: 'https://image.higheq.top/t/cat_other_expense.png',
+      cat_social_income: 'https://image.higheq.top/t/cat_social_income.png'
+    },
+    itemIcons: {
+      dining: 'https://image.higheq.top/t/sub_dining.png',
+      other_expense: 'https://image.higheq.top/t/sub_other_expense.png',
+      red_packet_out: 'https://image.higheq.top/t/sub_red_packet_out.png',
+      red_packet: 'https://image.higheq.top/t/sub_red_packet.png'
+    },
+    palette: [
+      { id: 'cat_food', label: '餐饮美食', url: 'https://image.higheq.top/t/cat_food.png?v=2' },
+      { id: 'sem_parking', label: '停车费', url: 'https://image.higheq.top/t/sub_sem_parking.png' }
+    ]
+  })
+  const dedupedIds = dedupedThemeItems.map((i) => i.id)
+  const dedupedLabels = dedupedThemeItems.map((i) => i.label)
+  assert.equal(new Set(dedupedLabels).size, dedupedLabels.length, '主题图标库不应出现重复中文标签')
+  assert.ok(dedupedIds.includes('dining') && !dedupedIds.includes('cat_food'), '已有 dining 时折叠同款面碗 cat_food')
+  assert.ok(dedupedIds.includes('cat_travel'), '风格不同的 cat_travel 保留')
+  assert.ok(dedupedIds.includes('parking'), 'palette 中的 sem_parking 正常保留为停车')
+  assert.ok(dedupedIds.includes('red_packet_out') && !dedupedIds.includes('red_packet'), '折叠重复红包')
+
+  // 7. 旧版官方主题皮肤里的 sub_train_flight.png（飞机画面）自动迁移到 flight，火车(train_flight)正确显示高铁火车图
+  const migratedSkin = normalizeCategorySkin({
+    skinKey: 'official-skin-breeze-sponge',
+    renderMode: 'image',
+    itemIcons: {
+      train_flight: 'https://image.higheq.top/cost-sharing/official-themes/breeze-sponge/cat-icons/sub_train_flight.png'
+    }
+  })
+  assert.equal(migratedSkin.itemIcons.train_flight, undefined)
+  assert.match(migratedSkin.itemIcons.flight, /sub_train_flight\.png/)
+  const trainVis = resolveCategorySkinVisual({ key: 'train_flight', parentKey: 'cat_travel' }, migratedSkin, { isDark: false, accentSolid: '#26A9B8' })
+  assert.match(trainVis.imageUrl, /category-library\/default\/train_flight\.png/)
+  const flightVis = resolveCategorySkinVisual({ key: 'flight', parentKey: 'cat_travel' }, migratedSkin, { isDark: false, accentSolid: '#26A9B8' })
+  assert.match(flightVis.imageUrl, /sub_train_flight\.png/)
 })
 
 test('5 套默认彩绘类目图库预设与官方/我的主题皮肤自动推导可用', () => {
@@ -180,6 +222,11 @@ test('分类管理页与自定义分类弹窗已全面接入类目图片库选�
   assert.match(pageSrc, /CategoryIconLibrarySheet/)
   assert.match(pageSrc, /openIconLibraryForEditor/)
   assert.match(pageSrc, /openIconLibraryForSkinDiy/)
+  assert.match(pageSrc, /editorParentLocked/)
+  assert.match(pageSrc, /level-seg-pill/)
+  assert.match(pageSrc, /centerEditorParentChip/)
+  assert.doesNotMatch(pageSrc, /quick-icon-grid-5/)
+  assert.doesNotMatch(pageSrc, /library-hint-card/)
   assert.match(pageSrc, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/)
   assert.match(pageSrc, /onGroupDragTouchStart/)
   assert.match(pageSrc, /onSubDragTouchStart/)
@@ -193,7 +240,13 @@ test('分类管理页与自定义分类弹窗已全面接入类目图片库选�
   assert.match(customSheetSrc, /类目图片库/)
 
   const libSheetSrc = fs.readFileSync(path.resolve('src/components/CategoryIconLibrarySheet/CategoryIconLibrarySheet.vue'), 'utf8')
-  assert.match(libSheetSrc, /__current_theme__/)
-  assert.match(libSheetSrc, /主题图标库/)
+  assert.match(libSheetSrc, /__theme_library__/)
+  assert.match(libSheetSrc, /activeSectionThemeMatches/)
+  assert.match(libSheetSrc, /mergedSectionItems/)
+  assert.match(libSheetSrc, /filteredThemeCards/)
+  assert.match(libSheetSrc, /openThemePickerList/)
+  assert.doesNotMatch(libSheetSrc, /lib-theme-inline-box/)
+  assert.doesNotMatch(libSheetSrc, /openCustomMenu/)
+  assert.match(libSheetSrc, /主题库/)
   assert.match(libSheetSrc, /triggerAlbumUpload/)
 })

@@ -2,14 +2,14 @@
   <view v-if="visible" class="lib-mask">
     <view class="lib-backdrop" @tap="handleClose"></view>
     <view class="lib-sheet">
-      <!-- 顶部搜索栏 + 右侧自定义按钮（精准对齐参考图） -->
+      <!-- 顶部全宽搜索栏 -->
       <view class="lib-top-bar">
         <view class="lib-search-box">
           <AppIcon name="search" :color="theme.textMuted" :size="30" />
           <input
             v-model="searchKeyword"
             class="lib-search-input"
-            placeholder="如：餐饮、早餐等"
+            :placeholder="searchPlaceholder"
             placeholder-class="lib-search-ph"
             confirm-type="search"
           />
@@ -17,64 +17,16 @@
             <text>✕</text>
           </view>
         </view>
-        <view class="lib-custom-btn" @tap="openCustomMenu">
-          <AppIcon name="edit" :color="theme.textMain" :size="28" />
-          <text class="lib-custom-txt">{{ uploading ? '上传中' : '自定义' }}</text>
-        </view>
       </view>
 
-      <!-- 模式 A：主题收藏图标选择视图 -->
-      <view v-if="themeCollectionMode" class="lib-collection-wrap">
-        <view class="lib-collection-head">
-          <view class="lib-back-pill" @tap="themeCollectionMode = false">
-            <AppIcon name="chevron-left" :color="theme.textMain" :size="26" />
-            <text>返回类目库</text>
-          </view>
-          <text class="lib-collection-title">主题专属图标库</text>
-        </view>
-
-        <scroll-view class="lib-collection-scroll" scroll-y :show-scrollbar="false">
-          <view v-if="!themeCollectionGroups.length" class="lib-empty-box">
-            <text class="lib-empty-title">暂无已解锁的主题专属图标</text>
-            <text class="lib-empty-sub">可在外观主题商店解锁带有专属类目图标的精品主题，或直接从相册上传图片</text>
-            <view class="lib-empty-btn" @tap="triggerAlbumUpload">
-              <text>从相册上传图片</text>
-            </view>
-          </view>
-
-          <view v-else class="lib-collection-list">
-            <view v-for="grp in themeCollectionGroups" :key="grp.key" class="lib-theme-group">
-              <view class="lib-theme-group-head">
-                <text class="lib-theme-group-name">{{ grp.name }}</text>
-                <text class="lib-theme-group-cnt">{{ grp.items.length }} 张</text>
-              </view>
-              <view class="lib-grid-5">
-                <view
-                  v-for="item in grp.items"
-                  :key="item.url"
-                  class="lib-icon-cell"
-                  :class="{ active: isSelected(item) }"
-                  @tap="selectIcon(item, 'theme')"
-                >
-                  <view class="lib-icon-img-wrap">
-                    <image class="lib-icon-img" :src="item.url" mode="aspectFit" lazy-load webp />
-                  </view>
-                  <text class="lib-icon-label">{{ item.label }}</text>
-                </view>
-              </view>
-            </view>
-          </view>
-        </scroll-view>
-      </view>
-
-      <!-- 模式 B：关键词实时搜索结果 -->
-      <view v-else-if="trimmedKeyword" class="lib-search-result-wrap">
+      <!-- 非「主题库」分组的搜索：仅检索当前启用主题 + 144 枚默认彩绘库，避免多套未启用主题造成重复噪音 -->
+      <view v-if="trimmedKeyword && activeSectionKey !== '__theme_library__'" class="lib-search-result-wrap">
         <scroll-view class="lib-search-scroll" scroll-y :show-scrollbar="false">
           <view v-if="!searchResults.length" class="lib-empty-box">
             <text class="lib-empty-title">未找到「{{ trimmedKeyword }}」相关图标</text>
             <text class="lib-empty-sub">试试更短的关键词，或直接从相册上传自定义图片</text>
             <view class="lib-empty-btn" @tap="triggerAlbumUpload">
-              <text>从相册上传图片</text>
+              <text>{{ uploading ? '上传中…' : '从相册上传图片' }}</text>
             </view>
           </view>
           <view v-else class="lib-grid-5 search-grid">
@@ -95,59 +47,149 @@
         </scroll-view>
       </view>
 
-      <!-- 模式 C：左侧分组栏 + 右侧 5 列彩绘图标网格 -->
+      <!-- 主体：左侧单一「主题库」+ 类目导航，右侧 5 列图标网格 -->
       <view v-else class="lib-split-body">
-        <scroll-view class="lib-sidebar" scroll-y :show-scrollbar="false">
+        <scroll-view
+          class="lib-sidebar"
+          scroll-y
+          :scroll-into-view="sidebarScrollIntoView"
+          scroll-with-animation
+          :show-scrollbar="false"
+        >
           <view
             v-for="sec in sidebarSections"
             :key="sec.key"
+            :id="'lib-side-' + sec.key"
             class="lib-side-tab"
-            :class="{ active: activeSectionKey === sec.key }"
-            @tap="activeSectionKey = sec.key"
+            :class="{
+              active: activeSectionKey === sec.key,
+              'is-theme-tab': sec.key === '__theme_library__'
+            }"
+            @tap="handleSidebarTap(sec.key)"
           >
             <text class="lib-side-txt">{{ sec.label }}</text>
           </view>
         </scroll-view>
 
         <scroll-view class="lib-grid-scroll" scroll-y :show-scrollbar="false">
-          <view v-if="activeSectionKey === '__current_theme__'" class="lib-theme-banner">
-            <text class="lib-theme-banner-txt">{{ currentThemeBannerText }}</text>
-          </view>
-          <view class="lib-grid-5">
-            <view
-              v-for="item in activeSectionItems"
-              :key="item.url + item.id"
-              class="lib-icon-cell"
-              :class="{ active: isSelected(item) }"
-              @tap="selectIcon(item, item.isThemeIcon ? 'theme' : 'library')"
-            >
-              <view class="lib-icon-img-wrap">
-                <image class="lib-icon-img" :src="item.url" mode="aspectFit" lazy-load webp />
+          <!-- 左侧选中「主题库」：一次只看 1 套主题，或用紧凑 5 图风格卡切换，杜绝整墙平铺噪音 -->
+          <template v-if="activeSectionKey === '__theme_library__'">
+            <!-- 态 1：已选定单套主题，清爽展示该套图标 -->
+            <template v-if="activeThemeGroup">
+              <view class="lib-theme-bar">
+                <view class="lib-theme-bar-left">
+                  <text class="lib-theme-bar-name">{{ activeThemeGroup.shortName }}</text>
+                  <text v-if="activeThemeGroup.isActive" class="lib-theme-using-tag">使用中</text>
+                </view>
+                <view
+                  v-if="themeCollectionGroups.length > 1"
+                  class="lib-theme-switch-btn"
+                  @tap="openThemePickerList"
+                >
+                  <text>换一套 ({{ themeCollectionGroups.length }}) ›</text>
+                </view>
               </view>
-              <text class="lib-icon-label">{{ item.label }}</text>
-            </view>
-          </view>
-        </scroll-view>
-      </view>
-    </view>
 
-    <!-- 二级底部弹窗：「自定义」-> 相册 / 主题收藏（对齐参考图 IMG_3653） -->
-    <view v-if="customSheetVisible" class="custom-sub-mask">
-      <view class="custom-sub-backdrop" @tap="customSheetVisible = false"></view>
-      <view class="custom-sub-sheet">
-        <text class="custom-sub-title">选择图片</text>
-        <view class="custom-sub-btn" @tap="triggerAlbumUpload">
-          <AppIcon name="image" :color="theme.accentSolid" :size="36" />
-          <text class="custom-sub-btn-txt">相册</text>
-        </view>
-        <view class="custom-sub-btn" @tap="openThemeCollection">
-          <AppIcon name="sparkles" :color="theme.accentSolid" :size="36" />
-          <text class="custom-sub-btn-txt">主题图标库</text>
-          <text v-if="themeCollectionTotalCount > 0" class="custom-sub-badge">{{ themeCollectionTotalCount }}张</text>
-        </view>
-        <view class="custom-sub-cancel" @tap="customSheetVisible = false">
-          <text>取消</text>
-        </view>
+              <view v-if="trimmedKeyword && !activeThemeGroupItems.length" class="lib-empty-box">
+                <text class="lib-empty-title">「{{ activeThemeGroup.shortName }}」中未找到「{{ trimmedKeyword }}」</text>
+                <text class="lib-empty-sub">可去默认彩绘库搜索，或换一套主题看看</text>
+                <view class="lib-empty-actions">
+                  <view class="lib-empty-btn" @tap="activeSectionKey = 'default'">
+                    <text>搜默认彩绘库</text>
+                  </view>
+                  <view
+                    v-if="themeCollectionGroups.length > 1"
+                    class="lib-empty-btn ghost"
+                    @tap="openThemePickerList"
+                  >
+                    <text>换其他主题</text>
+                  </view>
+                </view>
+              </view>
+
+              <view v-else class="lib-grid-5">
+                <view
+                  v-for="item in activeThemeGroupItems"
+                  :key="item.url + item.id"
+                  class="lib-icon-cell"
+                  :class="{ active: isSelected(item) }"
+                  @tap="selectIcon(item, 'theme')"
+                >
+                  <view class="lib-icon-img-wrap">
+                    <image class="lib-icon-img" :src="item.url" mode="aspectFit" lazy-load webp />
+                  </view>
+                  <text class="lib-icon-label">{{ item.label }}</text>
+                </view>
+              </view>
+            </template>
+
+            <!-- 态 2：紧凑风格卡列表（每套仅预览 5 枚代表图标，点击进入该套） -->
+            <template v-else>
+              <view class="lib-theme-list-head">
+                <text class="lib-theme-list-title">已解锁主题风格（{{ themeCollectionGroups.length }}）</text>
+                <text class="lib-theme-list-sub">点卡片查看该套全部图标</text>
+              </view>
+
+              <view v-if="trimmedKeyword && !filteredThemeCards.length" class="lib-empty-box">
+                <text class="lib-empty-title">已解锁主题中未找到「{{ trimmedKeyword }}」</text>
+                <text class="lib-empty-sub">试试换个关键词，或直接去默认彩绘库搜索</text>
+                <view class="lib-empty-btn" @tap="activeSectionKey = 'default'">
+                  <text>去默认彩绘库搜「{{ trimmedKeyword }}」</text>
+                </view>
+              </view>
+
+              <view v-else class="lib-theme-card-list">
+                <view
+                  v-for="card in filteredThemeCards"
+                  :key="card.key"
+                  class="lib-theme-card"
+                  :class="{ 'is-current': card.isActive }"
+                  @tap="enterThemeGroup(card.key)"
+                >
+                  <view class="lib-theme-card-head">
+                    <view class="lib-theme-card-title-row">
+                      <text class="lib-theme-card-name">{{ card.shortName }}</text>
+                      <text v-if="card.isActive" class="lib-theme-using-tag">使用中</text>
+                    </view>
+                    <text class="lib-theme-card-meta">
+                      {{ card.searchMatched ? `命中 ${card.previewItems.length} 枚 ›` : `${card.totalCount} 枚 ›` }}
+                    </text>
+                  </view>
+                  <view class="lib-theme-card-previews">
+                    <view
+                      v-for="item in card.previewItems"
+                      :key="item.url + item.id"
+                      class="lib-theme-preview-cell"
+                      @tap.stop="card.searchMatched ? selectIcon(item, 'theme') : enterThemeGroup(card.key)"
+                    >
+                      <image class="lib-theme-preview-img" :src="item.url" mode="aspectFit" lazy-load webp />
+                      <text v-if="card.searchMatched" class="lib-theme-preview-label">{{ item.label }}</text>
+                    </view>
+                  </view>
+                </view>
+              </view>
+            </template>
+          </template>
+
+          <!-- 左侧选中普通类目分组：当前主题命中的专属图标带「主题」角标自然排在前排，无缝融合默认彩绘图标 -->
+          <template v-else>
+            <view class="lib-grid-5">
+              <view
+                v-for="item in mergedSectionItems"
+                :key="(item.isThemeIcon ? 'th-' : 'df-') + item.url + item.id"
+                class="lib-icon-cell"
+                :class="{ active: isSelected(item) }"
+                @tap="selectIcon(item, item.isThemeIcon ? 'theme' : 'library')"
+              >
+                <view class="lib-icon-img-wrap">
+                  <image class="lib-icon-img" :src="item.url" mode="aspectFit" lazy-load webp />
+                  <text v-if="item.isThemeIcon" class="lib-theme-dot">主题</text>
+                </view>
+                <text class="lib-icon-label">{{ item.label }}</text>
+              </view>
+            </view>
+          </template>
+        </scroll-view>
       </view>
     </view>
   </view>
@@ -168,10 +210,13 @@ import { isOfficialPackUnlocked, useThemeEntitlements } from '@/utils/referral.j
 import { useAppTheme } from '@/utils/theme.js'
 import { uploadImageWithCompress } from '@/utils/uploadImage.js'
 
+const PREVIEW_PREFERRED_IDS = ['dining', 'drink', 'subway', 'movie', 'red_packet_out', 'breakfast', 'snacks', 'shopping', 'pet', 'salary']
+
 const props = defineProps({
   visible: { type: Boolean, default: false },
   selectedIconId: { type: String, default: '' },
   selectedIconUrl: { type: String, default: '' },
+  initialSection: { type: String, default: '' },
   officialPacks: { type: Array, default: () => [] }
 })
 
@@ -183,61 +228,46 @@ const { entitlements } = useThemeEntitlements()
 
 const searchKeyword = ref('')
 const activeSectionKey = ref('default')
-const customSheetVisible = ref(false)
-const themeCollectionMode = ref(false)
+const selectedThemeGroupKey = ref('')
 const uploading = ref(false)
+
+function pickThemePreviewIcons(items, max = 5) {
+  if (!Array.isArray(items) || !items.length) return []
+  const picked = []
+  const used = new Set()
+  for (const id of PREVIEW_PREFERRED_IDS) {
+    if (picked.length >= max) break
+    const hit = items.find((i) => i.id === id && !used.has(i.url))
+    if (hit) {
+      used.add(hit.url)
+      picked.push(hit)
+    }
+  }
+  for (const item of items) {
+    if (picked.length >= max) break
+    if (used.has(item.url)) continue
+    used.add(item.url)
+    picked.push(item)
+  }
+  return picked
+}
 
 const currentThemeIcons = computed(() =>
   buildThemeLibraryItems(categorySkin.value, categorySkin.value?.name || '当前主题')
 )
-
-const currentThemeBannerText = computed(() => {
-  const name = categorySkin.value?.name || '当前主题'
-  return `${name} · 专属个性图标（${currentThemeIcons.value.length} 枚）`
-})
-
-const sidebarSections = computed(() => {
-  const list = []
-  if (currentThemeIcons.value.length > 0) {
-    list.push({ key: '__current_theme__', label: '当前主题' })
-  }
-  for (const sec of CATEGORY_LIBRARY_SECTIONS) {
-    list.push({ key: sec.key, label: sec.label })
-  }
-  return list
-})
-
-const activeSectionItems = computed(() => {
-  if (activeSectionKey.value === '__current_theme__') {
-    return currentThemeIcons.value
-  }
-  return getLibraryItemsForSection(activeSectionKey.value)
-})
-
-const trimmedKeyword = computed(() => String(searchKeyword.value || '').trim())
-
-const searchResults = computed(() => {
-  const q = trimmedKeyword.value.toLowerCase()
-  if (!q) return []
-  const themeMatches = currentThemeIcons.value.filter(
-    (item) =>
-      item.label.toLowerCase().includes(q) ||
-      item.id.includes(q) ||
-      (item.keywords && item.keywords.toLowerCase().includes(q))
-  )
-  const defaultMatches = searchDefaultLibraryIcons(q)
-  return [...themeMatches, ...defaultMatches]
-})
 
 const themeCollectionGroups = computed(() => {
   const groups = []
   const seenGroupKeys = new Set()
 
   if (currentThemeIcons.value.length > 0) {
+    const cleanName = String(categorySkin.value?.name || '当前主题').replace(/·图标库$/, '')
     groups.push({
       key: '__active__',
-      name: `${categorySkin.value?.name || '当前主题'}（使用中）`,
-      items: currentThemeIcons.value
+      shortName: cleanName,
+      isActive: true,
+      items: currentThemeIcons.value,
+      previewItems: pickThemePreviewIcons(currentThemeIcons.value, 5)
     })
     if (categorySkin.value?.sourceThemeKey) {
       seenGroupKeys.add(categorySkin.value.sourceThemeKey)
@@ -253,25 +283,174 @@ const themeCollectionGroups = computed(() => {
     seenGroupKeys.add(pack.key)
     groups.push({
       key: pack.key,
-      name: pack.name,
-      items
+      shortName: pack.name,
+      isActive: false,
+      items,
+      previewItems: pickThemePreviewIcons(items, 5)
     })
   }
   return groups
 })
 
-const themeCollectionTotalCount = computed(() =>
-  themeCollectionGroups.value.reduce((sum, g) => sum + g.items.length, 0)
-)
+const sidebarSections = computed(() => {
+  const list = []
+  if (themeCollectionGroups.value.length > 0) {
+    list.push({ key: '__theme_library__', label: '主题库' })
+  }
+  for (const sec of CATEGORY_LIBRARY_SECTIONS) {
+    list.push({ key: sec.key, label: sec.label })
+  }
+  return list
+})
+
+const activeThemeGroup = computed(() => {
+  if (!selectedThemeGroupKey.value) return null
+  return themeCollectionGroups.value.find((g) => g.key === selectedThemeGroupKey.value) || null
+})
+
+const trimmedKeyword = computed(() => String(searchKeyword.value || '').trim())
+
+const searchPlaceholder = computed(() => {
+  if (activeSectionKey.value !== '__theme_library__') {
+    return '搜图标，如：餐饮、早餐、奶茶'
+  }
+  if (activeThemeGroup.value) {
+    return `在「${activeThemeGroup.value.shortName}」中搜图标`
+  }
+  return '搜主题名或图标（如：圣诞、奶茶）'
+})
+
+const activeThemeGroupItems = computed(() => {
+  if (!activeThemeGroup.value) return []
+  const q = trimmedKeyword.value.toLowerCase()
+  if (!q) return activeThemeGroup.value.items
+  return activeThemeGroup.value.items.filter(
+    (item) =>
+      String(item.label || '').toLowerCase().includes(q) ||
+      String(item.id || '').toLowerCase().includes(q) ||
+      String(item.keywords || '').toLowerCase().includes(q)
+  )
+})
+
+const filteredThemeCards = computed(() => {
+  const q = trimmedKeyword.value.toLowerCase()
+  if (!q) {
+    return themeCollectionGroups.value.map((grp) => ({
+      key: grp.key,
+      shortName: grp.shortName,
+      isActive: grp.isActive,
+      totalCount: grp.items.length,
+      previewItems: grp.previewItems,
+      searchMatched: false
+    }))
+  }
+  const out = []
+  for (const grp of themeCollectionGroups.value) {
+    const nameHit = String(grp.shortName || '').toLowerCase().includes(q)
+    const matchedItems = grp.items.filter(
+      (item) =>
+        String(item.label || '').toLowerCase().includes(q) ||
+        String(item.id || '').toLowerCase().includes(q) ||
+        String(item.keywords || '').toLowerCase().includes(q)
+    )
+    if (!nameHit && !matchedItems.length) continue
+    out.push({
+      key: grp.key,
+      shortName: grp.shortName,
+      isActive: grp.isActive,
+      totalCount: grp.items.length,
+      previewItems: matchedItems.length > 0 ? matchedItems.slice(0, 5) : grp.previewItems,
+      searchMatched: !nameHit && matchedItems.length > 0
+    })
+  }
+  return out
+})
+
+const activeSectionItems = computed(() => {
+  if (activeSectionKey.value === '__theme_library__') return []
+  return getLibraryItemsForSection(activeSectionKey.value)
+})
+
+const activeSectionLabel = computed(() => {
+  const sec = sidebarSections.value.find((s) => s.key === activeSectionKey.value)
+  return sec?.label || '默认'
+})
+
+const activeSectionThemeMatches = computed(() => {
+  if (activeSectionKey.value === '__theme_library__' || !currentThemeIcons.value.length) {
+    return []
+  }
+  const sec = CATEGORY_LIBRARY_SECTIONS.find((s) => s.key === activeSectionKey.value)
+  if (!sec || !Array.isArray(sec.ids)) return []
+  const allowedIds = new Set(sec.ids)
+  return currentThemeIcons.value.filter((item) => allowedIds.has(item.id))
+})
+
+const mergedSectionItems = computed(() => {
+  if (!activeSectionThemeMatches.value.length) return activeSectionItems.value
+  return [...activeSectionThemeMatches.value, ...activeSectionItems.value]
+})
+
+const sidebarScrollIntoView = computed(() => {
+  const idx = sidebarSections.value.findIndex((s) => s.key === activeSectionKey.value)
+  if (idx >= 8) return 'lib-side-' + activeSectionKey.value
+  return idx === 0 && sidebarSections.value[0] ? 'lib-side-' + sidebarSections.value[0].key : ''
+})
+
+// 仅搜索「当前启用主题」+「默认 144 枚彩绘库」，避免几十套未启用主题把搜索结果刷爆
+const searchResults = computed(() => {
+  const q = trimmedKeyword.value.toLowerCase()
+  if (!q) return []
+  const themeMatches = currentThemeIcons.value.filter(
+    (item) =>
+      String(item.label || '').toLowerCase().includes(q) ||
+      String(item.id || '').toLowerCase().includes(q) ||
+      String(item.keywords || '').toLowerCase().includes(q)
+  )
+  const defaultMatches = searchDefaultLibraryIcons(q)
+  return [...themeMatches, ...defaultMatches]
+})
+
+function resolveDefaultThemeGroupKey() {
+  if (currentThemeIcons.value.length > 0) return '__active__'
+  if (themeCollectionGroups.value.length === 1) return themeCollectionGroups.value[0].key
+  return ''
+}
+
+function handleSidebarTap(key) {
+  activeSectionKey.value = key
+  if (key === '__theme_library__' && !activeThemeGroup.value) {
+    selectedThemeGroupKey.value = resolveDefaultThemeGroupKey()
+  }
+}
+
+function openThemePickerList() {
+  selectedThemeGroupKey.value = ''
+}
+
+function enterThemeGroup(key) {
+  selectedThemeGroupKey.value = key
+  searchKeyword.value = ''
+}
+
+function jumpToCurrentThemeTab() {
+  activeSectionKey.value = '__theme_library__'
+  selectedThemeGroupKey.value = resolveDefaultThemeGroupKey()
+}
 
 watch(
   () => props.visible,
   (val) => {
     if (!val) return
     searchKeyword.value = ''
-    customSheetVisible.value = false
-    themeCollectionMode.value = false
-    activeSectionKey.value = currentThemeIcons.value.length > 0 ? '__current_theme__' : 'default'
+    selectedThemeGroupKey.value = resolveDefaultThemeGroupKey()
+    const wanted = String(props.initialSection || '').trim()
+    const validKeys = new Set(sidebarSections.value.map((s) => s.key))
+    if (wanted && validKeys.has(wanted)) {
+      activeSectionKey.value = wanted
+    } else {
+      activeSectionKey.value = currentThemeIcons.value.length > 0 ? '__theme_library__' : 'default'
+    }
   }
 )
 
@@ -283,18 +462,7 @@ function isSelected(item) {
 }
 
 function handleClose() {
-  customSheetVisible.value = false
   emit('close')
-}
-
-function openCustomMenu() {
-  if (uploading.value) return
-  customSheetVisible.value = true
-}
-
-function openThemeCollection() {
-  customSheetVisible.value = false
-  themeCollectionMode.value = true
 }
 
 function selectIcon(item, mode = 'library') {
@@ -309,7 +477,6 @@ function selectIcon(item, mode = 'library') {
 
 function triggerAlbumUpload() {
   if (uploading.value) return
-  customSheetVisible.value = false
   uni.chooseImage({
     count: 1,
     sizeType: ['compressed'],
@@ -409,22 +576,6 @@ function triggerAlbumUpload() {
   font-size: 20rpx;
   color: var(--theme-text-sub, #475569);
 }
-.lib-custom-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8rpx;
-  padding: 14rpx 16rpx;
-  border-radius: 18rpx;
-  flex-shrink: 0;
-}
-.lib-custom-btn:active {
-  background: var(--theme-surface-soft, #f1f5f9);
-}
-.lib-custom-txt {
-  font-size: 26rpx;
-  font-weight: 600;
-  color: var(--theme-text-main, #1e293b);
-}
 
 .lib-split-body {
   flex: 1;
@@ -447,6 +598,13 @@ function triggerAlbumUpload() {
   text-align: center;
   transition: background 0.15s ease;
 }
+.lib-side-tab.is-theme-tab {
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.1));
+}
+.lib-side-tab.is-theme-tab .lib-side-txt {
+  color: var(--theme-accent-solid, #ff6b9d);
+  font-weight: 700;
+}
 .lib-side-tab.active {
   background: var(--theme-accent-solid, #ff6b9d);
 }
@@ -466,17 +624,137 @@ function triggerAlbumUpload() {
   padding: 16rpx 16rpx 36rpx;
   box-sizing: border-box;
 }
-.lib-theme-banner {
+
+/* 主题库 · 单套顶部栏 */
+.lib-theme-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
   margin-bottom: 14rpx;
-  padding: 10rpx 16rpx;
-  border-radius: 14rpx;
-  background: var(--theme-badge-bg, #fff1f6);
+  padding: 12rpx 14rpx;
+  border-radius: 16rpx;
+  background: var(--theme-surface-soft, #f8fafc);
 }
-.lib-theme-banner-txt {
-  font-size: 22rpx;
-  font-weight: 600;
+.lib-theme-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  flex: 1;
+}
+.lib-theme-bar-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-theme-using-tag {
+  flex-shrink: 0;
+  font-size: 18rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff1f6);
   color: var(--theme-badge-text, #d64580);
 }
+.lib-theme-switch-btn {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+  padding: 6rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, #ffffff);
+}
+
+/* 主题库 · 紧凑风格卡列表（每套仅 5 枚预览） */
+.lib-theme-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2rpx 6rpx 14rpx;
+}
+.lib-theme-list-title {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #1e293b);
+}
+.lib-theme-list-sub {
+  font-size: 20rpx;
+  color: var(--theme-text-muted, #94a3b8);
+}
+.lib-theme-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding-bottom: 24rpx;
+}
+.lib-theme-card {
+  padding: 16rpx 16rpx 14rpx;
+  border-radius: 20rpx;
+  background: var(--theme-surface-soft, #f8fafc);
+  border: 1rpx solid var(--theme-input-border, rgba(15, 23, 42, 0.06));
+}
+.lib-theme-card.is-current {
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.07));
+  border-color: var(--theme-accent-solid, #ff6b9d);
+}
+.lib-theme-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 12rpx;
+}
+.lib-theme-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  flex: 1;
+}
+.lib-theme-card-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-text-main, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-theme-card-meta {
+  flex-shrink: 0;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: var(--theme-text-muted, #94a3b8);
+}
+.lib-theme-card-previews {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8rpx;
+}
+.lib-theme-preview-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+.lib-theme-preview-img {
+  width: 64rpx;
+  height: 64rpx;
+  display: block;
+}
+.lib-theme-preview-label {
+  font-size: 19rpx;
+  color: var(--theme-text-sub, #475569);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lib-grid-5 {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -537,63 +815,19 @@ function triggerAlbumUpload() {
   font-weight: 700;
 }
 
-.lib-search-result-wrap,
-.lib-collection-wrap {
+.lib-search-result-wrap {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.lib-search-scroll,
-.lib-collection-scroll {
+.lib-search-scroll {
   flex: 1;
   height: 100%;
 }
-.lib-collection-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14rpx 24rpx;
-  border-bottom: 1rpx solid var(--theme-input-border, rgba(15, 23, 42, 0.06));
-}
-.lib-back-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4rpx;
-  font-size: 25rpx;
-  font-weight: 600;
-  color: var(--theme-text-main, #1e293b);
-}
-.lib-collection-title {
-  font-size: 26rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #1e293b);
-}
-.lib-collection-list {
-  padding: 16rpx 18rpx 36rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 24rpx;
-}
-.lib-theme-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12rpx;
-  padding: 0 6rpx;
-}
-.lib-theme-group-name {
-  font-size: 25rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #1e293b);
-}
-.lib-theme-group-cnt {
-  font-size: 21rpx;
-  color: var(--theme-text-muted, #94a3b8);
-}
 
 .lib-empty-box {
-  padding: 88rpx 48rpx;
+  padding: 80rpx 36rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -610,80 +844,23 @@ function triggerAlbumUpload() {
   color: var(--theme-text-muted, #94a3b8);
   line-height: 1.5;
 }
+.lib-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 10rpx;
+}
 .lib-empty-btn {
-  margin-top: 12rpx;
-  padding: 16rpx 36rpx;
+  margin-top: 8rpx;
+  padding: 16rpx 32rpx;
   border-radius: 999rpx;
   background: var(--theme-accent-solid, #ff6b9d);
   color: var(--theme-accent-text, #ffffff);
-  font-size: 25rpx;
+  font-size: 24rpx;
   font-weight: 700;
 }
-
-.custom-sub-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 1300;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-.custom-sub-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.36);
-}
-.custom-sub-sheet {
-  position: relative;
-  z-index: 2;
-  background: var(--theme-surface-soft, #f7f8fa);
-  border-radius: 34rpx 34rpx 0 0;
-  padding: 28rpx 28rpx calc(24rpx + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-}
-.custom-sub-title {
-  font-size: 28rpx;
-  font-weight: 700;
+.lib-empty-btn.ghost {
+  background: var(--theme-surface-soft, #f1f5f9);
   color: var(--theme-text-main, #1e293b);
-  margin-bottom: 4rpx;
-}
-.custom-sub-btn {
-  height: 98rpx;
-  border-radius: 22rpx;
-  background: var(--theme-card-solid, #ffffff);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14rpx;
-}
-.custom-sub-btn:active {
-  opacity: 0.85;
-}
-.custom-sub-btn-txt {
-  font-size: 29rpx;
-  font-weight: 600;
-  color: var(--theme-text-main, #1e293b);
-}
-.custom-sub-badge {
-  font-size: 20rpx;
-  font-weight: 700;
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
-  background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d64580);
-}
-.custom-sub-cancel {
-  margin-top: 4rpx;
-  height: 88rpx;
-  border-radius: 22rpx;
-  background: var(--theme-card-solid, #ffffff);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28rpx;
-  color: var(--theme-text-sub, #64748b);
-  font-weight: 600;
 }
 </style>

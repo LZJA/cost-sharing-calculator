@@ -79,8 +79,15 @@
             </view>
 
             <template v-if="form.level !== 'GROUP'">
-              <text class="section-label">所属一级大类（统计时自动汇总至该大类）</text>
-              <view class="custom-parent-chips">
+              <view class="section-head-row">
+                <text class="section-label compact">所属一级大类</text>
+                <text
+                  v-if="groupsForType(form.type).length > 4"
+                  class="section-toggle-txt"
+                  @tap="parentsExpanded = !parentsExpanded"
+                >{{ parentsExpanded ? "收起" : `展开全部 (${groupsForType(form.type).length})` }}</text>
+              </view>
+              <view v-if="parentsExpanded" class="custom-parent-chips">
                 <view
                   v-for="grp in groupsForType(form.type)"
                   :key="grp.key"
@@ -93,12 +100,33 @@
                     :icon-name="grp.iconName || ''"
                     :icon-url="grp.iconUrl || ''"
                     :type="form.type"
-                    :size="34"
+                    :size="32"
                     radius="50%"
                   />
                   <text>{{ grp.name }}</text>
                 </view>
               </view>
+              <scroll-view v-else class="custom-parent-scroll" scroll-x :show-scrollbar="false">
+                <view class="custom-parent-scroll-row">
+                  <view
+                    v-for="grp in groupsForType(form.type)"
+                    :key="grp.key"
+                    class="custom-parent-chip nowrap"
+                    :class="{ active: form.parentKey === grp.key }"
+                    @tap="form.parentKey = grp.key"
+                  >
+                    <CategoryIcon
+                      :category-key="grp.key"
+                      :icon-name="grp.iconName || ''"
+                      :icon-url="grp.iconUrl || ''"
+                      :type="form.type"
+                      :size="32"
+                      radius="50%"
+                    />
+                    <text>{{ grp.name }}</text>
+                  </view>
+                </view>
+              </scroll-view>
             </template>
 
             <text class="section-label">已创建的自定义分类（{{ currentTypeCustomItems.length }}）</text>
@@ -149,6 +177,7 @@
       :visible="libraryVisible"
       :selected-icon-id="form.iconName"
       :selected-icon-url="form.iconUrl"
+      :initial-section="matchedLibrarySection"
       @close="libraryVisible = false"
       @select="onSelectFromLibrary"
     />
@@ -180,6 +209,30 @@ const emit = defineEmits(["close", "created", "deleted"]);
 const saving = ref(false);
 const uploading = ref(false);
 const libraryVisible = ref(false);
+const parentsExpanded = ref(false);
+
+const PARENT_SECTION_MAP = {
+  cat_food: "food",
+  cat_beauty: "beauty",
+  cat_life: "life",
+  cat_housing: "home",
+  cat_shopping: "shopping",
+  cat_travel: "travel",
+  cat_leisure: "leisure",
+  cat_social: "social",
+  cat_trip: "trip",
+  cat_medical: "medical",
+  cat_education: "education",
+  cat_pet: "pet",
+  cat_finance: "income",
+  cat_other_expense: "other",
+};
+
+const matchedLibrarySection = computed(() => {
+  if (form.value.type === "INCOME") return "income";
+  if (form.value.level === "GROUP") return "default";
+  return PARENT_SECTION_MAP[String(form.value.parentKey || "").toLowerCase()] || "default";
+});
 
 const form = ref({
   type: "EXPENSE",
@@ -465,6 +518,35 @@ const removeCategory = (cat) => {
   background: var(--theme-badge-bg, #fff0f6);
   border-color: var(--theme-accent-solid, #ff6b9d);
   color: var(--theme-badge-text, #d64580);
+}
+.section-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18rpx 0 10rpx;
+}
+.section-label.compact {
+  margin: 0;
+}
+.section-toggle-txt {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--theme-accent-solid, #ff6b9d);
+}
+.custom-parent-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin-bottom: 18rpx;
+}
+.custom-parent-scroll-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 2rpx 6rpx;
+}
+.custom-parent-chip.nowrap {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .custom-parent-chips {
   display: flex;

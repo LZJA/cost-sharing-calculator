@@ -170,9 +170,15 @@ export function normalizeCategorySkin(raw) {
   const presetKey = presetKeys.has(mappedPreset) ? mappedPreset : 'preset-default-illustrated'
 
   const groupIcons = sanitizeStringMap(obj.groupIcons, 32)
-  const itemIcons = sanitizeStringMap(obj.itemIcons, 120)
+  const itemIcons = sanitizeStringMap(obj.itemIcons, 160)
   const semanticIcons = sanitizeStringMap(obj.semanticIcons, 64)
-  const customIcons = sanitizeStringMap(obj.customIcons, 120)
+  const customIcons = sanitizeStringMap(obj.customIcons, 160)
+
+  // 兼容旧版官方主题皮肤：历史 sub_train_flight.png 画面实为飞机，拆分「飞机(flight)+火车(train_flight)」后自动迁移至 flight，避免「火车」显示为飞机
+  if (itemIcons.train_flight && /\/sub_train_flight\.png(\?|$)/i.test(itemIcons.train_flight)) {
+    if (!itemIcons.flight) itemIcons.flight = itemIcons.train_flight
+    delete itemIcons.train_flight
+  }
 
   const renderMode = 'image'
   const subMode = obj.subMode === 'vector' ? 'vector' : 'sticker'

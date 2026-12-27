@@ -50,8 +50,8 @@ const RAW_LIBRARY_ITEMS = [
   ['supper', '夜宵', '宵夜 撸串 烤串 炸鸡'],
   ['dining', '三餐', '正餐 食堂 吃饭 餐馆'],
   ['beverage', '饮料', '可乐 汽水 果汁 矿泉水'],
-  ['drink', '奶茶', '果茶 珍珠奶茶 饮品 喜茶 霸王茶姬'],
-  ['coffee', '咖啡', '拿铁 美式 瑞幸 星巴克 茶饮'],
+  ['drink', '奶茶', '饮料 果茶 珍珠奶茶 饮品 喜茶 霸王茶姬 水'],
+  ['coffee', '咖啡', '饮料 拿铁 美式 瑞幸 星巴克 茶饮 饮品'],
   ['dessert', '甜品', '蛋糕 冰淇淋 甜点 烘焙 圣代'],
   ['fresh_produce', '买菜', '生鲜 蔬菜 肉蛋 菜市场'],
   ['hotpot', '火锅', '麻辣烫 串串 涮肉 冒菜'],
@@ -495,6 +495,20 @@ export function searchDefaultLibraryIcons(keyword) {
   )
 }
 
+// 当主题已配置完整二级 itemIcons 时，以下一级大类图与对应二级图视觉高度重合，在「当前主题」选图网格中自动折叠去重
+const REDUNDANT_GROUP_IF_SUB_EXISTS = {
+  cat_food: ['dining'],
+  cat_housing: ['housing'],
+  cat_leisure: ['game_recharge'],
+  cat_education: ['stationery', 'education'],
+  cat_social: ['social'],
+  cat_finance: ['interest', 'loan_repay'],
+  cat_other_expense: ['other_expense'],
+  cat_work_income: ['salary'],
+  cat_social_income: ['red_packet_out', 'red_packet'],
+  cat_other_income: ['other_income'],
+}
+
 /**
  * 从当前激活的官方主题包或类目皮肤中提取「主题专属个性图片类目库」供类目选择器展示
  */
@@ -506,16 +520,36 @@ export function buildThemeLibraryItems(skinOrPack, sourceLabel = '') {
       : skinOrPack
   const out = []
   const seenUrls = new Set()
+  const seenIds = new Set()
+  const seenLabels = new Set()
+
+  const itemIconsObj = skin.itemIcons && typeof skin.itemIcons === 'object' ? skin.itemIcons : {}
+  const groupIconsObj = skin.groupIcons && typeof skin.groupIcons === 'object' ? skin.groupIcons : {}
+  const hasItemIcons = Object.keys(itemIconsObj).length > 0
+
+  const normalizeUrlKey = (u) => String(u || '').trim().split('?')[0].toLowerCase()
 
   const pushEntry = (rawKey, rawUrl, fallbackLabel = '') => {
     const url = typeof rawUrl === 'string' ? rawUrl.trim() : ''
-    if (!url || seenUrls.has(url)) return
-    seenUrls.add(url)
-    const normalizedId = normalizeLibraryIconId(rawKey)
+    const urlKey = normalizeUrlKey(url)
+    if (!url || !urlKey || seenUrls.has(urlKey)) return
+
+    const rawClean = String(rawKey || '').trim().toLowerCase()
+    const normalizedId = normalizeLibraryIconId(rawClean === 'sem_parking' ? 'parking' : rawClean)
+    const id = normalizedId || rawClean || `theme_${out.length + 1}`
     const meta = normalizedId ? DEFAULT_CATEGORY_LIBRARY_MAP[normalizedId] : null
+    const label = String(meta?.label || fallbackLabel || rawKey || `主题${out.length + 1}`).trim()
+
+    // 同一图库网格内禁止出现重复 ID 或重复中文名称（避免「其他支出」「其他收入」「红包」等重复出现）
+    if (seenIds.has(id) || (label && seenLabels.has(label))) return
+
+    seenUrls.add(urlKey)
+    seenIds.add(id)
+    if (label) seenLabels.add(label)
+
     out.push({
-      id: normalizedId || String(rawKey || `theme_${out.length + 1}`).toLowerCase(),
-      label: meta?.label || fallbackLabel || String(rawKey || `主题${out.length + 1}`),
+      id,
+      label,
       keywords: `${meta?.keywords || ''} ${sourceLabel || skin.name || ''}`.trim(),
       url,
       isThemeIcon: true,
@@ -523,25 +557,41 @@ export function buildThemeLibraryItems(skinOrPack, sourceLabel = '') {
     })
   }
 
-  if (skin.groupIcons && typeof skin.groupIcons === 'object') {
-    for (const [k, url] of Object.entries(skin.groupIcons)) {
-      pushEntry(k, url)
-    }
+  // 1. 优先展示不重复的精细二级场景图标（并跳过 red_packet / red_packet_out 同款红包双生项）
+  for (const [k, url] of Object.entries(itemIconsObj)) {
+    const lk = String(k || '').trim().toLowerCase()
+    if (lk === 'red_packet' && itemIconsObj.red_packet_out) continue
+    pushEntry(lk, url)
   }
-  if (skin.itemIcons && typeof skin.itemIcons === 'object') {
-    for (const [k, url] of Object.entries(skin.itemIcons)) {
-      pushEntry(k, url)
+
+  // 2. 补充与二级画面风格不同的一级大类图（若该主题仅有大类图无二级图，则全部展示）
+  for (const [k, url] of Object.entries(groupIconsObj)) {
+    const lk = String(k || '').trim().toLowerCase()
+    if (hasItemIcons && REDUNDANT_GROUP_IF_SUB_EXISTS[lk]) {
+      const covered = REDUNDANT_GROUP_IF_SUB_EXISTS[lk].some((subKey) => Boolean(itemIconsObj[subKey]))
+      if (covered) continue
     }
+    pushEntry(lk, url)
   }
+
+  // 3. 补充 palette 中的独立扩展贴纸（如 sem_parking 停车费等）
   if (Array.isArray(skin.palette)) {
     for (const p of skin.palette) {
-      if (p?.url) pushEntry(p.id || '', p.url, p.label || '主题贴纸')
+      if (!p?.url) continue
+      const pk = String(p.id || '').trim().toLowerCase()
+      if (hasItemIcons && REDUNDANT_GROUP_IF_SUB_EXISTS[pk]) {
+        const covered = REDUNDANT_GROUP_IF_SUB_EXISTS[pk].some((subKey) => Boolean(itemIconsObj[subKey]))
+        if (covered) continue
+      }
+      pushEntry(pk, p.url, p.label || '主题贴纸')
     }
   }
+
+  // 4. 补充主题特色装饰贴纸
   if (skinOrPack.stickers && typeof skinOrPack.stickers === 'object') {
     let idx = 0
     for (const [k, url] of Object.entries(skinOrPack.stickers)) {
-      pushEntry(`sticker_${k}`, url, `贴纸${++idx}`)
+      pushEntry(`sticker_${++idx}`, url, k || `贴纸${idx}`)
     }
   }
   return out

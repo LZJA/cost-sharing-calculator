@@ -544,7 +544,7 @@
     <!-- ==================== 弹窗 1：新建 / 编辑分类弹窗（覆盖内置 & 自定义，大类 & 子类） ==================== -->
     <view v-if="editorVisible" class="modal-mask">
       <view class="modal-backdrop" @tap="closeEditor"></view>
-      <view class="modal-sheet tall-sheet">
+      <view class="modal-sheet editor-sheet">
         <view class="sheet-header">
           <view>
             <text class="sheet-title">{{ editorTitle }}</text>
@@ -553,31 +553,33 @@
           <view class="sheet-close" @tap="closeEditor">✕</view>
         </view>
 
-        <scroll-view class="sheet-scroll" scroll-y>
-          <view class="sheet-inner">
-            <!-- 仅新建模式支持切换一级大类 / 二级子类 -->
-            <view v-if="editorMode === 'create'" class="level-seg">
+        <scroll-view class="sheet-scroll editor-sheet-scroll" scroll-y :show-scrollbar="false">
+          <view class="sheet-inner editor-sheet-inner">
+            <!-- 仅从底部 + 号新建时，显示一级大类 / 二级子类切换；在某大类下直接点「+ 添加」则锁定为该大类子类 -->
+            <view v-if="editorMode === 'create' && !editorParentLocked" class="level-seg-pill">
               <view
-                class="level-seg-btn"
+                class="level-seg-tab"
                 :class="{ active: editorForm.level === 'GROUP' }"
-                @tap="editorForm.level = 'GROUP'"
+                @tap="switchEditorLevel('GROUP')"
               >
-                <text class="level-title">一级大类</text>
-                <text class="level-desc">如：养车、育儿、追星</text>
+                <text class="level-seg-txt">一级大类</text>
               </view>
               <view
-                class="level-seg-btn"
+                class="level-seg-tab"
                 :class="{ active: editorForm.level === 'CATEGORY' }"
-                @tap="editorForm.level = 'CATEGORY'"
+                @tap="switchEditorLevel('CATEGORY')"
               >
-                <text class="level-title">二级子类</text>
-                <text class="level-desc">如：夜宵、电费、盲盒</text>
+                <text class="level-seg-txt">二级子类</text>
               </view>
             </view>
 
-            <!-- 预览 + 名称输入（对齐参考图：左侧方形图标选择框，点开类目图片库） -->
-            <view class="editor-preview-row">
-              <view class="editor-icon-picker-box" @tap="openIconLibraryForEditor">
+            <!-- 核心区块：左侧图标位（直达图标库弹窗） + 右侧名称输入 & 图标库/相册按钮 -->
+            <view class="editor-hero-card">
+              <view
+                class="editor-icon-picker-box"
+                :class="{ picked: editorForm.hasPickedIcon || editorMode === 'edit' }"
+                @tap="openIconLibraryForEditor"
+              >
                 <CategoryIcon
                   v-if="editorForm.hasPickedIcon || editorMode === 'edit'"
                   :category-key="editorForm.key || editorForm.iconName || 'cat_other_expense'"
@@ -590,61 +592,112 @@
                   radius="20rpx"
                 />
                 <view v-else class="editor-icon-placeholder">
-                  <text class="editor-icon-q">?</text>
+                  <AppIcon name="grid" :color="theme.accentSolid" :size="36" />
                 </view>
-                <text class="editor-icon-tip">{{ editorForm.hasPickedIcon || editorMode === 'edit' ? '更换图标' : '点击选择' }}</text>
+                <view class="editor-icon-badge">
+                  <text>{{ editorForm.hasPickedIcon || editorMode === 'edit' ? '换图标' : '选图标' }}</text>
+                </view>
               </view>
+
               <view class="editor-name-box">
-                <text class="field-label">分类名称（建议 4 字内）</text>
-                <input
-                  v-model="editorForm.name"
-                  maxlength="12"
-                  class="field-input"
-                  placeholder="输入分类名称，或先选类目库自动填充"
-                />
-                <view class="editor-icon-quick-actions">
-                  <view class="mini-ghost-btn primary-tint" @tap="openIconLibraryForEditor">
-                    <text>打开类目图片库</text>
+                <view class="editor-field-head">
+                  <text class="field-label compact">分类名称</text>
+                  <text class="field-counter">{{ (editorForm.name || '').length }}/12</text>
+                </view>
+                <view class="field-input-wrap">
+                  <input
+                    v-model="editorForm.name"
+                    maxlength="12"
+                    class="field-input-inner"
+                    placeholder="输入名称，或先点左侧选图标"
+                    @input="onEditorNameManualInput"
+                  />
+                  <view v-if="editorForm.name" class="field-input-clear" @tap="clearEditorName">
+                    <text>✕</text>
                   </view>
-                  <view class="mini-ghost-btn" @tap="pickEditorIconImage">
+                </view>
+                <view class="editor-icon-quick-actions">
+                  <view class="album-action-pill primary" @tap="openIconLibraryForEditor">
+                    <AppIcon name="grid" :color="theme.accentSolid" :size="22" />
+                    <text>图标库选图</text>
+                  </view>
+                  <view class="album-action-pill" @tap="pickEditorIconImage">
+                    <AppIcon name="image" :color="theme.textMain" :size="22" />
                     <text>{{ uploadingIcon ? '上传中…' : '相册自定义' }}</text>
                   </view>
-                  <view v-if="editorForm.iconUrl && !isDefaultLibraryIconUrl(editorForm.iconUrl)" class="mini-ghost-btn danger" @tap="clearEditorIconUrl">
-                    <text>清相册图</text>
+                  <view
+                    v-if="editorForm.iconUrl && !isDefaultLibraryIconUrl(editorForm.iconUrl)"
+                    class="album-action-pill danger"
+                    @tap="clearEditorIconUrl"
+                  >
+                    <text>恢复默认图</text>
                   </view>
                 </view>
               </view>
             </view>
 
-            <!-- 二级子类：选择所属一级大类 -->
-            <template v-if="editorForm.level === 'CATEGORY'">
-              <text class="field-label">所属一级大类</text>
-              <view class="parent-chip-list">
+            <!-- 所属一级大类：仅底部 + 号新建二级子类 或 编辑二级子类时展示；在具体大类下点添加时已确定归属无需再选 -->
+            <view v-if="editorForm.level === 'CATEGORY' && !editorParentLocked" class="editor-block">
+              <view class="editor-block-head">
+                <text class="field-label compact">所属一级大类</text>
+                <view
+                  v-if="activeGroups.length > 4"
+                  class="editor-block-action"
+                  @tap="editorParentsExpanded = !editorParentsExpanded"
+                >
+                  <text>{{ editorParentsExpanded ? '收起' : `展开全部 (${activeGroups.length})` }}</text>
+                </view>
+              </view>
+
+              <view v-if="editorParentsExpanded" class="parent-chip-list">
                 <view
                   v-for="g in activeGroups"
                   :key="g.key"
                   class="parent-chip"
                   :class="{ active: editorForm.parentKey === g.key }"
-                  @tap="editorForm.parentKey = g.key"
+                  @tap="selectEditorParent(g.key)"
                 >
                   <CategoryIcon
                     :category-key="g.key"
                     :icon-name="g.iconName || ''"
                     :icon-url="g.iconUrl || ''"
-                    :size="34"
+                    :size="32"
                     radius="50%"
                   />
                   <text>{{ g.name }}</text>
                 </view>
               </view>
-            </template>
 
-            <view class="library-hint-card" @tap="openIconLibraryForEditor">
-              <view>
-                <text class="field-label">类目图片库与主题个性图标</text>
-                <text class="field-hint">内置 144 枚默认彩绘图标 + 已解锁主题专属图标库，亦支持直接从相册上传自定义图片</text>
-              </view>
-              <text class="library-hint-arrow">去挑选 ›</text>
+              <scroll-view
+                v-else
+                id="editor-parent-scroll"
+                class="parent-chip-scroll"
+                scroll-x
+                scroll-with-animation
+                :scroll-left="editorParentScrollLeft"
+                :show-scrollbar="false"
+                @scroll="onEditorParentScroll"
+              >
+                <view class="parent-chip-row">
+                  <view
+                    v-for="g in activeGroups"
+                    :key="g.key"
+                    :id="'editor-parent-chip-' + g.key"
+                    class="parent-chip nowrap"
+                    :class="{ active: editorForm.parentKey === g.key }"
+                    @tap="selectEditorParent(g.key)"
+                  >
+                    <CategoryIcon
+                      :category-key="g.key"
+                      :icon-name="g.iconName || ''"
+                      :icon-url="g.iconUrl || ''"
+                      :size="32"
+                      radius="50%"
+                    />
+                    <text>{{ g.name }}</text>
+                  </view>
+                </view>
+              </scroll-view>
             </view>
           </view>
         </scroll-view>
@@ -664,7 +717,11 @@
           >
             <text>恢复默认</text>
           </view>
-          <view class="footer-btn primary" @tap="submitEditor">
+          <view
+            class="footer-btn primary"
+            :class="{ soft: !String(editorForm.name || '').trim() && !savingEditor }"
+            @tap="submitEditor"
+          >
             <text>{{ savingEditor ? '保存中…' : '保存' }}</text>
           </view>
         </view>
@@ -735,6 +792,7 @@
       :visible="iconLibraryVisible"
       :selected-icon-id="iconLibraryTarget === 'editor' ? editorForm.iconName : (skinOverrideTarget?.iconName || skinOverrideTarget?.key || '')"
       :selected-icon-url="iconLibraryTarget === 'editor' ? editorForm.iconUrl : (categorySkin.customIcons?.[skinOverrideTarget?.key] || '')"
+      :initial-section="iconLibraryTarget === 'editor' ? editorLibrarySectionKey : ''"
       :official-packs="officialPacks"
       @close="iconLibraryVisible = false"
       @select="onSelectFromIconLibrary"
@@ -855,9 +913,14 @@ const officialPacks = ref(getAllOfficialThemePacks())
 // 新建/编辑弹窗状态
 const editorVisible = ref(false)
 const editorMode = ref('create') // 'create' | 'edit'
+const editorParentLocked = ref(false) // 从某个大类内部点「+ 添加」进入时，锁定二级子类与所属大类
 const savingEditor = ref(false)
 const uploadingIcon = ref(false)
 const iconGroupFilter = ref('all')
+const editorParentsExpanded = ref(false)
+const editorParentScrollLeft = ref(0)
+let lastEditorParentScrollLeftPx = 0
+const editorNameAutoFilled = ref(false)
 const iconLibraryVisible = ref(false)
 const iconLibraryTarget = ref('editor') // 'editor' | 'skinDiy'
 const editorForm = ref({
@@ -976,6 +1039,10 @@ const filteredIconOptions = computed(() => {
 
 const editorTitle = computed(() => {
   if (editorMode.value === 'create') {
+    if (editorParentLocked.value) {
+      const pName = editorCurrentParentGroup.value?.name || ''
+      return pName ? `新建「${pName}」子类` : '新建二级分类'
+    }
     return editorForm.value.level === 'GROUP' ? '新建一级大类' : '新建二级分类'
   }
   return editorForm.value.level === 'GROUP' ? '编辑一级大类' : '编辑二级分类'
@@ -983,6 +1050,9 @@ const editorTitle = computed(() => {
 
 const editorSubtitle = computed(() => {
   if (editorMode.value === 'create') {
+    if (editorParentLocked.value && editorCurrentParentGroup.value?.name) {
+      return `自动归入「${editorCurrentParentGroup.value.name}」，点击左侧图标位进入图标库挑选`
+    }
     return '保存后即刻生效于手动记账、首页卡片与 AI 语音速记'
   }
   return editorForm.value.custom
@@ -1539,9 +1609,135 @@ function onSubItemTap(sub, grp) {
   openEditSheet(sub, 'CATEGORY', grp.key)
 }
 
+const PARENT_KEY_TO_LIBRARY_SECTION = {
+  cat_food: 'food',
+  cat_beauty: 'beauty',
+  cat_life: 'life',
+  cat_housing: 'home',
+  cat_shopping: 'shopping',
+  cat_travel: 'travel',
+  cat_leisure: 'leisure',
+  cat_social: 'social',
+  cat_trip: 'trip',
+  cat_medical: 'medical',
+  cat_education: 'education',
+  cat_pet: 'pet',
+  cat_finance: 'income',
+  cat_other_expense: 'other',
+  cat_work_income: 'income',
+  cat_asset_income: 'income',
+  cat_social_income: 'income',
+  cat_other_income: 'income'
+}
+
+function inferLibrarySectionForGroup(parentKey, groupName = '', type = 'EXPENSE') {
+  if (String(type || '').toUpperCase() === 'INCOME') return 'income'
+  const k = String(parentKey || '').trim().toLowerCase()
+  if (PARENT_KEY_TO_LIBRARY_SECTION[k]) return PARENT_KEY_TO_LIBRARY_SECTION[k]
+  const n = String(groupName || '')
+  if (/餐饮|美食|吃|喝|饭/.test(n)) return 'food'
+  if (/美妆|护肤|美容/.test(n)) return 'beauty'
+  if (/交通|出行|通勤/.test(n)) return 'travel'
+  if (/车|养车/.test(n)) return 'car'
+  if (/日常|居家|日用|住房|水电/.test(n)) return 'life'
+  if (/装修|家电|家具/.test(n)) return 'home'
+  if (/购物|服饰|鞋|包/.test(n)) return 'shopping'
+  if (/数码|电子|AI|电脑|手机/.test(n)) return 'digital'
+  if (/娱乐|休闲|运动|游戏/.test(n)) return 'leisure'
+  if (/旅|出差|酒店/.test(n)) return 'trip'
+  if (/社交|人情|家人|恋爱/.test(n)) return 'social'
+  if (/宠|猫|狗/.test(n)) return 'pet'
+  if (/育儿|母婴|宝/.test(n)) return 'baby'
+  if (/医|健康|药/.test(n)) return 'medical'
+  if (/学|教育|书|课/.test(n)) return 'education'
+  return 'default'
+}
+
+const editorCurrentParentGroup = computed(() =>
+  activeGroups.value.find((g) => g.key === editorForm.value.parentKey) || null
+)
+
+const editorLibrarySectionKey = computed(() => {
+  if (activeType.value === 'INCOME') return 'income'
+  if (editorForm.value.level === 'GROUP') return 'default'
+  return inferLibrarySectionForGroup(
+    editorForm.value.parentKey,
+    editorCurrentParentGroup.value?.name || '',
+    activeType.value
+  )
+})
+
+function onEditorNameManualInput() {
+  editorNameAutoFilled.value = false
+}
+
+function clearEditorName() {
+  editorForm.value.name = ''
+  editorNameAutoFilled.value = false
+}
+
+function switchEditorLevel(level) {
+  if (editorForm.value.level === level) return
+  editorForm.value.level = level
+  if (level === 'CATEGORY') {
+    if (!editorForm.value.parentKey && activeGroups.value.length > 0) {
+      editorForm.value.parentKey = activeGroups.value[0].key
+    }
+    centerEditorParentChip(editorForm.value.parentKey)
+  }
+}
+
+function onEditorParentScroll(e) {
+  const sl = Number(e?.detail?.scrollLeft)
+  if (Number.isFinite(sl)) lastEditorParentScrollLeftPx = Math.max(0, sl)
+}
+
+function selectEditorParent(groupKey) {
+  editorForm.value.parentKey = groupKey
+  if (!editorParentsExpanded.value) {
+    centerEditorParentChip(groupKey)
+  }
+}
+
+function centerEditorParentChip(targetKey = editorForm.value.parentKey) {
+  if (!targetKey || !instance?.proxy || editorParentsExpanded.value || editorParentLocked.value) return
+  nextTick(() => {
+    setTimeout(() => {
+      try {
+        const query = uni.createSelectorQuery().in(instance.proxy)
+        query.select('#editor-parent-scroll').boundingClientRect()
+        query.select('#editor-parent-scroll').scrollOffset()
+        query.select(`#editor-parent-chip-${targetKey}`).boundingClientRect()
+        query.exec((res) => {
+          const scrollRect = res?.[0]
+          const scrollOffset = res?.[1]
+          const chipRect = res?.[2]
+          if (!scrollRect?.width || !chipRect?.width) return
+          const curLeft = Number.isFinite(Number(scrollOffset?.scrollLeft))
+            ? Number(scrollOffset.scrollLeft)
+            : lastEditorParentScrollLeftPx
+          const chipCenterInContent = curLeft + (chipRect.left - scrollRect.left) + chipRect.width / 2
+          const targetLeft = Math.max(0, Math.round(chipCenterInContent - scrollRect.width / 2))
+          if (Math.abs(targetLeft - curLeft) < 2) return
+          editorParentScrollLeft.value = curLeft
+          nextTick(() => {
+            editorParentScrollLeft.value = targetLeft
+            lastEditorParentScrollLeftPx = targetLeft
+          })
+        })
+      } catch (_) {}
+    }, 50)
+  })
+}
+
 function openCreateSheet(level = 'CATEGORY', presetParentKey = '') {
   editorMode.value = 'create'
   iconGroupFilter.value = 'all'
+  editorParentLocked.value = Boolean(level === 'CATEGORY' && presetParentKey)
+  editorParentsExpanded.value = false
+  editorParentScrollLeft.value = 0
+  lastEditorParentScrollLeftPx = 0
+  editorNameAutoFilled.value = false
   const defaultParent = presetParentKey || activeGroups.value[0]?.key || (activeType.value === 'INCOME' ? 'cat_work_income' : 'cat_food')
   editorForm.value = {
     key: '',
@@ -1558,19 +1754,28 @@ function openCreateSheet(level = 'CATEGORY', presetParentKey = '') {
     overridden: false
   }
   editorVisible.value = true
+  if (level === 'CATEGORY' && !editorParentLocked.value) {
+    centerEditorParentChip(defaultParent)
+  }
 }
 
 function openEditSheet(item, level, fallbackParentKey = '') {
   editorMode.value = 'edit'
   iconGroupFilter.value = 'all'
+  editorParentLocked.value = false
+  editorParentsExpanded.value = false
+  editorParentScrollLeft.value = 0
+  lastEditorParentScrollLeftPx = 0
+  editorNameAutoFilled.value = false
   const vis = getCategoryVisual(item.key, [...activeItems.value, ...activeGroups.value])
   const normalizedKey = String(item.key || '').trim().toLowerCase()
   const personalIconUrl = categorySkin.value?.customIcons?.[normalizedKey] || ''
+  const resolvedParent = level === 'CATEGORY' ? (item.parentKey || fallbackParentKey || activeGroups.value[0]?.key || '') : ''
   editorForm.value = {
     key: item.key,
     level,
     name: item.name || '',
-    parentKey: level === 'CATEGORY' ? (item.parentKey || fallbackParentKey || activeGroups.value[0]?.key || '') : '',
+    parentKey: resolvedParent,
     iconName: item.iconName || vis.icon || 'cat_other_expense',
     color: item.color || vis.color || '#ff6b9d',
     bgColor: item.bgColor || vis.bg || '#fff0f6',
@@ -1581,6 +1786,9 @@ function openEditSheet(item, level, fallbackParentKey = '') {
     overridden: Boolean(item.overridden)
   }
   editorVisible.value = true
+  if (level === 'CATEGORY' && resolvedParent) {
+    centerEditorParentChip(resolvedParent)
+  }
 }
 
 function openIconLibraryForEditor() {
@@ -1609,15 +1817,17 @@ async function onSelectFromIconLibrary(payload) {
     editorForm.value.clearIconUrl = false
   }
   editorForm.value.hasPickedIcon = true
-  // 新建模式下若用户尚未输入名称，点选类目库自带图标后自动带出分类名，仍可自由修改
-  if (editorMode.value === 'create' && !String(editorForm.value.name || '').trim() && payload.label) {
+  // 新建模式下若用户尚未手动输入名称（或仍是自动带入的），点选类目库图标后自动更新分类名
+  const curName = String(editorForm.value.name || '').trim()
+  if (editorMode.value === 'create' && (!curName || editorNameAutoFilled.value) && payload.label) {
     editorForm.value.name = String(payload.label).slice(0, 12)
+    editorNameAutoFilled.value = true
   }
 }
 
 const editorPreviewSkin = computed(() => {
   const baseSkin = normalizeCategorySkin(categorySkin.value)
-  const targetKey = String(editorForm.value.key || 'tag').trim().toLowerCase()
+  const targetKey = String(editorForm.value.key || editorForm.value.iconName || 'cat_other_expense').trim().toLowerCase()
   const nextCustomIcons = { ...(baseSkin.customIcons || {}) }
   if (editorForm.value.iconUrl) {
     nextCustomIcons[targetKey] = editorForm.value.iconUrl
@@ -2959,99 +3169,205 @@ onUnmounted(() => {
   padding: 24rpx 28rpx 32rpx;
 }
 
-.level-seg {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14rpx;
-  margin-bottom: 24rpx;
+.editor-sheet {
+  max-height: 86vh;
+  overflow: hidden;
 }
-.level-seg-btn {
-  padding: 18rpx 20rpx;
-  border-radius: 20rpx;
-  background: var(--theme-bg, #f8fafc);
-  border: 2rpx solid transparent;
+.editor-sheet-scroll {
+  max-height: 66vh;
 }
-.level-seg-btn.active {
-  border-color: var(--theme-accent-solid, #ff6b9d);
-  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.08));
-}
-.level-title {
-  display: block;
-  font-size: 26rpx;
-  font-weight: 700;
-  color: var(--theme-text-main, #0f172a);
-}
-.level-desc {
-  display: block;
-  margin-top: 4rpx;
-  font-size: 20rpx;
-  color: var(--theme-text-sub, #64748b);
+.editor-sheet-inner {
+  padding: 20rpx 28rpx 20rpx;
 }
 
-.editor-preview-row {
+.level-seg-pill {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8rpx;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: var(--theme-bg, #f1f5f9);
+  margin-bottom: 20rpx;
+}
+.level-seg-tab {
+  height: 68rpx;
+  border-radius: 999rpx;
   display: flex;
-  align-items: flex-start;
-  gap: 22rpx;
-  margin-bottom: 24rpx;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.16s ease;
+}
+.level-seg-tab.active {
+  background: var(--theme-card-solid, #ffffff);
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.08);
+}
+.level-seg-txt {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #64748b);
+}
+.level-seg-tab.active .level-seg-txt {
+  color: var(--theme-accent-solid, #ff6b9d);
+  font-weight: 700;
+}
+
+.editor-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 24rpx;
+  background: var(--theme-bg, #f8fafc);
+  border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.06));
+  margin-bottom: 22rpx;
 }
 .editor-icon-picker-box {
-  width: 148rpx;
-  height: 156rpx;
+  position: relative;
+  width: 136rpx;
+  height: 136rpx;
   border-radius: 24rpx;
-  background: var(--theme-bg, #f6f8fb);
-  border: 2rpx dashed var(--theme-card-border, rgba(15, 23, 42, 0.14));
+  background: var(--theme-card-solid, #ffffff);
+  border: 2rpx dashed var(--theme-card-border, rgba(15, 23, 42, 0.16));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8rpx;
   flex-shrink: 0;
 }
+.editor-icon-picker-box.picked {
+  border-style: solid;
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  box-shadow: 0 6rpx 16rpx rgba(255, 107, 157, 0.12);
+}
 .editor-icon-placeholder {
-  width: 72rpx;
-  height: 72rpx;
+  width: 74rpx;
+  height: 74rpx;
   border-radius: 50%;
-  background: rgba(148, 163, 184, 0.22);
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.1));
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.editor-icon-q {
-  font-size: 38rpx;
-  font-weight: 800;
-  color: #ffffff;
+.editor-icon-badge {
+  position: absolute;
+  bottom: -10rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-accent, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
+  font-size: 18rpx;
+  font-weight: 700;
+  line-height: 1.4;
 }
-.editor-icon-tip {
+.editor-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+.field-label.compact {
+  margin-bottom: 0;
+}
+.field-counter {
   font-size: 20rpx;
-  font-weight: 600;
+  color: var(--theme-text-muted, #94a3b8);
+}
+.field-input-wrap {
+  display: flex;
+  align-items: center;
+  height: 74rpx;
+  padding: 0 18rpx;
+  border-radius: 16rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.08));
+}
+.field-input-inner {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 28rpx;
+  color: var(--theme-text-main, #0f172a);
+}
+.field-input-clear {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  background: var(--theme-pill-bg, rgba(15, 23, 42, 0.08));
   color: var(--theme-text-sub, #64748b);
+  font-size: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 10rpx;
 }
 .editor-icon-quick-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10rpx;
-  margin-top: 14rpx;
+  margin-top: 12rpx;
 }
-.mini-ghost-btn.primary-tint {
+.album-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--theme-card-solid, #ffffff);
+  border: 1.5rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.12));
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--theme-text-main, #334155);
+}
+.album-action-pill.primary {
   background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
   border-color: var(--theme-accent-solid, #ff6b9d);
   color: var(--theme-badge-text, #d64580);
 }
-.library-hint-card {
+.album-action-pill.danger {
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.25);
+}
+
+.editor-block {
+  margin-bottom: 22rpx;
+}
+.editor-block:last-child {
+  margin-bottom: 4rpx;
+}
+.editor-block-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
-  padding: 20rpx 22rpx;
-  border-radius: 22rpx;
-  background: var(--theme-bg, #f8fafc);
-  border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.06));
+  margin-bottom: 12rpx;
 }
-.library-hint-arrow {
-  font-size: 24rpx;
-  font-weight: 700;
+.editor-block-action {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #64748b);
+  padding: 4rpx 8rpx;
+}
+.editor-block-action.primary {
   color: var(--theme-accent-solid, #ff6b9d);
+  font-weight: 700;
+}
+
+.parent-chip-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+.parent-chip-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 2rpx 2rpx 6rpx;
+}
+.parent-chip.nowrap {
   flex-shrink: 0;
+  white-space: nowrap;
+}
+.footer-btn.primary.soft {
+  opacity: 0.65;
 }
 .editor-name-box {
   flex: 1;
