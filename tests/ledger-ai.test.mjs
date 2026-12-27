@@ -886,17 +886,19 @@ test("二级分类树构建、自定义分类归属与大类统计聚合正确�
   assert.equal(resolveCategoryParentKey("EXPENSE", "daily_goods", customCats), "cat_life");
 
   const tree = buildCategoryTree("EXPENSE", customCats);
-  assert.equal(tree.length, 12);
+  assert.equal(tree.length, 11);
   const foodGroup = tree.find((g) => g.key === "cat_food");
   assert.ok(foodGroup);
-  assert.equal(foodGroup.name, "餐饮美食");
-  assert.deepEqual(
-    foodGroup.children.map((c) => c.key),
-    ["dining", "breakfast", "drink", "snack", "fresh_produce", "custom_night"],
-  );
+  assert.equal(foodGroup.name, "餐饮");
+  assert.equal(foodGroup.children.length, 13);
+  assert.ok(foodGroup.children.some((c) => c.key === "custom_night"));
+  assert.ok(foodGroup.children.some((c) => c.key === "coffee"));
+  const otherGroup = tree.find((g) => g.key === "cat_other_expense");
+  assert.ok(otherGroup);
+  assert.equal(otherGroup.children.length, 0);
   assert.equal(resolveCategoryParentKey("EXPENSE", "subway", customCats), "cat_travel");
-  assert.equal(resolveCategoryParentKey("EXPENSE", "utilities", customCats), "cat_housing");
-  assert.equal(resolveCategoryParentKey("EXPENSE", "loan_repay", customCats), "cat_finance");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "utilities", customCats), "cat_life");
+  assert.equal(resolveCategoryParentKey("EXPENSE", "loan_repay", customCats), "cat_other_expense");
 
   const grouped = buildCategoryGroupStatsFallback(
     [
@@ -938,7 +940,7 @@ test("二级分类树构建、自定义分类归属与大类统计聚合正确�
     ["dining", "drink", "fresh_produce"],
   );
   assert.equal(legacyTree.find((g) => g.key === "cat_travel")?.children[0]?.key, "transport");
-  assert.equal(legacyTree.find((g) => g.key === "cat_housing")?.children[0]?.key, "housing");
+  assert.equal(legacyTree.find((g) => g.key === "cat_life")?.children[0]?.key, "housing");
 
   // 支持自定义一级大类（即使暂未建子类也要展示）及其下挂载自定义二级子类
   const groupsWithCustom = [

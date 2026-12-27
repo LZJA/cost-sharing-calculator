@@ -27,7 +27,7 @@
                 @tap="form.level = 'GROUP'"
               >
                 <text class="custom-level-title">一级大类</text>
-                <text class="custom-level-desc">如：养车、育儿、美妆</text>
+                <text class="custom-level-desc">如：养车、育儿、追星</text>
               </view>
               <view
                 class="custom-level-tab"
@@ -35,20 +35,47 @@
                 @tap="form.level = 'CATEGORY'"
               >
                 <text class="custom-level-title">二级子类</text>
-                <text class="custom-level-desc">如：夜宵、洗车、护肤</text>
+                <text class="custom-level-desc">如：火锅、美甲、盲盒</text>
               </view>
             </view>
 
-            <view class="form-row">
-              <text class="form-row-label">
-                {{ form.level === "GROUP" ? "新一级大类名称（如：养车、育儿、美妆）" : "新二级分类名称（如：夜宵、早餐、洗车、护肤）" }}
-              </text>
-              <input
-                v-model="form.name"
-                maxlength="12"
-                class="form-row-input"
-                :placeholder="form.level === 'GROUP' ? '输入 1-12 字一级大类名称' : '输入 1-12 字二级分类名称'"
-              />
+            <!-- 对齐参考图：左侧方形图标选择框 + 右侧名称输入 & 类目库/相册快捷按钮 -->
+            <view class="icon-name-row">
+              <view class="icon-pick-square" @tap="libraryVisible = true">
+                <CategoryIcon
+                  v-if="form.hasPickedIcon"
+                  :category-key="form.iconName || 'cat_other_expense'"
+                  :icon-name="form.iconName"
+                  :icon-url="form.iconUrl"
+                  :type="form.type"
+                  :size="80"
+                  radius="18rpx"
+                />
+                <view v-else class="icon-pick-q-circle">
+                  <text class="icon-pick-q">?</text>
+                </view>
+                <text class="icon-pick-square-tip">{{ form.hasPickedIcon ? "更换图标" : "点击选择" }}</text>
+              </view>
+
+              <view class="icon-name-right">
+                <text class="form-row-label">
+                  {{ form.level === "GROUP" ? "一级大类名称（建议 4 字内）" : "二级分类名称（建议 4 字内）" }}
+                </text>
+                <input
+                  v-model="form.name"
+                  maxlength="12"
+                  class="form-row-input"
+                  :placeholder="form.level === 'GROUP' ? '输入名称，或选类目库自动填充' : '输入名称，或选类目库自动填充'"
+                />
+                <view class="icon-action-pills">
+                  <view class="icon-action-pill primary" @tap="libraryVisible = true">
+                    <text>类目图片库</text>
+                  </view>
+                  <view class="icon-action-pill" @tap="pickAlbumImage">
+                    <text>{{ uploading ? "上传中…" : "相册图片" }}</text>
+                  </view>
+                </view>
+              </view>
             </view>
 
             <template v-if="form.level !== 'GROUP'">
@@ -61,73 +88,35 @@
                   :class="{ active: form.parentKey === grp.key }"
                   @tap="form.parentKey = grp.key"
                 >
-                  <AppIcon :name="catVisual(grp.key).icon" :color="form.parentKey === grp.key ? '#d64580' : catVisual(grp.key).color" :size="22" />
+                  <CategoryIcon
+                    :category-key="grp.key"
+                    :icon-name="grp.iconName || ''"
+                    :icon-url="grp.iconUrl || ''"
+                    :type="form.type"
+                    :size="34"
+                    radius="50%"
+                  />
                   <text>{{ grp.name }}</text>
                 </view>
               </view>
             </template>
 
-            <text class="section-label">选择图标（{{ visibleCustomIcons.length }}个）</text>
-            <scroll-view
-              class="icon-group-tabs-scroll"
-              scroll-x
-              scroll-with-animation
-              :scroll-left="iconGroupScrollLeft"
-              :show-scrollbar="false"
-              @scroll="onIconGroupScroll"
-            >
-              <view class="icon-group-tabs">
-                <view
-                  id="icon-group-tab-all"
-                  class="icon-group-tab"
-                  :class="{ active: customIconGroupKey === 'all' }"
-                  @tap="selectCustomIconGroup('all')"
-                >全部</view>
-                <view
-                  v-for="grp in customIconGroups"
-                  :key="grp.key"
-                  :id="'icon-group-tab-' + grp.key"
-                  class="icon-group-tab"
-                  :class="{ active: customIconGroupKey === grp.key }"
-                  @tap="selectCustomIconGroup(grp.key)"
-                >{{ grp.label }}</view>
-              </view>
-            </scroll-view>
-            <view class="custom-icon-grid">
-              <view
-                v-for="ic in visibleCustomIcons"
-                :key="ic.name"
-                class="custom-icon-cell"
-                :class="{ active: form.iconName === ic.name }"
-                @tap="form.iconName = ic.name"
-              >
-                <AppIcon :name="ic.name" :color="form.iconName === ic.name ? form.color : '#5a7c9a'" :size="30" />
-                <text class="custom-icon-label">{{ ic.label }}</text>
-              </view>
-            </view>
-
-            <text class="section-label">选择配色</text>
-            <view class="custom-color-row">
-              <view
-                v-for="c in customColorOptions"
-                :key="c.color"
-                class="custom-color-dot"
-                :class="{ active: form.color === c.color }"
-                :style="{ background: c.color }"
-                @tap="pickColor(c)"
-              ></view>
-            </view>
-
             <text class="section-label">已创建的自定义分类（{{ currentTypeCustomItems.length }}）</text>
             <view v-if="!currentTypeCustomItems.length" class="empty-inline-card compact">
-              <text class="empty-inline-desc">暂无自定义分类，选择一级大类或二级子类后点击下方按钮即可添加</text>
+              <text class="empty-inline-desc">暂无自定义分类，点选上方「类目图片库」或上传相册图即可快速新增</text>
             </view>
             <view v-else class="custom-cat-list">
               <view v-for="c in currentTypeCustomItems" :key="`${c.level}-${c.id}`" class="custom-cat-row">
                 <view class="custom-cat-left">
-                  <view class="cat-mini-badge" :style="{ background: c.bgColor || '#fff0f6' }">
-                    <AppIcon :name="c.iconName || 'tag'" :color="c.color || '#ff6b9d'" :size="28" />
-                  </view>
+                  <CategoryIcon
+                    :category-key="c.key"
+                    :parent-key="c.level === 'CATEGORY' ? (c.parentKey || '') : ''"
+                    :icon-name="c.iconName || ''"
+                    :icon-url="c.iconUrl || ''"
+                    :type="form.type"
+                    :size="56"
+                    radius="50%"
+                  />
                   <view class="custom-cat-copy">
                     <view class="custom-cat-title-line">
                       <text class="custom-cat-name">{{ c.name }}</text>
@@ -155,18 +144,24 @@
         </button>
       </view>
     </view>
+
+    <CategoryIconLibrarySheet
+      :visible="libraryVisible"
+      :selected-icon-id="form.iconName"
+      :selected-icon-url="form.iconUrl"
+      @close="libraryVisible = false"
+      @select="onSelectFromLibrary"
+    />
   </view>
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
-import {
-  CUSTOM_CATEGORY_COLOR_OPTIONS,
-  CUSTOM_CATEGORY_ICON_GROUPS,
-  getCategoryVisual,
-} from "@/utils/icons.js";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
+import CategoryIconLibrarySheet from "@/components/CategoryIconLibrarySheet/CategoryIconLibrarySheet.vue";
+import { uploadImageWithCompress } from "@/utils/uploadImage.js";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -182,42 +177,24 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "created", "deleted"]);
 
-const instance = getCurrentInstance();
-const customIconGroups = CUSTOM_CATEGORY_ICON_GROUPS;
-const customColorOptions = CUSTOM_CATEGORY_COLOR_OPTIONS;
-
 const saving = ref(false);
-const customIconGroupKey = ref("all");
-const iconGroupScrollLeft = ref(0);
-let actualIconGroupScrollLeft = 0;
+const uploading = ref(false);
+const libraryVisible = ref(false);
 
 const form = ref({
   type: "EXPENSE",
   level: "CATEGORY",
   parentKey: "cat_food",
   name: "",
-  iconName: "tag",
+  iconName: "cat_other_expense",
+  iconUrl: "",
+  hasPickedIcon: false,
   color: "#ff6b9d",
   bgColor: "#fff0f6",
 });
 
 const categoriesForType = (type) => (type === "INCOME" ? props.incomeCategories : props.expenseCategories);
 const groupsForType = (type) => (type === "INCOME" ? props.incomeGroups : props.expenseGroups);
-const catVisual = (key) =>
-  getCategoryVisual(key, [
-    ...props.expenseCategories,
-    ...props.incomeCategories,
-    ...props.expenseGroups,
-    ...props.incomeGroups,
-  ]);
-
-const visibleCustomIcons = computed(() => {
-  if (customIconGroupKey.value === "all") {
-    return customIconGroups.flatMap((g) => g.items);
-  }
-  const found = customIconGroups.find((g) => g.key === customIconGroupKey.value);
-  return found ? found.items : customIconGroups.flatMap((g) => g.items);
-});
 
 const currentTypeCustomItems = computed(() => {
   const customGroups = groupsForType(form.value.type)
@@ -227,6 +204,7 @@ const currentTypeCustomItems = computed(() => {
       key: g.key,
       name: g.name,
       iconName: g.iconName,
+      iconUrl: g.iconUrl,
       color: g.color,
       bgColor: g.bgColor,
       level: "GROUP",
@@ -253,64 +231,67 @@ watch(
       level: props.initialLevel === "GROUP" ? "GROUP" : "CATEGORY",
       parentKey: validPreset,
       name: "",
-      iconName: "tag",
+      iconName: defaultType === "INCOME" ? "cat_other_income" : "cat_other_expense",
+      iconUrl: "",
+      hasPickedIcon: false,
       color: "#ff6b9d",
       bgColor: "#fff0f6",
     };
-    customIconGroupKey.value = "all";
-    iconGroupScrollLeft.value = 0;
-    actualIconGroupScrollLeft = 0;
+    libraryVisible.value = false;
   },
   { immediate: true }
 );
-
-const onIconGroupScroll = (e) => {
-  actualIconGroupScrollLeft = Number(e?.detail?.scrollLeft || 0);
-};
-
-const scrollIconGroupToCenter = (selectorId) => {
-  nextTick(() => {
-    try {
-      const query = uni.createSelectorQuery().in(instance?.proxy);
-      query.select(".icon-group-tabs-scroll").boundingClientRect();
-      query.select(".icon-group-tabs-scroll").scrollOffset();
-      query.select(`#${selectorId}`).boundingClientRect();
-      query.exec((res) => {
-        const scrollRect = res?.[0];
-        const scrollOffset = res?.[1];
-        const itemRect = res?.[2];
-        if (!scrollRect || !itemRect) return;
-        const currentLeft = scrollOffset?.scrollLeft ?? actualIconGroupScrollLeft;
-        const itemCenter = currentLeft + (itemRect.left - scrollRect.left) + itemRect.width / 2;
-        const targetLeft = Math.max(0, Math.round(itemCenter - scrollRect.width / 2));
-        if (targetLeft === iconGroupScrollLeft.value) {
-          iconGroupScrollLeft.value = Math.max(0, Math.round(currentLeft));
-          nextTick(() => {
-            iconGroupScrollLeft.value = targetLeft;
-          });
-        } else {
-          iconGroupScrollLeft.value = targetLeft;
-        }
-      });
-    } catch (_) {}
-  });
-};
-
-const selectCustomIconGroup = (key) => {
-  customIconGroupKey.value = key;
-  scrollIconGroupToCenter(key === "all" ? "icon-group-tab-all" : `icon-group-tab-${key}`);
-};
 
 const switchType = (nextType) => {
   if (form.value.type === nextType) return;
   form.value.type = nextType;
   form.value.parentKey =
     groupsForType(nextType)[0]?.key || (nextType === "INCOME" ? "cat_work_income" : "cat_food");
+  if (!form.value.hasPickedIcon) {
+    form.value.iconName = nextType === "INCOME" ? "cat_other_income" : "cat_other_expense";
+  }
 };
 
-const pickColor = (item) => {
-  form.value.color = item.color;
-  form.value.bgColor = item.bg;
+const onSelectFromLibrary = (payload) => {
+  if (!payload) return;
+  if (payload.iconId) form.value.iconName = payload.iconId;
+  if (payload.iconUrl) form.value.iconUrl = payload.iconUrl;
+  form.value.hasPickedIcon = true;
+  if (!String(form.value.name || "").trim() && payload.label) {
+    form.value.name = String(payload.label).slice(0, 12);
+  }
+};
+
+const pickAlbumImage = () => {
+  if (uploading.value) return;
+  uni.chooseImage({
+    count: 1,
+    sizeType: ["compressed"],
+    sourceType: ["album", "camera"],
+    success: async (res) => {
+      const path = res?.tempFilePaths?.[0];
+      if (!path) return;
+      uploading.value = true;
+      try {
+        const uploaded = await uploadImageWithCompress(path, {
+          folder: "category-icons",
+          maxWidth: 240,
+          maxHeight: 240,
+          quality: 86,
+          needCompress: true,
+        });
+        const url = typeof uploaded === "string" ? uploaded : uploaded?.fileID || uploaded?.url || "";
+        if (url) {
+          form.value.iconUrl = url;
+          form.value.hasPickedIcon = true;
+        }
+      } catch (e) {
+        uni.showToast({ title: e?.message || "图片上传失败", icon: "none" });
+      } finally {
+        uploading.value = false;
+      }
+    },
+  });
 };
 
 const submitCreate = async () => {
@@ -329,11 +310,14 @@ const submitCreate = async () => {
       level: form.value.level,
       parentKey: isGroup ? undefined : form.value.parentKey,
       name,
-      iconName: form.value.iconName,
+      iconName: form.value.iconName || (form.value.type === "INCOME" ? "cat_other_income" : "cat_other_expense"),
       color: form.value.color,
       bgColor: form.value.bgColor,
+      iconUrl: form.value.iconUrl || null,
     });
     form.value.name = "";
+    form.value.iconUrl = "";
+    form.value.hasPickedIcon = false;
     if (isGroup && created?.key) {
       form.value.parentKey = created.key;
     }
@@ -421,6 +405,67 @@ const removeCategory = (cat) => {
   font-size: 20rpx;
   color: var(--theme-text-muted, #7c95aa);
 }
+.icon-name-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18rpx;
+  margin-bottom: 22rpx;
+}
+.icon-pick-square {
+  width: 144rpx;
+  height: 152rpx;
+  border-radius: 22rpx;
+  background: var(--theme-surface-soft, #f5f8fc);
+  border: 2rpx dashed var(--theme-input-border, #cbd5e1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.icon-pick-q-circle {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-pick-q {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: #ffffff;
+}
+.icon-pick-square-tip {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #64748b);
+}
+.icon-name-right {
+  flex: 1;
+  min-width: 0;
+}
+.icon-action-pills {
+  display: flex;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+.icon-action-pill {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  background: var(--theme-surface-soft, #f1f5f9);
+  border: 1.5rpx solid var(--theme-input-border, #e2e8f0);
+  color: var(--theme-text-sub, #475569);
+}
+.icon-action-pill.primary {
+  background: var(--theme-badge-bg, #fff0f6);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
+}
 .custom-parent-chips {
   display: flex;
   flex-wrap: wrap;
@@ -430,8 +475,8 @@ const removeCategory = (cat) => {
 .custom-parent-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6rpx;
-  padding: 10rpx 18rpx;
+  gap: 8rpx;
+  padding: 8rpx 16rpx;
   border-radius: 999rpx;
   background: var(--theme-surface-soft, #f4f7fb);
   border: 1.5rpx solid var(--theme-input-border, #e2ebf2);
@@ -444,77 +489,6 @@ const removeCategory = (cat) => {
   border-color: var(--theme-accent-solid, #ff6b9d);
   color: var(--theme-badge-text, #d64580);
   font-weight: 700;
-}
-.icon-group-tabs-scroll {
-  width: 100%;
-  margin-bottom: 14rpx;
-  white-space: nowrap;
-}
-.icon-group-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 10rpx;
-  padding: 0 16rpx 4rpx 0;
-}
-.icon-group-tab {
-  flex-shrink: 0;
-  padding: 8rpx 18rpx;
-  border-radius: 999rpx;
-  background: var(--theme-surface-soft, #f4f7fb);
-  color: var(--theme-text-sub, #5a7c9a);
-  font-size: 22rpx;
-  font-weight: 600;
-}
-.icon-group-tab.active {
-  background: var(--theme-badge-bg, #fff0f6);
-  color: var(--theme-badge-text, #d64580);
-  font-weight: 700;
-}
-.custom-icon-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 10rpx;
-  margin-bottom: 20rpx;
-}
-.custom-icon-cell {
-  padding: 12rpx 4rpx 10rpx;
-  border-radius: 18rpx;
-  background: var(--theme-surface-soft, #f4f7fb);
-  border: 2rpx solid transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6rpx;
-}
-.custom-icon-cell.active {
-  background: var(--theme-badge-bg, #fff0f6);
-  border-color: var(--theme-accent-solid, #ff6b9d);
-}
-.custom-icon-label {
-  font-size: 19rpx;
-  color: var(--theme-text-muted, #6b849c);
-  line-height: 1.1;
-}
-.custom-icon-cell.active .custom-icon-label {
-  color: var(--theme-badge-text, #d64580);
-  font-weight: 700;
-}
-.custom-color-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16rpx;
-  margin-bottom: 22rpx;
-}
-.custom-color-dot {
-  width: 48rpx;
-  height: 48rpx;
-  border-radius: 50%;
-  border: 4rpx solid transparent;
-}
-.custom-color-dot.active {
-  border-color: var(--theme-text-main, #2c3e50);
-  transform: scale(1.08);
 }
 .custom-cat-list {
   display: flex;

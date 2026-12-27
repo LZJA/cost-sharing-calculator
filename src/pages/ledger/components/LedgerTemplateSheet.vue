@@ -38,9 +38,13 @@
                 <view class="check-box" :class="{ on: selectedIds.includes(tpl.id) }">
                   {{ selectedIds.includes(tpl.id) ? "✓" : "" }}
                 </view>
-                <view class="cat-mini-badge" :style="{ background: catVisual(tpl.categoryKey).bg }">
-                  <AppIcon :name="catVisual(tpl.categoryKey).icon" :color="catVisual(tpl.categoryKey).color" :size="28" />
-                </view>
+                <CategoryIcon
+                  :category-key="tpl.categoryKey"
+                  :type="tpl.type || 'EXPENSE'"
+                  :categories="allCategoriesFlat"
+                  :size="56"
+                  radius="50%"
+                />
                 <view class="tpl-main">
                   <view class="tpl-top">
                     <text class="tpl-name">{{ tpl.name }}</text>
@@ -107,7 +111,14 @@
                   :class="{ active: parentKey === grp.key }"
                   @tap="selectGroup(grp)"
                 >
-                  <AppIcon :name="catVisual(grp.key).icon" :color="parentKey === grp.key ? '#d64580' : catVisual(grp.key).color" :size="22" />
+                  <CategoryIcon
+                    :category-key="grp.key"
+                    :icon-name="grp.iconName || ''"
+                    :icon-url="grp.iconUrl || ''"
+                    :type="form.type"
+                    :size="32"
+                    radius="50%"
+                  />
                   <text>{{ grp.name }}</text>
                 </view>
               </view>
@@ -123,7 +134,15 @@
                     :class="{ active: form.categoryKey === sub.key }"
                     @tap="pickCategory(sub)"
                   >
-                    <AppIcon :name="catVisual(sub.key).icon" :color="form.categoryKey === sub.key ? '#d64580' : catVisual(sub.key).color" :size="24" />
+                    <CategoryIcon
+                      :category-key="sub.key"
+                      :parent-key="activeGroup.key"
+                      :icon-name="sub.iconName || ''"
+                      :icon-url="sub.iconUrl || ''"
+                      :type="form.type"
+                      :size="34"
+                      radius="50%"
+                    />
                     <text>{{ sub.name }}</text>
                   </view>
                 </view>
@@ -133,7 +152,14 @@
                     :class="{ active: form.categoryKey === activeGroup.key }"
                     @tap="pickCategory({ key: activeGroup.key, name: activeGroup.name, parentKey: activeGroup.key })"
                   >
-                    <AppIcon :name="catVisual(activeGroup.key).icon" :color="form.categoryKey === activeGroup.key ? '#d64580' : catVisual(activeGroup.key).color" :size="24" />
+                    <CategoryIcon
+                      :category-key="activeGroup.key"
+                      :icon-name="activeGroup.iconName || ''"
+                      :icon-url="activeGroup.iconUrl || ''"
+                      :type="form.type"
+                      :size="34"
+                      radius="50%"
+                    />
                     <text>{{ activeGroup.name }}（直接记入）</text>
                   </view>
                 </view>
@@ -188,6 +214,7 @@
 import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import { getCategoryVisual } from "@/utils/icons.js";
 import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
 
@@ -242,6 +269,12 @@ const form = ref({
 
 const categoriesForType = (type) => (type === "INCOME" ? props.incomeCategories : props.expenseCategories);
 const groupsForType = (type) => (type === "INCOME" ? props.incomeGroups : props.expenseGroups);
+const allCategoriesFlat = computed(() => [
+  ...props.expenseCategories,
+  ...props.incomeCategories,
+  ...props.expenseGroups,
+  ...props.incomeGroups,
+]);
 const catVisual = (key) => {
   const v = getCategoryVisual(key, [
     ...props.expenseCategories,

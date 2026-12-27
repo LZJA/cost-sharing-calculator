@@ -1,89 +1,146 @@
 import { getFeeDefinitions } from "./formula.js";
 
 export const DEFAULT_EXPENSE_GROUPS = [
-  { key: "cat_food", name: "餐饮美食", emoji: "🍜", type: "EXPENSE", iconName: "utensils", color: "#ea580c", bgColor: "#fff3e8" },
-  { key: "cat_travel", name: "交通出行", emoji: "🚇", type: "EXPENSE", iconName: "subway", color: "#2563eb", bgColor: "#edf4ff" },
-  { key: "cat_life", name: "日用百货", emoji: "🛒", type: "EXPENSE", iconName: "grocery", color: "#0d9488", bgColor: "#e8faf7" },
-  { key: "cat_housing", name: "住房缴费", emoji: "🏠", type: "EXPENSE", iconName: "home", color: "#0891b2", bgColor: "#eaf9fb" },
-  { key: "cat_shopping", name: "服饰美容", emoji: "🛍️", type: "EXPENSE", iconName: "shopping-bag", color: "#db2777", bgColor: "#fdf2f8" },
-  { key: "cat_leisure", name: "休闲运动", emoji: "🎮", type: "EXPENSE", iconName: "gamepad", color: "#7c3aed", bgColor: "#f3efff" },
-  { key: "cat_medical", name: "医疗健康", emoji: "💊", type: "EXPENSE", iconName: "heart-pulse", color: "#dc2626", bgColor: "#fff1f2" },
-  { key: "cat_education", name: "文化教育", emoji: "📚", type: "EXPENSE", iconName: "book-open", color: "#4f46e5", bgColor: "#eef2ff" },
-  { key: "cat_social", name: "人情社交", emoji: "🎁", type: "EXPENSE", iconName: "gift", color: "#e11d48", bgColor: "#fff0f4" },
-  { key: "cat_pet", name: "母婴宠物", emoji: "🐾", type: "EXPENSE", iconName: "paw-print", color: "#9333ea", bgColor: "#faf5ff" },
-  { key: "cat_finance", name: "金融保险", emoji: "🏦", type: "EXPENSE", iconName: "landmark", color: "#0284c7", bgColor: "#ecf7fe" },
-  { key: "cat_other_expense", name: "其他支出", emoji: "📝", type: "EXPENSE", iconName: "file-text", color: "#64748b", bgColor: "#f1f5f9" },
+  { key: "cat_food", name: "餐饮", emoji: "🍜", type: "EXPENSE", iconName: "utensils", color: "#ea580c", bgColor: "#fff3e8" },
+  { key: "cat_beauty", name: "美妆", emoji: "💄", type: "EXPENSE", iconName: "beauty", color: "#ec4899", bgColor: "#fdf2f8" },
+  { key: "cat_life", name: "日常", emoji: "🏠", type: "EXPENSE", iconName: "home", color: "#0d9488", bgColor: "#e8faf7" },
+  { key: "cat_shopping", name: "购物", emoji: "🛍️", type: "EXPENSE", iconName: "shopping-bag", color: "#db2777", bgColor: "#fdf0f7" },
+  { key: "cat_travel", name: "交通", emoji: "🚇", type: "EXPENSE", iconName: "subway", color: "#2563eb", bgColor: "#edf4ff" },
+  { key: "cat_leisure", name: "娱乐", emoji: "🎮", type: "EXPENSE", iconName: "gamepad", color: "#7c3aed", bgColor: "#f3efff" },
+  { key: "cat_social", name: "社交", emoji: "🤝", type: "EXPENSE", iconName: "users", color: "#e11d48", bgColor: "#fff0f4" },
+  { key: "cat_trip", name: "旅游", emoji: "✈️", type: "EXPENSE", iconName: "travel", color: "#0ea5e9", bgColor: "#eef8ff" },
+  { key: "cat_medical", name: "医疗", emoji: "💊", type: "EXPENSE", iconName: "heart-pulse", color: "#dc2626", bgColor: "#fff1f2" },
+  { key: "cat_education", name: "学习", emoji: "📚", type: "EXPENSE", iconName: "book-open", color: "#4f46e5", bgColor: "#eef2ff" },
+  { key: "cat_other_expense", name: "其他", emoji: "📝", type: "EXPENSE", iconName: "grid", color: "#64748b", bgColor: "#f1f5f9" },
 ];
 
 export const DEFAULT_INCOME_GROUPS = [
-  { key: "cat_work_income", name: "职业收入", emoji: "💼", type: "INCOME", iconName: "briefcase", color: "#059669", bgColor: "#ecfdf5" },
+  { key: "cat_work_income", name: "工作收入", emoji: "💼", type: "INCOME", iconName: "briefcase", color: "#059669", bgColor: "#ecfdf5" },
   { key: "cat_asset_income", name: "理财投资", emoji: "📈", type: "INCOME", iconName: "trending-up", color: "#0284c7", bgColor: "#f0f9ff" },
   { key: "cat_social_income", name: "人情退款", emoji: "🧧", type: "INCOME", iconName: "red_packet", color: "#dc2626", bgColor: "#fef1f1" },
-  { key: "cat_other_income", name: "其他收入", emoji: "💰", type: "INCOME", iconName: "coins", color: "#d97706", bgColor: "#fffbeb" },
+  { key: "cat_other_income", name: "其他", emoji: "💰", type: "INCOME", iconName: "grid", color: "#d97706", bgColor: "#fffbeb" },
 ];
 
 export const DEFAULT_EXPENSE_CATEGORIES = [
-  // 餐饮美食
-  { key: "dining", name: "正餐外卖", emoji: "🍜", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮美食" },
-  { key: "breakfast", name: "早餐宵夜", emoji: "🥟", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮美食" },
-  { key: "drink", name: "奶茶咖啡", emoji: "☕", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮美食" },
-  { key: "snack", name: "零食甜品", emoji: "🍰", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮美食" },
-  { key: "fresh_produce", name: "买菜生鲜", emoji: "🥬", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮美食" },
-  // 交通出行
-  { key: "subway", name: "地铁公交", emoji: "🚇", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
-  { key: "transport", name: "打车出行", emoji: "🚕", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
-  { key: "bike_commute", name: "共享单车", emoji: "🚲", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
-  { key: "fuel_parking", name: "加油", emoji: "⛽", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
-  { key: "train_flight", name: "火车机票", emoji: "🚄", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通出行" },
-  // 日用百货
-  { key: "daily_goods", name: "日用消耗", emoji: "🧴", type: "EXPENSE", parentKey: "cat_life", parentName: "日用百货" },
-  { key: "supermarket", name: "超市便利", emoji: "🛒", type: "EXPENSE", parentKey: "cat_life", parentName: "日用百货" },
-  { key: "home_furnish", name: "家居百货", emoji: "🛋️", type: "EXPENSE", parentKey: "cat_life", parentName: "日用百货" },
-  { key: "express_service", name: "快递服务", emoji: "📦", type: "EXPENSE", parentKey: "cat_life", parentName: "日用百货" },
-  // 住房缴费
-  { key: "housing", name: "房租物业", emoji: "🏠", type: "EXPENSE", parentKey: "cat_housing", parentName: "住房缴费" },
-  { key: "utilities", name: "水电燃气", emoji: "⚡", type: "EXPENSE", parentKey: "cat_housing", parentName: "住房缴费" },
-  { key: "communication", name: "话费宽带", emoji: "📶", type: "EXPENSE", parentKey: "cat_housing", parentName: "住房缴费" },
-  // 服饰美容
-  { key: "shopping", name: "服饰鞋包", emoji: "👕", type: "EXPENSE", parentKey: "cat_shopping", parentName: "服饰美容" },
-  { key: "beauty", name: "护肤美妆", emoji: "💄", type: "EXPENSE", parentKey: "cat_shopping", parentName: "服饰美容" },
-  // 休闲运动
-  { key: "entertainment", name: "电影玩乐", emoji: "🎬", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
-  { key: "fitness", name: "运动健身", emoji: "🏋️", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
-  { key: "game_recharge", name: "游戏充值", emoji: "🎮", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
-  { key: "subscription", name: "会员订阅", emoji: "👑", type: "EXPENSE", parentKey: "cat_leisure", parentName: "休闲运动" },
-  // 医疗健康
-  { key: "medical", name: "看病买药", emoji: "💊", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗健康" },
-  { key: "checkup", name: "体检保健", emoji: "🩺", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗健康" },
-  // 文化教育
-  { key: "education", name: "书籍课程", emoji: "🎓", type: "EXPENSE", parentKey: "cat_education", parentName: "文化教育" },
-  { key: "stationery", name: "文具办公", emoji: "✏️", type: "EXPENSE", parentKey: "cat_education", parentName: "文化教育" },
-  // 人情社交
-  { key: "social", name: "请客送礼", emoji: "🎁", type: "EXPENSE", parentKey: "cat_social", parentName: "人情社交" },
-  { key: "red_packet_out", name: "红包份子", emoji: "🧧", type: "EXPENSE", parentKey: "cat_social", parentName: "人情社交" },
-  { key: "family_care", name: "孝敬家人", emoji: "❤️", type: "EXPENSE", parentKey: "cat_social", parentName: "人情社交" },
-  // 母婴宠物
-  { key: "pet", name: "宠物开销", emoji: "🐾", type: "EXPENSE", parentKey: "cat_pet", parentName: "母婴宠物" },
-  { key: "baby", name: "母婴亲子", emoji: "🍼", type: "EXPENSE", parentKey: "cat_pet", parentName: "母婴宠物" },
-  // 金融保险
-  { key: "loan_repay", name: "房贷车贷", emoji: "🏦", type: "EXPENSE", parentKey: "cat_finance", parentName: "金融保险" },
-  { key: "insurance", name: "商业保险", emoji: "🛡️", type: "EXPENSE", parentKey: "cat_finance", parentName: "金融保险" },
-  // 其他支出
-  { key: "other_expense", name: "其他支出", emoji: "📝", type: "EXPENSE", parentKey: "cat_other_expense", parentName: "其他支出" },
+  // 1. 餐饮（12）
+  { key: "breakfast", name: "早餐", emoji: "🥟", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "fruit", name: "水果", emoji: "🍓", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "lunch", name: "午餐", emoji: "🍱", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "snack", name: "零食", emoji: "🍿", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "dinner", name: "晚餐", emoji: "🍽️", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "supper", name: "夜宵", emoji: "🍢", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "dining", name: "三餐", emoji: "🍜", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "beverage", name: "饮料", emoji: "🥤", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "drink", name: "奶茶", emoji: "🧋", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "coffee", name: "咖啡", emoji: "☕", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "dessert", name: "甜品", emoji: "🍰", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  { key: "fresh_produce", name: "买菜", emoji: "🥬", type: "EXPENSE", parentKey: "cat_food", parentName: "餐饮" },
+  // 2. 美妆（10）
+  { key: "face_cream", name: "面霜", emoji: "🧴", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "lipstick", name: "口红", emoji: "💄", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "cleanser", name: "洗面奶", emoji: "🫧", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "foundation", name: "粉底", emoji: "🪞", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "hair_acc", name: "头饰", emoji: "🎀", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "eyeshadow", name: "眼影", emoji: "🎨", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "beauty", name: "护肤品", emoji: "✨", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "face_mask", name: "面膜", emoji: "🧖", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "perfume", name: "香水", emoji: "🌸", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  { key: "spa", name: "SPA", emoji: "💆", type: "EXPENSE", parentKey: "cat_beauty", parentName: "美妆" },
+  // 3. 日常（10）
+  { key: "daily_goods", name: "日用品", emoji: "🧻", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "home_furnish", name: "居家", emoji: "🛋️", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "communication", name: "通讯", emoji: "📱", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "electricity", name: "电费", emoji: "⚡", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "water_fee", name: "水费", emoji: "💧", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "broadband", name: "宽带", emoji: "📶", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "gas_fee", name: "燃气", emoji: "🔥", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "haircut", name: "理发", emoji: "💇", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "property_fee", name: "物业费", emoji: "🏢", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  { key: "housing", name: "房租", emoji: "🏠", type: "EXPENSE", parentKey: "cat_life", parentName: "日常" },
+  // 4. 购物（6）
+  { key: "shopping", name: "服饰", emoji: "👕", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物" },
+  { key: "digital", name: "数码", emoji: "📷", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物" },
+  { key: "express_service", name: "快递", emoji: "📦", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物" },
+  { key: "online_shopping", name: "网购", emoji: "🛒", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物" },
+  { key: "supermarket", name: "超市", emoji: "🏪", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物" },
+  { key: "lottery", name: "彩票", emoji: "🎟️", type: "EXPENSE", parentKey: "cat_shopping", parentName: "购物" },
+  // 5. 交通（12）
+  { key: "flight", name: "飞机", emoji: "✈️", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "train_flight", name: "火车", emoji: "🚄", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "subway", name: "地铁", emoji: "🚇", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "bus", name: "公交", emoji: "🚌", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "transport", name: "出租车", emoji: "🚕", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "bike_commute", name: "共享单车", emoji: "🚲", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "parking", name: "停车", emoji: "🅿️", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "fuel_parking", name: "加油", emoji: "⛽", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "ev_charge", name: "充电", emoji: "🔋", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "car_wash", name: "洗车", emoji: "🚿", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "car_repair", name: "维修保养", emoji: "🔧", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  { key: "car_insurance", name: "汽车保险", emoji: "🛡️", type: "EXPENSE", parentKey: "cat_travel", parentName: "交通" },
+  // 6. 娱乐（9）
+  { key: "game_recharge", name: "游戏", emoji: "🎮", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "ktv", name: "KTV", emoji: "🎤", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "fitness", name: "运动", emoji: "🏀", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "entertainment", name: "电影", emoji: "🎬", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "mahjong", name: "麻将", emoji: "🀄", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "amusement", name: "游乐场", emoji: "🎡", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "party", name: "聚会", emoji: "🥂", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "subscription", name: "付费会员", emoji: "👑", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  { key: "toy", name: "玩具", emoji: "🧸", type: "EXPENSE", parentKey: "cat_leisure", parentName: "娱乐" },
+  // 7. 社交（6）
+  { key: "social", name: "亲友", emoji: "🤝", type: "EXPENSE", parentKey: "cat_social", parentName: "社交" },
+  { key: "pet", name: "宠物", emoji: "🐾", type: "EXPENSE", parentKey: "cat_social", parentName: "社交" },
+  { key: "baby", name: "宝宝", emoji: "👶", type: "EXPENSE", parentKey: "cat_social", parentName: "社交" },
+  { key: "family_care", name: "父母", emoji: "❤️", type: "EXPENSE", parentKey: "cat_social", parentName: "社交" },
+  { key: "dating", name: "恋爱", emoji: "💑", type: "EXPENSE", parentKey: "cat_social", parentName: "社交" },
+  { key: "red_packet_out", name: "红包", emoji: "🧧", type: "EXPENSE", parentKey: "cat_social", parentName: "社交" },
+  // 8. 旅游（3）
+  { key: "hotel", name: "酒店住宿", emoji: "🏨", type: "EXPENSE", parentKey: "cat_trip", parentName: "旅游" },
+  { key: "ticket", name: "门票", emoji: "🎫", type: "EXPENSE", parentKey: "cat_trip", parentName: "旅游" },
+  { key: "trip_gear", name: "旅行装备", emoji: "🧳", type: "EXPENSE", parentKey: "cat_trip", parentName: "旅游" },
+  // 9. 医疗（6）
+  { key: "medical", name: "门诊", emoji: "🏥", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗" },
+  { key: "hospital", name: "住院", emoji: "🛏️", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗" },
+  { key: "pharmacy", name: "药品", emoji: "💊", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗" },
+  { key: "checkup", name: "体检", emoji: "🩺", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗" },
+  { key: "supplement", name: "保健", emoji: "🌿", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗" },
+  { key: "medical_insurance", name: "医保", emoji: "🛡️", type: "EXPENSE", parentKey: "cat_medical", parentName: "医疗" },
+  // 10. 学习（5）
+  { key: "training", name: "培训", emoji: "🧑‍🏫", type: "EXPENSE", parentKey: "cat_education", parentName: "学习" },
+  { key: "tuition", name: "学费", emoji: "🎓", type: "EXPENSE", parentKey: "cat_education", parentName: "学习" },
+  { key: "education", name: "书籍", emoji: "📚", type: "EXPENSE", parentKey: "cat_education", parentName: "学习" },
+  { key: "stationery", name: "文具", emoji: "✏️", type: "EXPENSE", parentKey: "cat_education", parentName: "学习" },
+  { key: "exam", name: "考试", emoji: "📝", type: "EXPENSE", parentKey: "cat_education", parentName: "学习" },
+  // 11. 其他（系统兜底，界面留空）
+  { key: "other_expense", name: "其他", emoji: "📝", type: "EXPENSE", parentKey: "cat_other_expense", parentName: "其他" },
 ];
 
 export const DEFAULT_INCOME_CATEGORIES = [
-  { key: "salary", name: "工资薪金", emoji: "💼", type: "INCOME", parentKey: "cat_work_income", parentName: "职业收入" },
-  { key: "bonus", name: "奖金绩效", emoji: "🎁", type: "INCOME", parentKey: "cat_work_income", parentName: "职业收入" },
-  { key: "side_income", name: "副业兼职", emoji: "💡", type: "INCOME", parentKey: "cat_work_income", parentName: "职业收入" },
-  { key: "reimburse", name: "报销补贴", emoji: "💸", type: "INCOME", parentKey: "cat_work_income", parentName: "职业收入" },
-  { key: "investment", name: "理财基金", emoji: "📈", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财投资" },
-  { key: "interest", name: "利息分红", emoji: "🏦", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财投资" },
-  { key: "secondhand", name: "闲置变现", emoji: "📦", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财投资" },
-  { key: "red_packet", name: "红包转账", emoji: "🧧", type: "INCOME", parentKey: "cat_social_income", parentName: "人情退款" },
-  { key: "refund", name: "退款返现", emoji: "↩️", type: "INCOME", parentKey: "cat_social_income", parentName: "人情退款" },
-  { key: "other_income", name: "其他收入", emoji: "💰", type: "INCOME", parentKey: "cat_other_income", parentName: "其他收入" },
+  { key: "salary", name: "工资", emoji: "💼", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "bonus", name: "奖金", emoji: "🎁", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "allowance", name: "生活费", emoji: "🐷", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "side_income", name: "外快兼职", emoji: "💡", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "reimburse", name: "报销", emoji: "💸", type: "INCOME", parentKey: "cat_work_income", parentName: "工作收入" },
+  { key: "investment", name: "理财", emoji: "📈", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财投资" },
+  { key: "interest", name: "投资收益", emoji: "📊", type: "INCOME", parentKey: "cat_asset_income", parentName: "理财投资" },
+  { key: "red_packet", name: "礼金", emoji: "🧧", type: "INCOME", parentKey: "cat_social_income", parentName: "人情退款" },
+  { key: "refund", name: "退款", emoji: "↩️", type: "INCOME", parentKey: "cat_social_income", parentName: "人情退款" },
+  { key: "other_income", name: "其他", emoji: "💰", type: "INCOME", parentKey: "cat_other_income", parentName: "其他" },
 ];
+
+const LEGACY_PARENT_ALIAS = {
+  cat_housing: "cat_life",
+  cat_pet: "cat_social",
+  cat_finance: "cat_other_expense",
+};
+
+const LEGACY_CATEGORY_PARENT = {
+  utilities: "cat_life",
+  grocery: "cat_life",
+  loan_repay: "cat_other_expense",
+  insurance: "cat_other_expense",
+  secondhand: "cat_asset_income",
+};
 
 export function resolveCategoryParentKey(type, categoryKey, categories = [], groups = null) {
   const isIncome = String(type || "").toUpperCase() === "INCOME";
@@ -99,6 +156,9 @@ export function resolveCategoryParentKey(type, categoryKey, categories = [], gro
   const key = String(categoryKey || "").trim().toLowerCase();
   if (!key) return fallback;
   if (validGroupKeys.has(key)) return key;
+  if (LEGACY_PARENT_ALIAS[key] && validGroupKeys.has(LEGACY_PARENT_ALIAS[key])) {
+    return LEGACY_PARENT_ALIAS[key];
+  }
 
   // 1. 优先查服务端/自定义列表中有合法 parentKey 的项（避免旧后端无 parentKey 字段时遮蔽本地内置映射）
   const dynamicList = Array.isArray(categories) ? categories : [];
@@ -109,14 +169,16 @@ export function resolveCategoryParentKey(type, categoryKey, categories = [], gro
     return dynamicHit.parentKey;
   }
 
-  // 2. 回退查内置标准分类的默认归属大类
+  // 2. 回退查内置标准分类与历史兼容映射的默认归属大类
   const defaultCats = isIncome ? DEFAULT_INCOME_CATEGORIES : DEFAULT_EXPENSE_CATEGORIES;
   const defaultHit = defaultCats.find((c) => c && String(c.key || "").toLowerCase() === key);
   if (defaultHit?.parentKey && validGroupKeys.has(defaultHit.parentKey)) {
     return defaultHit.parentKey;
   }
 
-  if (key === "grocery") return "cat_life";
+  if (LEGACY_CATEGORY_PARENT[key] && validGroupKeys.has(LEGACY_CATEGORY_PARENT[key])) {
+    return LEGACY_CATEGORY_PARENT[key];
+  }
   return fallback;
 }
 
@@ -134,8 +196,14 @@ export function buildCategoryTree(type, categories = [], groups = null) {
     map.set(g.key, { ...g, children: [] });
   }
   const fallbackKey = isIncome ? "cat_other_income" : "cat_other_expense";
+  const fallbackLeafKey = isIncome ? "other_income" : "other_expense";
   for (const cat of items) {
     if (!cat || !cat.key) continue;
+    const rawKey = String(cat.key).toLowerCase();
+    // 「其他」大类默认留空给用户自行新增：隐藏系统内置兜底占位子项（用户若手动改名过则保留展示）
+    if (rawKey === fallbackLeafKey && !cat.custom && !cat.overridden) {
+      continue;
+    }
     const pKey = cat.parentKey && map.has(cat.parentKey)
       ? cat.parentKey
       : resolveCategoryParentKey(type, cat.key, items, baseGroups);
@@ -148,8 +216,10 @@ export function buildCategoryTree(type, categories = [], groups = null) {
       });
     }
   }
-  // 自定义一级大类即使暂未添加子类也要展示，方便立即记账或继续新增子类
-  return Array.from(map.values()).filter((g) => g.children.length > 0 || Boolean(g.custom));
+  // 自定义大类与「其他」兜底大类即使暂未添加子类也要展示，方便直接记账或继续新增子类
+  return Array.from(map.values()).filter(
+    (g) => g.children.length > 0 || Boolean(g.custom) || g.key === fallbackKey
+  );
 }
 
 export function buildCategoryGroupStatsFallback(leafStats = [], type = "EXPENSE", categories = [], groups = null) {

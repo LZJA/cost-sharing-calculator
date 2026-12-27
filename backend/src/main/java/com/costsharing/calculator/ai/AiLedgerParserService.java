@@ -827,12 +827,30 @@ public class AiLedgerParserService {
             return LedgerCategoryCatalog.findSystemExpense("fresh_produce");
         }
 
-        // 3. 明确属于通讯网费 / 水电燃气 / 宠物（防止被误分到购物或其他）
-        if (containsAny(text, "话费", "充话费", "手机费", "流量包", "宽带费", "网费")) {
+        // 3. 明确属于通讯/宽带/水电燃气/物业房租/快递/宠物（精准落入细分二级类目）
+        if (containsAny(text, "宽带费", "宽带", "网费")) {
+            return LedgerCategoryCatalog.findSystemExpense("broadband");
+        }
+        if (containsAny(text, "话费", "充话费", "手机费", "流量包")) {
             return LedgerCategoryCatalog.findSystemExpense("communication");
         }
-        if (containsAny(text, "水费", "电费", "燃气费", "煤气费", "天然气", "物业费", "房租", "租金", "暖气费")) {
+        if (containsAny(text, "电费") && !containsAny(text, "水费", "水电")) {
+            return LedgerCategoryCatalog.findSystemExpense("electricity");
+        }
+        if (containsAny(text, "水费") && !containsAny(text, "电费", "水电")) {
+            return LedgerCategoryCatalog.findSystemExpense("water_fee");
+        }
+        if (containsAny(text, "燃气费", "燃气", "煤气费", "天然气") && !containsAny(text, "水电")) {
+            return LedgerCategoryCatalog.findSystemExpense("gas_fee");
+        }
+        if (containsAny(text, "物业费")) {
+            return LedgerCategoryCatalog.findSystemExpense("property_fee");
+        }
+        if (containsAny(text, "房租", "租金")) {
             return LedgerCategoryCatalog.findSystemExpense("housing");
+        }
+        if (containsAny(text, "寄快递", "快递费", "顺丰", "闪送", "跑腿")) {
+            return LedgerCategoryCatalog.findSystemExpense("express_service");
         }
         if (containsAny(text, "猫粮", "狗粮", "猫砂", "猫条", "宠物洗澡", "宠物驱虫", "宠物医院")) {
             return LedgerCategoryCatalog.findSystemExpense("pet");

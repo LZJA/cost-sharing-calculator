@@ -84,8 +84,8 @@ class LedgerCategoryManagementTest {
                         .header("Authorization", memberAuth))
                 .andExpect(status().isOk());
 
-        // 2. 共享账本普通成员可直接改名并修改内置大类「住房缴费」与内置子类「水电燃气」
-        mvc.perform(put("/ledger/categories/cat_housing")
+        // 2. 共享账本普通成员可直接改名并修改内置大类「日常」与内置子类「电费」
+        mvc.perform(put("/ledger/categories/cat_life")
                         .header("Authorization", memberAuth)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of(
@@ -102,7 +102,7 @@ class LedgerCategoryManagementTest {
                 .andExpect(jsonPath("$.data.name").value("我们小窝"))
                 .andExpect(jsonPath("$.data.overridden").value(true));
 
-        mvc.perform(put("/ledger/categories/utilities")
+        mvc.perform(put("/ledger/categories/electricity")
                         .header("Authorization", memberAuth)
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of(
@@ -110,7 +110,7 @@ class LedgerCategoryManagementTest {
                                 "type", "EXPENSE",
                                 "level", "CATEGORY",
                                 "name", "电费水费",
-                                "parentKey", "cat_housing"
+                                "parentKey", "cat_life"
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("电费水费"));
@@ -122,15 +122,15 @@ class LedgerCategoryManagementTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(not(200)));
 
-        // 4. 删除（软隐藏）内置大类 cat_housing 且迁移子类到其他支出
-        mvc.perform(delete("/ledger/categories/cat_housing")
+        // 4. 删除（软隐藏）内置大类 cat_life 且迁移子类到其他
+        mvc.perform(delete("/ledger/categories/cat_life")
                         .param("bookId", String.valueOf(sharedBookId))
                         .param("migrateChildren", "true")
                         .header("Authorization", memberAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
 
-        // 正常列表不再含 cat_housing，且 utilities 已迁移到 cat_other_expense
+        // 正常列表不再含 cat_life，且 electricity 已迁移到 cat_other_expense
         String catActiveBody = mvc.perform(get("/ledger/categories")
                         .param("bookId", String.valueOf(sharedBookId))
                         .header("Authorization", ownerAuth))
@@ -138,44 +138,44 @@ class LedgerCategoryManagementTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode activeData = json.readTree(catActiveBody).path("data");
         List<String> activeGroupKeys = activeData.path("expenseGroups").findValuesAsText("key");
-        assertThat(activeGroupKeys).doesNotContain("cat_housing");
+        assertThat(activeGroupKeys).doesNotContain("cat_life");
 
-        JsonNode utilitiesNode = null;
+        JsonNode elecNode = null;
         for (JsonNode n : activeData.path("expense")) {
-            if ("utilities".equals(n.path("key").asText())) utilitiesNode = n;
+            if ("electricity".equals(n.path("key").asText())) elecNode = n;
         }
-        assertThat(utilitiesNode).isNotNull();
-        assertThat(utilitiesNode.path("parentKey").asText()).isEqualTo("cat_other_expense");
+        assertThat(elecNode).isNotNull();
+        assertThat(elecNode.path("parentKey").asText()).isEqualTo("cat_other_expense");
 
-        // includeHidden=true 能看到被隐藏的 cat_housing
+        // includeHidden=true 能看到被隐藏的 cat_life
         String catAllBody = mvc.perform(get("/ledger/categories")
                         .param("bookId", String.valueOf(sharedBookId))
                         .param("includeHidden", "true")
                         .header("Authorization", ownerAuth))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        boolean foundHiddenHousing = false;
+        boolean foundHiddenLife = false;
         for (JsonNode g : json.readTree(catAllBody).path("data").path("expenseGroups")) {
-            if ("cat_housing".equals(g.path("key").asText()) && g.path("hidden").asBoolean()) {
-                foundHiddenHousing = true;
+            if ("cat_life".equals(g.path("key").asText()) && g.path("hidden").asBoolean()) {
+                foundHiddenLife = true;
             }
         }
-        assertThat(foundHiddenHousing).isTrue();
+        assertThat(foundHiddenLife).isTrue();
 
         // 5. 一键恢复内置大类与子类
-        mvc.perform(post("/ledger/categories/cat_housing/restore")
+        mvc.perform(post("/ledger/categories/cat_life/restore")
                         .param("bookId", String.valueOf(sharedBookId))
                         .header("Authorization", ownerAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
 
-        mvc.perform(post("/ledger/categories/utilities/restore")
+        mvc.perform(post("/ledger/categories/electricity/restore")
                         .param("bookId", String.valueOf(sharedBookId))
                         .header("Authorization", ownerAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
 
-        // 6. 大类排序：将 cat_housing 排到首位
+        // 6. 大类排序：将 cat_life 排到首位
         mvc.perform(put("/ledger/categories/reorder")
                         .header("Authorization", memberAuth)
                         .contentType("application/json")
@@ -183,7 +183,7 @@ class LedgerCategoryManagementTest {
                                 "bookId", sharedBookId,
                                 "type", "EXPENSE",
                                 "level", "GROUP",
-                                "keys", List.of("cat_housing", "cat_food", "cat_travel")
+                                "keys", List.of("cat_life", "cat_food", "cat_travel")
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
@@ -194,7 +194,7 @@ class LedgerCategoryManagementTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(reorderedBody).path("data").path("expenseGroups").get(0).path("key").asText())
-                .isEqualTo("cat_housing");
+                .isEqualTo("cat_life");
     }
 
     @Test

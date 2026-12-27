@@ -98,6 +98,34 @@
                 @tap="$emit('open-custom-cat', { type: form.type, parentKey: '', level: 'GROUP' })"
               >+ 新增大类</text>
             </view>
+            <!-- 常用类目快捷置顶行 -->
+            <view v-if="frequentCategories.length && !editingReadOnly" class="freq-cat-bar">
+              <text class="freq-cat-tag">常用</text>
+              <scroll-view class="freq-cat-scroll" scroll-x :show-scrollbar="false">
+                <view class="freq-cat-row">
+                  <view
+                    v-for="fc in frequentCategories"
+                    :key="fc.key"
+                    class="freq-cat-chip"
+                    :class="{ active: form.categoryKey === fc.key }"
+                    @tap="pickFrequentCategory(fc)"
+                  >
+                    <CategoryIcon
+                      :category-key="fc.key"
+                      :parent-key="fc.parentKey || ''"
+                      :icon-name="fc.iconName || ''"
+                      :color="fc.color || ''"
+                      :bg-color="fc.bgColor || ''"
+                      :icon-url="fc.iconUrl || ''"
+                      :size="30"
+                      :icon-size="18"
+                      radius="50%"
+                    />
+                    <text>{{ fc.name }}</text>
+                  </view>
+                </view>
+              </scroll-view>
+            </view>
             <!-- 一级大类网格 -->
             <view class="cat-grid">
               <view
@@ -158,7 +186,13 @@
                   :class="{ active: form.categoryKey === activeGroup.key }"
                   @tap="!editingReadOnly && selectCategory({ key: activeGroup.key, name: activeGroup.name, emoji: activeGroup.emoji || '🏷️', parentKey: activeGroup.key })"
                 >
-                  <AppIcon :name="catVisual(activeGroup.key).icon" :color="form.categoryKey === activeGroup.key ? '#d64580' : catVisual(activeGroup.key).color" :size="24" />
+                  <CategoryIcon
+                    :category-key="activeGroup.key"
+                    :icon-name="activeGroup.iconName || ''"
+                    :icon-url="activeGroup.iconUrl || ''"
+                    :size="36"
+                    radius="50%"
+                  />
                   <text>{{ activeGroup.name }}（直接记入）</text>
                 </view>
                 <text class="sub-cat-empty-tip">可点右上角「+ 新增子类」继续细分</text>
@@ -628,9 +662,72 @@ const catVisual = (key) => {
 };
 const bookVisual = (b) => getBookVisual(b?.icon, b?.personal !== false);
 
+const FREQUENT_CATS_STORAGE_KEY = "ledger-frequent-cats-v1";
+const DEFAULT_FREQUENT_KEYS = {
+  EXPENSE: ["breakfast", "lunch", "dinner", "drink", "coffee", "fruit", "subway", "daily_goods"],
+  INCOME: ["salary", "bonus", "allowance", "reimburse", "red_packet", "refund"],
+};
+const frequentUsageRef = ref(loadFrequentUsage());
+
+function loadFrequentUsage() {
+  try {
+    const raw = uni.getStorageSync?.(FREQUENT_CATS_STORAGE_KEY);
+    if (raw && typeof raw === "object") {
+      return { EXPENSE: raw.EXPENSE || {}, INCOME: raw.INCOME || {} };
+    }
+  } catch (_) {}
+  return { EXPENSE: {}, INCOME: {} };
+}
+
+function recordFrequentUsage(type, categoryKey) {
+  const t = type === "INCOME" ? "INCOME" : "EXPENSE";
+  const k = String(categoryKey || "").trim();
+  if (!k) return;
+  const next = {
+    EXPENSE: { ...(frequentUsageRef.value.EXPENSE || {}) },
+    INCOME: { ...(frequentUsageRef.value.INCOME || {}) },
+  };
+  next[t][k] = Number(next[t][k] || 0) + 1;
+  frequentUsageRef.value = next;
+  try {
+    uni.setStorageSync?.(FREQUENT_CATS_STORAGE_KEY, next);
+  } catch (_) {}
+}
+
 const categoryTree = computed(() =>
   buildCategoryTree(form.value.type, categoriesForType(form.value.type), groupsForType(form.value.type))
 );
+const frequentCategories = computed(() => {
+  const t = form.value.type === "INCOME" ? "INCOME" : "EXPENSE";
+  const allLeafs = [];
+  for (const g of categoryTree.value) {
+    for (const c of g.children || []) {
+      if (c?.key) allLeafs.push(c);
+    }
+  }
+  const byKey = new Map(allLeafs.map((c) => [c.key, c]));
+  const counts = frequentUsageRef.value[t] || {};
+  const usedKeys = Object.entries(counts)
+    .filter(([k, v]) => Number(v) > 0 && byKey.has(k))
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .map(([k]) => k);
+  const mergedKeys = [...usedKeys];
+  for (const dk of DEFAULT_FREQUENT_KEYS[t] || []) {
+    if (mergedKeys.length >= 8) break;
+    if (!mergedKeys.includes(dk) && byKey.has(dk)) mergedKeys.push(dk);
+  }
+  return mergedKeys.slice(0, 8).map((k) => byKey.get(k)).filter(Boolean);
+});
+const pickFrequentCategory = (cat) => {
+  if (!cat) return;
+  parentKey.value = resolveCategoryParentKey(
+    form.value.type,
+    cat.key,
+    categoriesForType(form.value.type),
+    groupsForType(form.value.type)
+  );
+  selectCategory(cat);
+};
 const activeGroup = computed(() => {
   const tree = categoryTree.value;
   return tree.find((g) => g.key === parentKey.value) || tree[0] || null;
@@ -892,6 +989,7 @@ const submitEntryRequest = async ({
       emit("saved", { isEdit: true, targetBookId: props.activeBookId, clearedNoSpend });
     } else {
       const created = await api.ledger.createBatch([payload], resolvedTargetId);
+      recordFrequentUsage(payload.type, payload.categoryKey);
       const clearedNoSpend = Array.isArray(created) && created.some((e) => Boolean(e?.clearedNoSpendCheckin));
       emit("saved", { isEdit: false, targetBookId: resolvedTargetId, savedCount: 1, clearedNoSpend });
     }
@@ -1585,5 +1683,48 @@ const deleteEntry = () => {
   font-size: 20rpx;
   color: var(--theme-text-muted, #64748b);
   line-height: 1.4;
+}
+.freq-cat-bar {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+.freq-cat-tag {
+  flex-shrink: 0;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--theme-badge-bg, #fff0f6);
+  color: var(--theme-badge-text, #d64580);
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.freq-cat-scroll {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.freq-cat-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 2rpx 0;
+}
+.freq-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 16rpx 8rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--theme-surface-soft, #f5f9fc);
+  border: 1rpx solid var(--theme-divider, rgba(90, 124, 154, 0.16));
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--theme-text-main, #334e68);
+}
+.freq-cat-chip.active {
+  background: var(--theme-accent-solid, #ff6b9d);
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-accent-text, #ffffff);
 }
 </style>

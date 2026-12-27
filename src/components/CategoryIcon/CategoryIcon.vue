@@ -1,13 +1,14 @@
 <template>
   <view class="cat-skin-ic" :style="wrapStyle">
     <image
-      v-if="visual.mode === 'image' && visual.imageUrl"
+      v-if="visual.mode === 'image' && visual.imageUrl && !imgFailed"
       class="cat-skin-img"
       :src="visual.imageUrl"
-      mode="aspectFill"
+      :mode="visual.fit || 'aspectFit'"
       lazy-load
       :webp="!isGif"
       :style="imgStyle"
+      @error="onImgError"
     />
     <AppIcon
       v-else
@@ -20,7 +21,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppIcon from '../AppIcon/AppIcon.vue'
 import { resolveCategorySkinVisual, useCategorySkin } from '../../utils/categorySkin.js'
 import { isGifImageUrl } from '../../utils/imageOptimize.js'
@@ -33,6 +34,7 @@ const props = defineProps({
   bgColor: { type: String, default: '' },
   parentKey: { type: String, default: '' },
   iconUrl: { type: String, default: '' },
+  type: { type: String, default: '' },
   size: { type: Number, default: 68 },
   iconSize: { type: Number, default: 0 },
   radius: { type: String, default: '50%' },
@@ -42,6 +44,7 @@ const props = defineProps({
 
 const { theme } = useAppTheme()
 const { categorySkin } = useCategorySkin()
+const imgFailed = ref(false)
 
 const visual = computed(() =>
   resolveCategorySkinVisual(
@@ -51,7 +54,8 @@ const visual = computed(() =>
       color: props.color,
       bgColor: props.bgColor,
       parentKey: props.parentKey,
-      iconUrl: props.iconUrl
+      iconUrl: props.iconUrl,
+      type: props.type
     },
     props.skinOverride || categorySkin.value,
     theme.value,
@@ -59,18 +63,31 @@ const visual = computed(() =>
   )
 )
 
+watch(
+  () => visual.value.imageUrl,
+  () => {
+    imgFailed.value = false
+  }
+)
+
+function onImgError() {
+  imgFailed.value = true
+}
+
 const isGif = computed(() => isGifImageUrl(visual.value.imageUrl))
 
 const resolvedIconSize = computed(() => {
   if (props.iconSize > 0) return props.iconSize
-  return Math.max(22, Math.round(props.size * 0.5))
+  return Math.max(22, Math.round(props.size * 0.54))
 })
 
 const wrapStyle = computed(() => {
   const s = `${props.size}rpx`
+  const padPx = visual.value.padding ? Math.max(4, Math.round((props.size * visual.value.padding) / 100)) : 0
   return {
     width: s,
     height: s,
+    padding: padPx ? `${padPx}rpx` : '0',
     borderRadius: props.radius,
     background: visual.value.bg || 'transparent',
     border: visual.value.border && visual.value.border !== 'none' ? visual.value.border : 'none',
@@ -79,7 +96,7 @@ const wrapStyle = computed(() => {
 })
 
 const imgStyle = computed(() => ({
-  borderRadius: props.radius
+  borderRadius: visual.value.fit === 'aspectFill' ? props.radius : '0'
 }))
 </script>
 

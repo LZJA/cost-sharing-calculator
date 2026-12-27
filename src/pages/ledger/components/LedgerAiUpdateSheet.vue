@@ -40,7 +40,13 @@
               <!-- 修改后结果可微调 -->
               <view class="draft-row">
                 <view class="draft-cat-pill" @tap="toggleCatPicker(idx)">
-                  <AppIcon :name="catVisual(item.after.categoryKey).icon" :color="catVisual(item.after.categoryKey).color" :size="28" />
+                  <CategoryIcon
+                    :category-key="item.after.categoryKey"
+                    :type="item.after.type || 'EXPENSE'"
+                    :categories="allCategoriesFlat"
+                    :size="38"
+                    radius="50%"
+                  />
                   <text>{{ item.after.categoryName }}</text>
                   <text class="iconfont icon-a-icon-down pill-caret"></text>
                 </view>
@@ -68,7 +74,15 @@
                   :class="{ active: item.after.categoryKey === cat.key }"
                   @tap="pickCategory(item, cat)"
                 >
-                  <AppIcon :name="catVisual(cat.key).icon" :color="catVisual(cat.key).color" :size="24" />
+                  <CategoryIcon
+                    :category-key="cat.key"
+                    :parent-key="cat.parentKey || ''"
+                    :icon-name="cat.iconName || ''"
+                    :icon-url="cat.iconUrl || ''"
+                    :type="item.after.type || 'EXPENSE'"
+                    :size="34"
+                    radius="50%"
+                  />
                   <text>{{ cat.name }}</text>
                 </view>
               </view>
@@ -137,9 +151,10 @@
 </template>
 
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import { getCategoryVisual } from "@/utils/icons.js";
 import { formatMoney } from "@/utils/ledger.js";
 
@@ -164,6 +179,12 @@ const editingAmountIdx = ref(-1);
 const saving = ref(false);
 
 const categoriesForType = (type) => (type === "INCOME" ? props.incomeCategories : props.expenseCategories);
+const allCategoriesFlat = computed(() => [
+  ...props.expenseCategories,
+  ...props.incomeCategories,
+  ...props.expenseGroups,
+  ...props.incomeGroups,
+]);
 const catVisual = (key) =>
   getCategoryVisual(key, [
     ...props.expenseCategories,

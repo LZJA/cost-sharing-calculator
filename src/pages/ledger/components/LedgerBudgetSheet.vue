@@ -38,9 +38,13 @@
             <view class="cat-budget-list">
               <view v-for="grp in expenseGroups" :key="grp.key" class="cat-budget-row" @tap="editingBudgetKey = grp.key">
                 <view class="cat-budget-left">
-                  <view class="cat-mini-badge" :style="{ background: catVisual(grp.key).bg }">
-                    <AppIcon :name="catVisual(grp.key).icon" :color="catVisual(grp.key).color" :size="26" />
-                  </view>
+                  <CategoryIcon
+                    :category-key="grp.key"
+                    :icon-name="grp.iconName || ''"
+                    :icon-url="grp.iconUrl || ''"
+                    :size="48"
+                    radius="50%"
+                  />
                   <text class="cat-budget-name">{{ grp.name }}</text>
                 </view>
                 <input
@@ -75,6 +79,7 @@
 import { ref, watch } from "vue";
 import api from "@/api/costSharingApi.js";
 import AppIcon from "@/components/AppIcon/AppIcon.vue";
+import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import { getCategoryVisual } from "@/utils/icons.js";
 import { resolveBadgeBg, useAppTheme } from "@/utils/theme.js";
 

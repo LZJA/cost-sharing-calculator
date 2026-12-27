@@ -738,12 +738,12 @@ class LedgerServiceTest {
         mvc.perform(get("/ledger/categories").param("bookId", String.valueOf(bookId)).header("Authorization", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.expenseGroups[0].key").value("cat_food"))
-                .andExpect(jsonPath("$.data.expenseGroups[0].name").value("餐饮美食"))
-                .andExpect(jsonPath("$.data.expenseGroups.length()").value(12))
-                .andExpect(jsonPath("$.data.expense[0].key").value("dining"))
+                .andExpect(jsonPath("$.data.expenseGroups[0].name").value("餐饮"))
+                .andExpect(jsonPath("$.data.expenseGroups.length()").value(11))
+                .andExpect(jsonPath("$.data.expense[0].key").value("breakfast"))
                 .andExpect(jsonPath("$.data.expense[0].parentKey").value("cat_food"));
 
-        // 2. 在「餐饮」大类下创建自定义二级分类「夜宵」
+        // 2. 在「餐饮」大类下创建自定义二级分类「下午茶」
         String customBody = mvc.perform(post("/ledger/categories/custom")
                         .header("Authorization", token)
                         .contentType("application/json")
@@ -751,7 +751,7 @@ class LedgerServiceTest {
                                 {
                                   "bookId": %d,
                                   "type": "EXPENSE",
-                                  "name": "夜宵",
+                                  "name": "下午茶",
                                   "parentKey": "cat_food",
                                   "iconName": "flame",
                                   "color": "#ea580c",
@@ -760,11 +760,11 @@ class LedgerServiceTest {
                                 """.formatted(bookId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.parentKey").value("cat_food"))
-                .andExpect(jsonPath("$.data.parentName").value("餐饮美食"))
+                .andExpect(jsonPath("$.data.parentName").value("餐饮"))
                 .andReturn().getResponse().getContentAsString();
         String customKey = json.readTree(customBody).path("data").path("key").asText();
 
-        // 3. 批量记入 4 笔餐饮大类支出（正餐外卖 200 + 瓜果蔬菜 100 + 奶茶零食 50 + 夜宵 50 = 400）与 1 笔生活用品（100）
+        // 3. 批量记入 4 笔餐饮大类支出（三餐 200 + 买菜 100 + 奶茶 50 + 下午茶 50 = 400）与 1 笔日用品（100）
         mvc.perform(post("/ledger/entries")
                         .header("Authorization", token)
                         .contentType("application/json")
@@ -775,14 +775,14 @@ class LedgerServiceTest {
                                     {"type": "EXPENSE", "amount": 200, "categoryKey": "dining", "title": "聚餐火锅", "entryDate": "2026-12-02"},
                                     {"type": "EXPENSE", "amount": 100, "categoryKey": "fresh_produce", "title": "买水果蔬菜", "entryDate": "2026-12-03"},
                                     {"type": "EXPENSE", "amount": 50, "categoryKey": "drink", "title": "喝奶茶", "entryDate": "2026-12-04"},
-                                    {"type": "EXPENSE", "amount": 50, "categoryKey": "%s", "title": "烧烤夜宵", "entryDate": "2026-12-05"},
+                                    {"type": "EXPENSE", "amount": 50, "categoryKey": "%s", "title": "下午茶点心", "entryDate": "2026-12-05"},
                                     {"type": "EXPENSE", "amount": 100, "categoryKey": "daily_goods", "title": "买抽纸洗衣液", "entryDate": "2026-12-06"}
                                   ]
                                 }
                                 """.formatted(bookId, customKey)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].parentCategoryKey").value("cat_food"))
-                .andExpect(jsonPath("$.data[0].parentCategoryName").value("餐饮美食"));
+                .andExpect(jsonPath("$.data[0].parentCategoryName").value("餐饮"));
 
         // 4. 给一级大类「餐饮(cat_food)」设预算 350，应按整个餐饮大类汇总 400 并触发 EXCEEDED
         mvc.perform(put("/ledger/budgets")
@@ -797,7 +797,7 @@ class LedgerServiceTest {
                                 """.formatted(bookId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.categoryProgress[0].categoryKey").value("cat_food"))
-                .andExpect(jsonPath("$.data.categoryProgress[0].categoryName").value("餐饮美食"))
+                .andExpect(jsonPath("$.data.categoryProgress[0].categoryName").value("餐饮"))
                 .andExpect(jsonPath("$.data.categoryProgress[0].used").value(400.0))
                 .andExpect(jsonPath("$.data.categoryProgress[0].status").value("EXCEEDED"));
 
@@ -830,7 +830,7 @@ class LedgerServiceTest {
             mvc.perform(req)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupKey").value("cat_food"))
-                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupName").value("餐饮美食"))
+                    .andExpect(jsonPath("$.data.expenseCategoryGroups[0].groupName").value("餐饮"))
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].amount").value(400.0))
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].count").value(4))
                     .andExpect(jsonPath("$.data.expenseCategoryGroups[0].percentage").value(80.0))
@@ -1047,7 +1047,7 @@ class LedgerServiceTest {
         long groupId = json.readTree(groupResp).path("data").path("id").asLong();
         String groupKey = json.readTree(groupResp).path("data").path("key").asText();
 
-        // 2. 在自定义一级大类「养车」下新增二级分类「洗车」
+        // 2. 在自定义一级大类「养车」下新增二级分类「精洗打蜡」
         String subResp = mvc.perform(post("/ledger/categories/custom")
                         .header("Authorization", userA)
                         .contentType("application/json")
@@ -1056,7 +1056,7 @@ class LedgerServiceTest {
                                   "type": "EXPENSE",
                                   "level": "CATEGORY",
                                   "parentKey": "%s",
-                                  "name": "洗车",
+                                  "name": "精洗打蜡",
                                   "iconName": "car",
                                   "color": "#0891b2",
                                   "bgColor": "#eaf9fb"
@@ -1581,7 +1581,7 @@ class LedgerServiceTest {
         mvc.perform(post("/ledger/invitations/" + inviteToken + "/accept").header("Authorization", userB))
                 .andExpect(status().isOk());
 
-        // 2. 在 sharedBookA 创建自定义一级大类「养车」及自定义二级子类「洗车」
+        // 2. 在 sharedBookA 创建自定义一级大类「养车」及自定义二级子类「精洗打蜡」
         String customGroupKey = json.readTree(mvc.perform(post("/ledger/categories/custom")
                         .header("Authorization", userA)
                         .contentType("application/json")
@@ -1595,7 +1595,7 @@ class LedgerServiceTest {
                         .header("Authorization", userA)
                         .contentType("application/json")
                         .content("""
-                                {"bookId": %d, "type": "EXPENSE", "level": "CATEGORY", "parentKey": "%s", "name": "洗车", "iconName": "sparkles", "color": "#2563eb", "bgColor": "#edf4ff"}
+                                {"bookId": %d, "type": "EXPENSE", "level": "CATEGORY", "parentKey": "%s", "name": "精洗打蜡", "iconName": "sparkles", "color": "#2563eb", "bgColor": "#edf4ff"}
                                 """.formatted(sharedBookA, customGroupKey)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("data").path("key").asText();
@@ -1672,7 +1672,7 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.readyCount").value(1))
                 .andExpect(jsonPath("$.data.suspectedDuplicateCount").value(1))
                 .andExpect(jsonPath("$.data.blockedCount").value(1))
-                .andExpect(jsonPath("$.data.syncCategoryNames", containsInAnyOrder("养车", "洗车")));
+                .andExpect(jsonPath("$.data.syncCategoryNames", containsInAnyOrder("养车", "精洗打蜡")));
 
         // 7. 执行 sharedBookA -> personalBook (COPY，不强制导疑似重复)：仅导入 A1 且自动在个人账本创建「养车」「洗车」
         mvc.perform(post("/ledger/entries/transfer/execute")
@@ -1693,12 +1693,12 @@ class LedgerServiceTest {
                 .andExpect(jsonPath("$.data.blockedCount").value(1))
                 .andExpect(jsonPath("$.data.syncedCategoryCount").value(2));
 
-        // 验证个人账本已自动拥有自定义分类「洗车」与一级大类「养车」
+        // 验证个人账本已自动拥有自定义分类「精洗打蜡」与一级大类「养车」
         mvc.perform(get("/ledger/categories")
                         .param("bookId", String.valueOf(personalBookId))
                         .header("Authorization", userA))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.expense[*].name", hasItem("洗车")))
+                .andExpect(jsonPath("$.data.expense[*].name", hasItem("精洗打蜡")))
                 .andExpect(jsonPath("$.data.expenseGroups[*].name", hasItem("养车")));
 
         // 8. 再次执行相同 COPY：A1 命中血缘强去重自动跳过；A2 通过 forceEntryIds 强制导入成功
@@ -1788,7 +1788,7 @@ class LedgerServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.entries.length()").value(1))
                 .andExpect(jsonPath("$.data.entries[0].title").value("周末洗车"))
-                .andExpect(jsonPath("$.data.entries[0].categoryName").value("洗车"))
+                .andExpect(jsonPath("$.data.entries[0].categoryName").value("精洗打蜡"))
                 .andExpect(jsonPath("$.data.entries[0].note").value(nullValue()))
                 .andExpect(jsonPath("$.data.entries[0].rawInput").value(nullValue()));
     }

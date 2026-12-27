@@ -455,9 +455,13 @@
         </view>
         <view v-for="(entry, idx) in stats.topExpenses.slice(0, 10)" :key="idx" class="top-row">
           <text class="top-index">{{ idx + 1 }}</text>
-          <view class="top-icon-badge" :style="{ background: catVisual(entry.categoryKey).bg }">
-            <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="30" />
-          </view>
+          <CategoryIcon
+            :category-key="entry.categoryKey"
+            :type="entry.type || 'EXPENSE'"
+            :categories="[...customCategories, ...(categoryGroups.expense || []), ...(categoryGroups.income || [])]"
+            :size="56"
+            radius="50%"
+          />
           <view class="top-info">
             <text class="top-title">{{ entry.title }}</text>
             <text class="top-date">
@@ -541,9 +545,13 @@
               <view v-else-if="!drilldownEntries.length" class="empty-inline">暂无匹配明细记录</view>
               <view v-else class="drilldown-list">
                 <view v-for="entry in drilldownEntries" :key="entry.id" class="drilldown-row">
-                  <view class="top-icon-badge" :style="{ background: catVisual(entry.categoryKey).bg }">
-                    <AppIcon :name="catVisual(entry.categoryKey).icon" :color="catVisual(entry.categoryKey).color" :size="30" />
-                  </view>
+                  <CategoryIcon
+                    :category-key="entry.categoryKey"
+                    :type="entry.type || 'EXPENSE'"
+                    :categories="[...customCategories, ...(categoryGroups.expense || []), ...(categoryGroups.income || [])]"
+                    :size="56"
+                    radius="50%"
+                  />
                   <view class="top-info">
                     <text class="top-title">{{ entry.title }}</text>
                     <text class="top-date">

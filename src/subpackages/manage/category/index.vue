@@ -211,8 +211,8 @@
             <view class="skin-hero-top">
               <view>
                 <view class="skin-hero-title-row">
-                  <text class="skin-hero-title">{{ categorySkin.name || '马卡龙柔底' }}</text>
-                  <text class="skin-hero-badge">{{ categorySkin.renderMode === 'image' ? '贴纸皮肤' : '矢量皮肤' }}</text>
+                  <text class="skin-hero-title">{{ categorySkin.name || '默认彩绘' }}</text>
+                  <text class="skin-hero-badge">{{ hasThemeDedicatedIcons(categorySkin) ? '主题图标库' : '默认彩绘库' }}</text>
                 </view>
                 <text class="skin-hero-sub">切换主题或类目皮肤仅更换图标外观，绝不重置你的类目名称、增删与排序</text>
               </view>
@@ -252,11 +252,11 @@
             </view>
           </view>
 
-          <!-- 1. 免费矢量风格皮肤（0 图全适配） -->
+          <!-- 1. 默认彩绘类目图库风格（全套 144 枚彩绘图标 + 底框自由选） -->
           <view class="skin-section">
             <view class="skin-sec-head">
-              <text class="skin-sec-title">风格皮肤预设</text>
-              <text class="skin-sec-sub">零图秒切 · 自动适配当前主题色彩</text>
+              <text class="skin-sec-title">默认彩绘类目图库</text>
+              <text class="skin-sec-sub">统一彩绘手绘图标 · 自由切换清爽无框 / 柔彩圆底</text>
             </view>
             <view class="skin-preset-list">
               <view
@@ -268,7 +268,7 @@
               >
                 <view class="skin-card-icons">
                   <CategoryIcon
-                    v-for="k in ['cat_food', 'cat_housing', 'cat_shopping']"
+                    v-for="k in ['cat_food', 'cat_beauty', 'cat_shopping']"
                     :key="k"
                     :category-key="k"
                     :skin-override="buildPreviewPresetSkin(p)"
@@ -305,7 +305,7 @@
               >
                 <view class="skin-card-icons">
                   <CategoryIcon
-                    v-for="k in ['cat_food', 'cat_housing', 'cat_leisure']"
+                    v-for="k in ['cat_food', 'cat_life', 'cat_leisure']"
                     :key="k"
                     :category-key="k"
                     :skin-override="buildCategorySkinForCustomTheme(st)"
@@ -575,27 +575,44 @@
               </view>
             </view>
 
-            <!-- 预览 + 名称输入 -->
+            <!-- 预览 + 名称输入（对齐参考图：左侧方形图标选择框，点开类目图片库） -->
             <view class="editor-preview-row">
-              <CategoryIcon
-                :category-key="editorForm.key || 'tag'"
-                :parent-key="editorForm.level === 'CATEGORY' ? editorForm.parentKey : ''"
-                :icon-name="editorForm.iconName"
-                :color="editorForm.color"
-                :bg-color="editorForm.bgColor"
-                :skin-override="editorPreviewSkin"
-                :size="92"
-                :icon-size="46"
-                radius="50%"
-              />
+              <view class="editor-icon-picker-box" @tap="openIconLibraryForEditor">
+                <CategoryIcon
+                  v-if="editorForm.hasPickedIcon || editorMode === 'edit'"
+                  :category-key="editorForm.key || editorForm.iconName || 'cat_other_expense'"
+                  :parent-key="editorForm.level === 'CATEGORY' ? editorForm.parentKey : ''"
+                  :icon-name="editorForm.iconName"
+                  :icon-url="editorForm.iconUrl"
+                  :type="activeType"
+                  :skin-override="editorPreviewSkin"
+                  :size="84"
+                  radius="20rpx"
+                />
+                <view v-else class="editor-icon-placeholder">
+                  <text class="editor-icon-q">?</text>
+                </view>
+                <text class="editor-icon-tip">{{ editorForm.hasPickedIcon || editorMode === 'edit' ? '更换图标' : '点击选择' }}</text>
+              </view>
               <view class="editor-name-box">
-                <text class="field-label">分类名称（1~12 字）</text>
+                <text class="field-label">分类名称（建议 4 字内）</text>
                 <input
                   v-model="editorForm.name"
                   maxlength="12"
                   class="field-input"
-                  placeholder="输入分类名称"
+                  placeholder="输入分类名称，或先选类目库自动填充"
                 />
+                <view class="editor-icon-quick-actions">
+                  <view class="mini-ghost-btn primary-tint" @tap="openIconLibraryForEditor">
+                    <text>打开类目图片库</text>
+                  </view>
+                  <view class="mini-ghost-btn" @tap="pickEditorIconImage">
+                    <text>{{ uploadingIcon ? '上传中…' : '相册自定义' }}</text>
+                  </view>
+                  <view v-if="editorForm.iconUrl && !isDefaultLibraryIconUrl(editorForm.iconUrl)" class="mini-ghost-btn danger" @tap="clearEditorIconUrl">
+                    <text>清相册图</text>
+                  </view>
+                </view>
               </view>
             </view>
 
@@ -610,75 +627,24 @@
                   :class="{ active: editorForm.parentKey === g.key }"
                   @tap="editorForm.parentKey = g.key"
                 >
+                  <CategoryIcon
+                    :category-key="g.key"
+                    :icon-name="g.iconName || ''"
+                    :icon-url="g.iconUrl || ''"
+                    :size="34"
+                    radius="50%"
+                  />
                   <text>{{ g.name }}</text>
                 </view>
               </view>
             </template>
 
-            <!-- 自定义图片图标上传（仅存当前用户个人类目皮肤，不影响共享账本同伴） -->
-            <view class="custom-img-row">
+            <view class="library-hint-card" @tap="openIconLibraryForEditor">
               <view>
-                <text class="field-label">我的专属图标图片（可选）</text>
-                <text class="field-hint">仅对你自己的主题生效，不影响共享同伴；不传则跟随当前皮肤样式</text>
+                <text class="field-label">类目图片库与主题个性图标</text>
+                <text class="field-hint">内置 144 枚默认彩绘图标 + 已解锁主题专属图标库，亦支持直接从相册上传自定义图片</text>
               </view>
-              <view class="custom-img-btns">
-                <view v-if="editorForm.iconUrl" class="mini-ghost-btn danger" @tap="clearEditorIconUrl">
-                  <text>清除图片</text>
-                </view>
-                <view class="mini-ghost-btn" @tap="pickEditorIconImage">
-                  <text>{{ uploadingIcon ? '上传中…' : (editorForm.iconUrl ? '更换图片' : '相册上传') }}</text>
-                </view>
-              </view>
-            </view>
-
-            <!-- 矢量图标选择 -->
-            <text class="field-label">选择矢量图标（切换纯色/矢量皮肤时生效）</text>
-            <scroll-view class="icon-tab-scroll" scroll-x :show-scrollbar="false">
-              <view class="icon-tab-row">
-                <view
-                  class="icon-tab"
-                  :class="{ active: iconGroupFilter === 'all' }"
-                  @tap="iconGroupFilter = 'all'"
-                >全部</view>
-                <view
-                  v-for="ig in CUSTOM_CATEGORY_ICON_GROUPS"
-                  :key="ig.key"
-                  class="icon-tab"
-                  :class="{ active: iconGroupFilter === ig.key }"
-                  @tap="iconGroupFilter = ig.key"
-                >{{ ig.label }}</view>
-              </view>
-            </scroll-view>
-
-            <view class="icon-pick-grid">
-              <view
-                v-for="ic in filteredIconOptions"
-                :key="ic.name"
-                class="icon-pick-cell"
-                :class="{ active: editorForm.iconName === ic.name }"
-                @tap="editorForm.iconName = ic.name"
-              >
-                <AppIcon
-                  :name="ic.name"
-                  :color="editorForm.iconName === ic.name ? editorForm.color : theme.textSub"
-                  :size="32"
-                  raw-color
-                />
-                <text class="icon-pick-label">{{ ic.label }}</text>
-              </view>
-            </view>
-
-            <!-- 配色圆点 -->
-            <text class="field-label">选择图标配色</text>
-            <view class="color-dots-row">
-              <view
-                v-for="c in COLOR_PALETTE"
-                :key="c.color"
-                class="color-dot"
-                :class="{ active: editorForm.color === c.color }"
-                :style="{ background: c.color }"
-                @tap="pickEditorColor(c)"
-              ></view>
+              <text class="library-hint-arrow">去挑选 ›</text>
             </view>
           </view>
         </scroll-view>
@@ -730,7 +696,10 @@
               radius="50%"
             />
             <view class="skin-diy-actions">
-              <view class="diy-action-btn primary" @tap="uploadCustomSkinIconForTarget">
+              <view class="diy-action-btn primary" @tap="openIconLibraryForSkinDiy">
+                <text>从类目图片库 / 主题库挑选</text>
+              </view>
+              <view class="diy-action-btn ghost" @tap="uploadCustomSkinIconForTarget">
                 <text>{{ uploadingSkinIcon ? '上传中…' : '从相册上传贴纸图' }}</text>
               </view>
               <view
@@ -760,6 +729,16 @@
         </view>
       </view>
     </view>
+
+    <!-- ==================== 弹窗 3：通用类目图片库选择器（默认彩绘库 + 主题库 + 相册） ==================== -->
+    <CategoryIconLibrarySheet
+      :visible="iconLibraryVisible"
+      :selected-icon-id="iconLibraryTarget === 'editor' ? editorForm.iconName : (skinOverrideTarget?.iconName || skinOverrideTarget?.key || '')"
+      :selected-icon-url="iconLibraryTarget === 'editor' ? editorForm.iconUrl : (categorySkin.customIcons?.[skinOverrideTarget?.key] || '')"
+      :official-packs="officialPacks"
+      @close="iconLibraryVisible = false"
+      @select="onSelectFromIconLibrary"
+    />
   </view>
 </template>
 
@@ -769,11 +748,14 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import api from '@/api/costSharingApi.js'
 import AppIcon from '@/components/AppIcon/AppIcon.vue'
 import CategoryIcon from '@/components/CategoryIcon/CategoryIcon.vue'
+import CategoryIconLibrarySheet from '@/components/CategoryIconLibrarySheet/CategoryIconLibrarySheet.vue'
 import { trackEvent } from '@/utils/analytics.js'
+import { isDefaultLibraryIconUrl } from '@/utils/categoryIconLibrary.js'
 import {
   buildCategorySkinForCustomTheme,
   buildCategorySkinForOfficialPack,
   CATEGORY_SKIN_PRESETS,
+  hasThemeDedicatedIcons,
   hydrateCategorySkinFromAccount,
   normalizeCategorySkin,
   serializeCategorySkin,
@@ -876,16 +858,19 @@ const editorMode = ref('create') // 'create' | 'edit'
 const savingEditor = ref(false)
 const uploadingIcon = ref(false)
 const iconGroupFilter = ref('all')
+const iconLibraryVisible = ref(false)
+const iconLibraryTarget = ref('editor') // 'editor' | 'skinDiy'
 const editorForm = ref({
   key: '',
   level: 'CATEGORY',
   name: '',
   parentKey: 'cat_food',
-  iconName: 'tag',
+  iconName: 'cat_other_expense',
   color: '#ff6b9d',
   bgColor: '#fff0f6',
   iconUrl: '',
   clearIconUrl: false,
+  hasPickedIcon: false,
   custom: true,
   overridden: false
 })
@@ -937,7 +922,7 @@ const allVisibleGroupsFlat = computed(() => [
 ])
 
 const skinPreviewSamples = computed(() => {
-  const preferredKeys = ['cat_food', 'cat_travel', 'cat_housing', 'cat_shopping', 'cat_leisure', 'cat_work_income']
+  const preferredKeys = ['cat_food', 'cat_beauty', 'cat_life', 'cat_shopping', 'cat_travel', 'cat_work_income']
   const pool = allVisibleGroupsFlat.value
   const picked = []
   for (const k of preferredKeys) {
@@ -1005,12 +990,18 @@ const editorSubtitle = computed(() => {
     : '内置分类支持自由改名、换图标/大类，随时可恢复系统默认'
 })
 
+function isHiddenFallbackLeaf(item) {
+  if (!item) return false
+  const k = String(item.key || '').toLowerCase()
+  return (k === 'other_expense' || k === 'other_income') && !item.custom && !item.overridden
+}
+
 function childrenOfGroup(groupKey) {
-  return activeItems.value.filter((i) => i.parentKey === groupKey)
+  return activeItems.value.filter((i) => i.parentKey === groupKey && !isHiddenFallbackLeaf(i))
 }
 
 function systemChildrenOf(groupKey) {
-  return systemItems.value.filter((i) => i.parentKey === groupKey)
+  return systemItems.value.filter((i) => i.parentKey === groupKey && !isHiddenFallbackLeaf(i))
 }
 
 function isGroupExpanded(key) {
@@ -1557,11 +1548,12 @@ function openCreateSheet(level = 'CATEGORY', presetParentKey = '') {
     level,
     name: '',
     parentKey: defaultParent,
-    iconName: 'tag',
+    iconName: activeType.value === 'INCOME' ? 'cat_other_income' : 'cat_other_expense',
     color: '#ff6b9d',
     bgColor: '#fff0f6',
     iconUrl: '',
     clearIconUrl: false,
+    hasPickedIcon: false,
     custom: true,
     overridden: false
   }
@@ -1579,15 +1571,48 @@ function openEditSheet(item, level, fallbackParentKey = '') {
     level,
     name: item.name || '',
     parentKey: level === 'CATEGORY' ? (item.parentKey || fallbackParentKey || activeGroups.value[0]?.key || '') : '',
-    iconName: item.iconName || vis.icon || 'tag',
+    iconName: item.iconName || vis.icon || 'cat_other_expense',
     color: item.color || vis.color || '#ff6b9d',
     bgColor: item.bgColor || vis.bg || '#fff0f6',
-    iconUrl: personalIconUrl,
+    iconUrl: item.iconUrl || personalIconUrl || '',
     clearIconUrl: false,
+    hasPickedIcon: true,
     custom: Boolean(item.custom),
     overridden: Boolean(item.overridden)
   }
   editorVisible.value = true
+}
+
+function openIconLibraryForEditor() {
+  iconLibraryTarget.value = 'editor'
+  iconLibraryVisible.value = true
+}
+
+function openIconLibraryForSkinDiy() {
+  iconLibraryTarget.value = 'skinDiy'
+  iconLibraryVisible.value = true
+}
+
+async function onSelectFromIconLibrary(payload) {
+  if (!payload) return
+  if (iconLibraryTarget.value === 'skinDiy') {
+    if (payload.iconUrl) {
+      await pickStickerForTarget(payload.iconUrl)
+    }
+    return
+  }
+  if (payload.iconId) {
+    editorForm.value.iconName = payload.iconId
+  }
+  if (payload.iconUrl) {
+    editorForm.value.iconUrl = payload.iconUrl
+    editorForm.value.clearIconUrl = false
+  }
+  editorForm.value.hasPickedIcon = true
+  // 新建模式下若用户尚未输入名称，点选类目库自带图标后自动带出分类名，仍可自由修改
+  if (editorMode.value === 'create' && !String(editorForm.value.name || '').trim() && payload.label) {
+    editorForm.value.name = String(payload.label).slice(0, 12)
+  }
 }
 
 const editorPreviewSkin = computed(() => {
@@ -1658,6 +1683,7 @@ async function pickEditorIconImage() {
         if (url) {
           editorForm.value.iconUrl = url
           editorForm.value.clearIconUrl = false
+          editorForm.value.hasPickedIcon = true
         }
       } catch (e) {
         uni.showToast({ title: e?.message || '图片上传失败', icon: 'none' })
@@ -1677,24 +1703,20 @@ async function submitEditor() {
   }
   savingEditor.value = true
   try {
-    const nextPersonalUrl = editorForm.value.clearIconUrl ? '' : String(editorForm.value.iconUrl || '').trim()
-    let skinSynced = true
+    const nextUrl = editorForm.value.clearIconUrl ? '' : String(editorForm.value.iconUrl || '').trim()
     if (editorMode.value === 'create') {
-      const created = await api.ledger.createCustomCategory({
+      await api.ledger.createCustomCategory({
         bookId: activeBookId.value,
         type: activeType.value,
         level: editorForm.value.level,
         name: cleanName,
         parentKey: editorForm.value.level === 'CATEGORY' ? editorForm.value.parentKey : null,
-        iconName: editorForm.value.iconName,
+        iconName: editorForm.value.iconName || 'cat_other_expense',
         color: editorForm.value.color,
         bgColor: editorForm.value.bgColor,
-        iconUrl: null
+        iconUrl: nextUrl || null
       })
-      if (created?.key && nextPersonalUrl) {
-        skinSynced = await savePersonalCustomIcon(created.key, nextPersonalUrl)
-      }
-      if (skinSynced) uni.showToast({ title: '已新增分类', icon: 'success' })
+      uni.showToast({ title: '已新增分类', icon: 'success' })
     } else {
       await api.ledger.updateCategory(editorForm.value.key, {
         bookId: activeBookId.value,
@@ -1702,16 +1724,17 @@ async function submitEditor() {
         level: editorForm.value.level,
         name: cleanName,
         parentKey: editorForm.value.level === 'CATEGORY' ? editorForm.value.parentKey : null,
-        iconName: editorForm.value.iconName,
+        iconName: editorForm.value.iconName || 'cat_other_expense',
         color: editorForm.value.color,
-        bgColor: editorForm.value.bgColor
+        bgColor: editorForm.value.bgColor,
+        iconUrl: nextUrl || null,
+        clearIconUrl: Boolean(editorForm.value.clearIconUrl)
       })
       const targetKey = String(editorForm.value.key || '').trim().toLowerCase()
-      const prevPersonalUrl = categorySkin.value?.customIcons?.[targetKey] || ''
-      if (targetKey && nextPersonalUrl !== prevPersonalUrl) {
-        skinSynced = await savePersonalCustomIcon(targetKey, nextPersonalUrl)
+      if (targetKey && categorySkin.value?.customIcons?.[targetKey] && editorForm.value.clearIconUrl) {
+        await savePersonalCustomIcon(targetKey, '')
       }
-      if (skinSynced) uni.showToast({ title: '已保存修改', icon: 'success' })
+      uni.showToast({ title: '已保存修改', icon: 'success' })
     }
     editorVisible.value = false
     await loadCategories()
@@ -1805,7 +1828,7 @@ function buildPreviewPresetSkin(preset) {
   return normalizeCategorySkin({
     skinKey: preset.key,
     name: preset.name,
-    renderMode: 'vector',
+    renderMode: 'image',
     presetKey: preset.presetKey,
     accentColor: theme.value?.accentSolid || preset.previewAccent,
     isDark: Boolean(theme.value?.isDark)
@@ -1846,9 +1869,9 @@ async function applyPresetSkin(preset) {
     skinKey: preset.key,
     name: preset.name,
     sourceThemeKey: '',
-    renderMode: 'vector',
+    renderMode: 'image',
     presetKey: preset.presetKey,
-    subMode: 'vector',
+    subMode: 'sticker',
     accentColor: theme.value?.accentSolid || preset.previewAccent,
     isDark: Boolean(theme.value?.isDark),
     customIcons: existingCustom
@@ -1858,16 +1881,14 @@ async function applyPresetSkin(preset) {
 
 function myThemeSkinSummary(st) {
   const skin = buildCategorySkinForCustomTheme(st)
-  if (skin.renderMode === 'image') {
-    const itemCount = Object.keys(skin.itemIcons || {}).length
-    const groupCount = Object.keys(skin.groupIcons || {}).length
+  const itemCount = Object.keys(skin.itemIcons || {}).length
+  const groupCount = Object.keys(skin.groupIcons || {}).length
+  if (itemCount > 0 || groupCount > 0) {
     return itemCount > 0
-      ? `已配 ${skin.name || '插画皮肤'} · ${groupCount}大类+${itemCount}子类图`
-      : `已配 ${skin.name || '插画皮肤'} · ${groupCount}大类图`
+      ? `专属图库 · ${groupCount}大类+${itemCount}子类图`
+      : `专属图库 · ${groupCount}大类图`
   }
-  return st.includeCategorySkin
-    ? `已配矢量皮肤 · ${skin.name || '自定义'}`
-    : '套用喜欢的皮肤后，在首页装扮存为主题即可更新'
+  return `默认彩绘类目图库 · ${skin.name || '默认彩绘'}`
 }
 
 async function applyMyThemeSkin(st) {
@@ -2969,9 +2990,68 @@ onUnmounted(() => {
 
 .editor-preview-row {
   display: flex;
-  align-items: center;
-  gap: 20rpx;
+  align-items: flex-start;
+  gap: 22rpx;
   margin-bottom: 24rpx;
+}
+.editor-icon-picker-box {
+  width: 148rpx;
+  height: 156rpx;
+  border-radius: 24rpx;
+  background: var(--theme-bg, #f6f8fb);
+  border: 2rpx dashed var(--theme-card-border, rgba(15, 23, 42, 0.14));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.editor-icon-placeholder {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.editor-icon-q {
+  font-size: 38rpx;
+  font-weight: 800;
+  color: #ffffff;
+}
+.editor-icon-tip {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--theme-text-sub, #64748b);
+}
+.editor-icon-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.mini-ghost-btn.primary-tint {
+  background: var(--theme-badge-bg, rgba(255, 107, 157, 0.12));
+  border-color: var(--theme-accent-solid, #ff6b9d);
+  color: var(--theme-badge-text, #d64580);
+}
+.library-hint-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 22rpx;
+  background: var(--theme-bg, #f8fafc);
+  border: 1rpx solid var(--theme-card-border, rgba(15, 23, 42, 0.06));
+}
+.library-hint-arrow {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+  flex-shrink: 0;
 }
 .editor-name-box {
   flex: 1;
@@ -3005,6 +3085,9 @@ onUnmounted(() => {
   margin-bottom: 24rpx;
 }
 .parent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
   padding: 10rpx 20rpx;
   border-radius: 999rpx;
   background: var(--theme-bg, #f1f5f9);

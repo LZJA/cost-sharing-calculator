@@ -144,81 +144,131 @@ export const ICON_PATHS = {
 };
 
 const CATEGORY_THEME = {
-  // 一级大类视觉主题（支出 12 大类 + 收入 4 大类）
+  // 一级大类视觉主题（支出 11 大类 + 收入 4 大类 + 历史兼容大类）
   cat_food: { icon: "utensils", color: "#ea580c", bg: "#fff3eb" },
-  cat_travel: { icon: "subway", color: "#2563eb", bg: "#edf4ff" },
-  cat_life: { icon: "grocery", color: "#0d9488", bg: "#e8faf7" },
-  cat_housing: { icon: "home", color: "#0891b2", bg: "#eaf9fb" },
+  cat_beauty: { icon: "beauty", color: "#ec4899", bg: "#fdf2f8" },
+  cat_life: { icon: "home", color: "#0d9488", bg: "#e8faf7" },
   cat_shopping: { icon: "shopping-bag", color: "#db2777", bg: "#fdf0f7" },
+  cat_travel: { icon: "subway", color: "#2563eb", bg: "#edf4ff" },
   cat_leisure: { icon: "gamepad", color: "#7c3aed", bg: "#f4f0ff" },
+  cat_social: { icon: "users", color: "#e11d48", bg: "#fff0f4" },
+  cat_trip: { icon: "travel", color: "#0ea5e9", bg: "#eef8ff" },
   cat_medical: { icon: "heart-pulse", color: "#dc2626", bg: "#fef0f0" },
   cat_education: { icon: "book-open", color: "#4f46e5", bg: "#f0f1ff" },
-  cat_social: { icon: "gift", color: "#e11d48", bg: "#fff0f4" },
+  cat_other_expense: { icon: "grid", color: "#64748b", bg: "#f2f5f9" },
+  // 历史大类视觉兼容
+  cat_housing: { icon: "home", color: "#0891b2", bg: "#eaf9fb" },
   cat_pet: { icon: "paw-print", color: "#9333ea", bg: "#f8f0ff" },
   cat_finance: { icon: "landmark", color: "#0284c7", bg: "#ecf7fe" },
-  cat_other_expense: { icon: "other_expense", color: "#64748b", bg: "#f2f5f9" },
 
   cat_work_income: { icon: "salary", color: "#059669", bg: "#ebfbf4" },
   cat_asset_income: { icon: "investment", color: "#0284c7", bg: "#ecf7fe" },
   cat_social_income: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
-  cat_other_income: { icon: "other_income", color: "#d97706", bg: "#fff9e8" },
+  cat_other_income: { icon: "grid", color: "#d97706", bg: "#fff9e8" },
 
-  // 二级细分类目视觉主题 — 餐饮美食
-  dining: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
+  // 1. 餐饮（12）
   breakfast: { icon: "bowl", color: "#f97316", bg: "#fff5ec" },
-  drink: { icon: "coffee", color: "#d97706", bg: "#fef6e6" },
+  fruit: { icon: "fresh_produce", color: "#e11d48", bg: "#fff1f4" },
+  lunch: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
   snack: { icon: "cake", color: "#ec4899", bg: "#fdf2f8" },
+  dinner: { icon: "wine", color: "#d97706", bg: "#fff7e6" },
+  supper: { icon: "flame", color: "#dc2626", bg: "#fff1f2" },
+  dining: { icon: "dining", color: "#ea580c", bg: "#fff3eb" },
+  beverage: { icon: "wine", color: "#0284c7", bg: "#ecf7fe" },
+  drink: { icon: "drink", color: "#d97706", bg: "#fef6e6" },
+  coffee: { icon: "coffee", color: "#92400e", bg: "#fdf4e7" },
+  dessert: { icon: "cake", color: "#f43f5e", bg: "#fff1f4" },
   fresh_produce: { icon: "fresh_produce", color: "#16a34a", bg: "#edf9f1" },
 
-  // 交通出行
-  subway: { icon: "subway", color: "#2563eb", bg: "#edf4ff" },
-  transport: { icon: "transport", color: "#1d4ed8", bg: "#eef4ff" },
-  bike_commute: { icon: "bike", color: "#0891b2", bg: "#eaf9fb" },
-  fuel_parking: { icon: "fuel", color: "#0369a1", bg: "#e8f5fe" },
-  train_flight: { icon: "train", color: "#4f46e5", bg: "#eef2ff" },
+  // 2. 美妆（10）
+  face_cream: { icon: "droplet", color: "#0d9488", bg: "#e8faf7" },
+  lipstick: { icon: "beauty", color: "#e11d48", bg: "#fff0f4" },
+  cleanser: { icon: "daily_goods", color: "#0ea5e9", bg: "#eef8ff" },
+  foundation: { icon: "sparkles", color: "#d97706", bg: "#fff7e6" },
+  hair_acc: { icon: "gift", color: "#ec4899", bg: "#fdf2f8" },
+  eyeshadow: { icon: "palette", color: "#9333ea", bg: "#faf5ff" },
+  beauty: { icon: "beauty", color: "#ec4899", bg: "#fff0f7" },
+  face_mask: { icon: "sparkles", color: "#0891b2", bg: "#eaf9fb" },
+  perfume: { icon: "heart", color: "#db2777", bg: "#fdf0f7" },
+  spa: { icon: "wand", color: "#7c3aed", bg: "#f4f0ff" },
 
-  // 日用百货
+  // 3. 日常（10）
   daily_goods: { icon: "daily_goods", color: "#0d9488", bg: "#e8faf7" },
-  supermarket: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
-  grocery: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
   home_furnish: { icon: "sofa", color: "#0f766e", bg: "#eaf8f6" },
-  express_service: { icon: "package", color: "#d97706", bg: "#fef6e6" },
-
-  // 住房缴费
+  communication: { icon: "communication", color: "#0284c7", bg: "#ecf7fe" },
+  electricity: { icon: "zap", color: "#f59e0b", bg: "#fff8e6" },
+  water_fee: { icon: "droplet", color: "#0284c7", bg: "#ecf7fe" },
+  broadband: { icon: "wifi", color: "#2563eb", bg: "#edf4ff" },
+  gas_fee: { icon: "flame", color: "#ea580c", bg: "#fff3eb" },
+  haircut: { icon: "wand", color: "#9333ea", bg: "#faf5ff" },
+  property_fee: { icon: "home", color: "#0e7490", bg: "#e8f7fa" },
   housing: { icon: "housing", color: "#0891b2", bg: "#eaf9fb" },
   utilities: { icon: "zap", color: "#f59e0b", bg: "#fff8e6" },
-  communication: { icon: "wifi", color: "#0284c7", bg: "#ecf7fe" },
 
-  // 服饰美容
+  // 4. 购物（6）
   shopping: { icon: "shirt", color: "#db2777", bg: "#fdf0f7" },
-  beauty: { icon: "beauty", color: "#ec4899", bg: "#fff0f7" },
-  digital: { icon: "digital", color: "#2563eb", bg: "#eef5ff" },
+  digital: { icon: "camera", color: "#2563eb", bg: "#eef5ff" },
+  express_service: { icon: "package", color: "#d97706", bg: "#fef6e6" },
+  online_shopping: { icon: "shopping-bag", color: "#f97316", bg: "#fff4eb" },
+  supermarket: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
+  grocery: { icon: "grocery", color: "#16a34a", bg: "#edf9f1" },
+  lottery: { icon: "sparkles", color: "#eab308", bg: "#fefce8" },
 
-  // 休闲运动
-  entertainment: { icon: "film", color: "#7c3aed", bg: "#f4f0ff" },
-  fitness: { icon: "dumbbell", color: "#16a34a", bg: "#edf9f1" },
+  // 5. 交通（12）
+  flight: { icon: "travel", color: "#0ea5e9", bg: "#eef8ff" },
+  train_flight: { icon: "train", color: "#4f46e5", bg: "#eef2ff" },
+  subway: { icon: "subway", color: "#2563eb", bg: "#edf4ff" },
+  bus: { icon: "bus", color: "#0284c7", bg: "#ecf7fe" },
+  transport: { icon: "transport", color: "#1d4ed8", bg: "#eef4ff" },
+  bike_commute: { icon: "bike", color: "#0891b2", bg: "#eaf9fb" },
+  parking: { icon: "parking", color: "#0369a1", bg: "#e8f5fe" },
+  fuel_parking: { icon: "fuel", color: "#0369a1", bg: "#e8f5fe" },
+  ev_charge: { icon: "zap", color: "#16a34a", bg: "#edf9f1" },
+  car_wash: { icon: "droplet", color: "#0ea5e9", bg: "#eef8ff" },
+  car_repair: { icon: "wrench", color: "#475569", bg: "#f1f5f9" },
+  car_insurance: { icon: "shield", color: "#0d9488", bg: "#e8faf7" },
+
+  // 6. 娱乐（9）
   game_recharge: { icon: "gamepad", color: "#6d28d9", bg: "#f3efff" },
+  ktv: { icon: "music", color: "#ec4899", bg: "#fdf2f8" },
+  fitness: { icon: "dumbbell", color: "#16a34a", bg: "#edf9f1" },
+  entertainment: { icon: "film", color: "#7c3aed", bg: "#f4f0ff" },
+  mahjong: { icon: "trophy", color: "#dc2626", bg: "#fef1f1" },
+  amusement: { icon: "compass", color: "#f59e0b", bg: "#fff8e6" },
+  party: { icon: "wine", color: "#e11d48", bg: "#fff0f4" },
   subscription: { icon: "crown", color: "#d97706", bg: "#fef6e6" },
-  travel: { icon: "travel", color: "#0ea5e9", bg: "#eef8ff" },
+  toy: { icon: "gift", color: "#db2777", bg: "#fdf0f7" },
 
-  // 医疗健康
-  medical: { icon: "pill", color: "#dc2626", bg: "#fef0f0" },
-  checkup: { icon: "heart-pulse", color: "#ef4444", bg: "#fff1f2" },
-
-  // 文化教育
-  education: { icon: "graduation-cap", color: "#4f46e5", bg: "#f0f1ff" },
-  stationery: { icon: "pen-tool", color: "#6366f1", bg: "#eef2ff" },
-
-  // 人情社交
-  social: { icon: "social", color: "#e11d48", bg: "#fff0f4" },
-  red_packet_out: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
-  family_care: { icon: "heart", color: "#f43f5e", bg: "#fff1f4" },
-
-  // 母婴宠物
+  // 7. 社交（6）
+  social: { icon: "users", color: "#e11d48", bg: "#fff0f4" },
   pet: { icon: "pet", color: "#9333ea", bg: "#f8f0ff" },
   baby: { icon: "baby", color: "#ec4899", bg: "#fdf2f8" },
+  family_care: { icon: "heart", color: "#f43f5e", bg: "#fff1f4" },
+  dating: { icon: "heart", color: "#db2777", bg: "#fdf2f8" },
+  red_packet_out: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
 
-  // 金融保险
+  // 8. 旅游（3）
+  travel: { icon: "travel", color: "#0ea5e9", bg: "#eef8ff" },
+  hotel: { icon: "bed", color: "#0284c7", bg: "#ecf7fe" },
+  ticket: { icon: "tag", color: "#0ea5e9", bg: "#eef8ff" },
+  trip_gear: { icon: "package", color: "#0d9488", bg: "#e8faf7" },
+
+  // 9. 医疗（6）
+  medical: { icon: "medical", color: "#dc2626", bg: "#fef0f0" },
+  hospital: { icon: "bed", color: "#ef4444", bg: "#fff1f2" },
+  pharmacy: { icon: "pill", color: "#e11d48", bg: "#fff1f4" },
+  checkup: { icon: "heart-pulse", color: "#ef4444", bg: "#fff1f2" },
+  supplement: { icon: "heart", color: "#16a34a", bg: "#edf9f1" },
+  medical_insurance: { icon: "shield", color: "#0284c7", bg: "#ecf7fe" },
+
+  // 10. 学习（5）
+  training: { icon: "graduation-cap", color: "#4f46e5", bg: "#f0f1ff" },
+  tuition: { icon: "coins", color: "#6366f1", bg: "#eef2ff" },
+  education: { icon: "book-open", color: "#4f46e5", bg: "#f0f1ff" },
+  stationery: { icon: "pen-tool", color: "#6366f1", bg: "#eef2ff" },
+  exam: { icon: "file-text", color: "#4338ca", bg: "#eef2ff" },
+
+  // 历史兼容键
   loan_repay: { icon: "landmark", color: "#0284c7", bg: "#ecf7fe" },
   insurance: { icon: "shield", color: "#0d9488", bg: "#e8faf7" },
   bank_fee: { icon: "percent", color: "#64748b", bg: "#f1f5f9" },
@@ -228,10 +278,11 @@ const CATEGORY_THEME = {
   // 收入二级分类
   salary: { icon: "salary", color: "#059669", bg: "#ebfbf4" },
   bonus: { icon: "bonus", color: "#d97706", bg: "#fff9e8" },
+  allowance: { icon: "piggy-bank", color: "#ec4899", bg: "#fdf2f8" },
   side_income: { icon: "side_income", color: "#7c3aed", bg: "#f5f1ff" },
   reimburse: { icon: "reimburse", color: "#0891b2", bg: "#eaf9fb" },
   investment: { icon: "investment", color: "#16a34a", bg: "#eefaf2" },
-  interest: { icon: "landmark", color: "#0284c7", bg: "#ecf7fe" },
+  interest: { icon: "trending-up", color: "#0284c7", bg: "#ecf7fe" },
   secondhand: { icon: "package", color: "#ea580c", bg: "#fff3eb" },
   red_packet: { icon: "red_packet", color: "#dc2626", bg: "#fef1f1" },
   refund: { icon: "rotate-ccw", color: "#0d9488", bg: "#e8faf7" },
