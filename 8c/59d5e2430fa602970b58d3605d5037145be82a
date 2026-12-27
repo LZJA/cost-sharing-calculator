@@ -1,0 +1,38 @@
+src/utils/homeLayout.js
+  s_a15ebd6d666593::t_24c4ca2ff74938 2429,2433-2441,2449-2451,2454-2455,2697-2753,2755-2783,2786-2788,2790,2794-2797,2799-2824,2826-2881,2884-2891,2894-2896,2898,2901-2908,2911,2914-2927
+src/pages/overview/components/HomeCardEditorSheet.vue
+  s_a15ebd6d666593::t_2157718bd39ef8 260,270,275-276,282-309,314,318-362,364-394,755-758,766,768,929-931,934-937,1083-1085,1094-1113,1121-1131,1136-1158,1160-1172,1181-1183,1194
+  s_a15ebd6d666593::t_772290c48351ed 1879-1910
+src/pages/overview/components/DockLayoutPanel.vue
+  s_a15ebd6d666593::t_306e04a72efc68 345,354,359-360,366-393,399,403-432,434-483,723-726,730-731,841-842,845-848,1005-1013,1019-1050,1053-1086,1092,1094,1100,1336-1367
+src/components/NoSpendCheckinModal/index.vue
+  s_a15ebd6d666593::t_fa0666974d90a2 162-164,167,169,241,340-341,368,370,419,437
+  s_a15ebd6d666593::t_32ccdc3e7639c4 50
+src/pages/overview/index.vue
+  s_a15ebd6d666593::t_33959b4bbfc8f6 2715,2718-2729,2731,2753-2755
+  s_a15ebd6d666593::t_6a0ae1d86ef18c 8288,8300-8302
+  s_a15ebd6d666593::t_ead42c25c22c60 499,511,743,1736-1751,2745-2746
+tests/noSpendCheckin.test.mjs
+  s_a15ebd6d666593::t_71f4f7bb6c9a91 98-99
+tests/countdownRepeat.test.mjs
+  s_a15ebd6d666593::t_5183fff05f0801 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "8c59d5e2430fa602970b58d3605d5037145be82a",
+  "prompts": {},
+  "sessions": {
+    "s_a15ebd6d666593": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bc0efdb5-a3de-4fc7-acf4-a15fe2fa9dac",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
