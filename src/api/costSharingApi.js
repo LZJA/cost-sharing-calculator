@@ -460,8 +460,11 @@ export default {
     deleteWalletWish: (walletId, wishId) => request(`/ledger/wallets/${walletId}/wishes/${wishId}`, 'DELETE'),
     walletWishes: (params = {}) => request('/ledger/wishes', 'GET', params),
     checkinNoSpend: (data = {}) => request('/ledger/checkins/no-spend', 'POST', data),
-    cancelNoSpendCheckin: (date = '') => {
-      const qs = date ? `?date=${encodeURIComponent(date)}` : ''
+    cancelNoSpendCheckin: (date = '', bookId = null) => {
+      const params = []
+      if (date) params.push(`date=${encodeURIComponent(date)}`)
+      if (bookId != null && bookId !== '') params.push(`bookId=${encodeURIComponent(bookId)}`)
+      const qs = params.length ? `?${params.join('&')}` : ''
       return request(`/ledger/checkins/no-spend${qs}`, 'DELETE')
     }
   },

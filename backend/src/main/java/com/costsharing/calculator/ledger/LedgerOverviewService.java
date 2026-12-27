@@ -219,7 +219,7 @@ public class LedgerOverviewService {
 
         long userEntries = currentUserId != null ? entryRepository.countByAccountId(currentUserId) : 0L;
         LedgerCheckinService.StreakSnapshot streakSnapshot = currentUserId != null
-                ? checkinService.computeSnapshot(currentUserId, targetYear, targetMonth)
+                ? checkinService.computeSnapshot(currentUserId, resolvedBookId, targetYear, targetMonth)
                 : LedgerCheckinService.StreakSnapshot.empty();
         long userDays = streakSnapshot.ledgerDaysCount();
 

@@ -195,6 +195,20 @@
             </view>
           </view>
         </view>
+        <view class="dlp-block">
+          <text class="dlp-label">显示内容</text>
+          <view class="dlp-grid-3">
+            <view
+              v-for="dm in PERIOD_DISPLAY_MODE_OPTIONS"
+              :key="dm.key"
+              class="dlp-chip center"
+              :class="{ active: activePeriodDisplayMode === dm.key }"
+              @tap="patchCfg({ displayMode: dm.key })"
+            >
+              <text>{{ dm.label }}</text>
+            </view>
+          </view>
+        </view>
         <view v-if="memberOptions.length > 1" class="dlp-block">
           <text class="dlp-label">统计成员（共享账本）</text>
           <view class="dlp-chips">
@@ -946,9 +960,18 @@ const toggleSummaryField = (key) => {
 };
 
 // Period
+const PERIOD_DISPLAY_MODE_OPTIONS = [
+  { key: "both", label: "收支都看" },
+  { key: "expense", label: "仅看支出" },
+  { key: "income", label: "仅看收入" },
+];
 const activePeriods = computed(() => {
   const list = props.rawCard?.cfg?.periods;
   return Array.isArray(list) && list.length ? list : [props.rawCard?.cfg?.period || "year"];
+});
+const activePeriodDisplayMode = computed(() => {
+  const mode = props.rawCard?.cfg?.displayMode;
+  return mode === "expense" || mode === "income" ? mode : "both";
 });
 const togglePeriod = (key) => {
   const cur = [...activePeriods.value];

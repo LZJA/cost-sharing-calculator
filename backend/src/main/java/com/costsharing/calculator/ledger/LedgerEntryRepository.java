@@ -41,6 +41,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     boolean existsByAccountIdAndEntryDateAndType(Long accountId, LocalDate entryDate, String type);
 
+    boolean existsByBookIdAndEntryDateAndType(Long bookId, LocalDate entryDate, String type);
+
     boolean existsByAccountIdAndCreatedAtGreaterThanEqual(Long accountId, LocalDateTime createdAt);
 
     Optional<LedgerEntry> findByIdAndAccountId(Long id, Long accountId);

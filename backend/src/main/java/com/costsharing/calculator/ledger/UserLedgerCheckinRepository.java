@@ -1,6 +1,7 @@
 package com.costsharing.calculator.ledger;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,19 +12,30 @@ import java.util.Optional;
 
 public interface UserLedgerCheckinRepository extends JpaRepository<UserLedgerCheckin, Long> {
 
-    Optional<UserLedgerCheckin> findByAccountIdAndCheckinDate(Long accountId, LocalDate checkinDate);
+    Optional<UserLedgerCheckin> findByAccountIdAndBookIdAndCheckinDate(Long accountId, Long bookId, LocalDate checkinDate);
+
+    boolean existsByAccountIdAndBookIdAndCheckinDate(Long accountId, Long bookId, LocalDate checkinDate);
 
     boolean existsByAccountIdAndCheckinDate(Long accountId, LocalDate checkinDate);
 
-    List<UserLedgerCheckin> findByAccountIdAndCheckinDateBetweenOrderByCheckinDateAsc(
-            Long accountId, LocalDate startDate, LocalDate endDate);
+    List<UserLedgerCheckin> findByAccountIdAndBookIdAndCheckinDateBetweenOrderByCheckinDateAsc(
+            Long accountId, Long bookId, LocalDate startDate, LocalDate endDate);
 
-    long countByAccountIdAndCheckinDateBetween(Long accountId, LocalDate startDate, LocalDate endDate);
+    long countByAccountIdAndBookIdAndCheckinDateBetween(Long accountId, Long bookId, LocalDate startDate, LocalDate endDate);
 
     @Query("SELECT DISTINCT c.checkinDate FROM UserLedgerCheckin c WHERE c.accountId = :accountId")
     List<LocalDate> findDistinctCheckinDatesByAccountId(@Param("accountId") Long accountId);
 
-    List<UserLedgerCheckin> findByAccountIdAndCheckinDateIn(Long accountId, Collection<LocalDate> checkinDates);
+    List<UserLedgerCheckin> findByBookIdAndCheckinDateIn(Long bookId, Collection<LocalDate> checkinDates);
 
-    long deleteByAccountIdAndCheckinDate(Long accountId, LocalDate checkinDate);
+    long deleteByAccountIdAndBookIdAndCheckinDate(Long accountId, Long bookId, LocalDate checkinDate);
+
+    void deleteByBookId(Long bookId);
+
+    @Query("SELECT DISTINCT c.accountId FROM UserLedgerCheckin c WHERE c.bookId IS NULL")
+    List<Long> findDistinctAccountIdsWithNullBookId();
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE UserLedgerCheckin c SET c.bookId = :bookId WHERE c.accountId = :accountId AND c.bookId IS NULL")
+    int assignBookIdForLegacyCheckins(@Param("accountId") Long accountId, @Param("bookId") Long bookId);
 }

@@ -433,13 +433,25 @@
                     </view>
                   </template>
 
-                  <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，1项固定、多项可滑动） -->
+                  <!-- ③ 周期收支卡（年 / 月 / 周 / 日自由勾选，支持收支都看 / 仅支出 / 仅收入，1项固定、多项可滑动） -->
                   <template v-else-if="card.type === 'period'">
                     <view class="card-text-box" :style="dataCardBackdropStyle(effCardForSlide(card, sl))">
                       <text class="card-kicker">{{ periodLabel(card, sl) }}</text>
-                      <view class="period-nums">
-                        <text class="period-inc"> +{{ formatMaskedMoney(periodData(card, sl).income, privacyHidden, '') }} </text>
-                        <text class="period-exp"> -{{ formatMaskedMoney(periodData(card, sl).expense, privacyHidden, '') }} </text>
+                      <view class="period-nums" :class="{ single: periodDisplayMode(card, sl) !== 'both' }">
+                        <text
+                          v-if="periodDisplayMode(card, sl) !== 'expense'"
+                          class="period-inc"
+                          :class="{ solo: periodDisplayMode(card, sl) === 'income' }"
+                        >
+                          +{{ formatMaskedMoney(periodData(card, sl).income, privacyHidden, '') }}
+                        </text>
+                        <text
+                          v-if="periodDisplayMode(card, sl) !== 'income'"
+                          class="period-exp"
+                          :class="{ solo: periodDisplayMode(card, sl) === 'expense' }"
+                        >
+                          -{{ formatMaskedMoney(periodData(card, sl).expense, privacyHidden, '') }}
+                        </text>
                       </view>
                     </view>
                   </template>
@@ -1768,7 +1780,8 @@ const handleHomeNoSpendTap = async () => {
   }
   noSpendBusy.value = true
   try {
-    const res = await api.ledger.checkinNoSpend({ date: todayStr })
+    const bookId = activeBookId.value ?? overview.value?.bookId ?? null
+    const res = await api.ledger.checkinNoSpend({ date: todayStr, bookId })
     triggerHaptic('medium')
     overview.value = {
       ...overview.value,
@@ -1796,7 +1809,8 @@ const handleHomeNoSpendTap = async () => {
 
 const handleHomeNoSpendReason = async ({ date, reasonTag }) => {
   try {
-    const res = await api.ledger.checkinNoSpend({ date, reasonTag: reasonTag || '' })
+    const bookId = activeBookId.value ?? overview.value?.bookId ?? null
+    const res = await api.ledger.checkinNoSpend({ date, reasonTag: reasonTag || '', bookId })
     noSpendModal.value.reasonTag = res?.reasonTag || ''
     overview.value = {
       ...overview.value,
@@ -1809,7 +1823,8 @@ const handleHomeNoSpendUndo = async ({ date }) => {
   if (noSpendModal.value.undoLoading) return
   noSpendModal.value.undoLoading = true
   try {
-    const res = await api.ledger.cancelNoSpendCheckin(date)
+    const bookId = activeBookId.value ?? overview.value?.bookId ?? null
+    const res = await api.ledger.cancelNoSpendCheckin(date, bookId)
     overview.value = {
       ...overview.value,
       ledgerDaysCount: Number(res?.ledgerDaysCount ?? overview.value.ledgerDaysCount ?? 0),
@@ -2657,6 +2672,11 @@ const periodLabel = (card, slide = null) => {
 const periodData = (card, slide = null) => {
   const sl = slide || activeCardSlide(card)
   return { income: Number(sl?.income || 0), expense: Number(sl?.expense || 0) }
+}
+
+const periodDisplayMode = (card, slide = null) => {
+  const raw = slide?.displayMode || card?.cfg?.displayMode
+  return raw === 'expense' || raw === 'income' ? raw : 'both'
 }
 
 // ④ Category 卡片计算（支持轻点标签原地切 日/周/月/年/总 + 共享账本按单成员查看）
@@ -6892,6 +6912,12 @@ onShareTimeline(() => ({
   color: #dc2626;
 }
 
+.period-inc.solo,
+.period-exp.solo {
+  font-size: 30rpx;
+  line-height: 1.2;
+}
+
 .ov-page.theme-dark .card-carousel-slide:not(.has-custom-text) .period-exp {
   color: #fb7185;
 }
@@ -8178,13 +8204,25 @@ onShareTimeline(() => ({
 .card-carousel-slide.fs-sm .period-exp {
   font-size: 19rpx;
 }
+.card-carousel-slide.fs-sm .period-inc.solo,
+.card-carousel-slide.fs-sm .period-exp.solo {
+  font-size: 25rpx;
+}
 .card-carousel-slide.fs-lg .period-inc,
 .card-carousel-slide.fs-lg .period-exp {
   font-size: 28rpx;
 }
+.card-carousel-slide.fs-lg .period-inc.solo,
+.card-carousel-slide.fs-lg .period-exp.solo {
+  font-size: 36rpx;
+}
 .card-carousel-slide.fs-xl .period-inc,
 .card-carousel-slide.fs-xl .period-exp {
   font-size: 34rpx;
+}
+.card-carousel-slide.fs-xl .period-inc.solo,
+.card-carousel-slide.fs-xl .period-exp.solo {
+  font-size: 42rpx;
 }
 
 /* ④ 单分类收支卡 */

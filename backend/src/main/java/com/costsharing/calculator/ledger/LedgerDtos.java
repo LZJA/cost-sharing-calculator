@@ -1439,6 +1439,8 @@ public final class LedgerDtos {
 
     @Data
     public static class NoSpendCheckinRequest {
+        private Long bookId;
+
         private LocalDate date;
 
         @Size(max = 32, message = "原因标签长度不能超过 32 字")

@@ -1626,7 +1626,8 @@ const triggerNoSpendCheckin = async (dateStr = todayISO) => {
   }
   noSpendSubmitting.value = true;
   try {
-    const res = await api.ledger.checkinNoSpend({ date: targetDate });
+    const bookId = activeBookId.value ?? ledger.value?.bookId ?? null;
+    const res = await api.ledger.checkinNoSpend({ date: targetDate, bookId });
     try { uni.vibrateShort({ type: "medium" }); } catch (_) {}
     await loadMonthData();
     noSpendModal.value = {
@@ -1664,7 +1665,8 @@ const openNoSpendModalForDate = (dateStr = todayISO) => {
 
 const handleNoSpendReasonUpdate = async ({ date, reasonTag }) => {
   try {
-    const res = await api.ledger.checkinNoSpend({ date: date || todayISO, reasonTag: reasonTag || "" });
+    const bookId = activeBookId.value ?? ledger.value?.bookId ?? null;
+    const res = await api.ledger.checkinNoSpend({ date: date || todayISO, reasonTag: reasonTag || "", bookId });
     noSpendModal.value.reasonTag = res?.reasonTag || "";
     await loadMonthData();
   } catch (_) {}
@@ -1674,7 +1676,8 @@ const handleNoSpendUndo = async ({ date }) => {
   if (noSpendModal.value.undoLoading) return;
   noSpendModal.value.undoLoading = true;
   try {
-    await api.ledger.cancelNoSpendCheckin(date || todayISO);
+    const bookId = activeBookId.value ?? ledger.value?.bookId ?? null;
+    await api.ledger.cancelNoSpendCheckin(date || todayISO, bookId);
     noSpendModal.value.visible = false;
     await loadMonthData();
     uni.showToast({ title: "已撤销无消费标记", icon: "none" });

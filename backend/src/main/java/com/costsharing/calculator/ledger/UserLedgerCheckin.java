@@ -10,15 +10,16 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 用户每日无消费打卡记录（按账号维度跨账本共享，与记账流水共同计入连续坚持记账天数）。
+ * 用户每日无消费打卡记录（按账号 + 账本维度独立隔离，避免不同账本互相干扰；同时跨账本汇入个人连续坚持记账天数）。
  */
 @Data
 @NoArgsConstructor
 @Entity
 @Table(name = "user_ledger_checkins", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_user_ledger_checkin_account_date", columnNames = {"account_id", "checkin_date"})
+        @UniqueConstraint(name = "uk_user_ledger_checkin_account_book_date", columnNames = {"account_id", "book_id", "checkin_date"})
 }, indexes = {
-        @Index(name = "idx_user_ledger_checkin_account_date", columnList = "account_id,checkin_date")
+        @Index(name = "idx_user_ledger_checkin_account_book_date", columnList = "account_id,book_id,checkin_date"),
+        @Index(name = "idx_user_ledger_checkin_book_date", columnList = "book_id,checkin_date")
 })
 public class UserLedgerCheckin {
 
@@ -30,6 +31,9 @@ public class UserLedgerCheckin {
 
     @Column(name = "account_id", nullable = false)
     private Long accountId;
+
+    @Column(name = "book_id")
+    private Long bookId;
 
     @Column(name = "checkin_date", nullable = false)
     private LocalDate checkinDate;

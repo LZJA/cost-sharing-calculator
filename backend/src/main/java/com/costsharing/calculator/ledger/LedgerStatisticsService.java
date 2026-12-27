@@ -273,7 +273,7 @@ public class LedgerStatisticsService {
                 : null;
 
         Long checkinAccountId = memberId != null ? memberId : accountId;
-        int noSpendDays = checkinService.countCheckinsInMonth(checkinAccountId, year, month);
+        int noSpendDays = checkinService.countCheckinsInMonth(checkinAccountId, book.getId(), year, month);
 
         return new LedgerDtos.StatisticsResponse(
                 book.getId(),
@@ -386,7 +386,7 @@ public class LedgerStatisticsService {
         Long defaultCalcId = defaultCalcName != null ? book.getDefaultCalculatorId() : null;
 
         Long checkinAccountId = memberId != null ? memberId : accountId;
-        int noSpendDays = checkinService.countCheckinsInYear(checkinAccountId, year);
+        int noSpendDays = checkinService.countCheckinsInYear(checkinAccountId, book.getId(), year);
 
         return new LedgerDtos.StatisticsResponse(
                 book.getId(),

@@ -86,7 +86,7 @@
               </template>
             </template>
 
-            <!-- ② 周期收支卡（年 / 月 / 周 / 日自由多选 + 共享账本按成员查看） -->
+            <!-- ② 周期收支卡（年 / 月 / 周 / 日自由多选 + 收支展示筛选 + 共享账本按成员查看） -->
             <template v-else-if="draft.type === 'period'">
               <text class="ed-label">勾选统计维度（选 1 项固定单卡，选 2～4 项可左右滑动切换；也可复制出多张分别放年、月日）</text>
               <view class="ed-chips">
@@ -98,6 +98,19 @@
                   @tap="togglePeriodOption(p.key)"
                 >
                   <text>{{ activePeriods.includes(p.key) ? "✓ " : "+ " }}{{ p.label }}</text>
+                </view>
+              </view>
+
+              <text class="ed-label">显示内容</text>
+              <view class="ed-seg-3">
+                <view
+                  v-for="dm in PERIOD_DISPLAY_MODE_OPTIONS"
+                  :key="dm.key"
+                  class="ed-seg"
+                  :class="{ active: activeDraftPeriodDisplayMode === dm.key }"
+                  @tap="draft.cfg.displayMode = dm.key"
+                >
+                  <text>{{ dm.label }}</text>
                 </view>
               </view>
 
@@ -879,6 +892,17 @@ const PERIOD_OPTIONS = [
   { key: "week", label: "本周" },
   { key: "day", label: "今日" },
 ];
+
+const PERIOD_DISPLAY_MODE_OPTIONS = [
+  { key: "both", label: "收支都看" },
+  { key: "expense", label: "仅看支出" },
+  { key: "income", label: "仅看收入" },
+];
+
+const activeDraftPeriodDisplayMode = computed(() => {
+  const mode = draft.value?.cfg?.displayMode;
+  return mode === "expense" || mode === "income" ? mode : "both";
+});
 
 const CAT_PERIOD_OPTIONS = [
   { key: "day", label: "今日 (日)" },

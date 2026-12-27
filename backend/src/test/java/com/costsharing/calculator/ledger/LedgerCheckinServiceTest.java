@@ -43,6 +43,7 @@ class LedgerCheckinServiceTest {
 
     @Autowired private AccountRepository accountRepository;
     @Autowired private LedgerBookRepository bookRepository;
+    @Autowired private LedgerBookService bookService;
     @Autowired private LedgerEntryService entryService;
     @Autowired private LedgerCheckinService checkinService;
     @Autowired private LedgerOverviewService overviewService;
@@ -166,5 +167,63 @@ class LedgerCheckinServiceTest {
         assertFalse(ovAfter.todayNoSpendCheckedIn());
         assertEquals(4, ovAfter.streakDays());
         assertEquals(4L, ovAfter.ledgerDaysCount());
+    }
+
+    @Test
+    void noSpendCheckinIsIsolatedPerBook() {
+        Account acc = setupAccount("checkin-book-iso-user");
+        LocalDate today = LocalDate.now(LedgerSupport.CHINA_ZONE);
+
+        LedgerBook personalBook = bookService.ensurePersonalBook(acc.getId());
+        LedgerDtos.CreateBookRequest createShared = new LedgerDtos.CreateBookRequest();
+        createShared.setName("温暖小窝");
+        LedgerDtos.BookSummary sharedSummary = bookService.createBook(createShared);
+        Long personalBookId = personalBook.getId();
+        Long sharedBookId = sharedSummary.id();
+
+        // 1. 共享账本今天记了一笔支出，个人账本今天仍是 0 支出
+        LedgerDtos.EntryRequest sharedExp = buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today, "68.00", "买菜");
+        entryService.createBatch(sharedBookId, List.of(sharedExp));
+
+        // 2. 共享账本今天不能打无消费卡
+        LedgerDtos.NoSpendCheckinRequest sharedCheckin = new LedgerDtos.NoSpendCheckinRequest();
+        sharedCheckin.setBookId(sharedBookId);
+        sharedCheckin.setDate(today);
+        assertThrows(IllegalArgumentException.class, () -> checkinService.checkinNoSpend(sharedCheckin));
+
+        // 3. 个人账本今天未消费，仍可独立打无消费卡！
+        LedgerDtos.NoSpendCheckinRequest personalCheckin = new LedgerDtos.NoSpendCheckinRequest();
+        personalCheckin.setBookId(personalBookId);
+        personalCheckin.setDate(today);
+        personalCheckin.setReasonTag("home");
+        LedgerDtos.NoSpendCheckinResponse personalRes = checkinService.checkinNoSpend(personalCheckin);
+        assertTrue(personalRes.newlyCreated());
+        assertTrue(personalRes.todayNoSpendCheckedIn());
+        assertEquals(1, personalRes.monthNoSpendDays());
+
+        // 4. 首页/统计按账本严格隔离无消费状态
+        LedgerDtos.OverviewResponse personalOv = overviewService.getOverview(personalBookId, today.getYear(), today.getMonthValue());
+        LedgerDtos.OverviewResponse sharedOv = overviewService.getOverview(sharedBookId, today.getYear(), today.getMonthValue());
+        assertTrue(personalOv.todayNoSpendCheckedIn());
+        assertEquals(1, personalOv.monthNoSpendDays());
+        assertFalse(sharedOv.todayNoSpendCheckedIn());
+        assertEquals(0, sharedOv.monthNoSpendDays());
+
+        LedgerDtos.StatisticsResponse personalStats = statisticsService.getStatistics(personalBookId, today.getYear(), today.getMonthValue());
+        LedgerDtos.StatisticsResponse sharedStats = statisticsService.getStatistics(sharedBookId, today.getYear(), today.getMonthValue());
+        assertEquals(1, personalStats.noSpendDays());
+        assertEquals(0, sharedStats.noSpendDays());
+
+        // 5. 在共享账本再记一笔支出，不会消解个人账本的无消费打卡
+        LedgerDtos.EntryRequest sharedExp2 = buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today, "18.00", "奶茶");
+        List<LedgerEntry> savedShared2 = entryService.createBatch(sharedBookId, List.of(sharedExp2));
+        assertNull(savedShared2.get(0).getClearedNoSpendCheckin());
+        assertTrue(checkinRepository.existsByAccountIdAndBookIdAndCheckinDate(acc.getId(), personalBookId, today));
+
+        // 6. 在个人账本记支出后，才会消解个人账本的无消费打卡
+        LedgerDtos.EntryRequest personalExp = buildEntryReq(LedgerCategoryCatalog.TYPE_EXPENSE, today, "12.00", "早饭");
+        List<LedgerEntry> savedPersonal = entryService.createBatch(personalBookId, List.of(personalExp));
+        assertEquals(Boolean.TRUE, savedPersonal.get(0).getClearedNoSpendCheckin());
+        assertFalse(checkinRepository.existsByAccountIdAndBookIdAndCheckinDate(acc.getId(), personalBookId, today));
     }
 }

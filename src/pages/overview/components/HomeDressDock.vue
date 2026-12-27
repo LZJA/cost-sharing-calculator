@@ -483,7 +483,7 @@
             </template>
           </template>
 
-          <!-- ③ 周期收支：今日 / 本周 / 本月 / 今年 多选 + 共享账本按成员查看 -->
+          <!-- ③ 周期收支：今日 / 本周 / 本月 / 今年 多选 + 收支展示筛选 + 共享账本按成员查看 -->
           <template v-else-if="rawCardObj.type === 'period'">
             <view class="dk-quick-head">
               <text class="dk-quick-lbl">统计维度（多选可左右滑动）</text>
@@ -498,6 +498,20 @@
                 @tap="toggleQuickPeriod(p.key)"
               >
                 <text>{{ activeQuickPeriods.includes(p.key) ? "✓ " : "" }}{{ p.label }}</text>
+              </view>
+            </view>
+            <view class="dk-quick-head dk-member-head">
+              <text class="dk-quick-lbl">显示内容</text>
+            </view>
+            <view class="dk-quick-grid-3">
+              <view
+                v-for="dm in PERIOD_DISPLAY_MODE_OPTIONS"
+                :key="dm.key"
+                class="dk-q-chip center"
+                :class="{ active: activeQuickPeriodDisplayMode === dm.key }"
+                @tap="patchQuickCfg({ displayMode: dm.key })"
+              >
+                <text>{{ dm.label }}</text>
               </view>
             </view>
             <template v-if="quickMemberOptions.length > 1">
@@ -1789,6 +1803,12 @@ const PERIOD_QUICK_OPTIONS = [
   { key: "year", label: "今年" },
 ];
 
+const PERIOD_DISPLAY_MODE_OPTIONS = [
+  { key: "both", label: "收支都看" },
+  { key: "expense", label: "仅看支出" },
+  { key: "income", label: "仅看收入" },
+];
+
 const BUDGET_QUICK_PRESETS = [
   { key: "all", label: "所有账本" },
   { key: "personal", label: "个人账本" },
@@ -2025,6 +2045,11 @@ const activeQuickPeriods = computed(() => {
   const list = rawCardObj.value?.cfg?.periods;
   if (Array.isArray(list) && list.length) return list;
   return [rawCardObj.value?.cfg?.period || "year"];
+});
+
+const activeQuickPeriodDisplayMode = computed(() => {
+  const mode = rawCardObj.value?.cfg?.displayMode;
+  return mode === "expense" || mode === "income" ? mode : "both";
 });
 
 const activeQuickSummaryFields = computed(() => {

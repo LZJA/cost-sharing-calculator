@@ -591,9 +591,10 @@ public class LedgerController {
 
     @DeleteMapping("/checkins/no-spend")
     public ApiResponse<LedgerDtos.NoSpendCheckinResponse> cancelNoSpend(
+            @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         try {
-            return ApiResponse.success(checkinService.cancelNoSpend(date));
+            return ApiResponse.success(checkinService.cancelNoSpend(bookId, date));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

@@ -2040,3 +2040,62 @@ test('首页账本切换复用 LedgerBookSheet（含封面解析），心愿单�
   assert.match(wishesSrc, /在荷包内许下心愿/)
   assert.match(wishesSrc, /onShow\(\(\) => \{[\s\S]*if \(hasLoadedOnce\)[\s\S]*loadWishes\(\)/)
 })
+
+test('周期收支卡支持自由选择显示「收支都看 / 仅看支出 / 仅看收入」，标题自动适配且三个装扮面板一致接入', () => {
+  const ov = {
+    dayIncome: 120,
+    dayExpense: 45,
+    weekIncome: 500,
+    weekExpense: 260,
+    monthIncome: 8800,
+    monthExpense: 3200,
+    yearIncome: 96000,
+    yearExpense: 42000,
+  }
+
+  // 1. 默认（收支都看）保持向后兼容
+  const defaultCard = createCardInstance('period', { cfg: { periods: ['month', 'year'] } })
+  assert.equal(defaultCard.cfg.displayMode, 'both')
+  const bothSlides = buildCardSlides(defaultCard, ov)
+  assert.equal(bothSlides[0].label, '本月')
+  assert.equal(bothSlides[0].displayMode, 'both')
+  assert.equal(bothSlides[0].showIncome, true)
+  assert.equal(bothSlides[0].showExpense, true)
+  assert.equal(bothSlides[0].income, 8800)
+  assert.equal(bothSlides[0].expense, 3200)
+
+  // 2. 仅看支出
+  const expCard = createCardInstance('period', { cfg: { periods: ['day', 'month'], displayMode: 'expense' } })
+  const expSlides = buildCardSlides(expCard, ov)
+  assert.equal(expSlides[0].label, '今日支出')
+  assert.equal(expSlides[0].displayMode, 'expense')
+  assert.equal(expSlides[0].showIncome, false)
+  assert.equal(expSlides[0].showExpense, true)
+  assert.equal(expSlides[1].label, '本月支出')
+
+  // 3. 仅看收入
+  const incCard = createCardInstance('period', { cfg: { periods: ['year'], displayMode: 'income' } })
+  const incSlides = buildCardSlides(incCard, ov)
+  assert.equal(incSlides[0].label, '本年收入')
+  assert.equal(incSlides[0].displayMode, 'income')
+  assert.equal(incSlides[0].showIncome, true)
+  assert.equal(incSlides[0].showExpense, false)
+
+  // 4. 非法值自动回退 both
+  const fallbackSlides = buildCardSlides({ type: 'period', cfg: { periods: ['week'], displayMode: 'invalid' } }, ov)
+  assert.equal(fallbackSlides[0].displayMode, 'both')
+  assert.equal(fallbackSlides[0].label, '本周')
+
+  // 5. 首页渲染与三个配置面板均完整接入
+  const overviewSrc = fs.readFileSync(path.resolve('src/pages/overview/index.vue'), 'utf8')
+  const dockSrc = fs.readFileSync(path.resolve('src/pages/overview/components/HomeDressDock.vue'), 'utf8')
+  const layoutSrc = fs.readFileSync(path.resolve('src/pages/overview/components/DockLayoutPanel.vue'), 'utf8')
+  const editorSrc = fs.readFileSync(path.resolve('src/pages/overview/components/HomeCardEditorSheet.vue'), 'utf8')
+  assert.match(overviewSrc, /periodDisplayMode\(card, sl\)/)
+  assert.match(overviewSrc, /\.period-inc\.solo/)
+  assert.match(dockSrc, /activeQuickPeriodDisplayMode/)
+  assert.match(dockSrc, /仅看支出/)
+  assert.match(dockSrc, /仅看收入/)
+  assert.match(layoutSrc, /activePeriodDisplayMode/)
+  assert.match(editorSrc, /activeDraftPeriodDisplayMode/)
+})

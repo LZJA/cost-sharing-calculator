@@ -404,7 +404,7 @@ const previewCards = computed(() => {
       cardSubShort = card.cfg?.period === "year" ? "年" : card.cfg?.period === "all" ? "累" : "月";
     } else if (card.type === "period") {
       cardTitle = periodLabel(card.cfg?.period);
-      cardSubShort = "收支";
+      cardSubShort = card.cfg?.displayMode === "expense" ? "支出" : card.cfg?.displayMode === "income" ? "收入" : "收支";
     }
 
     const slogan = card.cfg?.slogan

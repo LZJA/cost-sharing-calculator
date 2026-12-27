@@ -434,7 +434,7 @@ export function defaultCfgForType(type) {
     case "budget":
       return { scope: "book", bookFilter: "all", budgetSlides: [], showDailyHint: true };
     case "period":
-      return { period: "year", periods: ["year"] }; // "year" | "month" | "week" | "day"
+      return { period: "year", periods: ["year"], displayMode: "both" }; // period: "year"|"month"|"week"|"day", displayMode: "both"|"expense"|"income"
     case "category":
       return { categoryKey: "cat_food", categoryName: "餐饮美食", entryType: "EXPENSE", period: "month" };
     case "countdown":
@@ -2082,6 +2082,18 @@ const PERIOD_META_MAP = {
   day: { key: "day", label: "今日", short: "日" },
 };
 
+export const PERIOD_DISPLAY_MODE_OPTIONS = [
+  { key: "both", label: "收支都看" },
+  { key: "expense", label: "仅看支出" },
+  { key: "income", label: "仅看收入" },
+];
+
+export function normalizePeriodDisplayMode(raw) {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "expense" || val === "income") return val;
+  return "both";
+}
+
 const RECENT_FILTER_LABEL_MAP = {
   all: "全部收支",
   expense: "仅看支出",
@@ -2102,10 +2114,12 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
     return buildBudgetSlides(ov, cfg, nowInput);
   }
 
-  // ② 周期收支卡（年 / 月 / 周 / 日自由组合，共享账本支持按单成员查看）
+  // ② 周期收支卡（年 / 月 / 周 / 日自由组合，支持收支都看 / 仅支出 / 仅收入，共享账本支持按单成员查看）
   if (card.type === "period") {
     const memberScope = resolveOverviewMemberScope(ov, cfg.memberId);
     const src = memberScope.source;
+    const displayMode = normalizePeriodDisplayMode(cfg.displayMode);
+    const modeSuffix = displayMode === "expense" ? "支出" : displayMode === "income" ? "收入" : "";
     const rawList = Array.isArray(cfg.periods) && cfg.periods.length
       ? cfg.periods
       : [cfg.period || "year"];
@@ -2138,9 +2152,12 @@ export function buildCardSlides(card = null, overview = null, nowInput = null) {
       return {
         key: `period:${p}`,
         period: p,
-        label: meta.label,
+        label: modeSuffix ? `${meta.label}${modeSuffix}` : meta.label,
         shortTitle: meta.label,
         memberName: memberScope.scoped ? memberScope.shortName : "",
+        displayMode,
+        showIncome: displayMode !== "expense",
+        showExpense: displayMode !== "income",
         income,
         expense,
       };
