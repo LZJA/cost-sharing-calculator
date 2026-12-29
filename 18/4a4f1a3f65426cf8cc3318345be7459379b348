@@ -1,0 +1,32 @@
+src/pages/overview/index.vue
+  s_6089b7a9f8e990::t_4361de9d431c26 481-483,727-729,2165-2166,3999-4004,4029-4047
+tests/categorySkin.test.mjs
+  s_6089b7a9f8e990::t_d4865b96ed639d 268-305
+src/utils/categorySkin.js
+  s_6089b7a9f8e990::t_aa496b85ab0661 458
+  s_6089b7a9f8e990::t_5f7d0edf4b31bf 533-534,540-541
+src/utils/categoryIconLibrary.js
+  s_6089b7a9f8e990::t_e4cd5109872ddf 200-205
+  s_6089b7a9f8e990::t_5109bb987db91c 458,462-472
+src/components/CategoryIcon/CategoryIcon.vue
+  s_6089b7a9f8e990::t_256a962d88da51 32,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "184a4f1a3f65426cf8cc3318345be7459379b348",
+  "prompts": {},
+  "sessions": {
+    "s_6089b7a9f8e990": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2a0a2c41-35ad-41e1-ad83-71543b045ff0",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
