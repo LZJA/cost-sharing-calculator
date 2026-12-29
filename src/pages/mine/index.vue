@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="(booksSheetVisible || avatarSheetVisible || renameVisible || Boolean(pendingUnlockPack)) ? 'overflow: hidden;' : ''" />
   <view class="container" :class="themeClass" :style="themeStyle">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
     <view class="top-spacer" :style="{ height: topSpacerHeight + 'px' }"></view>

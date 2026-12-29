@@ -56,7 +56,7 @@
               </view>
               <view class="wfs-amt-box">
                 <text class="wfs-amt-prefix">¥</text>
-                <input v-model="form.actualAmount" type="digit" class="wfs-amt-input" placeholder="0.00" />
+                <input v-model="form.actualAmount" type="digit" :cursor-spacing="24" class="wfs-amt-input" placeholder="0.00" />
               </view>
               <text v-if="remainderHintText" class="wfs-hint" :class="{ warn: isOverflowWarn }">
                 {{ remainderHintText }}
@@ -123,13 +123,13 @@
                 </view>
                 <view class="wfs-field half">
                   <text class="wfs-label">标题（可选）</text>
-                  <input v-model="form.title" class="wfs-input" :placeholder="`圆梦 · ${wish.title}`" />
+                  <input v-model="form.title" :cursor-spacing="24" class="wfs-input" :placeholder="`圆梦 · ${wish.title}`" />
                 </view>
               </view>
 
               <view class="wfs-field">
                 <text class="wfs-label">备注（可选）</text>
-                <input v-model="form.note" class="wfs-input" placeholder="记录圆梦时刻" />
+                <input v-model="form.note" :cursor-spacing="24" class="wfs-input" placeholder="记录圆梦时刻" />
               </view>
             </template>
           </template>

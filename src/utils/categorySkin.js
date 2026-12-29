@@ -494,18 +494,18 @@ export function resolveCategorySkinVisual(itemInput, skinInput = null, themeInpu
     return makeImageResult(directCustomUrl, 'personal-diy')
   }
 
-  // 判断 item.iconUrl 是用户上传的外部相册图/主题指定图，还是默认类目库图
+  // 2. 用户为该类目显式选定的图标 URL（无论是相册上传图、主题图，还是用户主动选的非主题默认彩绘图标），严格尊重用户选择
   const itemLibIdFromUrl = extractDefaultLibraryIconId(effectiveItemIconUrl)
-  const isUserAlbumPhoto = Boolean(effectiveItemIconUrl && !itemLibIdFromUrl)
-
-  // 2. 若类目自身绑定了外部相册图（或显式选中的某套主题个性图），直接展示
-  if (isUserAlbumPhoto) {
-    return makeImageResult(effectiveItemIconUrl, 'category-custom-image')
+  if (effectiveItemIconUrl) {
+    return makeImageResult(
+      effectiveItemIconUrl,
+      itemLibIdFromUrl ? 'default-library-selected' : 'category-custom-image'
+    )
   }
 
-  // 3. 当前主题专属个性图片类目库（按类目 key → 选定类目库 ID → 语义槽位依次匹配）
+  // 3. 未显式固定图标 URL 的内置/自建类目：自动适配当前主题专属个性图片类目库（按类目 key → 选定图标 ID → 语义槽位依次匹配）
   const libraryIdFromIconName = normalizeLibraryIconId(effectiveIconName)
-  const semanticTargetId = itemLibIdFromUrl || libraryIdFromIconName
+  const semanticTargetId = libraryIdFromIconName
   let themeMatchedUrl = ''
   if (key && skin.itemIcons[key]) {
     themeMatchedUrl = skin.itemIcons[key]
@@ -524,12 +524,7 @@ export function resolveCategorySkinVisual(itemInput, skinInput = null, themeInpu
     return makeImageResult(themeMatchedUrl, 'theme-library')
   }
 
-  // 4. 类目显式指定的默认类目库图标 URL
-  if (effectiveItemIconUrl && itemLibIdFromUrl) {
-    return makeImageResult(effectiveItemIconUrl, 'default-library-selected')
-  }
-
-  // 5. 默认彩绘类目图片库（全量 144 枚彩绘图标兜底，彻底告别默认矢量图标）
+  // 4. 默认彩绘类目图片库（全量 144 枚彩绘图标兜底，彻底告别默认矢量图标）
   const defaultId = resolveDefaultLibraryIconId({
     key,
     iconName: effectiveIconName,

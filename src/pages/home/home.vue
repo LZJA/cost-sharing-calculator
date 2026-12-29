@@ -190,6 +190,7 @@ import {
 } from "@/utils/uploadImage.js";
 import { useAppTheme } from "@/utils/theme.js";
 import { useRealWeChatUser } from "@/utils/clientEnv.js";
+import { readNavigationLayout } from "@/utils/navigation.js";
 
 const { theme, themeClass, themeStyle, syncChrome } = useAppTheme();
 const { isRealUser, refreshClientEnv } = useRealWeChatUser();
@@ -367,15 +368,15 @@ const setCardBackground = async (tempFilePath, calculatorId) => {
     if (oldBackground && oldBackground !== fileID) {
       deleteFromCloud(oldBackground).catch((error) => console.error("清理旧背景失败", error));
     }
+    uni.hideLoading();
     uni.showToast({ title: "设置成功", icon: "success" });
   } catch (error) {
     console.error("设置背景失败", error);
+    uni.hideLoading();
     uni.showToast({
       title: "设置背景失败，请重试",
       icon: "none",
     });
-  } finally {
-    uni.hideLoading();
   }
 };
 
@@ -407,6 +408,7 @@ const editBackground = (type) => {
       }
     },
     fail: (err) => {
+      if (String(err?.errMsg || "").toLowerCase().includes("cancel")) return;
       console.error("选择图片失败", err);
       uni.showToast({ title: "选择图片失败", icon: "none" });
     },
@@ -445,23 +447,10 @@ const loadCardData = async () => {
 
 // 页面加载时初始化
 onMounted(() => {
-  uni.getSystemInfo({
-    success: (res) => {
-      statusBarHeight.value = res.statusBarHeight || 20;
-      try {
-        if (typeof uni.getMenuButtonBoundingClientRect === "function") {
-          const menu = uni.getMenuButtonBoundingClientRect();
-          if (menu && menu.height) {
-            navHeight.value = Math.max(44, (menu.top - statusBarHeight.value) * 2 + menu.height);
-            rightInset.value = Math.max(16, (res.windowWidth || 375) - menu.left + 12);
-          }
-        }
-      } catch (_) {}
-    },
-    fail: () => {
-      statusBarHeight.value = 20;
-    },
-  });
+  const nav = readNavigationLayout();
+  statusBarHeight.value = nav.statusBarHeight;
+  navHeight.value = nav.navHeight;
+  rightInset.value = Math.max(16, nav.rightInset);
 
   loadCardData();
 });

@@ -130,6 +130,7 @@ function transport(url, method = 'GET', data = null, token = '') {
       method,
       data,
       header,
+      timeout: url.startsWith('/ai/') ? 60000 : 15000,
       success: (res) => {
         if (res.statusCode === 200 && res.data?.code === 200) resolve(res.data.data)
         else {
@@ -155,15 +156,19 @@ async function silentPost(url, data = null) {
   }
 }
 
-async function authedSilentPost(url, data = null) {
+async function authedSilentWrite(url, method = 'PUT', data = null) {
   const token = await ensureLogin()
   try {
-    return await transport(url, 'POST', data, token)
+    return await transport(url, method, data, token)
   } catch (error) {
     if (error.status !== 401) throw error
     if (uni.getStorageSync(TOKEN_KEY) === token) uni.removeStorageSync(TOKEN_KEY)
-    return await transport(url, 'POST', data, await ensureLogin())
+    return await transport(url, method, data, await ensureLogin())
   }
+}
+
+async function authedSilentPost(url, data = null) {
+  return authedSilentWrite(url, 'POST', data)
 }
 
 async function authedSilentPostGet(url) {
@@ -339,14 +344,14 @@ export default {
       return profile
     },
     rename: (displayName) => request('/auth/me', 'PUT', { displayName }),
-    updateTheme: (themeKey) => request('/auth/me/theme', 'PUT', { themeKey }),
+    updateTheme: (themeKey) => authedSilentWrite('/auth/me/theme', 'PUT', { themeKey }),
     updateAvatar: (avatar) => request('/auth/me/avatar', 'PUT', { avatar }),
     updateCustomTheme: (customThemeJson, activate = true) =>
-      request('/auth/me/custom-theme', 'PUT', { customThemeJson, activate }),
+      authedSilentWrite('/auth/me/custom-theme', 'PUT', { customThemeJson, activate }),
     updateHomeLayout: (homeLayoutJson) =>
-      request('/auth/me/home-layout', 'PUT', { homeLayoutJson }),
+      authedSilentWrite('/auth/me/home-layout', 'PUT', { homeLayoutJson }),
     updateCategorySkin: (categorySkinJson) =>
-      request('/auth/me/category-skin', 'PUT', { categorySkinJson }),
+      authedSilentWrite('/auth/me/category-skin', 'PUT', { categorySkinJson }),
     logout: async () => {
       await request('/auth/session', 'DELETE')
       uni.removeStorageSync(TOKEN_KEY)

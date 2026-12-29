@@ -202,6 +202,7 @@ import {
   buildThemeLibraryItems,
   CATEGORY_LIBRARY_SECTIONS,
   getLibraryItemsForSection,
+  normalizeLibraryIconId,
   searchDefaultLibraryIcons
 } from '@/utils/categoryIconLibrary.js'
 import { useCategorySkin } from '@/utils/categorySkin.js'
@@ -454,11 +455,23 @@ watch(
   }
 )
 
+const normalizeIconUrlKey = (u) => String(u || '').trim().split('?')[0].toLowerCase()
+const currentThemeIconIdSet = computed(() => new Set(currentThemeIcons.value.map((i) => i.id)))
+
 function isSelected(item) {
   if (!item) return false
-  if (props.selectedIconUrl && item.url === props.selectedIconUrl) return true
-  if (!props.selectedIconUrl && props.selectedIconId && item.id === props.selectedIconId) return true
-  return false
+  const targetUrlKey = normalizeIconUrlKey(props.selectedIconUrl)
+  if (targetUrlKey) {
+    return normalizeIconUrlKey(item.url) === targetUrlKey
+  }
+  const rawId = String(props.selectedIconId || '').trim().toLowerCase()
+  const targetId = normalizeLibraryIconId(rawId) || rawId
+  if (!targetId || item.id !== targetId) return false
+  // 未指定具体 URL 时与实际展示保持一致：当前主题含该图标则只高亮「主题」项，否则只高亮默认彩绘项，避免双选
+  if (currentThemeIconIdSet.value.has(targetId)) {
+    return Boolean(item.isThemeIcon)
+  }
+  return !item.isThemeIcon
 }
 
 function handleClose() {
@@ -517,7 +530,7 @@ function triggerAlbumUpload() {
 .lib-mask {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--z-nested-picker, 1260);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;

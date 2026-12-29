@@ -50,6 +50,16 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     boolean existsByAccountIdAndCreatedAtGreaterThanEqual(Long accountId, LocalDateTime createdAt);
 
+    @Query("SELECT DISTINCT e.accountId FROM LedgerEntry e WHERE e.entryDate = :entryDate AND e.accountId IN :accountIds")
+    List<Long> findDistinctAccountIdsByEntryDateAndAccountIdIn(
+            @Param("entryDate") LocalDate entryDate,
+            @Param("accountIds") Collection<Long> accountIds);
+
+    @Query("SELECT DISTINCT e.accountId FROM LedgerEntry e WHERE e.createdAt >= :createdAt AND e.accountId IN :accountIds")
+    List<Long> findDistinctAccountIdsByCreatedAtGreaterThanEqualAndAccountIdIn(
+            @Param("createdAt") LocalDateTime createdAt,
+            @Param("accountIds") Collection<Long> accountIds);
+
     Optional<LedgerEntry> findByIdAndAccountId(Long id, Long accountId);
 
     List<LedgerEntry> findByIdInAndAccountId(Collection<Long> ids, Long accountId);

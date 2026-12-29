@@ -289,9 +289,25 @@ public class ReminderService {
             return 0;
         }
 
-        Map<Long, Account> accountsById = accountRepository.findAllById(
-                candidates.stream().map(UserReminderPreference::getAccountId).toList()
-        ).stream().collect(Collectors.toMap(Account::getId, Function.identity(), (a, b) -> a));
+        List<Long> candidateAccountIds = candidates.stream()
+                .map(UserReminderPreference::getAccountId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Long, Account> accountsById = accountRepository.findAllById(candidateAccountIds)
+                .stream().collect(Collectors.toMap(Account::getId, Function.identity(), (a, b) -> a));
+
+        // 批量查出今日已有记账或无消费打卡的账号，避免在候选人循环内逐人 3 次查库（N+1）
+        Set<Long> recordedTodayAccountIds = new HashSet<>();
+        if (!candidateAccountIds.isEmpty()) {
+            recordedTodayAccountIds.addAll(
+                    entryRepository.findDistinctAccountIdsByEntryDateAndAccountIdIn(today, candidateAccountIds));
+            recordedTodayAccountIds.addAll(
+                    entryRepository.findDistinctAccountIdsByCreatedAtGreaterThanEqualAndAccountIdIn(todayStart, candidateAccountIds));
+            recordedTodayAccountIds.addAll(
+                    checkinRepository.findDistinctAccountIdsByCheckinDateAndAccountIdIn(today, candidateAccountIds));
+        }
 
         int sentCount = 0;
         for (UserReminderPreference pref : candidates) {
@@ -306,10 +322,7 @@ public class ReminderService {
                 continue;
             }
             // 今天已有记账行为（按入账日期、创建时间或无消费打卡判断），静默跳过不打扰且保留额度
-            boolean recordedToday = entryRepository.existsByAccountIdAndEntryDate(pref.getAccountId(), today)
-                    || entryRepository.existsByAccountIdAndCreatedAtGreaterThanEqual(pref.getAccountId(), todayStart)
-                    || checkinRepository.existsByAccountIdAndCheckinDate(pref.getAccountId(), today);
-            if (recordedToday) {
+            if (recordedTodayAccountIds.contains(pref.getAccountId())) {
                 continue;
             }
 

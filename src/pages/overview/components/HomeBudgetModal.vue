@@ -112,6 +112,7 @@
               <input
                 v-model="bookAmount"
                 type="digit"
+                :cursor-spacing="24"
                 class="bm-input"
                 placeholder="例如：5000"
               />
@@ -128,6 +129,7 @@
               <input
                 v-model="personalAmount"
                 type="digit"
+                :cursor-spacing="24"
                 class="bm-input"
                 placeholder="例如：2500"
               />

@@ -12,19 +12,15 @@ export default {
     captureReferralFromQuery(options?.query);
     startAccountSession();
     syncThemeSystemChrome(getStoredThemeKey(), { includeTabBar: true });
-    await new Promise((resolve, reject) => {
-      // 初始化云开发
-      if (wx.cloud) {
+    await new Promise((resolve) => {
+      // 初始化云开发（图片已支持阿里云 OSS 直传，云能力缺失时静默降级不抛未捕获异常）
+      if (typeof wx !== "undefined" && wx?.cloud) {
         wx.cloud.init({
           env: "prod-0gko48kec6190500", // 替换为您的云托管环境ID
           traceUser: true,
         });
-        console.log("云开发初始化成功");
-        resolve();
-      } else {
-        console.error("请使用 2.2.3 或以上的基础库以使用云能力");
-        reject();
       }
+      resolve();
     });
   },
   onShow: function (options) {

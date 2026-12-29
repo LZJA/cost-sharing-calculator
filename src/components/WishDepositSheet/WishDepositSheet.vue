@@ -81,7 +81,7 @@
             </view>
             <view class="wds-amt-box">
               <text class="wds-amt-prefix">¥</text>
-              <input v-model="form.amount" type="digit" class="wds-amt-input" placeholder="0.00" />
+              <input v-model="form.amount" type="digit" :cursor-spacing="24" class="wds-amt-input" placeholder="0.00" />
             </view>
             <text v-if="overLimitText" class="wds-error">{{ overLimitText }}</text>
             <text v-else-if="wishOverflowTip" class="wds-sub-tip">{{ wishOverflowTip }}</text>
@@ -97,7 +97,7 @@
             </view>
             <view class="wds-field half">
               <text class="wds-label">标题（可选）</text>
-              <input v-model="form.title" class="wds-input" placeholder="如：12月旅游基金" />
+              <input v-model="form.title" :cursor-spacing="24" class="wds-input" placeholder="如：12月旅游基金" />
             </view>
           </view>
           <view v-else class="wds-field">
@@ -133,6 +133,7 @@
             <text class="wds-label">备注（可选）</text>
             <input
               v-model="form.note"
+              :cursor-spacing="24"
               class="wds-input"
               :placeholder="isWishMode ? '记录这一笔小确幸' : '记录存入说明'"
             />

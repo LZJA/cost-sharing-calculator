@@ -828,6 +828,7 @@ import {
   useThemeEntitlements
 } from '@/utils/referral.js'
 import { useAppTheme } from '@/utils/theme.js'
+import { readNavigationLayout } from '@/utils/navigation.js'
 import { uploadImageWithCompress } from '@/utils/uploadImage.js'
 
 const { theme, themeClass, themeStyle, savedCustomThemes, syncSavedCustomThemes, syncChrome } = useAppTheme()
@@ -943,19 +944,11 @@ const skinOverrideTarget = ref(null)
 const uploadingSkinIcon = ref(false)
 
 function initNavMetrics() {
-  try {
-    const sys = uni.getSystemInfoSync()
-    statusBarHeight.value = sys.statusBarHeight || 20
-    windowHeightPx = sys.windowHeight || 760
-    const screenW = sys.windowWidth || 375
-    if (typeof uni.getMenuButtonBoundingClientRect === 'function') {
-      const mb = uni.getMenuButtonBoundingClientRect()
-      if (mb && mb.height) {
-        navHeight.value = Math.max(40, (mb.top - statusBarHeight.value) * 2 + mb.height)
-        rightInset.value = Math.max(12, screenW - mb.left + 8)
-      }
-    }
-  } catch (_) {}
+  const nav = readNavigationLayout()
+  statusBarHeight.value = nav.statusBarHeight
+  navHeight.value = nav.navHeight
+  rightInset.value = Math.max(12, nav.rightInset)
+  windowHeightPx = nav.windowHeight
 }
 
 const activeGroups = computed(() => {
@@ -1941,7 +1934,8 @@ async function submitEditor() {
         clearIconUrl: Boolean(editorForm.value.clearIconUrl)
       })
       const targetKey = String(editorForm.value.key || '').trim().toLowerCase()
-      if (targetKey && categorySkin.value?.customIcons?.[targetKey] && editorForm.value.clearIconUrl) {
+      if (targetKey && categorySkin.value?.customIcons?.[targetKey]) {
+        // 保存了新图标或清除图标时，同步清掉旧版个人单图锁定，避免旧锁定覆盖本次替换
         await savePersonalCustomIcon(targetKey, '')
       }
       uni.showToast({ title: '已保存修改', icon: 'success' })
@@ -2026,6 +2020,10 @@ async function handleRestore(item) {
       bookId: activeBookId.value,
       type: activeType.value
     })
+    const normalizedKey = String(item.key || '').trim().toLowerCase()
+    if (normalizedKey && categorySkin.value?.customIcons?.[normalizedKey]) {
+      await savePersonalCustomIcon(normalizedKey, '')
+    }
     uni.showToast({ title: '已恢复系统默认', icon: 'success' })
     await loadCategories()
   } catch (e) {

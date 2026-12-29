@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="(depositVisible || withdrawVisible || formVisible || catModalVisible || wishModalVisible || txCatVisible || fulfillVisible) ? 'overflow: hidden;' : ''" />
   <view class="container" :class="themeClass" :style="themeStyle">
     <CustomHeader :title="headerTitle" />
 
@@ -55,6 +56,7 @@
           v-if="hasHeroBg"
           class="hero-bg-image"
           mode="aspectFill"
+          lazy-load
           :src="heroBgDisplayUrl"
         />
         <view v-if="hasHeroBg" class="hero-bg-overlay"></view>
@@ -239,6 +241,7 @@
               v-if="wishBgUrl(w)"
               class="wish-bg-img"
               mode="aspectFill"
+              lazy-load
               :src="wishBgUrl(w)"
             />
             <view v-else class="wish-bg-fallback" :class="'grad-' + (idx % 4)">
@@ -329,6 +332,7 @@
                 v-if="wishBgUrl(w)"
                 class="wish-bg-img"
                 mode="aspectFill"
+                lazy-load
                 :src="wishBgUrl(w)"
               />
               <view v-else class="wish-bg-fallback" :class="'grad-' + (idx % 4)">
@@ -933,7 +937,7 @@
             <view class="field-group">
               <text class="field-label">荷包大卡封面图（可选，仅在详情大卡展示）</text>
               <view v-if="walletFormBgPreview" class="cover-preview-card">
-                <image class="cover-preview-img" mode="aspectFill" :src="walletFormBgPreview" />
+                <image class="cover-preview-img" mode="aspectFill" lazy-load :src="walletFormBgPreview" />
                 <view class="cover-preview-mask"></view>
                 <view class="cover-preview-bar">
                   <text class="cover-preview-status">{{ walletForm.enableBackground ? "已启用封面" : "封面已暂停" }}</text>
@@ -1080,7 +1084,7 @@
             <view class="field-group">
               <text class="field-label">心愿背景图（可选，随攒钱进度从左到右逐渐清晰）</text>
               <view v-if="wishFormBgPreview" class="wish-cover-preview">
-                <image class="cover-preview-img" mode="aspectFill" :src="wishFormBgPreview" />
+                <image class="cover-preview-img" mode="aspectFill" lazy-load :src="wishFormBgPreview" />
                 <view class="wish-cover-demo-frost" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
                 <view class="wish-cover-demo-seam" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
                 <view class="cover-preview-mask" :class="{ 'is-gray': wishMaskStyle === 'gray' }"></view>
@@ -1259,7 +1263,7 @@
     <view v-if="celebrationWish" class="celebrate-mask" @tap="celebrationWish = null">
       <view class="celebrate-card" @tap.stop>
         <view v-if="wishBgUrl(celebrationWish)" class="celebrate-photo-wrap">
-          <image class="celebrate-photo" mode="aspectFill" :src="wishBgUrl(celebrationWish)" />
+          <image class="celebrate-photo" mode="aspectFill" lazy-load :src="wishBgUrl(celebrationWish)" />
         </view>
         <view v-else class="celebrate-halo">
           <AppIcon name="sparkles" color="#ffffff" :size="48" />
@@ -2374,6 +2378,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       }
       wishForm.value.background = fileID;
       wishFormBgPreview.value = previewUrl || tempFilePath;
+      uni.hideLoading();
       uni.showToast({ title: "背景图已上传，保存后生效", icon: "none" });
       return;
     }
@@ -2386,6 +2391,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       walletForm.value.background = fileID;
       walletForm.value.enableBackground = true;
       walletFormBgPreview.value = previewUrl || tempFilePath;
+      uni.hideLoading();
       uni.showToast({ title: "封面已上传，保存后生效", icon: "none" });
       return;
     }
@@ -2407,12 +2413,12 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     if (oldBg && oldBg !== fileID) {
       deleteFromCloud(oldBg).catch((err) => console.error("清理旧荷包封面失败", err));
     }
+    uni.hideLoading();
     uni.showToast({ title: "封面设置成功", icon: "success" });
   } catch (error) {
     console.error("设置荷包封面失败", error);
-    uni.showToast({ title: "设置封面失败，请重试", icon: "none" });
-  } finally {
     uni.hideLoading();
+    uni.showToast({ title: "设置封面失败，请重试", icon: "none" });
   }
 };
 

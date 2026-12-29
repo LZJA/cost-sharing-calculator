@@ -1344,11 +1344,13 @@ public class LedgerWalletService {
         syncWalletForNewEntry(savedEntry, requestedWalletId, null, null, null, null, null, operatorAccountId);
     }
 
+    @Transactional
     public void syncWalletForNewEntry(
             LedgerEntry savedEntry, Long requestedWalletId, Long requestedWalletCategoryId, Long operatorAccountId) {
         syncWalletForNewEntry(savedEntry, requestedWalletId, requestedWalletCategoryId, null, null, null, null, operatorAccountId);
     }
 
+    @Transactional
     public void syncWalletForNewEntry(
             LedgerEntry savedEntry,
             Long requestedWalletId,
@@ -1442,11 +1444,13 @@ public class LedgerWalletService {
         syncWalletForUpdatedEntry(entry, oldWalletId, requestedWalletId, null, null, null, null, null, operatorAccountId);
     }
 
+    @Transactional
     public void syncWalletForUpdatedEntry(
             LedgerEntry entry, Long oldWalletId, Long requestedWalletId, Long requestedWalletCategoryId, Long operatorAccountId) {
         syncWalletForUpdatedEntry(entry, oldWalletId, requestedWalletId, requestedWalletCategoryId, null, null, null, null, operatorAccountId);
     }
 
+    @Transactional
     public void syncWalletForUpdatedEntry(
             LedgerEntry entry,
             Long oldWalletId,

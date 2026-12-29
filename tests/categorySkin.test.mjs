@@ -94,9 +94,22 @@ test('类目图片解析引擎：个人单类目 DIY > 外部相册图 > 当前�
   assert.equal(v2.source, 'theme-library')
   assert.match(v2.imageUrl, /drink\.png/)
 
-  // 4. 用户自建类目选了类目库图标，但当前主题也有同款图标时，自动适配当前主题个性图标
+  // 4. 用户显式选了非主题默认彩绘图标（iconUrl 为默认库图）时，必须尊重用户选择，不再被当前主题强行覆盖
+  const vExplicitDefault = resolveCategorySkinVisual(
+    { key: 'snack', parentKey: 'cat_food', iconName: 'snack', iconUrl: defaultLibraryIconUrl('snack') },
+    normalizeCategorySkin({
+      ...themeSkin,
+      itemIcons: { ...themeSkin.itemIcons, snack: 'https://image.higheq.top/cost-sharing/official-themes/undersea-buddy-cp/cat-icons/sub_snack.png' }
+    }),
+    { isDark: false, accentSolid: '#FF6B9D' }
+  )
+  assert.equal(vExplicitDefault.mode, 'image')
+  assert.equal(vExplicitDefault.source, 'default-library-selected')
+  assert.match(vExplicitDefault.imageUrl, /category-library\/default\/snack\.png/)
+
+  // 4b. 用户自建类目未固定 iconUrl（仅设语义 iconName），当前主题有同款图标时自动适配当前主题个性图标
   const vThemeMatch = resolveCategorySkinVisual(
-    { key: 'custom_boba', parentKey: 'cat_food', iconName: 'drink', iconUrl: defaultLibraryIconUrl('drink') },
+    { key: 'custom_boba', parentKey: 'cat_food', iconName: 'drink', iconUrl: '' },
     themeSkin,
     { isDark: false, accentSolid: '#FF6B9D' }
   )
@@ -243,6 +256,8 @@ test('分类管理页与自定义分类弹窗已全面接入类目图片库选�
   assert.match(libSheetSrc, /__theme_library__/)
   assert.match(libSheetSrc, /activeSectionThemeMatches/)
   assert.match(libSheetSrc, /mergedSectionItems/)
+  assert.match(libSheetSrc, /currentThemeIconIdSet/)
+  assert.match(libSheetSrc, /normalizeIconUrlKey/)
   assert.match(libSheetSrc, /filteredThemeCards/)
   assert.match(libSheetSrc, /openThemePickerList/)
   assert.doesNotMatch(libSheetSrc, /lib-theme-inline-box/)

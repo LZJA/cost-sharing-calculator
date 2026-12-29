@@ -6,11 +6,14 @@ import com.costsharing.calculator.theme.ThemeEntitlementService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+@Slf4j
 @Service @RequiredArgsConstructor
 public class AuthService {
     private final WechatIdentity identity;
@@ -99,12 +102,22 @@ public class AuthService {
                 accounts.save(targetAcc);
             });
         }
-        sessions.deleteByExpiresAtBefore(Instant.now());
         String token = Tokens.create();
         var session = new LoginSession(); session.setTokenHash(Tokens.hash(token));
         session.setAccountId(account.getId()); session.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
         sessions.save(session);
         return new LoginResult(token, account, grant.rewarded(), grant.inviterName(), grant.ticketsGranted());
+    }
+
+    /** 每日凌晨定时清理过期会话，避免在并发登录事务内执行全表范围删除引发索引间隙锁竞争。 */
+    @Scheduled(cron = "0 15 4 * * *", zone = "Asia/Shanghai")
+    @Transactional
+    public void purgeExpiredSessions() {
+        try {
+            sessions.deleteByExpiresAtBefore(Instant.now());
+        } catch (Exception e) {
+            log.warn("清理过期登录会话失败", e);
+        }
     }
     public Account authenticate(String token) {
         if (token == null || token.length() != 43) throw new AccessException(401, "请重新登录");

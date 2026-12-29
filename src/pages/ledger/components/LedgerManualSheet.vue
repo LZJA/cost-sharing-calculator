@@ -77,6 +77,7 @@
                 v-model="form.amount"
                 type="digit"
                 :focus="true"
+                :cursor-spacing="24"
                 class="manual-amount-input"
                 placeholder="0.00"
                 @blur="editingAmount = false"
@@ -201,7 +202,7 @@
 
             <view class="form-row">
               <text class="form-row-label">事项标题</text>
-              <input v-model="form.title" :disabled="editingReadOnly" class="form-row-input" placeholder="例如：午饭、打车、交电费" />
+              <input v-model="form.title" :disabled="editingReadOnly" :cursor-spacing="24" class="form-row-input" placeholder="例如：午饭、打车、交电费" />
             </view>
             <view class="form-row">
               <text class="form-row-label">记账日期</text>
@@ -335,7 +336,7 @@
             </view>
             <view class="form-row">
               <text class="form-row-label">备注</text>
-              <input v-model="form.note" :disabled="editingReadOnly" class="form-row-input" placeholder="可选，记录地点或同行人" />
+              <input v-model="form.note" :disabled="editingReadOnly" :cursor-spacing="24" class="form-row-input" placeholder="可选，记录地点或同行人" />
             </view>
           </view>
         </scroll-view>

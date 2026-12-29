@@ -1,9 +1,26 @@
+/* 全局弹层层级规范（从低到高依次叠加，避免同级依赖挂载顺序）
+ * --z-sheet: 100            常规底部表单/选择抽屉（.ledger-sheet-root）
+ * --z-overlay: 980          全局轻提示/打卡弹窗
+ * --z-dock: 1050            首页装扮悬浮底栏
+ * --z-editor-sheet: 1200    二级编辑弹窗（分类编辑器、心愿存入、取色器）
+ * --z-nested-picker: 1260   嵌套三级选择器（类目图标库等，严格高于二级编辑弹窗）
+ * --z-confirm-dialog: 1400  最高优先级确认弹框（如借用确认、二次拦截）
+ */
+page {
+  --z-sheet: 100;
+  --z-overlay: 980;
+  --z-dock: 1050;
+  --z-editor-sheet: 1200;
+  --z-nested-picker: 1260;
+  --z-confirm-dialog: 1400;
+}
+
 /* 记账弹窗与「我的」页弹层公共基础样式（挂在 .ledger-sheet-root 下，避免污染其他页面） */
 .ledger-sheet-root.modal-mask {
   position: fixed;
   inset: 0;
   bottom: var(--window-bottom, 0px);
-  z-index: 100;
+  z-index: var(--z-sheet, 100);
   display: flex;
   align-items: flex-end;
 }

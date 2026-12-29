@@ -531,6 +531,7 @@ const openBookAvatarActions = () => {
 const setCardBackground = async (tempFilePath, cardType = "") => {
   if (!tempFilePath || !book.value?.id) return;
   if (String(cardType || "").startsWith("book-avatar:")) {
+    let loadingClosed = false;
     try {
       uni.showLoading({ title: "上传中..." });
       const { fileID } = await uploadImageWithCompress(tempFilePath, {
@@ -545,15 +546,20 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       if (oldAvatar && oldAvatar !== fileID) {
         deleteFromCloud(oldAvatar).catch(() => {});
       }
+      uni.hideLoading();
+      loadingClosed = true;
       uni.showToast({ title: "账本头像已更新", icon: "success" });
     } catch (err) {
       console.error("设置账本头像失败", err);
+      uni.hideLoading();
+      loadingClosed = true;
       uni.showToast({ title: "设置头像失败，请重试", icon: "none" });
     } finally {
-      uni.hideLoading();
+      if (!loadingClosed) uni.hideLoading();
     }
     return;
   }
+  let loadingClosed = false;
   try {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
@@ -573,12 +579,16 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     if (oldBg && oldBg !== fileID) {
       deleteFromCloud(oldBg).catch(() => {});
     }
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "封面设置成功", icon: "success" });
   } catch (err) {
     console.error("设置账本封面失败", err);
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "设置封面失败，请重试", icon: "none" });
   } finally {
-    uni.hideLoading();
+    if (!loadingClosed) uni.hideLoading();
   }
 };
 

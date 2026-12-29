@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="(bookModalVisible || drilldownVisible || splitModalVisible) ? 'overflow: hidden;' : ''" />
   <view class="container" :class="themeClass" :style="themeStyle">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
@@ -971,7 +972,10 @@ const switchMemberCompareMode = (mode) => {
   }
 };
 
+let statisticsReqSeq = 0;
+
 const loadStatistics = async () => {
+  const reqSeq = ++statisticsReqSeq;
   try {
     const params = { year: year.value };
     if (activeBookId.value != null) params.bookId = activeBookId.value;
@@ -981,6 +985,7 @@ const loadStatistics = async () => {
       params.memberView = memberCompareMode.value;
     }
     const data = await api.ledger.statistics(params);
+    if (reqSeq !== statisticsReqSeq) return;
     stats.value = data || stats.value;
     selectedTrendIdx.value = -1;
     expandedGroupKeys.value = {};
@@ -1131,6 +1136,7 @@ const handleGenerateStatsPoster = async () => {
     return;
   }
   uni.showLoading({ title: "正在生成报告长图…" });
+  let loadingClosed = false;
   try {
     const periodLabel = periodType.value === "MONTH" ? `${year.value}年${month.value}月` : `${year.value}年全年`;
     await generateMonthlyReportPoster({
@@ -1143,9 +1149,11 @@ const handleGenerateStatsPoster = async () => {
       periodLabel,
     });
   } catch (_) {
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "生成报告失败，请重试", icon: "none" });
   } finally {
-    uni.hideLoading();
+    if (!loadingClosed) uni.hideLoading();
   }
 };
 

@@ -18,6 +18,11 @@ public interface UserLedgerCheckinRepository extends JpaRepository<UserLedgerChe
 
     boolean existsByAccountIdAndCheckinDate(Long accountId, LocalDate checkinDate);
 
+    @Query("SELECT DISTINCT c.accountId FROM UserLedgerCheckin c WHERE c.checkinDate = :checkinDate AND c.accountId IN :accountIds")
+    List<Long> findDistinctAccountIdsByCheckinDateAndAccountIdIn(
+            @Param("checkinDate") LocalDate checkinDate,
+            @Param("accountIds") Collection<Long> accountIds);
+
     List<UserLedgerCheckin> findByAccountIdAndBookIdAndCheckinDateBetweenOrderByCheckinDateAsc(
             Long accountId, Long bookId, LocalDate startDate, LocalDate endDate);
 

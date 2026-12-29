@@ -64,6 +64,7 @@
                 <input
                   v-model="form.name"
                   maxlength="12"
+                  :cursor-spacing="24"
                   class="form-row-input"
                   :placeholder="form.level === 'GROUP' ? '输入名称，或选类目库自动填充' : '输入名称，或选类目库自动填充'"
                 />

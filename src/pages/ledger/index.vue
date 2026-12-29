@@ -1,4 +1,11 @@
 <template>
+  <page-meta
+    :page-style="
+      (bookModalVisible || budgetModalVisible || customCatModalVisible || draftModalVisible || excludeSheetVisible || exportModalVisible || linkedBillModalVisible || manualModalVisible || reminderModalVisible || settlementModalVisible || splitModalVisible || templateModalVisible || transferModalVisible || updateModalVisible || noSpendModal.visible)
+        ? 'overflow: hidden;'
+        : ''
+    "
+  />
   <view class="container" :class="[themeClass, { 'select-mode-pad': selectMode }]" :style="themeStyle">
     <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
@@ -2139,6 +2146,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
   if (!tempFilePath) return;
   const rawType = String(cardType || "");
   if (rawType === "new-book-avatar") {
+    let loadingClosed = false;
     try {
       uni.showLoading({ title: "上传中..." });
       const oldDraft = newBookAvatarDraft.value;
@@ -2152,12 +2160,16 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       if (oldDraft && oldDraft !== fileID) {
         deleteFromCloud(oldDraft).catch(() => {});
       }
+      uni.hideLoading();
+      loadingClosed = true;
       uni.showToast({ title: "头像已上传", icon: "success" });
     } catch (error) {
       console.error("上传新建账本头像失败", error);
+      uni.hideLoading();
+      loadingClosed = true;
       uni.showToast({ title: "上传头像失败，请重试", icon: "none" });
     } finally {
-      uni.hideLoading();
+      if (!loadingClosed) uni.hideLoading();
     }
     return;
   }
@@ -2168,6 +2180,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       uni.showToast({ title: "账本不存在，请刷新后重试", icon: "none" });
       return;
     }
+    let loadingClosed = false;
     try {
       uni.showLoading({ title: "上传中..." });
       const oldAvatar = book.avatar;
@@ -2183,12 +2196,16 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
       if (oldAvatar && oldAvatar !== fileID) {
         deleteFromCloud(oldAvatar).catch(() => {});
       }
+      uni.hideLoading();
+      loadingClosed = true;
       uni.showToast({ title: "账本头像已更新", icon: "success" });
     } catch (error) {
       console.error("更新账本头像失败", error);
+      uni.hideLoading();
+      loadingClosed = true;
       uni.showToast({ title: "更新头像失败，请重试", icon: "none" });
     } finally {
-      uni.hideLoading();
+      if (!loadingClosed) uni.hideLoading();
     }
     return;
   }
@@ -2200,6 +2217,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     uni.showToast({ title: "账本不存在，请刷新后重试", icon: "none" });
     return;
   }
+  let loadingClosed = false;
   try {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
@@ -2222,12 +2240,16 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
     if (oldBg && oldBg !== fileID) {
       deleteFromCloud(oldBg).catch((err) => console.error("清理旧账本封面失败", err));
     }
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "封面设置成功", icon: "success" });
   } catch (error) {
     console.error("设置账本封面失败", error);
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "设置封面失败，请重试", icon: "none" });
   } finally {
-    uni.hideLoading();
+    if (!loadingClosed) uni.hideLoading();
   }
 };
 
@@ -3166,6 +3188,7 @@ const enterSelectModeFromSettlement = () => {
 const exportAaPoster = async () => {
   if (!aaSettlement.value) return;
   uni.showLoading({ title: "正在生成对账长图…" });
+  let loadingClosed = false;
   try {
     await generateAaSettlementPoster({
       canvasId: "ledgerPosterCanvas",
@@ -3173,9 +3196,11 @@ const exportAaPoster = async () => {
       settlement: aaSettlement.value,
     });
   } catch (_) {
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "生成长图失败，请重试", icon: "none" });
   } finally {
-    uni.hideLoading();
+    if (!loadingClosed) uni.hideLoading();
   }
 };
 
@@ -3422,6 +3447,7 @@ const handleExportExcel = async (scope) => {
 const handleGenerateMonthPoster = async () => {
   exportModalVisible.value = false;
   uni.showLoading({ title: "正在生成月报长图…" });
+  let loadingClosed = false;
   try {
     const stats = await api.ledger.statistics({
       bookId: activeBookId.value,
@@ -3436,9 +3462,11 @@ const handleGenerateMonthPoster = async () => {
     });
     trackEvent("export_triggered", { page: "ledger", bookId: activeBookId.value, props: { exportType: "month_poster" } });
   } catch (_) {
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "生成长图失败，请重试", icon: "none" });
   } finally {
-    uni.hideLoading();
+    if (!loadingClosed) uni.hideLoading();
   }
 };
 

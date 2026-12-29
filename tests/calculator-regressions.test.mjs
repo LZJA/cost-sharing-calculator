@@ -34,6 +34,12 @@ function setup(file, bindings, exposed) {
       syncChrome() {},
       selectTheme: async () => ({}),
     }),
+    useRealWeChatUser: () => ({
+      isRealWeChatUser: ref(true),
+      canCreateSharedBook: ref(true),
+      canManageCompanions: ref(true),
+      refreshClientEnv() {},
+    }),
     useScrollCenter: () => ({ scrollLeft: ref(0), onScroll() {}, centerById() {} }),
     resolveThemePosterPalette,
     console: { error() {} }, ...bindings,

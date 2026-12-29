@@ -191,6 +191,7 @@
                 <text class="form-row-label">共享账本名称</text>
                 <input
                   v-model="newBookForm.name"
+                  :cursor-spacing="24"
                   class="form-row-input"
                   maxlength="60"
                   placeholder="例如：两人小家、合租日常、厦门旅行"

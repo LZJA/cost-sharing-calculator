@@ -42,6 +42,7 @@
               class="thp-bg-cover"
               :src="card.bgSrc"
               mode="aspectFill"
+              lazy-load
               :webp="!card.isGif"
               :style="card.imgStyle"
             />
@@ -57,6 +58,7 @@
                 class="thp-bg-sticker"
                 :src="card.bgSrc"
                 :mode="card.isStickerCircle ? 'aspectFill' : 'aspectFit'"
+                lazy-load
                 :webp="!card.isGif"
                 :style="card.imgStyle"
               />
@@ -70,6 +72,7 @@
                 class="thp-bg-sticker"
                 :src="st.src"
                 :mode="st.isCircle ? 'aspectFill' : 'aspectFit'"
+                lazy-load
                 :webp="!st.isGif"
                 :style="st.style"
               />
@@ -216,6 +219,7 @@
           :class="{ 'is-cover': fabFit === 'cover' || fabFit === 'circle' }"
           :src="fabSrc"
           :mode="fabFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+          lazy-load
           :webp="!fabIsGif"
         />
       </view>

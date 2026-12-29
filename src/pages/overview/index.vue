@@ -67,6 +67,12 @@
         </view>
       </view>
 
+      <!-- 断网/首屏拉取失败轻提示条（仅未拉取到任何数据时显示，一键重试） -->
+      <view v-if="overviewLoadError && !overviewHasLoaded" class="ov-error-banner" @tap.stop="loadBooksAndOverview">
+        <text class="ov-error-txt">{{ overviewLoadError }}</text>
+        <text class="ov-error-retry">轻点重试</text>
+      </view>
+
       <!-- 12 列自动密排 Bento 画布 -->
       <view class="bento-grid" @touchmove="onGridTouchMove" @touchend="onGridTouchEnd" @touchcancel="onGridTouchEnd">
         <view
@@ -942,6 +948,7 @@
                   :class="layout.fabImageFit === 'sticker' ? 'sticker' : 'circle'"
                   :src="resolvedFabImage"
                   :mode="layout.fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+                  lazy-load
                   :webp="!isGifImageUrl(resolvedFabImage)"
                 />
                 <view v-else class="fab-head-badge">
@@ -957,7 +964,7 @@
             <!-- 主入口：语音快记（主题主色渐变 Hero 卡，自动跟随主题贴纸图） -->
             <view class="fab-hero-btn" :class="{ 'on-light-accent': effectiveTheme.accentText !== '#ffffff' }" @tap="triggerLedgerAction('voice')">
               <view class="fab-hero-orb" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.voice) }">
-                <image v-if="quickMenuIcons?.voice" class="fab-hero-img" :src="quickMenuIcons.voice" mode="aspectFit" webp />
+                <image v-if="quickMenuIcons?.voice" class="fab-hero-img" :src="quickMenuIcons.voice" mode="aspectFit" lazy-load webp />
                 <AppIcon v-else name="mic" :color="effectiveTheme.accentText" :size="32" raw-color />
               </view>
               <view class="fab-hero-copy">
@@ -973,7 +980,7 @@
             <view class="fab-menu-grid">
               <view class="fab-tile" @tap="triggerLedgerAction('text')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.text) }">
-                  <image v-if="quickMenuIcons?.text" class="fab-tile-img" :src="quickMenuIcons.text" mode="aspectFill" webp />
+                  <image v-if="quickMenuIcons?.text" class="fab-tile-img" :src="quickMenuIcons.text" mode="aspectFill" lazy-load webp />
                   <AppIcon v-else name="keyboard" :color="effectiveTheme.accentSolid" :size="30" raw-color />
                 </view>
                 <text class="fab-tile-title">打字速记</text>
@@ -987,6 +994,7 @@
                     :class="{ circle: quickMenuIcons.isCircleManual }"
                     :src="quickMenuIcons.manual"
                     mode="aspectFill"
+                    lazy-load
                     webp
                   />
                   <AppIcon v-else name="edit" :color="effectiveTheme.accentSolid" :size="28" raw-color />
@@ -996,7 +1004,7 @@
               </view>
               <view class="fab-tile" @tap="triggerLedgerAction('template')">
                 <view class="fab-tile-ic" :class="{ 'has-theme-img': Boolean(quickMenuIcons?.template) }">
-                  <image v-if="quickMenuIcons?.template" class="fab-tile-img" :src="quickMenuIcons.template" mode="aspectFill" webp />
+                  <image v-if="quickMenuIcons?.template" class="fab-tile-img" :src="quickMenuIcons.template" mode="aspectFill" lazy-load webp />
                   <AppIcon v-else name="zap" :color="effectiveTheme.accentSolid" :size="28" raw-color />
                 </view>
                 <text class="fab-tile-title">快捷模板</text>
@@ -1025,6 +1033,7 @@
           :class="layout.fabImageFit === 'sticker' ? 'sticker' : 'circle'"
           :src="resolvedFabImage"
           :mode="layout.fabImageFit === 'sticker' ? 'aspectFit' : 'aspectFill'"
+          lazy-load
           :webp="!isGifImageUrl(resolvedFabImage)"
         />
         <AppIcon
@@ -1044,6 +1053,7 @@
           :class="{ 'is-sticker-bleed': isPillStickerBleed }"
           :src="resolvedFabImage"
           mode="aspectFill"
+          lazy-load
           :webp="!isGifImageUrl(resolvedFabImage)"
         />
         <view v-if="resolvedFabImage" class="fab-pill-scrim"></view>
@@ -1990,9 +2000,37 @@ let dragPointerX = 0
 let dragPointerY = 0
 let dragAutoScrollStepPx = 0
 let dragAutoScrollTimer = null
+let cachedOvScrollNode = null
 const DRAG_MOVE_THROTTLE_MS = 32
 const DRAG_TARGET_DEBOUNCE_MS = 55
-const DRAG_EDGE_SCROLL_INTERVAL_MS = 28
+const DRAG_EDGE_SCROLL_INTERVAL_MS = 24
+
+const resolveOvScrollNode = () => {
+  if (cachedOvScrollNode) return
+  try {
+    const q = instance?.proxy ? uni.createSelectorQuery().in(instance.proxy) : uni.createSelectorQuery()
+    q.select('#ov-main-scroll')
+      .node()
+      .exec((res) => {
+        const node = res?.[0]?.node
+        if (node && typeof node.scrollTo === 'function') {
+          cachedOvScrollNode = node
+        }
+      })
+  } catch (_) {}
+}
+
+const scrollOverviewToTopDirect = (nextTop) => {
+  if (cachedOvScrollNode && typeof cachedOvScrollNode.scrollTo === 'function') {
+    try {
+      cachedOvScrollNode.scrollTo({ top: nextTop, animated: false })
+      return
+    } catch (_) {
+      cachedOvScrollNode = null
+    }
+  }
+  ovScrollTop.value = nextTop
+}
 
 const onOvScroll = (event) => {
   lastScrollTopPx = Math.max(0, Number(event?.detail?.scrollTop || 0))
@@ -2086,6 +2124,9 @@ const hydrateAccountPreferences = async () => {
   } catch (_) {}
 }
 
+const overviewLoadError = ref('')
+const overviewHasLoaded = ref(false)
+
 const loadBooksAndOverview = async () => {
   try {
     const list = await api.ledger.books()
@@ -2124,11 +2165,22 @@ const loadBooksAndOverview = async () => {
         : (overview.value?.wishes || [])
     if (normalized) {
       overview.value = { ...normalized, wishes: allWishes }
+      overviewHasLoaded.value = true
+      overviewLoadError.value = ''
     } else if (wishRes.status === 'fulfilled') {
       overview.value = { ...overview.value, wishes: allWishes }
+      if (!overviewHasLoaded.value) {
+        overviewLoadError.value = '首页账本数据加载失败，请检查网络后重试'
+      }
+    } else if (!overviewHasLoaded.value) {
+      overviewLoadError.value = '首页账本数据加载失败，请检查网络后重试'
     }
     resolveWishCardImages(allWishes)
-  } catch (_) {}
+  } catch (_) {
+    if (!overviewHasLoaded.value) {
+      overviewLoadError.value = '首页账本数据加载失败，请检查网络后重试'
+    }
+  }
 }
 
 onShow(async () => {
@@ -4452,6 +4504,7 @@ const updateDragEdgeAutoScroll = (y) => {
   }
   if (!dragAutoScrollTimer) {
     ovScrollAnimated.value = false
+    resolveOvScrollNode()
     dragAutoScrollTimer = setInterval(() => {
       if (dragIndex.value === -1 || !dragAutoScrollStepPx) {
         stopDragAutoScroll()
@@ -4464,7 +4517,7 @@ const updateDragEdgeAutoScroll = (y) => {
       const actualDelta = nextTop - lastScrollTopPx
       if (Math.abs(actualDelta) < 1) return
       lastScrollTopPx = nextTop
-      ovScrollTop.value = nextTop
+      scrollOverviewToTopDirect(nextTop)
       // 同步平移卡片坐标缓存，滚屏时实时命中下方/上方新露出的目标卡片
       for (let i = 0; i < cachedCardRects.length; i++) {
         cachedCardRects[i].top -= actualDelta
@@ -4825,6 +4878,7 @@ const setCardBackground = async (tempFilePath, cardToken) => {
   if (!tempFilePath || !cardToken) return
   const rawToken = String(cardToken || '')
   if (rawToken === 'new-book-avatar') {
+    let loadingClosed = false
     try {
       uni.showLoading({ title: '上传中...' })
       const oldDraft = newBookAvatarDraft.value
@@ -4838,12 +4892,16 @@ const setCardBackground = async (tempFilePath, cardToken) => {
       if (oldDraft && oldDraft !== fileID) {
         deleteFromCloud(oldDraft).catch(() => {})
       }
+      uni.hideLoading()
+      loadingClosed = true
       uni.showToast({ title: '头像已上传', icon: 'success' })
     } catch (error) {
       console.error('上传新建账本头像失败', error)
+      uni.hideLoading()
+      loadingClosed = true
       uni.showToast({ title: '上传头像失败，请重试', icon: 'none' })
     } finally {
-      uni.hideLoading()
+      if (!loadingClosed) uni.hideLoading()
     }
     return
   }
@@ -4854,6 +4912,7 @@ const setCardBackground = async (tempFilePath, cardToken) => {
       uni.showToast({ title: '账本不存在，请刷新后重试', icon: 'none' })
       return
     }
+    let loadingClosed = false
     try {
       uni.showLoading({ title: '上传中...' })
       const oldAvatar = book.avatar
@@ -4869,12 +4928,16 @@ const setCardBackground = async (tempFilePath, cardToken) => {
       if (oldAvatar && oldAvatar !== fileID) {
         deleteFromCloud(oldAvatar).catch(() => {})
       }
+      uni.hideLoading()
+      loadingClosed = true
       uni.showToast({ title: '账本头像已更新', icon: 'success' })
     } catch (error) {
       console.error('更新账本头像失败', error)
+      uni.hideLoading()
+      loadingClosed = true
       uni.showToast({ title: '更新头像失败，请重试', icon: 'none' })
     } finally {
-      uni.hideLoading()
+      if (!loadingClosed) uni.hideLoading()
     }
     return
   }
@@ -4885,6 +4948,7 @@ const setCardBackground = async (tempFilePath, cardToken) => {
       uni.showToast({ title: '账本不存在，请刷新后重试', icon: 'none' })
       return
     }
+    let loadingClosed = false
     try {
       uni.showLoading({ title: '上传中...' })
       const { fileID } = await uploadImageWithCompress(tempFilePath, {
@@ -4906,12 +4970,16 @@ const setCardBackground = async (tempFilePath, cardToken) => {
       if (oldBg && oldBg !== fileID) {
         deleteFromCloud(oldBg).catch((err) => console.error('清理旧账本封面失败', err))
       }
+      uni.hideLoading()
+      loadingClosed = true
       uni.showToast({ title: '账本封面已更新', icon: 'success' })
     } catch (error) {
       console.error('更新账本封面失败', error)
+      uni.hideLoading()
+      loadingClosed = true
       uni.showToast({ title: '更新封面失败，请重试', icon: 'none' })
     } finally {
-      uni.hideLoading()
+      if (!loadingClosed) uni.hideLoading()
     }
     return
   }
@@ -8539,5 +8607,27 @@ onShareTimeline(() => ({
 }
 .card-carousel-slide.fs-xl .hwish-save-pill {
   font-size: 26rpx;
+}
+.ov-error-banner {
+  margin: 12rpx 24rpx 4rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 20rpx;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.92));
+  border: 1rpx solid var(--theme-card-border, rgba(239, 68, 68, 0.25));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.ov-error-txt {
+  font-size: 23rpx;
+  color: var(--theme-text-sub, #64748b);
+  flex: 1;
+}
+.ov-error-retry {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: var(--theme-accent-solid, #ff6b9d);
+  flex-shrink: 0;
 }
 </style>

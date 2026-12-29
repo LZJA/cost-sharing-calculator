@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="(wishModalVisible || depositVisible || fulfillVisible) ? 'overflow: hidden;' : ''" />
   <view class="container" :class="themeClass" :style="themeStyle">
     <CustomHeader title="心愿单" />
 
@@ -159,6 +160,7 @@
             v-if="wishBgUrl(w)"
             class="wish-bg-img"
             mode="aspectFill"
+            lazy-load
             :src="wishBgUrl(w)"
           />
           <view v-else class="wish-bg-fallback" :class="'grad-' + (idx % 4)">
@@ -254,6 +256,7 @@
             v-if="wishBgUrl(w)"
             class="wish-bg-img"
             mode="aspectFill"
+            lazy-load
             :src="wishBgUrl(w)"
           />
           <view v-else class="wish-bg-fallback" :class="'grad-' + (idx % 4)">
@@ -360,7 +363,7 @@
             <view class="field-group">
               <text class="field-label">心愿背景图（可选，随进度从左到右逐渐清晰）</text>
               <view v-if="wishFormBgPreview" class="wish-cover-preview">
-                <image class="cover-preview-img" mode="aspectFill" :src="wishFormBgPreview" />
+                <image class="cover-preview-img" mode="aspectFill" lazy-load :src="wishFormBgPreview" />
                 <view
                   v-if="!wishForm.achieved"
                   class="wish-cover-demo-frost"
@@ -487,7 +490,7 @@
     <view v-if="celebrationWish" class="celebrate-mask" @tap="celebrationWish = null">
       <view class="celebrate-card" @tap.stop>
         <view v-if="wishBgUrl(celebrationWish)" class="celebrate-photo-wrap">
-          <image class="celebrate-photo" mode="aspectFill" :src="wishBgUrl(celebrationWish)" />
+          <image class="celebrate-photo" mode="aspectFill" lazy-load :src="wishBgUrl(celebrationWish)" />
         </view>
         <view v-else class="celebrate-halo">
           <AppIcon name="sparkles" color="#ffffff" :size="48" />
@@ -808,6 +811,7 @@ const removeWishCover = () => {
 
 const setCardBackground = async (tempFilePath) => {
   if (!tempFilePath) return;
+  let loadingClosed = false;
   try {
     uni.showLoading({ title: "上传中..." });
     const { fileID } = await uploadImageWithCompress(tempFilePath, {
@@ -823,11 +827,15 @@ const setCardBackground = async (tempFilePath) => {
     }
     wishForm.value.background = fileID;
     wishFormBgPreview.value = previewUrl || tempFilePath;
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "封面已上传，保存后生效", icon: "none" });
   } catch (_) {
+    uni.hideLoading();
+    loadingClosed = true;
     uni.showToast({ title: "上传失败，请重试", icon: "none" });
   } finally {
-    uni.hideLoading();
+    if (!loadingClosed) uni.hideLoading();
   }
 };
 

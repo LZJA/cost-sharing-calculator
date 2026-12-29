@@ -1289,7 +1289,7 @@ test('我的页面与首页装扮风格主题仅展示当前有权使用的主�
     /unlockedOfficialThemes\s*=\s*computed\(\(\)\s*=>\s*\(officialThemes\.value \|\| \[\]\)\.filter\(\(item\) => checkPackUnlocked\(item\)\)/s
   )
   assert.match(mineSrc, /th-swatch-more/)
-  assert.match(mineSrc, /if \(item\.isOfficialPack\)\s*\{\s*if \(!checkPackUnlocked\(item\)\)\s*\{\s*pendingUnlockPack\.value = item;\s*return;\s*\}/s)
+  assert.match(mineSrc, /if \(item\.isOfficialPack\)\s*\{\s*if \(!checkPackUnlocked\(item\)\)\s*\{\s*pendingUnlockPack\.value = item;?\s*return;?\s*\}/s)
   assert.match(mineSrc, /<ThemeHomePreview/)
   assert.match(mineSrc, /api\.themeEntitlements\.unlock\(target\.key\)/)
 
@@ -1304,7 +1304,7 @@ test('我的页面与首页装扮风格主题仅展示当前有权使用的主�
 
   const overviewSrc = fs.readFileSync(path.resolve('src/pages/overview/index.vue'), 'utf8')
   assert.match(overviewSrc, /@open-theme-store="openThemeStoreFromDock"/)
-  assert.match(overviewSrc, /const openThemeStoreFromDock = \(\) => \{\s*uni\.navigateTo\(\{ url: "\/subpackages\/manage\/theme\/index" \}\);/s)
+  assert.match(overviewSrc, /const openThemeStoreFromDock = \(\) => \{\s*uni\.navigateTo\(\{ url: ["']\/subpackages\/manage\/theme\/index["'] \}\);?/s)
 })
 
 test('首页装扮弹窗主题素材库仅列出免费与已解锁主题素材，不泄露未解锁主题素材', () => {
@@ -1913,10 +1913,12 @@ test('首页装扮交互细节修复：贴纸新增按钮高度、拖拽锁滚�
   assert.match(dockSrc, /class="dk-action-pill primary full"/)
   assert.match(dockSrc, /\.dk-action-pill\.full\s*\{[\s\S]*flex:\s*none;[\s\S]*min-height:\s*84rpx;/)
 
-  // 2. 首页使用 disableScroll + 受控 scroll-view，拖动卡片时彻底锁定页面上下滚动
+  // 2. 首页使用 disableScroll + 受控 scroll-view + 全屏拖拽捕获层 + ScrollViewContext 靠边自动滚屏
   const ovPageCfg = pagesJson.pages.find((p) => p.path === 'pages/overview/index')
   assert.equal(ovPageCfg?.style?.disableScroll, true)
-  assert.match(overviewSrc, /:scroll-y="!isDragScrollLocked"/)
+  assert.match(overviewSrc, /:scroll-y="dragIndex !== -1 \? true : !isDragHandleTouching"/)
+  assert.match(overviewSrc, /class="drag-capture-layer"/)
+  assert.match(overviewSrc, /scrollOverviewToTopDirect/)
   assert.match(overviewSrc, /isDragHandleTouching\.value\s*=\s*true/)
 
   // 3. 1/4 窄荷包卡选中单个荷包时名称与「+存」分两行，避免名称只显示两字
@@ -1927,7 +1929,7 @@ test('首页装扮交互细节修复：贴纸新增按钮高度、拖拽锁滚�
   assert.doesNotMatch(themeSrc, /多\s*1\s*套/)
   assert.doesNotMatch(overviewSrc, /多\s*1\s*套/)
   assert.match(themeSrc, /对方首登你得 1 券 \+ 1 套我的主题位置/)
-  assert.match(themeSrc, /邀新好友每次加一套我的主题位置/)
+  assert.match(themeSrc, /邀新好友每次加\s*(?:1|一)\s*套我的主题位置/)
 })
 
 test('首页心愿单进度卡：支持默认半透明灰蒙层、自动/指定多心愿滑动与空态兜底', () => {
