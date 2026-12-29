@@ -1303,13 +1303,14 @@ export function syncThemeSystemChrome(themeInput, { includeTabBar = false } = {}
         })
       }
       if (typeof uni.setTabBarItem === 'function') {
+        const TAB_ICON_CDN_BASE = 'https://image.higheq.top/cost-sharing/tabbar/c'
         const selectedSlug = resolveNearestTabIconSlug(t.tabSelected || '#ff6b9d', 'ff6b9d')
         const inactiveSlug = resolveNearestTabIconSlug(t.tabColor || '#8a9db2', '8a9db2')
         TAB_ICON_KEYS.forEach((iconName, index) => {
           uni.setTabBarItem({
             index,
-            iconPath: `/static/tabbar/c/${inactiveSlug}_${iconName}.png`,
-            selectedIconPath: `/static/tabbar/c/${selectedSlug}_${iconName}.png`,
+            iconPath: `${TAB_ICON_CDN_BASE}/${inactiveSlug}_${iconName}.png`,
+            selectedIconPath: `${TAB_ICON_CDN_BASE}/${selectedSlug}_${iconName}.png`,
             fail() {}
           })
         })

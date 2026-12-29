@@ -42,7 +42,7 @@
     </view>
     <view v-else-if="!detail" class="state-card">
       <view class="empty-ic-ring">
-        <image class="empty-piggy-img" src="/static/icons/piggy-wallet.png" mode="aspectFit" />
+        <image class="empty-piggy-img" src="https://image.higheq.top/cost-sharing/icons/piggy-wallet.png" mode="aspectFit" lazy-load />
       </view>
       <text class="state-title">还没有攒钱荷包</text>
       <text class="state-sub">建一个旅游基金或日常攒钱荷包，每月结余随时转入，记账直接支取</text>

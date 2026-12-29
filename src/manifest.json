@@ -28,6 +28,7 @@
   "mp-weixin": {
     "appid": "wx443fb670b28db0aa",
     "sitemapLocation": "sitemap.json",
+    "lazyCodeLoading": "requiredComponents",
     "setting": {
       "urlCheck": false,
       "es6": true,
@@ -62,8 +63,7 @@
       "packNpmRelationList": [],
       "minifyWXSS": true,
       "showES6CompileOption": false,
-      "minifyWXML": true,
-      "showShadowRootInWxmlPanel": true
+      "minifyWXML": true
     },
     "usingComponents": true,
     "permission": {},

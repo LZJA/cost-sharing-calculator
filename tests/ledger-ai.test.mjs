@@ -1728,9 +1728,9 @@ test("全站 21 套主题引擎包含 12 浅色与 9 暗夜玻璃，支持本地
     assert.equal(lastNav.frontColor, "#ffffff");
     assert.equal(lastTab.borderStyle, "black");
     assert.equal(tabItemUpdates.length, 5);
-    assert.equal(tabItemUpdates[0].selectedIconPath, "/static/tabbar/c/34d399_home.png");
-    assert.equal(tabItemUpdates[1].selectedIconPath, "/static/tabbar/c/34d399_ledger.png");
-    assert.equal(tabItemUpdates[4].iconPath, "/static/tabbar/c/7ba39b_mine.png");
+    assert.equal(tabItemUpdates[0].selectedIconPath, "https://image.higheq.top/cost-sharing/tabbar/c/34d399_home.png");
+    assert.equal(tabItemUpdates[1].selectedIconPath, "https://image.higheq.top/cost-sharing/tabbar/c/34d399_ledger.png");
+    assert.equal(tabItemUpdates[4].iconPath, "https://image.higheq.top/cost-sharing/tabbar/c/7ba39b_mine.png");
 
     // 图标颜色自动映射主题强调色与暗夜浅灰
     assert.equal(resolveThemeIconColor("#ff6b9d", "summer-sun"), "#ea580c");
