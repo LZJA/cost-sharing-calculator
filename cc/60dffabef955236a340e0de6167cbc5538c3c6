@@ -1,0 +1,14 @@
+.gitignore
+  h_a60795b5a4b055 59-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "cc60dffabef955236a340e0de6167cbc5538c3c6",
+  "prompts": {},
+  "humans": {
+    "h_a60795b5a4b055": {
+      "author": "lizijian <lizijian@sdpjw.com>"
+    }
+  }
+}
