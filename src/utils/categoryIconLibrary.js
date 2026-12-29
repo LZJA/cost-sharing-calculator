@@ -197,6 +197,12 @@ export const DEFAULT_CATEGORY_LIBRARY_MAP = Object.fromEntries(
   DEFAULT_CATEGORY_LIBRARY_ITEMS.map((item) => [item.id, item])
 )
 
+const DEFAULT_CATEGORY_LIBRARY_LABEL_MAP = Object.fromEntries(
+  DEFAULT_CATEGORY_LIBRARY_ITEMS.map((item) => [item.label.toLowerCase(), item.id])
+)
+
+const GENERIC_FALLBACK_ICON_NAMES = new Set(['tag', 'grid', 'layers', 'trending-down'])
+
 /**
  * 左侧类目库分组（参考主流记账本类目库体验，按日常使用场景清晰分 tab）
  */
@@ -449,12 +455,21 @@ export function extractDefaultLibraryIconId(url) {
 /**
  * 解析任意类目对应的默认彩绘类目库 ID（永不返回空，兜底 cat_other_expense / cat_other_income）
  */
-export function resolveDefaultLibraryIconId({ key = '', iconName = '', parentKey = '', type = '' } = {}) {
+export function resolveDefaultLibraryIconId({ key = '', iconName = '', parentKey = '', type = '', name = '' } = {}) {
   const fromKey = normalizeLibraryIconId(key)
   if (fromKey) return fromKey
 
-  const fromIcon = normalizeLibraryIconId(iconName)
-  if (fromIcon) return fromIcon
+  const cleanIconName = String(iconName || '').trim().toLowerCase()
+  const isGenericIconName = GENERIC_FALLBACK_ICON_NAMES.has(cleanIconName)
+  if (!isGenericIconName) {
+    const fromIcon = normalizeLibraryIconId(cleanIconName)
+    if (fromIcon) return fromIcon
+  }
+
+  const cleanName = String(name || '').trim().toLowerCase()
+  if (cleanName && DEFAULT_CATEGORY_LIBRARY_LABEL_MAP[cleanName]) {
+    return DEFAULT_CATEGORY_LIBRARY_LABEL_MAP[cleanName]
+  }
 
   const fromParent = normalizeLibraryIconId(parentKey)
   if (fromParent) return fromParent

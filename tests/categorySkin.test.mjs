@@ -265,3 +265,41 @@ test('分类管理页与自定义分类弹窗已全面接入类目图片库选�
   assert.match(libSheetSrc, /主题库/)
   assert.match(libSheetSrc, /triggerAlbumUpload/)
 })
+
+test('首页近期账单与单分类卡传入类目清单，且自定义早餐/缺省 tag 类目不再错误兜底成四色方块', () => {
+  // 1. 旧自定义类目（iconName 缺省为 tag）优先按中文名称命中默认图库，再按大类回退，不再直接退回 cat_other_expense
+  assert.equal(
+    resolveDefaultLibraryIconId({ key: 'custom_brk001', iconName: 'tag', parentKey: 'cat_food', name: '早餐' }),
+    'breakfast'
+  )
+  assert.equal(
+    resolveDefaultLibraryIconId({ key: 'custom_tea002', iconName: 'tag', parentKey: 'cat_food', name: '下午茶' }),
+    'cat_food'
+  )
+
+  // 2. 即使首屏类目清单尚未返回，传 categoryName='早餐' 也不会闪成 cat_other_expense
+  const visInstant = resolveCategorySkinVisual(
+    { key: 'custom_brk001', name: '早餐', type: 'EXPENSE' },
+    null,
+    { isDark: false, accentSolid: '#FF6B9D' },
+    []
+  )
+  assert.match(visInstant.imageUrl, /category-library\/default\/breakfast\.png/)
+
+  // 3. 传入类目清单后，自定义类目绑定的 iconUrl 精确生效
+  const customUrl = 'https://image.higheq.top/cost-sharing/category-icons/my-breakfast.png'
+  const visWithCats = resolveCategorySkinVisual(
+    { key: 'custom_brk001', name: '早餐', type: 'EXPENSE' },
+    null,
+    { isDark: false, accentSolid: '#FF6B9D' },
+    [{ key: 'custom_brk001', name: '早餐', iconName: 'tag', parentKey: 'cat_food', iconUrl: customUrl }]
+  )
+  assert.equal(visWithCats.source, 'category-custom-image')
+  assert.match(visWithCats.imageUrl, /my-breakfast\.png/)
+
+  // 4. 首页 overview/index.vue 已并发加载类目清单并传给两处 CategoryIcon
+  const overviewSrc = fs.readFileSync(path.resolve('src/pages/overview/index.vue'), 'utf8')
+  assert.match(overviewSrc, /loadQuickLedgerCategories\(true\)/)
+  assert.match(overviewSrc, /:categories="overviewAllCategories"/)
+  assert.match(overviewSrc, /:category-name="entry\.categoryName \|\| ''"/)
+})

@@ -478,6 +478,9 @@
                         <CategoryIcon
                           v-if="!effCardForSlide(card, sl).bgImage && !isNarrowSpan(card.span)"
                           :category-key="card.cfg?.categoryKey || 'tag'"
+                          :category-name="shortCategoryName(card)"
+                          :type="card.cfg?.entryType || 'EXPENSE'"
+                          :categories="overviewAllCategories"
                           :size="isHalfSpan(card.span) ? 38 : 44"
                           :icon-size="isHalfSpan(card.span) ? 20 : 24"
                           radius="12rpx"
@@ -721,6 +724,9 @@
                         <view v-for="entry in filteredRecentEntries(card, sl)" :key="entry.id" class="rec-row">
                           <CategoryIcon
                             :category-key="entry.categoryKey || 'tag'"
+                            :category-name="entry.categoryName || ''"
+                            :type="entry.type || 'EXPENSE'"
+                            :categories="overviewAllCategories"
                             :size="48"
                             :icon-size="24"
                             radius="14rpx"
@@ -2156,7 +2162,8 @@ const loadBooksAndOverview = async () => {
     const wishParams = activeBookId.value != null ? { bookId: activeBookId.value } : {}
     const [ovRes, wishRes] = await Promise.allSettled([
       api.ledger.overview(params),
-      api.ledger.walletWishes(wishParams)
+      api.ledger.walletWishes(wishParams),
+      loadQuickLedgerCategories(true)
     ])
     const normalized = ovRes.status === 'fulfilled' ? normalizeOverviewResponse(ovRes.value) : null
     const allWishes =
@@ -3989,6 +3996,12 @@ const quickExpenseCategories = ref([...DEFAULT_EXPENSE_CATEGORIES])
 const quickIncomeCategories = ref([...DEFAULT_INCOME_CATEGORIES])
 const quickExpenseGroups = ref([...DEFAULT_EXPENSE_GROUPS])
 const quickIncomeGroups = ref([...DEFAULT_INCOME_GROUPS])
+const overviewAllCategories = ref([
+  ...DEFAULT_EXPENSE_CATEGORIES,
+  ...DEFAULT_INCOME_CATEGORIES,
+  ...DEFAULT_EXPENSE_GROUPS,
+  ...DEFAULT_INCOME_GROUPS
+])
 const quickPaymentMethods = ref([...DEFAULT_PAYMENT_METHODS])
 const quickLedgerWallets = ref([])
 const quickLedgerTemplates = ref([])
@@ -4013,11 +4026,25 @@ const loadQuickLedgerCategories = async (force = false) => {
   const bid = activeBookId.value
   if (!force && bid != null && String(quickCategoriesBookId) === String(bid)) return
   try {
-    const res = await api.ledger.categories(bid)
-    if (res?.expense?.length) quickExpenseCategories.value = res.expense
-    if (res?.income?.length) quickIncomeCategories.value = res.income
-    quickExpenseGroups.value = res?.expenseGroups?.length ? res.expenseGroups : [...DEFAULT_EXPENSE_GROUPS]
-    quickIncomeGroups.value = res?.incomeGroups?.length ? res.incomeGroups : [...DEFAULT_INCOME_GROUPS]
+    const res = await api.ledger.categories(bid, true)
+    const rawExpense = Array.isArray(res?.expense) ? res.expense : []
+    const rawIncome = Array.isArray(res?.income) ? res.income : []
+    const rawExpenseGroups = Array.isArray(res?.expenseGroups) ? res.expenseGroups : []
+    const rawIncomeGroups = Array.isArray(res?.incomeGroups) ? res.incomeGroups : []
+    const visibleExpense = rawExpense.filter((c) => !c?.hidden)
+    const visibleIncome = rawIncome.filter((c) => !c?.hidden)
+    const visibleExpenseGroups = rawExpenseGroups.filter((g) => !g?.hidden)
+    const visibleIncomeGroups = rawIncomeGroups.filter((g) => !g?.hidden)
+    if (visibleExpense.length) quickExpenseCategories.value = visibleExpense
+    if (visibleIncome.length) quickIncomeCategories.value = visibleIncome
+    quickExpenseGroups.value = visibleExpenseGroups.length ? visibleExpenseGroups : [...DEFAULT_EXPENSE_GROUPS]
+    quickIncomeGroups.value = visibleIncomeGroups.length ? visibleIncomeGroups : [...DEFAULT_INCOME_GROUPS]
+    overviewAllCategories.value = [
+      ...(rawExpense.length ? rawExpense : quickExpenseCategories.value),
+      ...(rawIncome.length ? rawIncome : quickIncomeCategories.value),
+      ...(rawExpenseGroups.length ? rawExpenseGroups : quickExpenseGroups.value),
+      ...(rawIncomeGroups.length ? rawIncomeGroups : quickIncomeGroups.value)
+    ]
     if (res?.paymentMethods?.length) quickPaymentMethods.value = res.paymentMethods
     quickCategoriesBookId = bid
   } catch (_) {}

@@ -455,6 +455,7 @@ export function resolveCategorySkinVisual(itemInput, skinInput = null, themeInpu
   const effectiveIconName = rawIconName || String(matchedCat?.iconName || '').trim().toLowerCase()
   const effectiveItemIconUrl = rawItemIconUrl || String(matchedCat?.iconUrl || '').trim()
   const effectiveType = item.type || matchedCat?.type || ''
+  const effectiveName = String(item.name || item.categoryName || matchedCat?.name || '').trim()
 
   const base = getCategoryVisual(key, allCategories)
   const fallbackVectorIcon = (effectiveIconName && ICON_PATHS[effectiveIconName]) ? effectiveIconName : base.icon
@@ -529,13 +530,15 @@ export function resolveCategorySkinVisual(itemInput, skinInput = null, themeInpu
     key,
     iconName: effectiveIconName,
     parentKey: effectiveParentKey,
-    type: effectiveType
+    type: effectiveType,
+    name: effectiveName
   })
   const defaultUrl = resolveDefaultLibraryIconUrl({
     key: defaultId,
     iconName: effectiveIconName,
     parentKey: effectiveParentKey,
-    type: effectiveType
+    type: effectiveType,
+    name: effectiveName
   })
   return makeImageResult(defaultUrl, 'default-library')
 }

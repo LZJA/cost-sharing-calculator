@@ -29,6 +29,7 @@ import { useAppTheme } from '../../utils/theme.js'
 
 const props = defineProps({
   categoryKey: { type: String, default: '' },
+  categoryName: { type: String, default: '' },
   iconName: { type: String, default: '' },
   color: { type: String, default: '' },
   bgColor: { type: String, default: '' },
@@ -50,6 +51,7 @@ const visual = computed(() =>
   resolveCategorySkinVisual(
     {
       key: props.categoryKey,
+      name: props.categoryName,
       iconName: props.iconName,
       color: props.color,
       bgColor: props.bgColor,
