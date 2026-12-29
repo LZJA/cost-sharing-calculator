@@ -1,0 +1,104 @@
+backend/src/main/java/com/costsharing/calculator/auth/AuthService.java
+  s_a15ebd6d666593::t_7efe3412e6dc7f 9-10,16,111-120
+  s_a15ebd6d666593::t_c2e7c4e8ba4f60 121
+src/subpackages/manage/ledgerMembers/index.vue
+  s_a15ebd6d666593::t_c70b3dc2ef7640 534,549-550,554-555,558,562,582-583,587-588,591
+src/pages/mine/index.vue
+  s_a15ebd6d666593::t_bf9bb91d0cddf0 2
+src/pages/ledger/components/LedgerCustomCategorySheet.vue
+  s_a15ebd6d666593::t_b07da9e2a51e54 67
+src/App.vue
+  s_a15ebd6d666593::t_7a5c6a6f2436c9 15-17,23
+tests/categorySkin.test.mjs
+  s_8cece85187838c::t_993a1c0eea396e 97-110,112,259-260
+src/pages/overview/index.vue
+  s_a15ebd6d666593::t_f8b01eed098046 8611-8632
+  s_a15ebd6d666593::t_8f0b9a43a43872 951,967,983,997,1007,1036,1056
+  s_a15ebd6d666593::t_fdc6974bdb0034 70-75,2003,2006-2033,2127-2129,2168-2169,2172-2176,2179-2183,4507,4520,4881,4895-4896,4900-4901,4904,4915,4931-4932,4936-4937,4940,4951,4973-4974,4978-4979,4982
+src/components/WishDepositSheet/WishDepositSheet.vue
+  s_a15ebd6d666593::t_9f197765b7e39b 84,100,136
+tests/homeLayout.test.mjs
+  s_a15ebd6d666593::t_b59b1eb078b11f 1307
+  s_a15ebd6d666593::t_ec6d1a67457fc3 1292,1916,1919-1921,1932
+src/subpackages/manage/wallet/detail.vue
+  s_a15ebd6d666593::t_acc572ef830b68 2,2381,2394,2416,2421
+  s_a15ebd6d666593::t_172d4261ec9ed3 59,244,335,940,1087,1266
+src/utils/categorySkin.js
+  s_8cece85187838c::t_081f4f7da9d2de 497,499-503,506,508,527
+src/utils/navigation.js
+  s_a15ebd6d666593::t_1883c2299de143 10-40
+src/pages/home/home.vue
+  s_a15ebd6d666593::t_5b59fa00dd6e42 193,450-453
+  s_a15ebd6d666593::t_bfa99b37376f80 371,375,411
+src/pages/overview/components/HomeBudgetModal.vue
+  s_a15ebd6d666593::t_21f393438c977d 115,132
+src/pages/ledger/components/LedgerBudgetSheet.vue
+  s_a15ebd6d666593::t_4af0386872ed72 27,56
+src/pages/ledger/components/LedgerBookSheet.vue
+  s_a15ebd6d666593::t_57173800e064e6 194
+src/subpackages/manage/category/index.vue
+  s_a15ebd6d666593::t_bc26259b815130 831,947-951
+  s_8cece85187838c::t_1206b0e58a0fb9 1937-1938,2023-2026
+tests/calculator-regressions.test.mjs
+  s_a15ebd6d666593::t_7d349b0d1c2fad 37-42
+src/components/ThemeHomePreview/ThemeHomePreview.vue
+  s_a15ebd6d666593::t_3354c42c36e83a 45,61,75,222
+backend/src/main/java/com/costsharing/calculator/auth/ApiErrors.java
+  s_a15ebd6d666593::t_0c37e7bda12c09 2,4-5,7-14,17,22-55
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerEntryRepository.java
+  s_a15ebd6d666593::t_4538a61d8d0ea3 53-62
+src/pages/ledger/index.vue
+  s_a15ebd6d666593::t_b5f3eec76e3b47 2-8,2149,2163-2164,2168-2169,2172,2183,2199-2200,2204-2205,2208,2220,2243-2244,2248-2249,2252,3191,3199-3200,3203,3450,3465-3466,3469
+src/components/WishFulfillSheet/WishFulfillSheet.vue
+  s_a15ebd6d666593::t_fc2476ff4bac17 59,126,132
+backend/src/main/java/com/costsharing/calculator/reminder/ReminderService.java
+  s_a15ebd6d666593::t_a3f028e8b96cf0 292-310,325
+src/components/CategoryIconLibrarySheet/CategoryIconLibrarySheet.vue
+  s_8cece85187838c::t_0610e503e8a10d 205,458-460,463-474
+  s_a15ebd6d666593::t_4b811db7ed0070 533
+backend/src/main/java/com/costsharing/calculator/ledger/UserLedgerCheckinRepository.java
+  s_a15ebd6d666593::t_fde02dc6efc472 21-25
+src/subpackages/manage/wallet/wishes.vue
+  s_a15ebd6d666593::t_3e68c49d8277a0 2,814,830-831,834-835,838
+  s_a15ebd6d666593::t_52b4ea029b7b8b 163,259,366,493
+src/api/costSharingApi.js
+  s_a15ebd6d666593::t_5fb305f143bd8a 133,159,162,166,170-173,347,350,352,354
+backend/src/main/java/com/costsharing/calculator/ledger/LedgerWalletService.java
+  s_a15ebd6d666593::t_5233ef70f4ff34 1347,1353,1447,1453
+src/styles/sheet-base.scss
+  s_a15ebd6d666593::t_f0e1ae8e2e7019 1-17,23
+src/pages/statistics/index.vue
+  s_a15ebd6d666593::t_f4de89679869da 2,975-976,978,988,1139,1152-1153,1156
+src/pages/ledger/components/LedgerManualSheet.vue
+  s_a15ebd6d666593::t_da1c40c9a553be 80,205,339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "3a54d073e70632ea648406c3ea3264ba9ba8ab5d",
+  "prompts": {},
+  "sessions": {
+    "s_8cece85187838c": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "c6a9dfad-d2a5-42a0-a544-b6e7ae037b36",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    },
+    "s_a15ebd6d666593": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bc0efdb5-a3de-4fc7-acf4-a15fe2fa9dac",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
