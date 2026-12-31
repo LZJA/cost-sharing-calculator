@@ -1,0 +1,31 @@
+backend/src/main/java/com/costsharing/calculator/ai/ArkFreePoolAiGateway.java
+  s_4d800b18dabe17::t_4b7e6aa76863b1 5,103-108
+  s_4d800b18dabe17::t_a7fab2fbd30a41 1-4,6-35,37-50,53-56,58-71,73-102,109-413
+  s_4d800b18dabe17::t_586f8fbd0532f9 36,51-52,57,72
+backend/docker-compose.yml
+  s_4d800b18dabe17::t_e1492a49bd6e56 63-65
+backend/src/main/resources/application.yml
+  s_4d800b18dabe17::t_75cd0c799116c5 48-55
+backend/src/test/java/com/costsharing/calculator/ai/ArkFreePoolAiGatewayTest.java
+  s_4d800b18dabe17::t_01c7c90358a16b 73,75-77,92-96,98
+  s_4d800b18dabe17::t_cf0134ff4f8022 1-72,74,78-91,97,99-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "d1a80b24c9a854b3cee79ec8c80b7c75f7941b70",
+  "prompts": {},
+  "sessions": {
+    "s_4d800b18dabe17": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f6a2d3fd-d779-4859-a762-d6f1f67243a1",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
