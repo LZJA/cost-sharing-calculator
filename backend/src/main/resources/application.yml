@@ -45,6 +45,14 @@ ai:
     asr-url: ${QWEN_ASR_URL:https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation}
     asr-model: ${QWEN_ASR_MODEL:qwen-audio-4-asr}
     timeout-seconds: ${AI_ASR_TIMEOUT_SECONDS:45}
+  # 即插即用火山方舟免费额度轮换池（用完后将 enabled 设为 false 或删除 ArkFreePoolAiGateway.java 即可零残留卸载）
+  ark-free-pool:
+    enabled: ${ARK_FREE_POOL_ENABLED:false}
+    api-key: ${ARK_API_KEY:}
+    api-url: ${ARK_API_URL:https://ark.cn-beijing.volces.com/api/v3}
+    timeout-seconds: ${ARK_FREE_POOL_TIMEOUT_SECONDS:12}
+    text-models: ${ARK_FREE_POOL_TEXT_MODELS:}
+    audio-models: ${ARK_FREE_POOL_AUDIO_MODELS:}
   rate-limit:
     per-minute: ${AI_RATE_LIMIT_PER_MINUTE:12}
     per-day: ${AI_RATE_LIMIT_PER_DAY:120}
