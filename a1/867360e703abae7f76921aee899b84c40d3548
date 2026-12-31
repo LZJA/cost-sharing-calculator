@@ -1,0 +1,31 @@
+backend/docker-compose.yml
+  s_4d800b18dabe17::t_5ae2d3aa0336bc 62
+backend/src/main/java/com/costsharing/calculator/ai/HttpAiGateway.java
+  s_4d800b18dabe17::t_58c53a41f53444 18,25-27,46-49,77-80,82-84,86-88,91,97,133-176,190-194,206-239,247,256-285
+  s_4d800b18dabe17::t_3506a07a8d61db 286
+backend/src/main/resources/application.yml
+  s_4d800b18dabe17::t_6c49dcbb08ffed 45-46
+backend/src/main/java/com/costsharing/calculator/ai/AiGateway.java
+  s_4d800b18dabe17::t_18fa60ae112c15 5
+backend/src/test/java/com/costsharing/calculator/ai/HttpAiGatewayTest.java
+  s_4d800b18dabe17::t_39143cbfe6551e 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "a1867360e703abae7f76921aee899b84c40d3548",
+  "prompts": {},
+  "sessions": {
+    "s_4d800b18dabe17": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f6a2d3fd-d779-4859-a762-d6f1f67243a1",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
