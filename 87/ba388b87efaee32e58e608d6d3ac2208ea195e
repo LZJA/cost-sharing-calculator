@@ -1,0 +1,41 @@
+src/pages/ledger/components/LedgerManualSheet.vue
+  s_6089b7a9f8e990::t_e0de6b26a228e7 239-240
+src/pages/ledger/index.vue
+  s_6089b7a9f8e990::t_4ad0954f42f767 733
+  s_6089b7a9f8e990::t_0fe07b5ebb6101 141-147,161,856-857,5024,5027,5031,5034-5035,5037
+tests/ledger-ai.test.mjs
+  s_6089b7a9f8e990::t_8d53a2e41df59e 1584-1585
+  s_6089b7a9f8e990::t_c1b7ef412dc351 1588-1589
+src/utils/icons.js
+  s_6089b7a9f8e990::t_9a25c3f0b2b734 16-17
+  s_6089b7a9f8e990::t_a3e4b3e3bb3d9a 455,463,469-474
+src/pages/mine/index.vue
+  s_6089b7a9f8e990::t_ff894178dc59fd 130
+src/subpackages/manage/wallet/detail.vue
+  s_6089b7a9f8e990::t_472965cdac3328 28-29,46,1427,1441,2433,2452,2603
+src/pages/ledger/components/LedgerAiDraftSheet.vue
+  s_6089b7a9f8e990::t_f8aa70fd2f6014 144
+src/utils/homeLayout.js
+  s_6089b7a9f8e990::t_2c893ea40b4f9a 63
+src/subpackages/manage/wallet/wishes.vue
+  s_6089b7a9f8e990::t_428d66e00753eb 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "87ba388b87efaee32e58e608d6d3ac2208ea195e",
+  "prompts": {},
+  "sessions": {
+    "s_6089b7a9f8e990": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2a0a2c41-35ad-41e1-ad83-71543b045ff0",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
