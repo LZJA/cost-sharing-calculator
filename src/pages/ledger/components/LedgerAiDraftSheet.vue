@@ -141,7 +141,7 @@
                     @change="onPickDraftWallet(draft, $event)"
                   >
                     <view class="draft-pill" :class="{ 'wallet-active': Boolean(draft.walletId) }">
-                      <AppIcon name="piggy-bank" :color="draft.walletId ? '#d64580' : '#5a7c9a'" :size="24" />
+                      <AppIcon name="wallet-purse" :color="draft.walletId ? '#d64580' : '#5a7c9a'" :size="26" :stroke-width="1.9" />
                       <text>{{ draftWalletLabel(draft) }}</text>
                       <text class="iconfont icon-a-icon-down pill-caret"></text>
                     </view>

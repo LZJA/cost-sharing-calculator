@@ -1581,9 +1581,12 @@ test("攒钱荷包视觉图标、独立双隐私小眼睛持久化与月度结�
   assert.ok(getSvgIconDataUri("eye", "#5a7c9a").startsWith("data:image/svg+xml;base64,"));
   assert.ok(getSvgIconDataUri("eye-off", "#d64580").startsWith("data:image/svg+xml;base64,"));
   assert.ok(getSvgIconDataUri("piggy-bank", "#d64580").startsWith("data:image/svg+xml;base64,"));
+  assert.ok(getSvgIconDataUri("budget-pie", "#d64580").startsWith("data:image/svg+xml;base64,"));
+  assert.ok(getSvgIconDataUri("wallet-purse", "#d64580").startsWith("data:image/svg+xml;base64,"));
   assert.ok(WALLET_ICON_OPTIONS.length >= 8);
   assert.equal(getWalletVisual("travel", "teal").color, WALLET_COLOR_THEMES.teal.color);
-  assert.equal(getWalletVisual("unknown_icon", "unknown_color").icon, "piggy-bank");
+  assert.equal(getWalletVisual("piggy-bank", "teal").icon, "wallet-purse");
+  assert.equal(getWalletVisual("unknown_icon", "unknown_color").icon, "wallet-purse");
 
   // 独立双隐私小眼睛互不影响
   const store = new Map();

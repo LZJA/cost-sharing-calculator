@@ -60,7 +60,7 @@ export const CARD_TYPE_CATALOG = [
     name: "攒钱荷包卡",
     desc: "单荷包或勾选多个荷包左右滑动，直达存钱与进度条",
     defaultSpan: "span-6",
-    icon: "piggy-bank",
+    icon: "wallet-purse",
     tag: "多实例",
   },
   {

@@ -138,7 +138,13 @@
       <!-- 单行轻量快捷胶囊：预算状态 + 攒钱荷包直达（大幅压缩顶部占高，首屏多看流水） -->
       <view v-if="!selectMode" class="summary-compact-pills">
         <view class="sc-pill" @tap="openBudgetModal">
-          <AppIcon name="target" :color="hasMonthlyBudget ? budgetColor : '#3a7577'" :size="22" />
+          <AppIcon
+            name="budget-pie"
+            :color="hasMonthlyBudget && (ledger.budget.status === 'EXCEEDED' || ledger.budget.status === 'WARNING') ? budgetColor : '#d64580'"
+            :raw-color="Boolean(hasMonthlyBudget && (ledger.budget.status === 'EXCEEDED' || ledger.budget.status === 'WARNING'))"
+            :size="28"
+            :stroke-width="1.9"
+          />
           <text class="sc-pill-txt">
             {{
               hasMonthlyBudget
@@ -152,7 +158,7 @@
           </text>
         </view>
         <view class="sc-pill wallet" @tap="openCompactWalletEntry">
-          <AppIcon name="piggy-bank" color="#d64580" :size="22" />
+          <AppIcon name="wallet-purse" color="#d64580" :size="28" :stroke-width="1.9" />
           <text class="sc-pill-txt">
             {{
               wallets.length
@@ -724,7 +730,7 @@
                           class="tag-wallet"
                           @tap.stop="openWalletDetail(entry.walletId)"
                         >
-                          <AppIcon name="piggy-bank" color="#d64580" :size="18" />
+                          <AppIcon name="wallet-purse" color="#d64580" :size="20" :stroke-width="1.9" />
                           <text>{{ entry.walletName }}{{ entry.walletCategoryName ? ` · ${entry.walletCategoryName}` : "" }}支付 ›</text>
                         </view>
                         <text
@@ -847,7 +853,8 @@
         <input
           v-model="aiTextInput"
           class="ai-text-input"
-          placeholder="记账或改账，如：买苹果25 / 第一条日期改今天"
+          placeholder="记/改账，如：买苹果25"
+          placeholder-class="ai-text-placeholder"
           confirm-type="send"
           @confirm="submitTextAiParse"
         />
@@ -5014,17 +5021,20 @@ defineExpose({
 
 .text-input-wrap {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
+  gap: 10rpx;
   background: var(--theme-input-bg, #f3f7fb);
   border: 1rpx solid var(--theme-input-border, transparent);
   border-radius: 999rpx;
-  padding: 6rpx 8rpx 6rpx 24rpx;
+  padding: 6rpx 8rpx 6rpx 20rpx;
   height: 84rpx;
 }
-.ai-text-input { flex: 1; font-size: 26rpx; color: var(--theme-text-main, #334e68); }
+.ai-text-input { flex: 1; min-width: 0; font-size: 25rpx; color: var(--theme-text-main, #334e68); }
+.ai-text-placeholder { color: var(--theme-text-muted, #8fa3b8); font-size: 24rpx; }
 .text-send-btn {
-  padding: 0 24rpx;
+  padding: 0 20rpx;
   height: 68rpx;
   line-height: 68rpx;
   border-radius: 999rpx;

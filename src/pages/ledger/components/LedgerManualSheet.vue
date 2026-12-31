@@ -236,7 +236,8 @@
                   <AppIcon
                     :name="walletVisual(w).icon"
                     :color="String(form.walletId) === String(w.id) ? '#ffffff' : walletVisual(w).color"
-                    :size="22"
+                    :size="26"
+                    :stroke-width="1.9"
                   />
                   <text>{{ w.name }}</text>
                   <text class="wallet-opt-bal">{{ walletPrivacyHidden ? "****" : `¥${formatMoney(w.balance)}` }}</text>

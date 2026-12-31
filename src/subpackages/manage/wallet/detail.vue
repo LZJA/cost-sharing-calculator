@@ -25,7 +25,8 @@
             <AppIcon
               :name="walletVisual(w).icon"
               :color="String(w.id) === String(walletId) ? theme.accentText : walletVisual(w).color"
-              :size="22"
+              :size="26"
+              :stroke-width="1.9"
             />
             <text>{{ w.name }}{{ w.archived ? "（已归档）" : "" }}</text>
           </view>
@@ -42,7 +43,7 @@
     </view>
     <view v-else-if="!detail" class="state-card">
       <view class="empty-ic-ring">
-        <image class="empty-piggy-img" src="https://image.higheq.top/cost-sharing/icons/piggy-wallet.png" mode="aspectFit" lazy-load />
+        <AppIcon name="wallet-purse" color="#d64580" :size="68" :stroke-width="1.8" />
       </view>
       <text class="state-title">还没有攒钱荷包</text>
       <text class="state-sub">建一个旅游基金或日常攒钱荷包，每月结余随时转入，记账直接支取</text>
@@ -1423,7 +1424,7 @@ const savingWallet = ref(false);
 const openedInCreateMode = ref(false);
 const walletForm = ref({
   name: "",
-  icon: "piggy-bank",
+  icon: "wallet-purse",
   color: "pink",
   background: "",
   enableBackground: true,
@@ -1437,7 +1438,7 @@ const walletFormOriginalBg = ref("");
 const colorThemeList = Object.values(WALLET_COLOR_THEMES);
 const walletPresets = [
   { name: "旅游基金", icon: "travel", color: "pink" },
-  { name: "日常攒钱", icon: "piggy-bank", color: "teal" },
+  { name: "日常攒钱", icon: "wallet-purse", color: "teal" },
   { name: "应急备用", icon: "shield", color: "blue" },
   { name: "租房储备", icon: "home", color: "amber" },
   { name: "心愿基金", icon: "gift", color: "purple" },
@@ -2429,7 +2430,7 @@ const openCreateSheet = () => {
   walletFormBgPreview.value = "";
   walletForm.value = {
     name: "",
-    icon: "piggy-bank",
+    icon: "wallet-purse",
     color: "pink",
     background: "",
     enableBackground: true,
@@ -2448,7 +2449,7 @@ const openEditSheet = async () => {
   walletFormBgPreview.value = heroBgDisplayUrl.value || (w.background ? await resolveCloudImageUrl(w.background) : "");
   walletForm.value = {
     name: w.name || "",
-    icon: w.icon || "piggy-bank",
+    icon: getWalletVisual(w.icon, w.color).icon,
     color: w.color || "pink",
     background: w.background || "",
     enableBackground: w.enableBackground !== false,
@@ -2599,7 +2600,7 @@ const txIconClass = (tx) => {
 
 const txIconName = (tx) => {
   if (tx.txType === "DEPOSIT") return "plus";
-  if (tx.txType === "ENTRY_EXPENSE") return "piggy-bank";
+  if (tx.txType === "ENTRY_EXPENSE") return "wallet-purse";
   return "rotate-ccw";
 };
 

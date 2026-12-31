@@ -127,7 +127,7 @@
       <view class="menu-tile" @tap="openCurrentWallets">
         <view class="tile-top">
           <view class="tile-ic" :style="tileIconStyle('amber')">
-            <AppIcon name="piggy-bank" :color="theme.isDark ? '#fcd34d' : '#d97706'" :size="36" raw-color />
+            <AppIcon name="wallet-purse" :color="theme.isDark ? '#fcd34d' : '#d97706'" :size="36" :stroke-width="1.9" raw-color />
           </view>
           <AppIcon name="chevron-right" :color="theme.textMuted" :size="26" />
         </view>

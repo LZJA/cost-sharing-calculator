@@ -96,7 +96,7 @@
       <view v-if="!inProgressList.length" class="empty-card">
         <template v-if="!activeWallets.length">
           <view class="empty-icon-ring">
-            <AppIcon name="piggy-bank" color="#ff6b9d" :size="48" />
+            <AppIcon name="wallet-purse" color="#d64580" :size="48" :stroke-width="1.8" />
           </view>
           <text class="empty-title">{{ wallets.length ? "当前没有启用中的攒钱荷包" : "先创建一个攒钱荷包吧" }}</text>
           <text class="empty-sub">
