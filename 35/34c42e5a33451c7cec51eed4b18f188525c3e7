@@ -1,0 +1,42 @@
+src/pages/overview/index.vue
+  s_6089b7a9f8e990::t_a5d88e751f1603 2157,3968-3976,4145-4146,4241,4244,4344
+src/pages/ledger/components/LedgerAiDraftSheet.vue
+  s_6089b7a9f8e990::t_58e5d1a1b1416f 228
+  s_6089b7a9f8e990::t_86be05c03bc2f7 491,518
+src/pages/ledger/components/LedgerTemplateSheet.vue
+  s_6089b7a9f8e990::t_c1775aafcefc8a 490-491
+src/subpackages/manage/wallet/detail.vue
+  s_6089b7a9f8e990::t_97c0b96753f38a 1329-1334,1369,1379,2104,2114,2166,2195,2198,2219,2675
+src/utils/ledger.js
+  s_6089b7a9f8e990::t_7bdd68177ee89c 315-367
+src/pages/ledger/components/LedgerManualSheet.vue
+  s_6089b7a9f8e990::t_ae6d4d71a129be 777-779,782-783,967
+src/pages/ledger/index.vue
+  s_6089b7a9f8e990::t_6db21ab678fccb 1278-1279,1304,1308-1327,1572,1585,1589,1592,1622,1652,1654-1656,1670,1684-1686,1691,1703,1705,1715,1717,1730,1839,2707,2711,2782,2937,2999,3350,3353,3571,3576,3617
+src/pages/statistics/index.vue
+  s_6089b7a9f8e990::t_cc2c077372a607 623-624,639,1238-1247
+tests/noSpendCheckin.test.mjs
+  s_6089b7a9f8e990::t_5e7f0fe4e50e36 106
+tests/ledger-ai.test.mjs
+  s_6089b7a9f8e990::t_d9ad439dc756e9 22,26,1780-1842
+  s_6089b7a9f8e990::t_5d0adc95dd6657 1843
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.41",
+  "base_commit_sha": "3534c42e5a33451c7cec51eed4b18f188525c3e7",
+  "prompts": {},
+  "sessions": {
+    "s_6089b7a9f8e990": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2a0a2c41-35ad-41e1-ad83-71543b045ff0",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "lizijian <lizijian@sdpjw.com>",
+      "custom_attributes": {
+        "internal_commit_event_allowlist": "codeup.aliyun.com,codeup-*,devops.console.sdtyun.com,sd"
+      }
+    }
+  }
+}
