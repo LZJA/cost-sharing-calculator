@@ -2154,6 +2154,7 @@ const loadBooksAndOverview = async () => {
   } catch (_) {}
 
   const today = new Date()
+  todayISO.value = formatDateISO(today)
   currentYear.value = today.getFullYear()
   currentMonth.value = today.getMonth() + 1
   try {
@@ -3964,7 +3965,15 @@ const goLedger = () => {
 }
 
 // 首页原地快捷记账弹窗状态（语音速记 / 打字速记 / 手动明细 / 快捷模板，无需跳转到记账页）
-const todayISO = formatDateISO(new Date())
+const todayISO = ref(formatDateISO(new Date()))
+const refreshTodayISO = () => {
+  const now = new Date()
+  const next = formatDateISO(now)
+  todayISO.value = next
+  currentYear.value = now.getFullYear()
+  currentMonth.value = now.getMonth() + 1
+  return next
+}
 const quickAiSheetRef = ref(null)
 const quickDraftSheetRef = ref(null)
 const quickManualSheetRef = ref(null)
@@ -4133,7 +4142,8 @@ const ensureQuickVoiceRecorder = () => {
       const startedAt = Date.now()
       try {
         await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
-        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, {
+        const currentToday = refreshTodayISO()
+        const result = await api.ai.voiceParseLedger(tempFilePath, currentToday, activeBookId.value, {
           year: currentYear.value,
           month: currentMonth.value
         })
@@ -4228,9 +4238,10 @@ const submitQuickAiText = async (text) => {
   const startedAt = Date.now()
   try {
     await Promise.all([loadQuickLedgerCategories(), loadQuickLedgerWallets()])
+    const currentToday = refreshTodayISO()
     const result = await api.ai.parseLedger({
       text,
-      referenceDate: todayISO,
+      referenceDate: currentToday,
       sourceType: 'TEXT',
       bookId: activeBookId.value,
       year: currentYear.value,
@@ -4330,6 +4341,7 @@ const goLedgerFromQuickSheet = () => {
 
 const triggerLedgerAction = async (action) => {
   fabMenuOpen.value = false
+  refreshTodayISO()
   if (action === 'voice' || action === 'text') {
     quickAiInitialMode.value = action === 'text' ? 'text' : 'voice'
     quickAiModalVisible.value = true

@@ -1326,7 +1326,12 @@ import {
 } from "@/utils/uploadImage.js";
 
 const pageInstance = getCurrentInstance();
-const todayISO = dayjs().format("YYYY-MM-DD");
+const todayISO = ref(dayjs().format("YYYY-MM-DD"));
+const refreshTodayISO = () => {
+  const next = dayjs().format("YYYY-MM-DD");
+  todayISO.value = next;
+  return next;
+};
 
 const bookId = ref(null);
 const walletId = ref(null);
@@ -1361,7 +1366,7 @@ const depositForm = ref({
   sourceYear: dayjs().year(),
   sourceMonth: dayjs().month() + 1,
   amount: "",
-  txDate: todayISO,
+  txDate: todayISO.value,
   title: "",
   note: "",
   wishId: null,
@@ -1371,7 +1376,7 @@ const withdrawVisible = ref(false);
 const withdrawing = ref(false);
 const withdrawForm = ref({
   amount: "",
-  txDate: todayISO,
+  txDate: todayISO.value,
   title: "",
   note: "",
   walletCategoryId: null,
@@ -2096,6 +2101,7 @@ const fetchSurplus = async () => {
 };
 
 const openDepositSheet = async (presetWishId = null) => {
+  const currentToday = refreshTodayISO();
   const validWishId =
     typeof presetWishId === "number" || (typeof presetWishId === "string" && /^\d+$/.test(presetWishId))
       ? Number(presetWishId)
@@ -2105,7 +2111,7 @@ const openDepositSheet = async (presetWishId = null) => {
     sourceYear: year.value,
     sourceMonth: month.value,
     amount: "",
-    txDate: todayISO,
+    txDate: currentToday,
     title: "",
     note: "",
     wishId: validWishId,
@@ -2157,7 +2163,7 @@ const submitDeposit = async () => {
     const payload = {
       amount: Number(amt.toFixed(2)),
       sourceType: depositForm.value.sourceType,
-      txDate: depositForm.value.txDate || todayISO,
+      txDate: depositForm.value.txDate || refreshTodayISO(),
       title: (depositForm.value.title || "").trim(),
       note: (depositForm.value.note || "").trim(),
       wishId: depositForm.value.wishId ?? null,
@@ -2186,9 +2192,10 @@ const submitDeposit = async () => {
 
 // ==================== 转出逻辑 ====================
 const openWithdrawSheet = () => {
+  const currentToday = refreshTodayISO();
   withdrawForm.value = {
     amount: "",
-    txDate: todayISO,
+    txDate: currentToday,
     title: "",
     note: "",
     walletCategoryId: selectedCategoryId.value && selectedCategoryId.value > 0 ? selectedCategoryId.value : null,
@@ -2209,7 +2216,7 @@ const executeWithdraw = async (allowBorrow = false) => {
   try {
     await api.ledger.withdrawWallet(walletId.value, {
       amount: Number(amt.toFixed(2)),
-      txDate: withdrawForm.value.txDate || todayISO,
+      txDate: withdrawForm.value.txDate || refreshTodayISO(),
       title: (withdrawForm.value.title || "").trim(),
       note: (withdrawForm.value.note || "").trim(),
       walletCategoryId: withdrawForm.value.walletCategoryId ?? null,
@@ -2665,6 +2672,7 @@ onLoad(async (options) => {
 
 onShow(() => {
   syncChrome(false);
+  refreshTodayISO();
   walletPrivacyHidden.value = isWalletPrivacyHidden();
   wishMaskStyle.value = getWishMaskStyle("frost");
   if (hasLoadedOnce && walletId.value) {

@@ -620,6 +620,8 @@ import {
   formatExpenseComparison,
   formatMoney,
   resolveActiveLedgerBook,
+  getLocalTodayISO,
+  resolveDayRollover,
   resolveStatsPeriodPhase,
   savePendingSplitTransfer,
   selectMonthlySettlementEntries,
@@ -634,6 +636,7 @@ const statusBarHeight = ref(20);
 const navHeight = ref(44);
 const rightInset = ref(100);
 const periodType = ref("MONTH");
+const lastTodayISO = ref(getLocalTodayISO());
 const year = ref(dayjs().year());
 const month = ref(dayjs().month() + 1);
 const rankType = ref("EXPENSE");
@@ -1232,6 +1235,16 @@ onMounted(() => {
 
 onShow(async () => {
   syncChrome(true);
+  const rolled = resolveDayRollover({
+    previousTodayISO: lastTodayISO.value,
+    currentYear: year.value,
+    currentMonth: month.value,
+  });
+  lastTodayISO.value = rolled.todayISO;
+  if (rolled.changedDay) {
+    year.value = rolled.year;
+    month.value = rolled.month;
+  }
   await Promise.all([loadCurrentAccount(), loadBooks()]);
   trackEvent("page_view", { page: "statistics", bookId: activeBookId.value });
   await Promise.all([loadCategories(), loadStatistics()]);

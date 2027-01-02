@@ -487,7 +487,8 @@ const applySelected = async () => {
   if (applying.value || !selectedIds.value.length) return;
   applying.value = true;
   try {
-    const entryDate = props.isCurrentMonth ? props.todayISO : formatDateISO(props.year, props.month, 1);
+    const liveToday = formatDateISO(new Date()) || props.todayISO;
+    const entryDate = props.isCurrentMonth ? liveToday : formatDateISO(props.year, props.month, 1);
     const created = await api.ledger.applyTemplates({
       bookId: props.bookId,
       templateIds: selectedIds.value,

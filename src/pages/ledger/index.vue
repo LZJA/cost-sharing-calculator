@@ -1275,6 +1275,8 @@ import {
   recordLedgerSaveMilestone,
   resolveActiveLedgerBook,
   resolveCategoryParentKey,
+  getLocalTodayISO,
+  resolveDayRollover,
   savePendingSplitTransfer,
   selectMonthlySettlementEntries,
   setActiveLedgerBookId,
@@ -1299,13 +1301,30 @@ const ENTRY_PAGE_STEP = 40;
 const statusBarHeight = ref(20);
 const navHeight = ref(44);
 const rightInset = ref(100);
-const todayISO = dayjs().format("YYYY-MM-DD");
+const todayISO = ref(getLocalTodayISO());
 
 const year = ref(dayjs().year());
 const month = ref(dayjs().month() + 1);
-const isCurrentMonth = computed(
-  () => year.value === dayjs().year() && month.value === dayjs().month() + 1
-);
+const isCurrentMonth = computed(() => {
+  const [ty, tm] = String(todayISO.value || "").split("-").map(Number);
+  return year.value === ty && month.value === tm;
+});
+
+const syncTodayState = () => {
+  const rolled = resolveDayRollover({
+    previousTodayISO: todayISO.value,
+    currentYear: year.value,
+    currentMonth: month.value,
+    selectedDate: selectedDate.value,
+  });
+  todayISO.value = rolled.todayISO;
+  if (rolled.changedDay) {
+    year.value = rolled.year;
+    month.value = rolled.month;
+    selectedDate.value = rolled.selectedDate;
+  }
+  return rolled.todayISO;
+};
 const viewMode = ref("list");
 const filterType = ref("");
 const selectedDate = ref("");
@@ -1550,7 +1569,7 @@ const calendarCells = computed(() =>
     year.value,
     month.value,
     ledger.value.dailySummaries,
-    todayISO,
+    todayISO.value,
     ledger.value.noSpendCheckins || []
   )
 );
@@ -1563,14 +1582,14 @@ const noSpendCheckinMap = computed(() => {
 });
 const monthNoSpendCount = computed(() => noSpendCheckinMap.value.size);
 const todaySummary = computed(() =>
-  (ledger.value?.dailySummaries || []).find((d) => String(d?.date || "") === todayISO) || null
+  (ledger.value?.dailySummaries || []).find((d) => String(d?.date || "") === todayISO.value) || null
 );
 const todayHasExpense = computed(() => Number(todaySummary.value?.expense || 0) > 0);
 const todayNoSpendCheckin = computed(() => {
-  const hit = noSpendCheckinMap.value.get(todayISO);
+  const hit = noSpendCheckinMap.value.get(todayISO.value);
   if (hit) return hit;
   if (ledger.value?.todayNoSpendCheckedIn) {
-    return { date: todayISO, reasonTag: "" };
+    return { date: todayISO.value, reasonTag: "" };
   }
   return null;
 });
@@ -1600,7 +1619,7 @@ const selectedDateHasExpense = computed(() => {
 });
 const canCheckinSelectedDate = computed(() => {
   if (!selectedDate.value || selectedDateCheckin.value || selectedDateHasExpense.value) return false;
-  return getNoSpendDateEligibility(selectedDate.value, todayISO).eligible;
+  return getNoSpendDateEligibility(selectedDate.value, todayISO.value).eligible;
 });
 const ledgerBannerPersona = computed(() => {
   let fabImg = "";
@@ -1630,10 +1649,11 @@ const noSpendModal = ref({
 });
 const noSpendSubmitting = ref(false);
 
-const triggerNoSpendCheckin = async (dateStr = todayISO) => {
+const triggerNoSpendCheckin = async (dateStr = "") => {
   if (noSpendSubmitting.value) return;
-  const targetDate = dateStr || todayISO;
-  const elig = getNoSpendDateEligibility(targetDate, todayISO);
+  const currentToday = syncTodayState();
+  const targetDate = dateStr || currentToday;
+  const elig = getNoSpendDateEligibility(targetDate, currentToday);
   if (!elig.eligible) {
     uni.showToast({ title: elig.reason || "该日期不支持无消费打卡", icon: "none" });
     return;
@@ -1647,7 +1667,7 @@ const triggerNoSpendCheckin = async (dateStr = todayISO) => {
     noSpendModal.value = {
       visible: true,
       date: res?.date || targetDate,
-      isMakeup: targetDate !== todayISO,
+      isMakeup: targetDate !== currentToday,
       newlyCreated: Boolean(res?.newlyCreated ?? true),
       streakDays: Number(res?.streakDays || ledger.value?.streakDays || 1),
       ledgerDaysCount: Number(res?.ledgerDaysCount || ledger.value?.ledgerDaysCount || 1),
@@ -1661,13 +1681,14 @@ const triggerNoSpendCheckin = async (dateStr = todayISO) => {
   }
 };
 
-const openNoSpendModalForDate = (dateStr = todayISO) => {
-  const targetDate = dateStr || todayISO;
+const openNoSpendModalForDate = (dateStr = "") => {
+  const currentToday = syncTodayState();
+  const targetDate = dateStr || currentToday;
   const hit = noSpendCheckinMap.value.get(targetDate);
   noSpendModal.value = {
     visible: true,
     date: targetDate,
-    isMakeup: targetDate !== todayISO,
+    isMakeup: targetDate !== currentToday,
     newlyCreated: false,
     streakDays: Number(ledger.value?.streakDays || ledgerStreak.value.streakDays || 1),
     ledgerDaysCount: Number(ledger.value?.ledgerDaysCount || 1),
@@ -1679,8 +1700,9 @@ const openNoSpendModalForDate = (dateStr = todayISO) => {
 
 const handleNoSpendReasonUpdate = async ({ date, reasonTag }) => {
   try {
+    const currentToday = syncTodayState();
     const bookId = activeBookId.value ?? ledger.value?.bookId ?? null;
-    const res = await api.ledger.checkinNoSpend({ date: date || todayISO, reasonTag: reasonTag || "", bookId });
+    const res = await api.ledger.checkinNoSpend({ date: date || currentToday, reasonTag: reasonTag || "", bookId });
     noSpendModal.value.reasonTag = res?.reasonTag || "";
     await loadMonthData();
   } catch (_) {}
@@ -1690,8 +1712,9 @@ const handleNoSpendUndo = async ({ date }) => {
   if (noSpendModal.value.undoLoading) return;
   noSpendModal.value.undoLoading = true;
   try {
+    const currentToday = syncTodayState();
     const bookId = activeBookId.value ?? ledger.value?.bookId ?? null;
-    await api.ledger.cancelNoSpendCheckin(date || todayISO, bookId);
+    await api.ledger.cancelNoSpendCheckin(date || currentToday, bookId);
     noSpendModal.value.visible = false;
     await loadMonthData();
     uni.showToast({ title: "已撤销无消费标记", icon: "none" });
@@ -1704,7 +1727,7 @@ const visibleEntries = computed(() => (ledger.value.entries || []).slice(0, visi
 const remainingEntryCount = computed(() =>
   Math.max(0, (ledger.value.entries || []).length - visibleEntryLimit.value)
 );
-const groupedEntries = computed(() => groupEntriesByDate(visibleEntries.value, todayISO));
+const groupedEntries = computed(() => groupEntriesByDate(visibleEntries.value, todayISO.value));
 
 const loadMoreEntries = () => {
   if (loadingMoreEntries.value || remainingEntryCount.value <= 0) return;
@@ -1813,7 +1836,7 @@ const dismissedNudgeState = ref({
 const ledgerStreak = computed(() => {
   const local = computeLedgerStreak(
     ledger.value?.dailySummaries || [],
-    todayISO,
+    todayISO.value,
     ledger.value?.noSpendCheckins || []
   );
   const serverStreak = Number(ledger.value?.streakDays || 0);
@@ -2681,10 +2704,11 @@ const submitTextAiParse = async () => {
     return;
   }
   const t0 = Date.now();
+  const currentToday = syncTodayState();
   try {
     const result = await api.ai.parseLedger({
       text,
-      referenceDate: todayISO,
+      referenceDate: currentToday,
       sourceType: "TEXT",
       bookId: activeBookId.value,
       year: year.value,
@@ -2755,6 +2779,7 @@ const onUpdatesSaved = async ({ lastDateStr }) => {
 
 // 手动记账与编辑
 const openManualModal = (entry = null, options = {}) => {
+  syncTodayState();
   editingEntryObj.value = entry || null;
   manualFocusAmount.value = Boolean(options?.focusAmount);
   manualModalVisible.value = true;
@@ -2909,7 +2934,7 @@ const applyExcludeMode = async (mode) => {
       categoryEmoji: entry.categoryEmoji || "📝",
       title: entry.title || entry.categoryName || "",
       note: entry.note || "",
-      entryDate: entry.entryDate || todayISO,
+      entryDate: entry.entryDate || todayISO.value,
       paymentMethod: entry.paymentMethod || "微信支付",
       sourceType: entry.sourceType || "MANUAL",
       rawInput: entry.rawInput || "",
@@ -2971,7 +2996,7 @@ const undoLastDelete = async () => {
       categoryEmoji: snapshot.categoryEmoji,
       title: snapshot.title || snapshot.categoryName,
       note: snapshot.note || "",
-      entryDate: snapshot.entryDate || todayISO,
+      entryDate: snapshot.entryDate || todayISO.value,
       paymentMethod: snapshot.paymentMethod || "微信支付",
       sourceType: snapshot.sourceType || "MANUAL",
       rawInput: snapshot.rawInput || "",
@@ -3322,9 +3347,10 @@ const showQuickFeedback = (entry) => {
 
 const quickRecordFromTemplate = async (tpl) => {
   if (!tpl?.id || quickSubmittingId.value !== null) return;
+  const currentToday = syncTodayState();
   quickSubmittingId.value = tpl.id;
   const entryDate = selectedDate.value || (
-    isCurrentMonth.value ? todayISO : formatDateISO(year.value, month.value, 1)
+    isCurrentMonth.value ? currentToday : formatDateISO(year.value, month.value, 1)
   );
   const payload = {
     type: tpl.type || "EXPENSE",
@@ -3542,11 +3568,12 @@ onMounted(() => {
       isRecording.value = false;
       try {
         const t0 = Date.now();
+        const currentToday = syncTodayState();
         const opts = { year: year.value, month: month.value };
         if (forManualEdit && editingEntryObj.value?.id) {
           opts.targetEntryId = editingEntryObj.value.id;
         }
-        const result = await api.ai.voiceParseLedger(tempFilePath, todayISO, activeBookId.value, opts);
+        const result = await api.ai.voiceParseLedger(tempFilePath, currentToday, activeBookId.value, opts);
         const itemCount = result?.action === "UPDATE"
           ? (result?.updates?.length || 0)
           : (result?.entries?.length || 0);
@@ -3587,6 +3614,7 @@ onMounted(() => {
 onShow(async () => {
   refreshClientEnv();
   syncChrome(true);
+  syncTodayState();
   summaryPrivacyHidden.value = isSummaryPrivacyHidden();
   walletPrivacyHidden.value = isWalletPrivacyHidden();
   const prevBookId = activeBookId.value;

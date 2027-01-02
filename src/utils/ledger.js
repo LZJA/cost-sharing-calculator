@@ -312,6 +312,59 @@ export function formatDateISO(year, month, day) {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
+export function getLocalTodayISO(nowInput = new Date()) {
+  return formatDateISO(nowInput instanceof Date ? nowInput : new Date(nowInput));
+}
+
+/**
+ * 跨零点 / 跨月日期同步决策（避免小程序保活过夜后默认日期停在昨天或上个月）：
+ * - 若今日日期相对页面上次同步日发生变化：
+ *   - 若页面原本停留在「旧的当月」，则自动平滑切到新月份；
+ *   - 若页面之前筛选了旧日期且已跨天，自动清空避免误记到前一天；
+ */
+export function resolveDayRollover({
+  previousTodayISO = "",
+  currentYear = 0,
+  currentMonth = 0,
+  selectedDate = "",
+  nowInput = new Date(),
+} = {}) {
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+  const nextTodayISO = formatDateISO(now);
+  const nextYear = now.getFullYear();
+  const nextMonth = now.getMonth() + 1;
+  const changedDay = Boolean(previousTodayISO && previousTodayISO !== nextTodayISO);
+
+  let nextViewingYear = currentYear || nextYear;
+  let nextViewingMonth = currentMonth || nextMonth;
+  let nextSelectedDate = selectedDate || "";
+
+  if (changedDay) {
+    const prevParts = String(previousTodayISO).split("-").map(Number);
+    const wasOnPrevCurrentMonth =
+      prevParts.length === 3 &&
+      Number(currentYear) === prevParts[0] &&
+      Number(currentMonth) === prevParts[1];
+    if (wasOnPrevCurrentMonth) {
+      nextViewingYear = nextYear;
+      nextViewingMonth = nextMonth;
+    }
+    if (nextSelectedDate && nextSelectedDate !== nextTodayISO) {
+      nextSelectedDate = "";
+    }
+  }
+
+  return {
+    todayISO: nextTodayISO,
+    todayYear: nextYear,
+    todayMonth: nextMonth,
+    changedDay,
+    year: nextViewingYear,
+    month: nextViewingMonth,
+    selectedDate: nextSelectedDate,
+  };
+}
+
 /**
  * 构建周一至周日的月历网格，并挂载每日支出/收入汇总与无消费打卡标记。
  */

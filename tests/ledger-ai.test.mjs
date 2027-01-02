@@ -19,9 +19,11 @@ import {
   formatCompactMoney,
   formatDateISO,
   formatExpenseComparison,
+  getLocalTodayISO,
   inferSplitSyncCategory,
   resolveActiveLedgerBook,
   resolveCategoryParentKey,
+  resolveDayRollover,
   resolveStatsPeriodPhase,
   selectMonthlySettlementEntries,
   sortCalculatorsForBook,
@@ -1774,4 +1776,68 @@ test("formatDateISO 同时支持 (year, month, day) 与 Date 实例，防止首�
   assert.equal(formatDateISO(new Date(2026, 11, 23, 12, 39, 24)), "2026-12-23");
   assert.equal(formatDateISO(new Date(2026, 0, 5, 8, 0, 0)), "2026-01-05");
   assert.equal(formatDateISO(new Date("invalid")), "");
+});
+
+test("resolveDayRollover 正确处理小程序保活跨天与跨月，避免记账默认日期停在昨天或上个月", () => {
+  assert.equal(getLocalTodayISO(new Date(2027, 0, 2, 10, 0, 0)), "2027-01-02");
+
+  // 1. 同日不触发变更，保留用户已选日期筛选
+  const sameDay = resolveDayRollover({
+    previousTodayISO: "2027-01-02",
+    currentYear: 2027,
+    currentMonth: 1,
+    selectedDate: "2027-01-01",
+    nowInput: new Date(2027, 0, 2, 18, 30, 0),
+  });
+  assert.equal(sameDay.changedDay, false);
+  assert.equal(sameDay.todayISO, "2027-01-02");
+  assert.equal(sameDay.selectedDate, "2027-01-01");
+
+  // 2. 跨天（1月1日 -> 1月2日）：刷新 todayISO 并清空昨日日期筛选
+  const nextDay = resolveDayRollover({
+    previousTodayISO: "2027-01-01",
+    currentYear: 2027,
+    currentMonth: 1,
+    selectedDate: "2027-01-01",
+    nowInput: new Date(2027, 0, 2, 9, 0, 0),
+  });
+  assert.equal(nextDay.changedDay, true);
+  assert.equal(nextDay.todayISO, "2027-01-02");
+  assert.equal(nextDay.year, 2027);
+  assert.equal(nextDay.month, 1);
+  assert.equal(nextDay.selectedDate, "");
+
+  // 3. 跨月跨年（2026-12-31 -> 2027-01-02）：原本停留在旧当月时自动切到新月份
+  const nextMonth = resolveDayRollover({
+    previousTodayISO: "2026-12-31",
+    currentYear: 2026,
+    currentMonth: 12,
+    selectedDate: "",
+    nowInput: new Date(2027, 0, 2, 9, 0, 0),
+  });
+  assert.equal(nextMonth.changedDay, true);
+  assert.equal(nextMonth.todayISO, "2027-01-02");
+  assert.equal(nextMonth.year, 2027);
+  assert.equal(nextMonth.month, 1);
+
+  // 4. 用户主动停留在历史月份（2026-10）跨天后：更新 todayISO 但尊重历史月份视图
+  const historyMonth = resolveDayRollover({
+    previousTodayISO: "2027-01-01",
+    currentYear: 2026,
+    currentMonth: 10,
+    selectedDate: "",
+    nowInput: new Date(2027, 0, 2, 9, 0, 0),
+  });
+  assert.equal(historyMonth.changedDay, true);
+  assert.equal(historyMonth.todayISO, "2027-01-02");
+  assert.equal(historyMonth.year, 2026);
+  assert.equal(historyMonth.month, 10);
+
+  // 5. 核心记账/首页/荷包页面均改为响应式 todayISO，禁止写死静态常量
+  const ledgerSrc = readFileSync(new URL("../src/pages/ledger/index.vue", import.meta.url), "utf8");
+  const overviewSrc = readFileSync(new URL("../src/pages/overview/index.vue", import.meta.url), "utf8");
+  const walletSrc = readFileSync(new URL("../src/subpackages/manage/wallet/detail.vue", import.meta.url), "utf8");
+  assert.match(ledgerSrc, /const todayISO = ref\(getLocalTodayISO\(\)\)/);
+  assert.match(overviewSrc, /const todayISO = ref\(formatDateISO\(new Date\(\)\)\)/);
+  assert.match(walletSrc, /const todayISO = ref\(dayjs\(\)\.format\("YYYY-MM-DD"\)\)/);
 });

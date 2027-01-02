@@ -225,7 +225,7 @@ import AppIcon from "@/components/AppIcon/AppIcon.vue";
 import BookAvatar from "@/components/BookAvatar/BookAvatar.vue";
 import CategoryIcon from "@/components/CategoryIcon/CategoryIcon.vue";
 import { getBookVisual, getCategoryVisual } from "@/utils/icons.js";
-import { DEFAULT_EXPENSE_CATEGORIES, formatMoney, resolveActiveLedgerBook } from "@/utils/ledger.js";
+import { DEFAULT_EXPENSE_CATEGORIES, formatDateISO, formatMoney, resolveActiveLedgerBook } from "@/utils/ledger.js";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -488,7 +488,7 @@ const appendEmptyDraft = () => {
     categoryEmoji: first.emoji,
     title: "",
     note: "",
-    entryDate: props.todayISO,
+    entryDate: formatDateISO(new Date()) || props.todayISO,
     paymentMethod: "微信支付",
     sourceType: "MANUAL",
     rawInput: "",
@@ -515,7 +515,7 @@ const confirmSave = async () => {
       categoryEmoji: item.categoryEmoji,
       title: (item.title || item.categoryName || "").trim(),
       note: (item.note || "").trim(),
-      entryDate: item.entryDate || props.todayISO,
+      entryDate: item.entryDate || formatDateISO(new Date()) || props.todayISO,
       paymentMethod: item.paymentMethod || "微信支付",
       sourceType: item.sourceType || "TEXT",
       rawInput: item.rawInput || localTranscript.value,

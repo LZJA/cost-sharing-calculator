@@ -103,7 +103,7 @@ test("首页只在坚持记账卡片内露出入口，记账页与统计页集�
   assert.match(statsSrc, /nospend-stat-strip/);
   assert.match(statsSrc, /stats\.noSpendDays/);
   assert.match(ledgerSrc, /api\.ledger\.checkinNoSpend\(\{\s*date:\s*targetDate,\s*bookId\s*\}\)/);
-  assert.match(ledgerSrc, /api\.ledger\.cancelNoSpendCheckin\(date \|\| todayISO,\s*bookId\)/);
+  assert.match(ledgerSrc, /api\.ledger\.cancelNoSpendCheckin\(date \|\| (?:todayISO(?:\.value)?|currentToday),\s*bookId\)/);
   assert.match(overviewSrc, /api\.ledger\.checkinNoSpend\(\{\s*date:\s*todayStr,\s*bookId\s*\}\)/);
   assert.match(overviewSrc, /api\.ledger\.cancelNoSpendCheckin\(date,\s*bookId\)/);
 });

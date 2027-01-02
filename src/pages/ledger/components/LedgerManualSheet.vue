@@ -774,10 +774,13 @@ watch(
       };
     } else {
       targetBookId.value = props.activeBookId;
+      const liveNow = dayjs();
+      const liveToday = liveNow.format("YYYY-MM-DD");
+      const effectiveToday = props.todayISO && props.todayISO >= liveToday ? props.todayISO : liveToday;
       const defaultDate =
         props.selectedDate ||
-        (props.year === dayjs().year() && props.month === dayjs().month() + 1
-          ? props.todayISO
+        (props.year === liveNow.year() && props.month === liveNow.month() + 1
+          ? effectiveToday
           : formatDateISO(props.year, props.month, 1));
       form.value = createEmptyForm(defaultDate);
     }
@@ -961,7 +964,7 @@ const submitEntryRequest = async ({
     categoryEmoji: form.value.categoryEmoji,
     title: (form.value.title || form.value.categoryName || "").trim(),
     note: (form.value.note || "").trim(),
-    entryDate: form.value.entryDate || props.todayISO,
+    entryDate: form.value.entryDate || dayjs().format("YYYY-MM-DD"),
     paymentMethod: form.value.paymentMethod || "微信支付",
     sourceType: form.value.sourceType || "MANUAL",
     walletId: form.value.type === "EXPENSE" ? (form.value.walletId ?? null) : null,
