@@ -428,7 +428,7 @@
           placeholder="搜索事项、备注、分类或支付方式…"
           confirm-type="search"
           @input="onSearchInput"
-          @confirm="loadMonthData"
+          @confirm="loadMonthData({ resetLimit: true })"
         />
         <text v-if="searchKeyword || filterCategoryKey" class="search-clear" @tap="clearSearchFilters">清空</text>
       </view>
@@ -2283,7 +2283,7 @@ const setCardBackground = async (tempFilePath, cardType = "") => {
   }
 };
 
-const loadMonthData = async () => {
+const loadMonthData = async ({ resetLimit = false, ensureEntryId = null } = {}) => {
   try {
     const params = { year: year.value, month: month.value };
     if (activeBookId.value != null) params.bookId = activeBookId.value;
@@ -2311,7 +2311,18 @@ const loadMonthData = async () => {
       ledgerDaysCount: 0,
       todayNoSpendCheckedIn: false,
     };
-    visibleEntryLimit.value = ENTRY_PAGE_STEP;
+    if (resetLimit) {
+      visibleEntryLimit.value = ENTRY_PAGE_STEP;
+    } else {
+      let nextLimit = Math.max(ENTRY_PAGE_STEP, visibleEntryLimit.value);
+      if (ensureEntryId != null && Array.isArray(ledger.value.entries)) {
+        const idx = ledger.value.entries.findIndex((item) => item && String(item.id) === String(ensureEntryId));
+        if (idx >= nextLimit) {
+          nextLimit = Math.ceil((idx + 1) / ENTRY_PAGE_STEP) * ENTRY_PAGE_STEP;
+        }
+      }
+      visibleEntryLimit.value = nextLimit;
+    }
     loadError.value = "";
     loaded.value = true;
   } catch (err) {
@@ -2340,7 +2351,7 @@ const switchBook = async (book) => {
   quickInviteLink.value = null;
   dismissedNudgeState.value.solo_invite = false;
   bookModalVisible.value = false;
-  await Promise.all([loadCategories(), loadMonthData(), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
+  await Promise.all([loadCategories(), loadMonthData({ resetLimit: true }), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
 };
 
 const generateQuickBookInvite = async (targetBook) => {
@@ -2377,7 +2388,7 @@ const onBookCreated = async (created) => {
   quickInviteLink.value = null;
   dismissedNudgeState.value.solo_invite = false;
   await loadBooks();
-  await Promise.all([loadMonthData(), loadWalletsSilent(), loadTemplatesSilent()]);
+  await Promise.all([loadMonthData({ resetLimit: true }), loadWalletsSilent(), loadTemplatesSilent()]);
 };
 
 const dismissCurrentNudge = (key) => {
@@ -2463,14 +2474,14 @@ const selectMemberFilter = (accountId) => {
   centerLedgerMemberChip(next == null ? "ledger-member-all" : `ledger-member-${next}`);
   if (next === null) memberViewMode.value = "BORNE";
   selectedIds.value = [];
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const setMemberViewMode = (mode) => {
   if (memberViewMode.value === mode) return;
   memberViewMode.value = mode;
   selectedIds.value = [];
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const shiftMonth = (delta) => {
@@ -2479,7 +2490,7 @@ const shiftMonth = (delta) => {
   month.value = target.month() + 1;
   selectedDate.value = "";
   selectedIds.value = [];
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const jumpToCurrentMonth = () => {
@@ -2487,7 +2498,7 @@ const jumpToCurrentMonth = () => {
   month.value = dayjs().month() + 1;
   selectedDate.value = "";
   selectedIds.value = [];
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const toggleSearchBar = () => {
@@ -2497,7 +2508,7 @@ const toggleSearchBar = () => {
 const onSearchInput = () => {
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
-    loadMonthData();
+    loadMonthData({ resetLimit: true });
   }, 320);
 };
 
@@ -2537,7 +2548,7 @@ const selectFilterGroup = (groupKey, idx = -1) => {
   if (!groupKey) {
     filterCategoryKey.value = "";
     scrollCatFilterToCenter("cat-filter-all");
-    loadMonthData();
+    loadMonthData({ resetLimit: true });
     return;
   }
   const nextKey = activeFilterParentKey.value === groupKey && filterCategoryKey.value === groupKey ? "" : groupKey;
@@ -2548,19 +2559,19 @@ const selectFilterGroup = (groupKey, idx = -1) => {
     const targetIdx = idx >= 0 ? idx : filterGroupOptions.value.findIndex((g) => g.key === nextKey);
     scrollCatFilterToCenter(targetIdx >= 0 ? `cat-filter-idx-${targetIdx}` : "cat-filter-all");
   }
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const selectFilterSubCategory = (key) => {
   filterCategoryKey.value = key;
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const clearSearchFilters = () => {
   searchKeyword.value = "";
   filterCategoryKey.value = "";
   scrollCatFilterToCenter("cat-filter-all");
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const onMonthPick = (e) => {
@@ -2570,23 +2581,23 @@ const onMonthPick = (e) => {
     month.value = m;
     selectedDate.value = "";
     selectedIds.value = [];
-    loadMonthData();
+    loadMonthData({ resetLimit: true });
   }
 };
 
 const setFilterType = (val) => {
   filterType.value = val;
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const toggleCalendarDate = (dateStr) => {
   selectedDate.value = selectedDate.value === dateStr ? "" : dateStr;
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 const clearSelectedDate = () => {
   selectedDate.value = "";
-  loadMonthData();
+  loadMonthData({ resetLimit: true });
 };
 
 // 语音与文字速记/改账
@@ -2792,13 +2803,18 @@ const closeManualModal = () => {
 };
 
 const onManualSaved = async ({ isEdit, targetBookId, savedCount = 1, clearedNoSpend = false }) => {
+  const editedId = editingEntryObj.value?.id ?? null;
   closeManualModal();
-  if (!isEdit && targetBookId != null && String(targetBookId) !== String(activeBookId.value)) {
+  const bookSwitched = !isEdit && targetBookId != null && String(targetBookId) !== String(activeBookId.value);
+  if (bookSwitched) {
     activeBookId.value = targetBookId;
     setActiveLedgerBookId(targetBookId);
     selectedMemberId.value = null;
   }
-  await Promise.all([loadMonthData(), loadWalletsSilent()]);
+  await Promise.all([
+    loadMonthData({ resetLimit: bookSwitched, ensureEntryId: isEdit ? editedId : null }),
+    loadWalletsSilent(),
+  ]);
   if (!isEdit) {
     trackEvent("entry_saved", {
       page: "ledger",
@@ -3614,18 +3630,21 @@ onMounted(() => {
 onShow(async () => {
   refreshClientEnv();
   syncChrome(true);
+  const prevYM = `${year.value}-${month.value}`;
   syncTodayState();
+  const monthRolled = prevYM !== `${year.value}-${month.value}`;
   summaryPrivacyHidden.value = isSummaryPrivacyHidden();
   walletPrivacyHidden.value = isWalletPrivacyHidden();
   const prevBookId = activeBookId.value;
   await loadBooks();
   trackEvent("page_view", { page: "ledger", bookId: activeBookId.value });
-  if (String(prevBookId) !== String(activeBookId.value)) {
+  const bookChanged = String(prevBookId) !== String(activeBookId.value);
+  if (bookChanged) {
     selectedMemberId.value = null;
     selectedDate.value = "";
     filterCategoryKey.value = "";
   }
-  await Promise.all([loadCategories(), loadMonthData(), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
+  await Promise.all([loadCategories(), loadMonthData({ resetLimit: bookChanged || monthRolled }), loadWalletsSilent(), loadTemplatesSilent(), loadReminderPrefsSilent()]);
   const pendingAction = consumePendingLedgerAction();
   if (pendingAction === "text") {
     focusTextQuickInput();

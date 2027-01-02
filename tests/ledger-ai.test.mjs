@@ -1840,4 +1840,8 @@ test("resolveDayRollover 正确处理小程序保活跨天与跨月，避免记�
   assert.match(ledgerSrc, /const todayISO = ref\(getLocalTodayISO\(\)\)/);
   assert.match(overviewSrc, /const todayISO = ref\(formatDateISO\(new Date\(\)\)\)/);
   assert.match(walletSrc, /const todayISO = ref\(dayjs\(\)\.format\("YYYY-MM-DD"\)\)/);
+
+  // 6. 记账簿原地编辑保存时保留已展开的 visibleEntryLimit，不截断回 40 条导致列表跳回月中
+  assert.match(ledgerSrc, /const loadMonthData = async \(\{ resetLimit = false, ensureEntryId = null \} = \{\}\) =>/);
+  assert.match(ledgerSrc, /loadMonthData\(\{ resetLimit: bookSwitched, ensureEntryId: isEdit \? editedId : null \}\)/);
 });
